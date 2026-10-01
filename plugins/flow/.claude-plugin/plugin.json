@@ -1,6 +1,6 @@
 {
   "name": "flow",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Fluxo de trabalho agnóstico de forge (GitHub/Gitea) e de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
   "author": {
     "name": "Elvis Amancio",

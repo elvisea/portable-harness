@@ -1,6 +1,8 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos.
 import { isAbsolute, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -55,6 +57,46 @@ export function splitCommands(line) {
   }).filter((t) => t.length);
 }
 
+/** Variáveis atribuídas na própria linha (W=/tmp/x; …) para resolver "$W" nos alvos. */
+export function lineVars(line) {
+  const vars = {};
+  for (const m of line.matchAll(/(?:^|[;&|\s(])([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s;&|)]+)/g)) {
+    vars[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return vars;
+}
+
+export function expandVars(raw, vars) {
+  return raw.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (all, k) => (k in vars ? vars[k] : all));
+}
+
+const isTempPath = (p) =>
+  /\$\(mktemp\b|`mktemp\b/.test(p) || [tmpdir(), "/tmp", "/var/tmp"].some((t) => p === t || p.startsWith(t.replace(/\/$/, "") + "/"));
+
+/**
+ * Remover worktree com --force só é arriscado se houver trabalho não commitado ou outra sessão usando.
+ * Devolve null (seguro) ou o motivo para pedir confirmação. `probe` permite testar sem git real.
+ */
+export function worktreeRemoveRisk(target, cwd, probe = gitProbe) {
+  if (!target) return "remove worktree sem caminho explícito";
+  if (isTempPath(target)) return null; // verificação descartável (release-check, sync de release)
+  if (/[$`]/.test(target)) return `remove worktree com caminho dinâmico (${target}): confira a expansão`;
+  const abs = resolve(cwd ?? process.cwd(), target);
+  const p = probe(abs);
+  if (!p.exists) return null; // nada para perder; o git vai só limpar o registro
+  if (p.locked) return `worktree ${abs} está travado (provavelmente em uso por outra sessão)`;
+  if (p.dirty) return `worktree ${abs} tem mudanças não commitadas: --force descarta`;
+  return null;
+}
+
+function gitProbe(abs) {
+  if (!existsSync(abs)) return { exists: false };
+  const st = spawnSync("git", ["status", "--porcelain"], { cwd: abs, encoding: "utf8", timeout: 5000 });
+  const gd = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-dir"], { cwd: abs, encoding: "utf8", timeout: 5000 });
+  const locked = gd.status === 0 && existsSync(resolve(gd.stdout.trim(), "locked"));
+  return { exists: true, dirty: st.status !== 0 || st.stdout.trim().length > 0, locked };
+}
+
 const ENV_FILE = /(^|\/)\.env(\.[\w.-]+)?$/;
 const ENV_SAFE = /\.(example|sample|template|dist|defaults)$/;
 export const isSecretEnv = (p) => ENV_FILE.test(p) && !ENV_SAFE.test(p);
@@ -88,6 +130,7 @@ export function evaluate(toolName, input, ctx) {
   const line = String(input.command ?? "");
   if (/--dangerously-skip-permissions/.test(line)) return { decision: "deny", reason: "--dangerously-skip-permissions desliga todas as proteções" };
 
+  const vars = lineVars(line);
   for (const t of splitCommands(line)) {
     const bin = t[0].split("/").pop();
 
@@ -117,7 +160,12 @@ export function evaluate(toolName, input, ctx) {
       if (sub === "checkout" && (args.includes("--") && args.includes(".") || args.includes("-f"))) return { decision: "ask", reason: "descarta mudanças locais" };
       if (sub === "restore" && !args.includes("--staged")) return { decision: "ask", reason: "git restore descarta mudanças locais" };
       if (sub === "branch" && args.some((x) => x === "-D" || (x === "--delete" && args.includes("--force")))) return { decision: "ask", reason: "git branch -D apaga branch não mesclada" };
-      if (sub === "worktree" && args[0] === "remove" && args.includes("--force")) return { decision: "ask", reason: "remove worktree descartando mudanças" };
+      if (sub === "worktree" && args[0] === "remove" && (args.includes("--force") || args.includes("-f"))) {
+        const target = args.slice(1).find((x) => !x.startsWith("-"));
+        const risk = worktreeRemoveRisk(target ? expandVars(target, vars) : null, ctx.cwd ?? root, ctx.probe);
+        if (risk) return { decision: "ask", reason: risk };
+        continue;
+      }
       if (sub === "stash" && ["drop", "clear"].includes(args[0])) return { decision: "ask", reason: `git stash ${args[0]} perde trabalho guardado` };
       continue;
     }

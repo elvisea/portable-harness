@@ -122,6 +122,7 @@ test("guard: commit e hooks", () => {
   assert.equal(bash("git reset --hard origin/develop").decision, "ask");
   assert.equal(bash("git branch -D feat/1").decision, "ask");
   assert.equal(bash("git branch -d feat/1"), null);
+  assert.equal(bash("git worktree remove --force /home/x/repo-12", { ...G, probe: () => ({ exists: true, dirty: true }) }).decision, "ask");
   assert.equal(bash("git checkout -- .").decision, "ask");
   assert.equal(bash("git restore --staged a.ts"), null);
 });
@@ -217,4 +218,22 @@ test("gates: projeto Next sem script de typecheck roda next typegen antes do tsc
   const tc = gates.find((g) => g.name === "typecheck");
   assert.equal(tc.display, "bunx --bun next typegen && bunx --bun tsc --noEmit -p tsconfig.json");
   assert.deepEqual(tc.steps.map((x) => x[2]), ["next", "tsc"]);
+});
+
+import { expandVars, lineVars, worktreeRemoveRisk } from "../plugins/flow/scripts/lib/guard.mjs";
+test("guard: worktree remove --force só pede confirmação com risco real", () => {
+  const clean = () => ({ exists: true, dirty: false, locked: false });
+  const dirty = () => ({ exists: true, dirty: true, locked: false });
+  const locked = () => ({ exists: true, dirty: false, locked: true });
+  // caso real do qa:release-check: caminho temporário numa variável da mesma linha
+  const line = 'W=/tmp/claude-1000/x/scratchpad/meu-app-release; git worktree remove --force "$W" && git worktree list';
+  assert.equal(evaluate("Bash", { command: line }, { ...G, probe: dirty }), null);
+  assert.equal(bash('W="$(mktemp -d)/sync"; git worktree add --detach "$W" origin/main; git worktree remove --force "$W"'), null);
+  assert.equal(bash("git worktree remove --force ../app-12", { ...G, probe: clean }), null);
+  assert.match(bash("git worktree remove --force ../app-12", { ...G, probe: dirty }).reason, /mudanças não commitadas/);
+  assert.match(bash("git worktree remove --force ../app-12", { ...G, probe: locked }).reason, /travado/);
+  assert.match(bash('git worktree remove --force "$OUTRO"').reason, /dinâmico/);
+  assert.equal(worktreeRemoveRisk("/nao/existe", "/", () => ({ exists: false })), null);
+  assert.deepEqual(lineVars('A=1 B="x y"; C=\'z\''), { A: "1", B: "x y", C: "z" });
+  assert.equal(expandVars("${A}/$B/$X", { A: "1", B: "2" }), "1/2/$X");
 });

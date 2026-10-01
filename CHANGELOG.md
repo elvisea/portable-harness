@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.2.2 · qa 0.1.2] — 2026-10-01
+
+### Corrigido
+- Guard: `git worktree remove --force` deixa de pedir confirmação quando é seguro — worktree temporário (`/tmp`, `mktemp`, scratchpad; inclusive via variável da mesma linha, ex.: `W=/tmp/…; … "$W"`) ou worktree sem mudanças e sem lock. Continua perguntando com mudanças não commitadas, lock de outra sessão ou caminho dinâmico não resolvível.
+- `qa:release-check`: limpeza usa o caminho literal do worktree (cada chamada do Bash é um shell novo).
+
 ## [CLI] — 2026-10-01
 
 ### Adicionado

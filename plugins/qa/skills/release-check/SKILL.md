@@ -30,6 +30,7 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
    W="$(mktemp -d)/$(basename "$MAIN")-release"
    git worktree add --detach "$W" origin/<integration>
    git -C "$W" log --oneline -1
+   echo "$W"                      # anote o caminho: a limpeza (passo 8) usa ele literal
    ```
 
    Copie para `$W` só o que o build exige e o `.worktreeinclude` lista (ex.: `.env.example` → `.env` com valores de teste). Nunca segredo de produção.
@@ -76,8 +77,10 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 
    ```bash
    docker rm -f "$T" 2>/dev/null; docker rmi "$T" 2>/dev/null
-   git -C "$MAIN" worktree remove --force "$W"
+   git -C "$MAIN" worktree remove --force /tmp/…/<repo>-release   # caminho LITERAL anotado no passo 1
    ```
+
+   Cada chamada do Bash é um shell novo: `$W` do passo 1 não existe mais aqui. Use o caminho **literal** que o passo 1 mostrou. Com ele, o hook do harness vê que o worktree é temporário e libera a remoção sem pedir confirmação.
 
 ## Relatório
 
