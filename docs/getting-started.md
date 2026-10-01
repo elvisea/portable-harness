@@ -48,8 +48,9 @@ harness init --profile next           # mostra o plano (perfis: default, next, n
 harness init --profile next --yes     # escreve os arquivos
 harness ci --yes                      # opcional: CI com os mesmos gates
 harness deps --yes                    # opcional: Dependabot (GitHub) / Renovate (Gitea)
+harness plugins --install             # instala no Claude Code os plugins declarados (veja o aviso abaixo)
 git add -A && git commit -m "chore(agents): adota o agent-harness"
-claude                                # na 1ª sessão, aceite instalar o marketplace e os plugins
+claude                                # reinicie a sessão se ela já estava aberta
 ```
 
 ---
@@ -84,6 +85,15 @@ Opção B, editando o arquivo. Crie ou complete o `.claude/settings.json`:
 ```
 
 Commite esse arquivo: quem clonar o projeto recebe o convite para instalar os mesmos plugins.
+
+> **Atenção: o convite nem sempre aparece.** O Claude Code só oferece instalar quando o marketplace é **desconhecido** na máquina. Se o `agent-harness` já foi usado em outro projeto seu, ele já é conhecido. Aí os plugins declarados no `.claude/settings.json` **ficam sem instalar, em silêncio**: a sessão abre normal, mas sem `/flow:*`. Para conferir e resolver:
+>
+> ```bash
+> harness plugins             # declarado × instalado × versão publicada
+> harness plugins --install   # instala, atualiza e habilita o que faltar
+> ```
+>
+> Sem o CLI: `claude plugin install <plugin>@agent-harness --scope project` para cada plugin, e `claude plugin list` para conferir. O `harness doctor` também mostra esse estado.
 
 Com só isso, você já tem `/flow:start`, `/flow:ship`, `pr-watch`, `qa:smoke`, os hooks de proteção e os comandos `forge`/`pm`/`gates`/`wt` dentro do Claude Code. Tudo o mais é detectado: GitHub ou Gitea pelo remote, npm/pnpm/yarn/bun pelo lockfile, gates pelos scripts do `package.json`.
 
@@ -139,7 +149,7 @@ Modelos em [`templates/harness/`](../templates/harness/).
 
 ## O que acontece quando você abre o Claude Code no projeto
 
-1. Na primeira vez, ele lê o `.claude/settings.json`, pergunta se você confia no projeto e oferece instalar o marketplace e os plugins.
+1. Na primeira vez, ele lê o `.claude/settings.json`, pergunta se você confia no projeto e, **se o marketplace for novo na máquina**, oferece instalar os plugins. Se não oferecer, rode `harness plugins --install` (veja o aviso no passo 1 do caminho manual).
 2. A cada sessão, o hook `session` coloca `forge`, `pm`, `gates` e `wt` no `PATH` e injeta uma linha de contexto (`agent-harness: forge=gitea repo=… pm=pnpm branch=…`).
 3. Antes de cada comando, o hook `guard` bloqueia o perigoso (push direto em `main`/`develop`, `--no-verify`, ler `.env`…) ou pede confirmação (`reset --hard`, `rm -rf` fora do projeto…).
 4. Ao encerrar um turno em que **arquivos de código foram alterados nesta sessão**, o hook `stop` roda `gates --fast` (typecheck) e devolve o erro ao agente para ele corrigir. Sessão só de leitura não dispara; ferramenta ausente (deps não instaladas) vira aviso.
@@ -147,7 +157,7 @@ Modelos em [`templates/harness/`](../templates/harness/).
 
 ## Atualizar
 
-- **Plugins:** cada plugin tem `version` no `plugin.json`. Quando o harness publica versão nova, rode `claude plugin marketplace update agent-harness` (ou `/plugin` → Marketplaces → update) e reinicie a sessão. Quem não atualiza continua na versão que tem.
+- **Plugins:** cada plugin tem `version` no `plugin.json`. Quem não atualiza continua na versão que tem. Para atualizar, rode `harness plugins --install` (atualiza o marketplace e os plugins desatualizados) ou `claude plugin marketplace update agent-harness` + `claude plugin update <plugin>@agent-harness --scope project`, e reinicie a sessão. O `harness plugins` mostra a versão instalada × a publicada.
 - **Arquivos gerados no projeto:** `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings.
 - **CLI local:** `git -C ~/projects/agent-harness pull`.
 
@@ -165,6 +175,7 @@ Modelos em [`templates/harness/`](../templates/harness/).
 
 - **O repo do harness é privado. Funciona?** Sim: o Claude Code clona com as suas credenciais git (as do `gh auth`). Quem não tiver acesso ao repo não recebe os plugins.
 - **E no Gitea?** O projeto pode estar no Gitea; o marketplace continua vindo do GitHub. O `forge` detecta o Gitea pelo remote e usa o token do `tea` ou `GITEA_TOKEN`.
+- **Abri o Claude e não apareceu nenhum `/flow:*`.** Os plugins não estão instalados para este projeto: `harness plugins --install` e reinicie a sessão.
 - **Preciso do `.harness/config.json`?** Não. Sem ele, tudo é detectado. O `harness doctor` mostra o que foi detectado.
 - **Onde ficam os plugins baixados?** Em `~/.claude/plugins/cache/agent-harness/…`. Não edite lá: edite no repo do harness e publique.
 - **Testar uma mudança no harness sem publicar?** `claude --plugin-dir ~/projects/agent-harness/plugins/flow` (repita para cada plugin).

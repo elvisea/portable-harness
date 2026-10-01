@@ -101,3 +101,30 @@ test("deps: renovate para Gitea", () => {
   assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
   assert.match(r.schedule[0], / 2$/);
 });
+
+import { classify, cmpVersion, fixCommands } from "../cli/lib/plugins.mjs";
+test("plugins: declarado × instalado × publicado", () => {
+  assert.ok(cmpVersion("0.2.1", "0.2.0") > 0);
+  assert.equal(cmpVersion("1.0.0", "1.0.0"), 0);
+  const items = classify({
+    declared: { "flow@agent-harness": true, "qa@agent-harness": true, "sdd@agent-harness": true, "x@outro": true, "off@agent-harness": false },
+    installed: [
+      { id: "flow@agent-harness", version: "0.2.0", scope: "project", enabled: true, projectPath: "/p" },
+      { id: "flow@agent-harness", version: "0.2.1", scope: "project", enabled: true, projectPath: "/outro-projeto" },
+      { id: "qa@agent-harness", version: "0.1.1", scope: "user", enabled: true },
+    ],
+    known: ["agent-harness"],
+    published: { "agent-harness": { flow: "0.2.1", qa: "0.1.1", sdd: "0.1.0" } },
+    roots: ["/p"],
+  });
+  const by = Object.fromEntries(items.map((i) => [i.id, i.state]));
+  assert.deepEqual(by, { "flow@agent-harness": "outdated", "qa@agent-harness": "ok", "sdd@agent-harness": "missing", "x@outro": "no-marketplace" });
+  const cmds = fixCommands({ items, marketplaces: { outro: { source: { source: "github", repo: "org/outro" } } } }).map((c) => c.join(" "));
+  assert.deepEqual(cmds, [
+    "claude plugin marketplace update agent-harness",
+    "claude plugin marketplace add org/outro --scope project",
+    "claude plugin update flow@agent-harness --scope project",
+    "claude plugin install sdd@agent-harness --scope project",
+    "claude plugin install x@outro --scope project",
+  ]);
+});

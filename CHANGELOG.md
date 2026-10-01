@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-01
+
+### Adicionado
+- `harness plugins [--install]`: compara plugins declarados no `.claude/settings.json` × instalados × versão publicada; instala, atualiza e habilita o que faltar, sem sujar o git (preserva o settings quando só muda a ordem das chaves).
+- `harness doctor` mostra o estado de cada plugin declarado; `harness init --yes` indica o próximo passo.
+
+### Motivo
+- Com o marketplace já conhecido na máquina, o Claude Code não oferece instalar os plugins de um projeto novo, e eles ficavam sem instalar em silêncio (aconteceu no meu-app e nos netyield).
+
 ## [flow 0.2.1] — 2026-10-01
 
 ### Corrigido

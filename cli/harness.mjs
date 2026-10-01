@@ -10,6 +10,7 @@ import { giteaToken } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
+import { describe as describePlugin, fixCommands, pluginStatus } from "./lib/plugins.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
@@ -28,6 +29,8 @@ const HELP = `harness — agent-harness no projeto atual
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (GitHub) ou renovate.json (Gitea) com a política
                              central de dependências; ajustes em .harness/config.json → deps
+  harness plugins [--install] estado dos plugins declarados × instalados; --install instala, atualiza
+                             e habilita o que faltar (escopo project)
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
 
@@ -215,6 +218,7 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put(".claude/settings.json", fmtJson(mergeSettings(readJson(settingsPath, {}), profile)));
 
   plan.apply(Boolean(a.yes));
+  if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
 function cmdCi() {
@@ -268,6 +272,33 @@ function cmdDeps() {
   }
 }
 
+function cmdPlugins() {
+  const ctx = loadContext();
+  const st = pluginStatus(ctx.root, ctx.mainRoot);
+  if (!st.available) fail(st.reason);
+  if (!st.items.length) return print("nenhum plugin declarado em .claude/settings.json (rode harness init)");
+  for (const i of st.items) process.stdout.write(`${i.state === "ok" ? "✓" : "✗"} ${i.id} — ${describePlugin(i)}\n`);
+  const cmds = fixCommands(st);
+  if (!cmds.length) return print("\ntudo instalado e atualizado");
+  if (!a.install) return print(`\npara resolver (ou rode harness plugins --install):\n${cmds.map((c) => "  " + c.join(" ")).join("\n")}`);
+  // O `claude plugin install --scope project` regrava o .claude/settings.json (muda a ordem das chaves).
+  // Se o conteúdo for o mesmo, devolve o arquivo original para não sujar o git.
+  const settingsPath = join(ctx.root, ".claude/settings.json");
+  const before = existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null;
+  for (const c of cmds) {
+    process.stdout.write(`$ ${c.join(" ")}\n`);
+    const r = run(c[0], c.slice(1), { cwd: ctx.root, inherit: true, timeout: 180_000 });
+    if (r.code !== 0) fail(`falhou: ${c.join(" ")}`);
+  }
+  if (before !== null && existsSync(settingsPath)) {
+    const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+    const same = JSON.stringify(sorted(JSON.parse(before))) === JSON.stringify(sorted(JSON.parse(readFileSync(settingsPath, "utf8"))));
+    if (same) writeFileSync(settingsPath, before);
+    else process.stdout.write("aviso: .claude/settings.json mudou de conteúdo; revise com git diff\n");
+  }
+  print("\nfeito. Reinicie a sessão do Claude Code para carregar os plugins.");
+}
+
 function cmdDoctor() {
   const checks = [];
   const ok = (name, pass, detail = "") => checks.push({ name, pass, detail });
@@ -306,6 +337,12 @@ function cmdDoctor() {
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  const ps = pluginStatus(ctx.root, ctx.mainRoot);
+  if (!ps.available) ok("plugins instalados", false, ps.reason);
+  else {
+    for (const i of ps.items) ok(`plugin ${i.id}`, i.state === "ok", describePlugin(i));
+    if (ps.items.some((i) => i.state !== "ok")) ok("como resolver", false, "harness plugins --install (ou os comandos de `harness plugins`)");
+  }
   if (ctx.pm.name) {
     const { gates, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
@@ -354,7 +391,7 @@ function isSymlink(p) {
   }
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, plugins: cmdPlugins, "install-bin": cmdInstallBin };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

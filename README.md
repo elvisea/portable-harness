@@ -18,7 +18,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness && ~/projects/agent-harness/bin/harness install-bin
-cd ~/projects/meu-app && harness doctor && harness init --profile next --yes
+cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && harness plugins --install
 ```
 
 **Começando:** [docs/getting-started.md](docs/getting-started.md) explica como as peças se encaixam e como adotar num projeto novo, com o CLI ou 100% à mão. Para migrar um projeto que já tem commands próprios: [docs/adoption.md](docs/adoption.md).

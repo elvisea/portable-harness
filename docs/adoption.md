@@ -29,7 +29,7 @@ Depois:
    - `db.perWorktree`;
    - `stack.reference`;
    - `gates.extra`.
-4. Rode `harness doctor` até ficar verde e `gates` para conferir.
+4. Rode `harness plugins --install` (o Claude Code não oferece a instalação se o marketplace já for conhecido na máquina), depois `harness doctor` até ficar verde e `gates` para conferir.
 5. Commit `chore(agents): adota agent-harness` num PR (`/flow:ship`).
 
 ### O que remover do projeto
