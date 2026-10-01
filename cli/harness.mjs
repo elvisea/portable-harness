@@ -29,7 +29,8 @@ const HELP = `harness — agent-harness no projeto atual
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (GitHub) ou renovate.json (Gitea) com a política
                              central de dependências; ajustes em .harness/config.json → deps
-  harness plugins [--install] estado dos plugins declarados × instalados; --install instala, atualiza
+  harness plugins [--install] [--offline]
+                             estado dos plugins declarados × instalados × publicados; --install instala, atualiza
                              e habilita o que faltar (escopo project)
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
@@ -272,8 +273,17 @@ function cmdDeps() {
   }
 }
 
+/** Atualiza o cache dos marketplaces declarados no projeto, para comparar com a versão publicada de verdade. */
+function refreshMarketplaces(root) {
+  const settings = readJson(join(root, ".claude/settings.json"), {});
+  for (const name of Object.keys(settings.extraKnownMarketplaces ?? {})) {
+    run("claude", ["plugin", "marketplace", "update", name], { cwd: root, timeout: 120_000 });
+  }
+}
+
 function cmdPlugins() {
   const ctx = loadContext();
+  if (!a.offline) refreshMarketplaces(ctx.root);
   const st = pluginStatus(ctx.root, ctx.mainRoot);
   if (!st.available) fail(st.reason);
   if (!st.items.length) return print("nenhum plugin declarado em .claude/settings.json (rode harness init)");
@@ -337,6 +347,7 @@ function cmdDoctor() {
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  if (!a.offline) refreshMarketplaces(ctx.root);
   const ps = pluginStatus(ctx.root, ctx.mainRoot);
   if (!ps.available) ok("plugins instalados", false, ps.reason);
   else {
