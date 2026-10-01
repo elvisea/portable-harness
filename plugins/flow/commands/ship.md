@@ -40,6 +40,7 @@ Orquestra os commands do plugin **em sequência**. Em cada etapa, **abra o comma
 | Feature com critérios de aceite | 1 → 2 → 3 … 10        |
 | Código pronto, falta fechar   | 4 → 5 → 6 → 8 → 9 → 10  |
 | PR aberto com CI falhando     | 9 → 10                  |
+| Lote de sub-issues de um épico | `/flow:epic` (sub-PRs sem CI + um PR final) |
 
 ## Regras
 

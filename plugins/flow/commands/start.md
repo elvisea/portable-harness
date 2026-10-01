@@ -35,7 +35,7 @@ Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 
 | Trabalho normal             | `origin/<integration>` (ex.: `develop`)     | `<integration>`                                 |
 | Repo só com `main`          | `origin/<production>`                       | `<production>`                                  |
 | Correção urgente (hotfix)   | `origin/<production>`                       | `<production>`, depois sincroniza a integração  |
-| Subissue de épico           | `origin/<epicPrefix><nº>`                   | `<epicPrefix><nº>`                              |
+| Subissue de épico (`/flow:epic`) | `origin/<epicPrefix><nº>`              | `<epicPrefix><nº>`                              |
 
 Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada.
 

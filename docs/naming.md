@@ -23,6 +23,7 @@
 | `infra-review`, `infra-reviewer` | `/infra:review`, agente `infra-reviewer` | — |
 | `scaffold-module`, `scaffold-feature` | `stack:scaffold` | Um só, lê o módulo de referência da config |
 | `merge-aerobi` (global) | `/flow:merge` + perfil `aerobi` | O específico vira config do overlay |
+| Estratégia de épico (AGENTS.md da aerobi-web) | `/flow:epic` | Serve para qualquer projeto com CI limitada ou runner de pouca capacidade |
 
 ## Descrições de skill
 

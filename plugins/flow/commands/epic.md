@@ -1,0 +1,57 @@
+---
+description: Integra um lote de sub-issues de um épico numa branch epic/<nº> — sub-PRs sem CI (gates locais como rede) e um único PR final para a integração, com uma CI e um deploy.
+argument-hint: "<nº do épico> [abrir | sub <nº-issue> | fechar]"
+---
+
+# Épico (epic branch + sub-PRs)
+
+Concentra num **único PR final** a CI e o deploy de um lote de sub-issues do mesmo épico.
+
+## Quando usar
+
+- Várias sub-issues do mesmo épico que só fazem sentido juntas (refatoração em camadas, migração, feature grande quebrada em partes).
+- Minutos de CI limitados (cota do GitHub Actions) ou runner com pouca capacidade (Gitea com `capacity: 1`, jobs em fila).
+- Cada merge na integração dispara deploy de staging e você não quer N deploys intermediários.
+
+**Não use** para trabalho avulso ou com poucas issues independentes. Nesse caso, use o fluxo normal (`/flow:ship`).
+
+## Como funciona
+
+A CI só dispara em PR cuja base é a integração ou a produção (`on.pull_request.branches`, como no CI gerado pelo `harness ci`). Por isso, sub-PRs com base em `epic/<nº>` **não rodam CI nem deploy**. A rede de qualidade deles é o `gates` local, mais o review.
+
+> Confira o workflow do projeto: se ele dispara em `pull_request` sem filtro de branch, os sub-PRs também rodam CI. A estratégia continua valendo para agrupar o trabalho e o deploy, mas não economiza minutos.
+
+## Abrir
+
+```bash
+git fetch origin <integration>
+git switch -c epic/<nº> origin/<integration> && git push -u origin epic/<nº>
+```
+
+O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/`). Registre na issue do épico a lista de sub-issues e a ordem planejada.
+
+## Cada sub-issue
+
+1. Worktree a partir da epic branch, nunca da integração: `wt new <nº-sub> --type <tipo> --from origin/epic/<nº>`.
+2. Implementação e **`gates` completo local**. Não há CI neste PR: os gates locais **são** o gate.
+3. Review local: `/flow:review` ou o agente `code-reviewer`.
+4. PR com base na epic branch: `forge pr create --base epic/<nº> …`, com `Closes #<nº-sub>` no corpo.
+5. Merge na epic branch: `/flow:merge`. **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
+6. Antes da próxima sub-issue: `git fetch origin epic/<nº>`. O próximo worktree parte da epic atualizada.
+
+A issue da sub-PR **não** fecha nesse merge. O auto-close de GitHub e Gitea só dispara na branch padrão.
+
+## Fechar
+
+1. Traga a integração para dentro da epic (`git merge origin/<integration>`) e rode `gates`.
+2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso.
+3. Esse PR roda a CI: use o `pr-watch` normalmente.
+4. Mescle com `/flow:merge`. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
+5. Feche à mão o que ficou de fora (`forge pr refs <N>` lista o que o PR fecha), conferindo o estado antes.
+
+## Regras
+
+- Nunca pule o `gates` local nos sub-PRs. Até o PR final, ele é a única rede.
+- Mudança de workflow (`.github/workflows`, `.gitea/workflows`) só passa a valer quando chega na integração.
+- Sub-issues paralelas tocando os mesmos arquivos (rotas, módulo raiz, índice) geram conflito. Ordene a sequência ou serialize esses pontos.
+- Épico parado por muito tempo: traga a integração para a epic com frequência, para o PR final não virar um merge gigante.
