@@ -47,3 +47,26 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 ## CI
 
 `harness ci` gera o workflow com o setup certo para cada gerenciador: `actions/setup-node` com cache, `pnpm/action-setup`, `corepack enable` (yarn) ou `oven-sh/setup-bun`. Ele usa os mesmos comandos do `gates` local, então "verde local = verde na CI".
+
+## Bots de dependências
+
+A estratégia é uma só para todos os projetos: a política está em `plugins/qa/skills/deps-update/references/policy.md` e a triagem é feita pela skill `qa:deps-update`. O arquivo de configuração do bot é **gerado**, nunca editado à mão:
+
+```bash
+harness deps            # plano: .github/dependabot.yml (GitHub) ou renovate.json (Gitea)
+harness deps --yes      # aplica
+```
+
+| Decisão (padrão) | Onde ajustar (`.harness/config.json` → `deps`) |
+| --- | --- |
+| Dependabot no GitHub, Renovate no Gitea | `bot` |
+| Semanal, segunda | `day` |
+| Espera de 7 dias após publicação (supply-chain) | `cooldownDays` |
+| Patch e minor agrupados; prettier fora do grupo | `ownPr` |
+| Major nunca pelo bot; `@types/node` ignorado | `ignoreMajors: [{ name, reason, issue }]` |
+| Limite de PRs abertos | `limits.packages`, `limits.actions` |
+
+- Os `ignore` de um repo (majors em migração) vão em `deps.ignoreMajors`, cada um com motivo e issue. Se o arquivo atual tiver `ignore` que a config não tem, o `harness deps` avisa e **não aplica** sem `--force`.
+- **Renovate no Gitea** precisa de um runner do Renovate (por exemplo, um workflow agendado no próprio Gitea Actions com `renovate/renovate` e um token de bot). Sem isso, use o modo manual do `qa:deps-update`.
+- Organização com decisões próprias (ex.: Aerobi): coloque os valores no perfil do overlay (`config.deps`). Tudo o que for texto de política fica em `.harness/deps-policy.md`.
+

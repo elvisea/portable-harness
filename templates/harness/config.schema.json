@@ -262,6 +262,81 @@
           "default": false
         }
       }
+    },
+    "deps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bot de dependências gerado por `harness deps` (política em plugins/qa/skills/deps-update/references/policy.md).",
+      "properties": {
+        "bot": {
+          "enum": [
+            "dependabot",
+            "renovate",
+            null
+          ]
+        },
+        "day": {
+          "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+          ]
+        },
+        "cooldownDays": {
+          "type": "integer",
+          "default": 7
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "packages": {
+              "type": "integer"
+            },
+            "actions": {
+              "type": "integer"
+            }
+          }
+        },
+        "ownPr": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Pacotes fora do grupo patch-minor (PR próprio), ex.: prettier."
+        },
+        "ignoreMajors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "reason"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "issue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "directory": {
+          "type": "string",
+          "default": "/"
+        }
+      }
     }
   }
 }

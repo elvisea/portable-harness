@@ -78,3 +78,26 @@ test("ci: workflow por forge e gerenciador", () => {
   assert.match(gt, /group: ci-\$\{\{ gitea\.ref \}\}/);
   assert.match(gt, /branches: \[main\]/);
 });
+
+import { renderDependabot, renderRenovate } from "../cli/lib/deps.mjs";
+test("deps: dependabot com a política central e overrides", () => {
+  const y = renderDependabot({ deps: { ignoreMajors: [{ name: "next", reason: "migração 16", issue: "#9" }] }, pm: "pnpm", target: "develop", hasActions: true });
+  assert.match(y, /package-ecosystem: 'npm'/);
+  assert.match(y, /target-branch: 'develop'/);
+  assert.match(y, /default-days: 7/);
+  assert.match(y, /exclude-patterns:\n {10}- 'prettier'/);
+  assert.match(y, /# next: migração 16 \(#9\)/);
+  assert.doesNotMatch(y, /@types\/node/); // override substitui a lista
+  assert.match(y, /package-ecosystem: 'github-actions'/);
+  assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: 'bun'/);
+});
+test("deps: renovate para Gitea", () => {
+  const r = JSON.parse(renderRenovate({ deps: { day: "tuesday" }, target: "develop", forge: "gitea" }));
+  assert.deepEqual(r.baseBranches, ["develop"]);
+  assert.equal(r.minimumReleaseAge, "7 days");
+  assert.equal(r.automerge, false);
+  assert.ok(r["github-actions"].managerFilePatterns[0].includes(".gitea"));
+  assert.ok(r.packageRules.some((p) => p.matchUpdateTypes.includes("major") && p.dependencyDashboardApproval));
+  assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
+  assert.match(r.schedule[0], / 2$/);
+});

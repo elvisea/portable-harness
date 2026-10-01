@@ -4,38 +4,36 @@ O núcleo (`elvisea/agent-harness`) é genérico. O que é de uma organização 
 
 ## Estrutura do overlay (ex.: `atzaero/aerobi-standards`)
 
+O overlay guarda **só decisões da organização**. Tudo o que é genérico vem do núcleo.
+
 ```
 aerobi-standards/
-  .claude-plugin/marketplace.json      # marketplace "aerobi" com o plugin "aerobi"
-  plugins/aerobi/
-    .claude-plugin/plugin.json
-    skills/deps-policy/SKILL.md        # política de dependências da Aerobi (estende qa:deps-update)
-    commands/epic.md                   # fluxo de epic branch (subissues → epic/<nº>)
-    references/…                       # POLITICA.md, PLAYBOOK.md, MIGRACAO-DE-MAJOR.md
-  harness-profile.json                 # perfil para `harness init --profile ../aerobi-standards/harness-profile.json`
-  shared/.github/actions/…             # composites que PRECISAM morar no repo (o GitHub exige o caminho)
-  scripts/sync.sh                      # continua, só para os arquivos que precisam de cópia física
+  harness-profile.json            # perfil para `harness init --profile ../aerobi-standards/harness-profile.json`
+  shared/.harness/deps-policy.md  # decisões da org sobre dependências (vence a política central onde divergir)
+  shared/.github/actions/…        # composites que PRECISAM morar no repo (o GitHub exige o caminho)
+  shared-files.txt + scripts/sync.sh   # copiam só esses arquivos físicos para os repos
 ```
+
+Um overlay **só precisa de plugin próprio** se tiver um command ou uma skill que não faça sentido no núcleo. Hoje a Aerobi não tem nenhum: o épico virou `/flow:epic` e a triagem do Dependabot virou `qa:deps-update` + `harness deps`.
 
 ### `harness-profile.json`
 
 ```json
 {
-  "marketplaces": {
-    "agent-harness": { "source": "github", "repo": "atzaero/agent-harness" },
-    "aerobi": { "source": "github", "repo": "atzaero/aerobi-standards" }
-  },
-  "plugins": ["sdd", "stack", "aerobi@aerobi"],
+  "marketplaces": { "agent-harness": { "source": "github", "repo": "atzaero/agent-harness" } },
+  "plugins": ["sdd", "stack"],
   "config": {
     "board": { "type": "github-project", "owner": "atzaero", "number": 2 },
-    "branches": { "integration": "develop", "production": "main", "epicPrefix": "epic/" }
+    "branches": { "integration": "develop", "production": "main", "epicPrefix": "epic/" },
+    "deps": { "day": "monday", "cooldownDays": 7 }
   },
-  "agentsNotes": "### Aerobi\n- Issues sempre qualificadas (`atzaero/aerobi#123`).\n- Dependências: política em `aerobi:deps-policy`."
+  "agentsNotes": "### Aerobi …"
 }
 ```
 
 - O marketplace do núcleo continua com o nome `agent-harness`, mas aponta para o **espelho** `atzaero/agent-harness`. Os ids dos plugins (`flow@agent-harness`) são os mesmos em todos os projetos.
 - `forge pr create` adiciona o PR ao board `atzaero #2` sozinho. O bloco "Contexto atzaero" deixa de ser copiado em cada command.
+- Os `ignore` de majors de cada repo ficam no `.harness/config.json` dele (`deps.ignoreMajors`). O `harness deps` gera o `dependabot.yml` e avisa se for perder algum `ignore` atual.
 
 ## Espelho `elvisea/agent-harness` → `atzaero/agent-harness`
 

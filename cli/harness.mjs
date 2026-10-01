@@ -9,6 +9,7 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { giteaToken } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
+import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
@@ -24,6 +25,9 @@ const HELP = `harness — agent-harness no projeto atual
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
   harness ci [--yes]         gera .github/workflows/ci.yml ou .gitea/workflows/ci.yml com os gates do projeto
+  harness deps [--bot dependabot|renovate] [--yes]
+                             gera .github/dependabot.yml (GitHub) ou renovate.json (Gitea) com a política
+                             central de dependências; ajustes em .harness/config.json → deps
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
 
@@ -227,6 +231,43 @@ function cmdCi() {
   plan.apply(Boolean(a.yes));
 }
 
+function cmdDeps() {
+  const ctx = loadContext();
+  if (!ctx.pm.name) fail("sem package.json: nada para o bot de dependências");
+  const deps = ctx.config.deps ?? {};
+  const bot = a.bot ?? deps.bot ?? (ctx.forge === "gitea" ? "renovate" : "dependabot");
+  if (bot === "dependabot" && ctx.forge !== "github") fail("Dependabot só existe no GitHub; use --bot renovate");
+  const target = ctx.config.branches.integration ?? ctx.config.branches.production;
+  const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
+  const content = bot === "renovate"
+    ? renderRenovate({ deps, target, forge: ctx.forge })
+    : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions });
+  // Não perder decisões do arquivo atual: ignores e ecossistemas que a config ainda não tem.
+  const cur = join(ctx.root, depsPath(bot));
+  if (existsSync(cur)) {
+    const old = readFileSync(cur, "utf8");
+    const names = (txt) => new Set([...txt.matchAll(/(?:dependency-name|matchPackageNames)["']?\s*[:=]\s*\[?\s*["']?([^"'\s,\]]+)/g)].map((m) => m[1]));
+    const ecos = (txt) => new Set([...txt.matchAll(/package-ecosystem:\s*["']?([\w-]+)/g)].map((m) => m[1]));
+    const lostNames = [...names(old)].filter((n) => !names(content).has(n));
+    const lostEcos = [...ecos(old)].filter((e) => !ecos(content).has(e));
+    if (lostNames.length || lostEcos.length) {
+      process.stderr.write(
+        `aviso: o ${depsPath(bot)} atual tem itens que a config não gera:` +
+          (lostNames.length ? `\n  ignores: ${lostNames.join(", ")} → adicione em deps.ignoreMajors (com motivo e issue)` : "") +
+          (lostEcos.length ? `\n  ecossistemas: ${lostEcos.join(", ")}` : "") +
+          "\n  Revise antes de usar --yes.\n",
+      );
+      if (a.yes && !a.force) fail("abortado para não perder configuração; ajuste .harness/config.json → deps ou use --force");
+    }
+  }
+  const plan = new Plan(ctx.root);
+  plan.put(depsPath(bot), content);
+  plan.apply(Boolean(a.yes));
+  if (bot === "renovate" && ctx.forge === "gitea") {
+    print("\nRenovate no Gitea precisa de um runner do Renovate (self-hosted) com token do bot; veja docs/package-managers.md § Bots.");
+  }
+}
+
 function cmdDoctor() {
   const checks = [];
   const ok = (name, pass, detail = "") => checks.push({ name, pass, detail });
@@ -313,7 +354,7 @@ function isSymlink(p) {
   }
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, "install-bin": cmdInstallBin };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

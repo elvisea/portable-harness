@@ -49,11 +49,12 @@ Só reavalie quando **todos** valerem:
 
 ## Versão do gerenciador
 
-O bot pode gerar o lockfile com uma versão do gerenciador diferente da do projeto. Quem se alinha é o projeto:
+O bot pode gerar o lockfile com uma versão do gerenciador diferente da do projeto. **O Dependabot usa o npm da imagem dele** (o `ARG NPM_VERSION` do [Dockerfile do dependabot-core](https://github.com/dependabot/dependabot-core/blob/main/npm_and_yarn/Dockerfile)), não o `packageManager` do projeto. Com outra versão no CI, cada PR do bot quebra a checagem de lockfile (campos como `libc` somem ou aparecem) ou o `npm ci` ("Missing: … from lock file"). Quem se alinha é o projeto:
 
 - `package.json` com `"packageManager": "<pm>@<versão>"` (e `engines` coerente);
 - CI e Dockerfile instalam essa versão (via `corepack` ou instalação explícita) antes da instalação congelada;
 - devs: `corepack enable` ou instalação da mesma versão; `<pm> -v` tem que bater com o `packageManager`.
+- npm 10 → 11: o `npm install -g npm@11…` feito pelo próprio npm 10 pode falhar no meio com `Cannot find module 'promise-retry'`. Contorno: `npx -y npm@<versão> install -g npm@<versão>`.
 
 Quando o bot trocar de versão e os PRs dele voltarem a divergir no lockfile, um PR `chore(ci)` sobe o `packageManager` e regenera o lockfile.
 

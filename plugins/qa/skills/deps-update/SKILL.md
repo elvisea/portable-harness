@@ -11,6 +11,7 @@ A política e a árvore de decisão estão nas referências. **Leia o playbook a
 - Política genérica: [references/policy.md](references/policy.md).
 - Árvore de decisão e receitas: [references/playbook.md](references/playbook.md).
 - Migração de major: [references/major-migration.md](references/major-migration.md).
+- Configuração do bot: **gerada** com `harness deps` a partir de `.harness/config.json` → `deps`. Para mudar cooldown, grupos ou `ignore`, altere a config e gere de novo. Nunca edite o `dependabot.yml`/`renovate.json` à mão.
 
 **Overlay do projeto:** se existir `.harness/deps-policy.md` (ou `docs/dependencias/POLITICA.md` / `PLAYBOOK.md`), ele **sobrescreve** a política genérica onde divergir (cadência, épico de majors, board, regras de lockfile, repos irmãos que atualizam juntos). Leia antes de tudo.
 
