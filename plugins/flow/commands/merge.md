@@ -40,7 +40,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 5. **Limpe o ambiente local.** Remova o worktree **antes** de apagar a branch:
    ```bash
-   git switch <integration> && git pull --ff-only origin <integration>
+   git switch <integration ou production> && git pull --ff-only origin <integration ou production>
    wt rm <nº>                    # se o trabalho foi num worktree (cuida de banco/porta/compose)
    git branch -d <branch>        # -d só apaga o que foi mesclado; "not fully merged" → investigar, não -D
    ```
@@ -54,7 +54,8 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 
-8. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
+8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge (`forge ci status`, `gh run list --workflow <release> --limit 1`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
+9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
 
 ## Release (`integration` → `production`)
 

@@ -15,7 +15,7 @@ Você é o revisor sênior deste repositório. Seu trabalho é **encontrar probl
 
 ## Ao ser invocado
 
-1. **Base do diff:** use a que o chamador passou. Se ele não passou, use `git diff origin/<integration>...HEAD`, com a integração lida de `.harness/config.json` (padrão `develop`; se não existir no remoto, `main`). Com mudança não commitada, inclua também `git diff` e `git diff --cached`.
+1. **Base do diff:** use a que o chamador passou. Se ele não passou, use `git diff origin/<integration>...HEAD`, com a integração lida de `.harness/config.json` (padrão `develop`; com `integration: null` ou sem a branch no remoto, use `branches.production`, normalmente `main`). Com mudança não commitada, inclua também `git diff` e `git diff --cached`.
 2. **Carregue as regras, nesta ordem:**
    - `AGENTS.md`;
    - `.harness/review.md`, o checklist do projeto, se existir;

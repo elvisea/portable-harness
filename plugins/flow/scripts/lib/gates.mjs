@@ -5,13 +5,14 @@ import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
 export const CANDIDATES = {
+  security: ["security:check", "audit:check"],
   format: ["format:check", "prettier:check", "fmt:check", "check:format"],
   lint: ["lint:check", "lint"],
   typecheck: ["typecheck", "type-check", "types", "tsc", "check:types"],
   test: ["test:unit", "test"],
   build: ["build"],
 };
-export const ORDER = ["format", "lint", "typecheck", "test", "build"];
+export const ORDER = ["security", "format", "lint", "typecheck", "test", "build"];
 
 const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;

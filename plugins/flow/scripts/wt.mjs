@@ -57,7 +57,10 @@ async function cmdNew() {
   const explicit = arg.includes("/");
   const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? "feat", arg];
   const branch = explicit ? arg : cfg.branches.pattern.replace("{type}", type).replace("{issue}", id).replace("{slug}", slugify(a.slug ?? "", 30).replaceAll("_", "-")).replace(/-$/, "");
-  const baseBranch = a.hotfix ? cfg.branches.production : (cfg.branches.integration ?? cfg.branches.production);
+  // Repo de branch única sem config: se a integração não existe no remoto, usa a produção.
+  const hasRemote = (b) => b && git(["rev-parse", "--verify", "--quiet", `refs/remotes/${cfg.remote}/${b}`]).code === 0;
+  const integration = hasRemote(cfg.branches.integration) ? cfg.branches.integration : null;
+  const baseBranch = a.hotfix ? cfg.branches.production : (integration ?? cfg.branches.production);
   const from = a.from ?? `${cfg.remote}/${baseBranch}`;
   const path = resolve(dirname(ctx.mainRoot), `${ctx.repoDirName}-${slugify(id)}`);
   if (existsSync(path)) fail(`${path} já existe (wt ls)`);

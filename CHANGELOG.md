@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.5.0 · qa 0.1.4] — 2026-10-01
+
+Achados da auditoria da migração do aerobi-notifier.
+
+### Adicionado
+- Gate `security` (script `security:check`/`audit:check`, quando existir), primeiro da ordem, como o job Security da CI.
+- `/flow:merge`: em repo de branch única, acompanha o release/deploy do merge e roda o health check documentado.
+- `/flow:pr`: segue o `.github/pull_request_template.md` do repo quando existir.
+
+### Corrigido
+- `harness init/sync`: `branches.integration: null` virava `develop` no bloco do AGENTS.md; perfil não impõe integração que não existe no remoto; notas do perfil ficam dentro dos marcadores (antes duplicavam a cada sync).
+- `pr-watch`: rerun só com OK do usuário. `review`/`code-reviewer`/`merge`: base = produção quando não há integração. `commit`: tabela de versões do `.harness/scopes.md` vence.
+- `qa:deps-update`: target-branch comparado com a produção em repo de branch única; vários majors num PR só; major de action não é fechado sem o usuário decidir; `forge pr close` no playbook.
+
 ## [flow 0.4.1] — 2026-10-01
 
 ### Adicionado

@@ -24,6 +24,8 @@ argument-hint: "[base; padrão: branch de integração]"
 
 ## Descrição
 
+Se o repo tem `.github/pull_request_template.md` (ou `.gitea/pull_request_template.md`), **siga o template do repo** e preencha as seções dele com o conteúdo abaixo. Sem template, use este:
+
 O título segue o formato de um Conventional Commit: `tipo(escopo): descrição`.
 
 ```markdown

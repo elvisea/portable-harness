@@ -16,7 +16,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
 
 ## Workflow
 
-1. **Colete o diff:** `git diff origin/<base>...HEAD`, mais `git diff` e `git diff --cached` se houver mudança não commitada. A base vem de `$ARGUMENTS` ou de `branches.integration`.
+1. **Colete o diff:** `git diff origin/<base>...HEAD`, mais `git diff` e `git diff --cached` se houver mudança não commitada. A base vem de `$ARGUMENTS` ou de `branches.integration`; com `integration: null` (repo de branch única), use `branches.production`.
 2. **Mapeie o risco** dos arquivos tocados, do maior para o menor: entrada de usuário e auth, dados e migrations, regras de negócio, UI, infra e CI, documentação.
 3. **Aplique os checklists.** Categoria que não se aplica fica como "NA".
 4. **Reporte** com `arquivo:linha`, severidade e correção sugerida.

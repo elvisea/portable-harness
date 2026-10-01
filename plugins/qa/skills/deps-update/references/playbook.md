@@ -18,7 +18,7 @@ As regras e o porquê estão na [política](policy.md). Overlay do projeto (`.ha
 | 3   | Patch/minor com CI vermelho em tipos, lint, format, teste ou build       | **Não mesclar.** Descobrir o pacote culpado (corpo do PR + log). Conserto pequeno: commit no PR. Senão: fechar, issue `fix(deps): <pacote> X.Y quebra <o quê>` e `ignore` da versão. |
 | 4   | Formatador sozinho, CI vermelho em format/lint                           | Esperado: a versão nova reformata. No PR, rodar o script de format (ou `lint --fix`), commitar o reformat, esperar o verde e mesclar.                                       |
 | 5   | **Major** de pacote                                                      | Fechar com o comentário padrão. `ignore` de major na config do bot com o nº da issue. Criar (ou reaproveitar) a issue de migração. Ver [major-migration.md](major-migration.md). |
-| 6   | **Major** de action de CI                                                | Ler o changelog. Fechar o PR e abrir PR manual `chore(ci)` (em cada repo que compartilha as actions, na mesma leva).                                                        |
+| 6   | **Major** de action de CI                                                | Ler o changelog e procurar quebras. **Não feche sozinho:** proponha ao usuário o PR manual `chore(ci)` (em cada repo que compartilha as actions, na mesma leva) e deixe-o decidir quando fazer. |
 | 7   | Alerta de segurança alto/crítico                                         | Mesmo dia. Com PR do bot, casos 1–3. Sem PR: bump manual `fix(deps)` do pacote; se for transitivo, `overrides` (npm/bun), `pnpm.overrides` ou `resolutions` (yarn).          |
 | 8   | PR com conflito ou desatualizado                                         | Dependabot: comentar `@dependabot rebase`. Renovate: marcar a caixa de rebase no PR. Se já houve commit manual, o bot não mexe mais: resolver à mão ou fechar e recriar.      |
 | 9   | Migração de major concluída                                              | O PR da migração **remove a própria linha de `ignore`** e fecha a issue.                                                                                                     |
@@ -66,7 +66,7 @@ Fechado na triagem de dependências: é um major e exige migração, não um mer
 - `ignore` de major adicionado na config do bot (sai no PR da migração).
 ```
 
-Fechar PR: o `forge` ainda não tem `pr close`. Use `gh pr close <N> --comment "…"` no GitHub ou, no Gitea, `forge pr comment <N>` seguido de `PATCH /api/v1/repos/{owner}/{repo}/pulls/<N>` com `{"state":"closed"}`.
+Fechar PR: `forge pr close <N> --comment "…"` (GitHub e Gitea).
 
 ## Entrada de `ignore`
 

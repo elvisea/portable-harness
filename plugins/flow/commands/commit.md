@@ -18,6 +18,7 @@ Formato: `tipo(escopo): descrição`, com até ~72 caracteres, no idioma do proj
 | `perf`     | patch            |
 | `refactor`, `test`, `docs`, `style`, `chore`, `ci`, `build` | nenhum |
 
+- Se o `.harness/scopes.md` do projeto tiver outra tabela de versões (ex.: `refactor` gera patch), **ela vence**.
 - Quebra de compatibilidade: `feat!:` ou o rodapé `BREAKING CHANGE:`. Só use para quebra real.
 - **Escopos:** os do projeto ficam em `.harness/scopes.md`. Se o arquivo não existir, use a área do código (módulo ou feature) e `deps`, `ci`, `docker` e `agents`. `agents` cobre `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/` e `.harness/`.
 - **Corpo**, quando o título não basta: o porquê, o que muda para quem usa e a decisão tomada. Quando o commit vem de um agente, termine com a linha de coautoria.

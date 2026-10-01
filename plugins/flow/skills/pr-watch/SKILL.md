@@ -37,7 +37,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
      6. Volte ao passo 2.
    - **Externa ou instável**: rede, indisponibilidade do forge, runner sem recurso, CVE nova numa dependência transitiva que o PR não trouxe.
      - Não faça mudança ampla para contornar.
-     - Tente no máximo **um** `forge ci rerun <run-id>`. No Gitea, se a API recusar, o forge sugere um commit vazio, e isso só com OK do usuário.
+     - No máximo **um** `forge ci rerun <run-id>`, e **só com o OK do usuário** (mostre o trecho do log que indica instabilidade). No Gitea, se a API recusar, o forge sugere um commit vazio, também só com OK.
      - Se persistir, reporte o trecho do log ao usuário.
    - **Ambiente do runner**: segredo ausente, permissão, registry. Pare e peça ação humana.
 

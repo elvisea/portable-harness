@@ -112,7 +112,8 @@ function fill(tpl, vars) {
 }
 
 function vars(ctx, profile, cfg) {
-  const integration = cfg.branches?.integration ?? DEFAULTS.branches.integration;
+  // integration: null = repo de branch única (não trocar pelo padrão "develop").
+  const integration = cfg.branches && "integration" in cfg.branches ? cfg.branches.integration : DEFAULTS.branches.integration;
   const production = cfg.branches?.production ?? DEFAULTS.branches.production;
   const mk = Object.keys(profile.marketplaces)[0];
   return {
@@ -168,6 +169,8 @@ function detectConfig(ctx, profile, existing) {
       production: hasRemoteBranch("main") ? "main" : hasRemoteBranch("master") ? "master" : "main",
       ...(profile.config.branches ?? {}),
     };
+    // O perfil pode assumir develop; se ela não existe no remoto, o repo é de branch única.
+    if (cfg.branches.integration && !hasRemoteBranch(cfg.branches.integration)) cfg.branches.integration = null;
   }
   if (!existing.app && !profile.config.app) cfg.app = { url: null };
   return cfg;
@@ -192,7 +195,9 @@ function cmdInit({ managedOnly = false } = {}) {
   if (a.profile) cfg.profile = a.profile;
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
-  const block = fill(T("AGENTS.block.md"), v) + (profile.agentsNotes ? `\n${profile.agentsNotes}\n` : "");
+  // As notas do perfil entram DENTRO dos marcadores; fora deles, cada sync as duplicaria.
+  const rendered = fill(T("AGENTS.block.md"), v);
+  const block = profile.agentsNotes ? rendered.replace(END, `${profile.agentsNotes.trim()}\n\n${END}`) : rendered;
 
   if (!managedOnly) {
     plan.put(".harness/config.json", fmtJson(cfg));

@@ -128,3 +128,20 @@ test("plugins: declarado × instalado × publicado", () => {
     "claude plugin install x@outro --scope project",
   ]);
 });
+
+test("init: perfil com notas e develop inexistente — notas dentro do bloco, sem duplicar, branch única", () => {
+  const d = repo();
+  const prof = join(d, "perfil.json");
+  writeFileSync(prof, JSON.stringify({ plugins: ["sdd"], config: { branches: { integration: "develop", production: "main" } }, agentsNotes: "### Org\n- nota da org" }));
+  assert.equal(harness(d, "init", "--profile", prof, "--yes").status, 0);
+  const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
+  assert.equal(cfg.branches.integration, null); // não há origin/develop no repo de teste
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.equal(agents.match(/nota da org/g).length, 1);
+  const block = agents.slice(agents.indexOf("BEGIN:agent-harness"), agents.indexOf("END:agent-harness"));
+  assert.match(block, /nota da org/);
+  assert.match(block, /a partir de `origin\/main`/);
+  assert.doesNotMatch(block, /origin\/develop/);
+});

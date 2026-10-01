@@ -36,7 +36,7 @@ ls .github/dependabot.yml renovate.json* .renovaterc* .github/renovate.json* .gi
 ```
 
 - **Bot:** Dependabot só existe no GitHub. No Gitea, o usual é Renovate. Sem bot, vá para o modo manual (playbook § Modo manual).
-- **Branch alvo:** confira se o `target-branch` (Dependabot) ou `baseBranches` (Renovate) bate com `branches.integration`. O Dependabot lê a config só da branch padrão do repo: avise se divergir.
+- **Branch alvo:** confira se o `target-branch` (Dependabot) ou `baseBranches` (Renovate) bate com `branches.integration` (ou `branches.production` quando `integration` é `null`). O Dependabot lê a config só da branch padrão do repo: avise se divergir.
 - `packageManager` não pinado: avise. Sem pin, a divergência de lockfile entre bot, CI e máquina é provável.
 
 ## Passo 2: levantar as atualizações
@@ -70,6 +70,7 @@ Siga a receita do caso no playbook. Em resumo:
 - **Mesclar (1, 4):** recheque o CI imediatamente antes (`forge ci status <N>`), depois `forge pr merge <N> --method merge`.
 - **Lockfile (2):** conserte num worktree irmão no branch do PR, com o gerenciador pinado; `git push`; `forge ci wait <N>`; volte ao caso 1 com nova confirmação.
 - **Código (3):** conserte no branch do PR só se for pequeno e óbvio; senão, fechar + issue `fix(deps)` + `ignore` da versão.
+- **Vários majors na mesma triagem:** junte todos os `ignore` novos num **único** PR `chore(deps): ignora majors em migração no <bot>`, cada linha com motivo e issue.
 - **Major (5, 6):** branch `chore/<nº-issue>` a partir da integração (`/flow:start`), `ignore` com motivo e issue, PR da config, fechar o PR do bot com o comentário padrão.
 - **Segurança alta/crítica (7):** no mesmo dia.
 
