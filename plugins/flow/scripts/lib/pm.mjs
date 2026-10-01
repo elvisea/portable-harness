@@ -1,0 +1,130 @@
+// Detecção do gerenciador de pacotes e tradução dos comandos comuns entre npm, pnpm, yarn e bun.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const LOCKFILES = [
+  ["bun", "bun.lock"],
+  ["bun", "bun.lockb"],
+  ["pnpm", "pnpm-lock.yaml"],
+  ["yarn", "yarn.lock"],
+  ["npm", "package-lock.json"],
+  ["npm", "npm-shrinkwrap.json"],
+];
+
+export function readPackageJson(dir) {
+  const p = join(dir, "package.json");
+  if (!existsSync(p)) return null;
+  try {
+    return JSON.parse(readFileSync(p, "utf8"));
+  } catch (e) {
+    throw new Error(`package.json inválido em ${dir}: ${e.message}`);
+  }
+}
+
+/**
+ * Detecta o gerenciador. Ordem: override da config → campo packageManager → lockfile.
+ * Devolve { name, version, source, warnings }.
+ */
+export function detectPm(dir, override) {
+  const warnings = [];
+  const pkg = readPackageJson(dir);
+  const locks = LOCKFILES.filter(([, f]) => existsSync(join(dir, f)));
+  const lockNames = [...new Set(locks.map(([n]) => n))];
+  if (lockNames.length > 1) {
+    warnings.push(
+      `mais de um lockfile (${locks.map(([, f]) => f).join(", ")}): remova o que não é usado; ` +
+        `vale o campo packageManager do package.json, ou o primeiro na ordem bun > pnpm > yarn > npm`,
+    );
+  }
+  let name, version, source;
+  if (override) {
+    [name, version] = String(override).split("@");
+    source = ".harness/config.json";
+  } else if (pkg?.packageManager) {
+    [name, version] = pkg.packageManager.split("+")[0].split("@");
+    source = "package.json#packageManager";
+  } else if (locks.length) {
+    name = locks[0][0];
+    source = locks[0][1];
+  } else if (pkg) {
+    name = "npm";
+    source = "padrão (sem lockfile)";
+    warnings.push("sem lockfile: rode o install para gerar um e versione-o");
+  } else {
+    return { name: null, version: null, source: "sem package.json", warnings };
+  }
+  if (!["npm", "pnpm", "yarn", "bun"].includes(name)) throw new Error(`gerenciador desconhecido: ${name}`);
+  if (pkg?.packageManager && lockNames.length && !lockNames.includes(name)) {
+    warnings.push(`packageManager diz ${name}, mas o lockfile é de ${lockNames.join("/")}`);
+  }
+  return { name, version: version ?? null, source, warnings };
+}
+
+const yarnBerry = (version) => version && Number(version.split(".")[0]) >= 2;
+
+/** Comando (array) para instalar dependências; frozen = respeitar o lockfile, como na CI. */
+export function installCmd(pm, { frozen = true } = {}) {
+  switch (pm.name) {
+    case "npm":
+      return frozen ? ["npm", "ci"] : ["npm", "install"];
+    case "pnpm":
+      return frozen ? ["pnpm", "install", "--frozen-lockfile"] : ["pnpm", "install"];
+    case "yarn":
+      if (!frozen) return ["yarn", "install"];
+      return yarnBerry(pm.version) ? ["yarn", "install", "--immutable"] : ["yarn", "install", "--frozen-lockfile"];
+    case "bun":
+      return frozen ? ["bun", "install", "--frozen-lockfile"] : ["bun", "install"];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** Comando para rodar um script do package.json. */
+export function runCmd(pm, script, args = []) {
+  const extra = args.length ? (pm.name === "npm" ? ["--", ...args] : args) : [];
+  switch (pm.name) {
+    case "npm":
+      return ["npm", "run", script, ...extra];
+    case "pnpm":
+      return ["pnpm", "run", script, ...extra];
+    case "yarn":
+      return ["yarn", "run", script, ...extra];
+    case "bun":
+      // --bun força o runtime do Bun mesmo quando o script chama um binário com shebang node.
+      return ["bun", "--bun", "run", script, ...extra];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** Comando para executar um binário das dependências (equivalente a npx). */
+export function execCmd(pm, bin, args = []) {
+  switch (pm.name) {
+    case "npm":
+      return ["npx", "--no-install", bin, ...args];
+    case "pnpm":
+      return ["pnpm", "exec", bin, ...args];
+    case "yarn":
+      return yarnBerry(pm.version) ? ["yarn", "exec", bin, ...args] : ["yarn", "run", bin, ...args];
+    case "bun":
+      return ["bunx", "--bun", bin, ...args];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** Comando para auditoria de dependências (alta ou crítica). */
+export function auditCmd(pm) {
+  switch (pm.name) {
+    case "npm":
+      return ["npm", "audit", "--audit-level=high"];
+    case "pnpm":
+      return ["pnpm", "audit", "--audit-level", "high"];
+    case "yarn":
+      return yarnBerry(pm.version) ? ["yarn", "npm", "audit", "--severity", "high"] : ["yarn", "audit", "--level", "high"];
+    case "bun":
+      return ["bun", "audit", "--audit-level=high"];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+export function hasScript(dir, script) {
+  return Boolean(readPackageJson(dir)?.scripts?.[script]);
+}

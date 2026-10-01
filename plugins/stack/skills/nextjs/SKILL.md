@@ -1,0 +1,79 @@
+---
+name: nextjs
+description: Regras e pegadinhas do Next.js App Router para escrever ou revisar código — conferir a doc da versão instalada antes de usar uma API, server vs client components, params/searchParams como Promise, cache e revalidação, next/image, metadata e SEO, Turbopack e symlinks, output standalone em Docker e healthcheck. Use ao criar ou alterar páginas, layouts, rotas de API, Server Actions, middleware/proxy ou next.config, ao migrar de versão do Next, ou quando um erro vier do Next/React. NÃO use para NestJS (use stack:nestjs), para gerar estrutura de feature (use stack:scaffold) nem para diagnosticar erro no navegador (use qa:errors).
+argument-hint: "[tópico, ex.: cache | image | metadata | docker]"
+---
+
+# Next.js (App Router)
+
+## 1. Doc da versão instalada primeiro
+
+As APIs do Next mudam bastante entre majors. **Antes de usar ou recomendar uma API**, confira a versão e a doc dela:
+
+```bash
+node -p "require('next/package.json').version"
+ls node_modules/next/dist/docs/ 2>/dev/null     # doc empacotada, quando a versão traz
+```
+
+1. Doc em `node_modules/next/dist/docs/`: busque nela (Grep) e siga o que ela diz.
+2. Sem doc empacotada: Context7 (`resolve-library-id` "next.js" e `query-docs` com a versão).
+3. Regras do projeto (`AGENTS.md`, `.harness/review.md`) vencem as gerais abaixo.
+
+Não confie na memória para assinatura de API, nome de arquivo convencional ou default de cache.
+
+## 2. Server e client components
+
+- Tudo é **server component** por padrão. `"use client"` só onde há estado, efeito, handler de evento ou API do navegador.
+- Empurre o limite do cliente para as **folhas**: página e layout no servidor, o botão interativo no cliente.
+- Server component pode passar server component como `children` para um client component; client component não importa server component.
+- Props de server para client precisam ser serializáveis (sem função, classe, `Date` vira string).
+- Segredo e acesso a banco só no servidor; marque o módulo com `import "server-only"`.
+- Nada de `process.env.X` sem prefixo público dentro de arquivo `"use client"`: vira `undefined`.
+
+## 3. Rotas dinâmicas
+
+- **Next ≥ 15:** `params` e `searchParams` são `Promise`. No servidor, `const { slug } = await params`; no cliente, `use(params)`. Tipos: `PageProps<'/rota/[slug]'>` quando a versão oferece.
+- `generateStaticParams` + `dynamicParams = false` para conjunto fechado de páginas; slug fora da lista vira 404.
+- Item inexistente: `notFound()`, não página vazia.
+- `useSearchParams` em página estática exige `<Suspense>` em volta do componente.
+
+## 4. Dados, cache e revalidação
+
+Os defaults de cache mudaram entre 14, 15 e 16. Confira na doc instalada antes de assumir:
+
+- se `fetch` é cacheado por padrão e como optar (`cache: "force-cache"`, `next: { revalidate }`);
+- o modelo de cache da versão (`"use cache"`, `cacheLife`, `cacheTag` com `cacheComponents`, ou `unstable_cache` nas anteriores);
+- `revalidatePath`/`revalidateTag` após mutação em Server Action;
+- `export const dynamic`/`revalidate` por segmento.
+
+Regras gerais: busque dados no servidor, perto de quem usa; deduplique com `cache()` do React; mutação por Server Action com validação de entrada (zod) e autorização **dentro** da ação.
+
+## 5. Imagens, fontes e performance
+
+- `next/image` com `width`/`height` ou `fill` + `sizes`; `priority` (ou `preload`, conforme a versão) só no elemento LCP.
+- Domínios externos em `images.remotePatterns`.
+- Fontes por `next/font`, com `display` adequado; nada de `<link>` para Google Fonts no layout.
+- `dynamic()` para o que não aparece acima da dobra; cuidado com bibliotecas pesadas em client components.
+
+## 6. Metadata e SEO
+
+- `export const metadata` ou `generateMetadata` (assíncrona, recebe `params` como Promise) em cada página.
+- `metadataBase` no layout raiz para URLs absolutas de canonical e Open Graph.
+- `app/sitemap.ts`, `app/robots.ts` e `opengraph-image` como rotas especiais.
+- JSON-LD num `<script type="application/ld+json">` renderizado no servidor.
+- Detalhes em [references/gotchas.md](references/gotchas.md).
+
+## 7. Middleware / proxy
+
+Nas versões recentes o arquivo `middleware.ts` foi renomeado (`proxy.ts` no Next 16) e o runtime mudou: confira na doc instalada. Middleware/proxy serve para redirect, reescrita e checagem leve; **não** é a única barreira de autorização: a rota e a Server Action também validam a sessão.
+
+## 8. Build, Turbopack e Docker
+
+- Turbopack **não segue symlink** de `node_modules`: em worktree, instale as dependências de verdade (`wt new` já faz isso). Erro de módulo não encontrado só em worktree costuma ser isso.
+- Dois `next dev` na mesma pasta não convivem (Next ≥ 16): use outro worktree.
+- `output: "standalone"` para Docker; veja [references/gotchas.md](references/gotchas.md) § Docker (copiar `.next/static` e `public`, `HOSTNAME`, usuário não-root, healthcheck com `127.0.0.1`).
+- Variável `NEXT_PUBLIC_*` é embutida no **build**: mudar no runtime do container não tem efeito.
+
+## 9. Gates
+
+`gates` (plugin `flow`). O lint do Next mudou de comando entre versões (`next lint` foi removido no 16; use o ESLint direto). Script que altera arquivo não serve como gate.

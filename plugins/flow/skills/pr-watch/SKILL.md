@@ -1,0 +1,58 @@
+---
+name: pr-watch
+description: Acompanha a CI de um pull request (GitHub Actions ou Gitea Actions) até ficar verde — espera os checks, lê o log do job que falhou, separa falha da branch de instabilidade externa, corrige, faz push e repete (até 3 ciclos). Use logo depois de abrir ou atualizar um PR, ou quando pedirem para "acompanhar a CI", "ver por que o PR falhou", "deixar o PR verde". NÃO use para revisar código (use flow:review) nem para mesclar (use /flow:merge).
+argument-hint: "[número do PR; padrão: o da branch atual]"
+---
+
+# PR watch
+
+Mantém o PR em acompanhamento até a CI passar ou até surgir um bloqueio que exija decisão humana. Não pare enquanto houver check `pending`.
+
+O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o casamento é pelo SHA do head. O log é lido por job, e não pelo id do run.
+
+## Procedimento
+
+1. **Resolva o PR:** use `$ARGUMENTS` ou `forge pr view` (PR aberto da branch atual).
+
+2. **Espere a CI.** Rode em segundo plano no Claude Code (`run_in_background`) e siga com outra coisa:
+   ```bash
+   forge ci wait <N> --interval 20
+   ```
+   - exit 0: verde. Informe e siga para `/flow:merge`.
+   - exit 1: falhou. A saída lista os checks com `run=<id>`. Vá ao passo 3.
+   - exit 3: nenhuma CI foi disparada. Os motivos comuns são o PR tocar só `.claude/**`, `AGENTS.md` ou `*.md` (`paths-ignore`), o topo ter `[skip ci]` ou o workflow não existir. Se o diff toca código, rode `gates` localmente e registre o resultado num comentário (`forge pr comment`).
+
+3. **Leia o log do que falhou:**
+   ```bash
+   forge ci logs <run-id> --tail 150
+   ```
+
+4. **Classifique a falha:**
+   - **Da branch**: lint, formato, tipos, teste ou build em arquivo tocado, auditoria por dependência adicionada no PR.
+     1. Reproduza localmente com `gates --only <gate>`.
+     2. Corrija a causa.
+     3. Rode `gates`.
+     4. Faça o commit (`fix(<escopo>): …`, `test: …`, `chore(deps): …`).
+     5. `git push`.
+     6. Volte ao passo 2.
+   - **Externa ou instável**: rede, indisponibilidade do forge, runner sem recurso, CVE nova numa dependência transitiva que o PR não trouxe.
+     - Não faça mudança ampla para contornar.
+     - Tente no máximo **um** `forge ci rerun <run-id>`. No Gitea, se a API recusar, o forge sugere um commit vazio, e isso só com OK do usuário.
+     - Se persistir, reporte o trecho do log ao usuário.
+   - **Ambiente do runner**: segredo ausente, permissão, registry. Pare e peça ação humana.
+
+5. **Review humano:** um comentário acionável e correto vem antes de qualquer rerun. Não responda comentário de pessoa sem confirmação do usuário.
+
+6. **Orçamento:** no máximo **3 ciclos** de correção. Ao estourar, pare com um resumo do que tentou e do que falta.
+
+7. **Pare quando:**
+   - a CI ficar verde (siga para `/flow:merge`);
+   - o PR for mesclado ou fechado;
+   - houver um bloqueio humano;
+   - o usuário interromper.
+
+## Proibido
+
+- `git push --force` para "limpar" o histórico durante o acompanhamento.
+- Desativar check, pular teste ou adicionar `continue-on-error` para ficar verde.
+- Formatar o repo inteiro. Use o formatter só nos arquivos do PR.

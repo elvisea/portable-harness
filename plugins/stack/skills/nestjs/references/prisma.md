@@ -1,0 +1,39 @@
+# Prisma com NestJS
+
+Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma 7 mudou o gerador padrão (client gerado dentro do projeto, `output` obrigatório) e a configuração (`prisma.config.ts`). Siga a doc da versão instalada e o que o projeto já faz.
+
+## Comandos (sempre pelo gerenciador do projeto: `pm exec prisma …` ou o script do `package.json`)
+
+| Situação                                   | Comando                                    | Onde                      |
+| ------------------------------------------ | ------------------------------------------ | ------------------------- |
+| Mudou o schema, quer o client atualizado   | `prisma generate`                          | dev, CI, build do Docker  |
+| Criar migration a partir do schema         | `prisma migrate dev --name <descricao>`    | **só** banco local        |
+| Aplicar migrations pendentes               | `prisma migrate deploy`                    | CI, staging, produção, worktree |
+| Ver estado                                 | `prisma migrate status`                    | qualquer                  |
+| Formatar e validar o schema                | `prisma format` e `prisma validate`        | qualquer                  |
+
+- `migrate dev` pode pedir para **resetar** o banco quando detecta drift: em banco compartilhado, nunca aceite.
+- `migrate reset` e `db push --accept-data-loss`: só em banco local descartável.
+- Worktree com banco próprio (`db.perWorktree` no `.harness/config.json`): o `wt new` já roda `generate` e `migrate deploy`.
+
+## Migrations
+
+- Uma migration por mudança lógica, com nome descritivo.
+- Leia o SQL gerado antes do PR. Atenção a: `DROP COLUMN`, mudança de tipo, `NOT NULL` sem default em tabela com dados, índice único em coluna com duplicatas.
+- Mudança destrutiva em produção: faça em etapas (adiciona coluna → backfill → passa a usar → remove a antiga em outro deploy).
+- Índice para toda consulta nova por coluna não indexada que vá rodar em tabela grande.
+- Migration já aplicada em ambiente compartilhado **não** se edita: crie outra.
+
+## No código
+
+- `PrismaService` (ou o módulo do projeto) como provider único, com `onModuleInit` conectando.
+- Repositório envolve o Prisma; service depende do repositório (interface), não do client direto, se o projeto segue esse padrão.
+- `select` explícito no que vai para fora; nunca devolva o model com campos sensíveis.
+- Escrita em múltiplas tabelas: `$transaction`.
+- Soft delete (`deletedAt`): toda consulta de leitura filtra; confira se o projeto usa extensão do client para isso.
+- Erros conhecidos: `P2002` (único violado) → 409; `P2025` (registro não encontrado) → 404; mapeados no filtro de exceções.
+
+## Testes
+
+- Unitário: repositório falso, sem banco.
+- e2e: banco de teste isolado, `migrate deploy` antes, limpeza entre testes (truncate ou transação revertida).

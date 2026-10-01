@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+// wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
+import { cpSync, existsSync, globSync, mkdirSync, symlinkSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { loadContext } from "./lib/config.mjs";
+import { execCmd, installCmd } from "./lib/pm.mjs";
+import { fail, parseArgs, print, run } from "./lib/sh.mjs";
+import {
+  allocatePort, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude,
+  slugify, upsertEnv, withDbName, writeState,
+} from "./lib/wt.mjs";
+
+const HELP = `wt — git worktrees para trabalho em paralelo
+
+  wt new <issue|tipo/issue> [--type feat] [--slug texto] [--from origin/<base>] [--hotfix] [--no-install]
+                                cria ../<repo>-<issue> a partir de origin/*, copia .worktreeinclude,
+                                instala deps, aloca portas, COMPOSE_PROJECT_NAME e banco (se configurado)
+  wt ls                         worktrees com branch, portas, banco e estado
+  wt env                        recursos do worktree atual (para hooks e agentes)
+  wt rm <issue|caminho> [--keep-db] [--kill] [--force]
+                                para (com --kill), remove o banco criado pelo wt, a pasta e a branch local mesclada
+  wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
+
+const a = parseArgs(process.argv.slice(2));
+const [verb, arg] = a._;
+if (!verb || a.help) {
+  print(HELP);
+  process.exit(0);
+}
+
+let ctx;
+try {
+  ctx = loadContext();
+} catch (e) {
+  fail(e.message);
+}
+const cfg = ctx.config;
+const git = (args, cwd = ctx.mainRoot) => run("git", args, { cwd });
+const sq = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
+const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => sq(vars[k] ?? ""));
+
+function sh(cmd, cwd, env) {
+  process.stderr.write(`$ ${cmd}\n`);
+  return run("sh", ["-c", cmd], { cwd, inherit: true, env: { ...process.env, ...env } });
+}
+
+function resolveTarget(x) {
+  const all = listWorktrees(ctx.mainRoot);
+  if (!x) return all.find((w) => resolve(w.path) === resolve(ctx.root));
+  const byPath = all.find((w) => resolve(w.path) === resolve(x));
+  if (byPath) return byPath;
+  return all.find((w) => w.path.endsWith(`-${x}`) || w.branch === x || w.branch?.endsWith(`/${x}`));
+}
+
+async function cmdNew() {
+  if (!arg) fail("informe a issue (ex.: wt new 42) ou a branch (ex.: wt new fix/42)", 2);
+  const explicit = arg.includes("/");
+  const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? "feat", arg];
+  const branch = explicit ? arg : cfg.branches.pattern.replace("{type}", type).replace("{issue}", id).replace("{slug}", slugify(a.slug ?? "", 30).replaceAll("_", "-")).replace(/-$/, "");
+  const baseBranch = a.hotfix ? cfg.branches.production : (cfg.branches.integration ?? cfg.branches.production);
+  const from = a.from ?? `${cfg.remote}/${baseBranch}`;
+  const path = resolve(dirname(ctx.mainRoot), `${ctx.repoDirName}-${slugify(id)}`);
+  if (existsSync(path)) fail(`${path} já existe (wt ls)`);
+
+  const fetchRef = from.startsWith(`${cfg.remote}/`) ? from.slice(cfg.remote.length + 1) : null;
+  if (fetchRef) git(["fetch", cfg.remote, fetchRef]);
+  const local = git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).code === 0;
+  const remote = git(["rev-parse", "--verify", "--quiet", `refs/remotes/${cfg.remote}/${branch}`]).code === 0;
+  const add = local
+    ? ["worktree", "add", path, branch]
+    : remote
+      ? ["worktree", "add", "--track", "-b", branch, path, `${cfg.remote}/${branch}`]
+      : ["worktree", "add", "--no-track", "-b", branch, path, from];
+  const r = git(add);
+  if (r.code !== 0) fail(r.stderr.trim());
+  process.stderr.write(`worktree ${path} (${branch} ← ${local ? "branch local" : remote ? "branch remota" : from})\n`);
+
+  // Arquivos ignorados que o trabalho precisa (.env etc.), na mesma lista que o Claude Code usa.
+  const copied = [];
+  for (const pattern of readWorktreeInclude(ctx.mainRoot)) {
+    for (const rel of globSync(pattern, { cwd: ctx.mainRoot })) {
+      const src = join(ctx.mainRoot, rel);
+      const dst = join(path, rel);
+      if (existsSync(dst)) continue;
+      mkdirSync(dirname(dst), { recursive: true });
+      cpSync(src, dst, { recursive: true });
+      copied.push(rel);
+    }
+  }
+
+  const pkgDir = join(path, relative(ctx.mainRoot, ctx.pkgDir));
+  const envFile = join(pkgDir, cfg.worktree.envFile);
+  const values = {};
+  const state = { branch, createdAt: new Date().toISOString(), ports: {}, db: null, composeProject: null, envFile: relative(path, envFile) };
+
+  const reserved = new Set(
+    listWorktrees(ctx.mainRoot).flatMap((w) => Object.values(readState(w.path)?.ports ?? {})),
+  );
+  for (const [key, base] of Object.entries(cfg.worktree.ports ?? {})) {
+    const port = await allocatePort(Number(base), `${branch}:${key}`, reserved);
+    reserved.add(port);
+    values[key] = port;
+    state.ports[key] = port;
+  }
+  if (cfg.worktree.composeProject) {
+    state.composeProject = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
+    values.COMPOSE_PROJECT_NAME = state.composeProject;
+  }
+
+  if (cfg.db.perWorktree) {
+    const env = { ...readEnv(join(ctx.pkgDir, cfg.worktree.envFile)), ...readEnv(join(ctx.pkgDir, ".env")), ...readEnv(envFile) };
+    const url = env[cfg.db.urlKey];
+    if (!url) fail(`db.perWorktree ligado, mas ${cfg.db.urlKey} não está no env do checkout principal`);
+    const { old } = withDbName(url, "x");
+    const db = `${slugify(old, 30)}_${slugify(id, 20)}`;
+    const next = withDbName(url, db).url;
+    const adminUrl = withDbName(url, "postgres").url;
+    const vars = { db, url: next, adminUrl };
+    const create = cfg.db.create
+      ? fill(cfg.db.create, vars)
+      : `psql ${sq(adminUrl)} -v ON_ERROR_STOP=1 -c ${sq(`CREATE DATABASE "${db}"`)}`;
+    if (sh(create, path).code !== 0) fail(`não consegui criar o banco ${db}; ajuste db.create no .harness/config.json`);
+    values[cfg.db.urlKey] = next;
+    state.db = { name: db, urlKey: cfg.db.urlKey, createdByWt: true };
+  }
+
+  if (Object.keys(values).length) upsertEnv(envFile, values);
+  writeState(path, state);
+
+  if (!a["no-install"] && ctx.pm.name) {
+    if (cfg.worktree.deps === "symlink") {
+      symlinkSync(join(ctx.pkgDir, "node_modules"), join(pkgDir, "node_modules"));
+    } else {
+      const cmd = installCmd(ctx.pm);
+      if (sh(cmd.join(" "), pkgDir).code !== 0) process.stderr.write("aviso: install falhou; rode `pm install` no worktree\n");
+    }
+  }
+  if (state.db && existsSync(join(pkgDir, "prisma"))) {
+    const env = { [cfg.db.urlKey]: values[cfg.db.urlKey] };
+    sh(execCmd(ctx.pm, "prisma", ["generate"]).join(" "), pkgDir, env);
+    sh(execCmd(ctx.pm, "prisma", ["migrate", "deploy"]).join(" "), pkgDir, env);
+  }
+
+  print({ path, branch, from, copied, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);
+}
+
+function cmdLs() {
+  const rows = listWorktrees(ctx.mainRoot).map((w) => {
+    const s = existsSync(w.path) ? readState(w.path) : null;
+    const dirty = existsSync(w.path) ? run("git", ["status", "--porcelain"], { cwd: w.path }).stdout.trim().split("\n").filter(Boolean).length : null;
+    return { path: w.path, branch: w.branch ?? (w.detached ? "(detached)" : null), dirty, locked: w.locked ?? false, prunable: w.prunable ?? false, ports: s?.ports ?? null, db: s?.db?.name ?? null };
+  });
+  if (a.json) return print(rows, true);
+  print(rows.map((r) => `${r.path}  ${r.branch ?? ""}${r.dirty ? `  ✎${r.dirty}` : ""}${r.locked ? "  🔒" : ""}${r.prunable ? "  (prunável)" : ""}${r.ports ? `  portas ${JSON.stringify(r.ports)}` : ""}${r.db ? `  db ${r.db}` : ""}`).join("\n"));
+}
+
+function cmdEnv() {
+  const s = readState(ctx.root);
+  print({ root: ctx.root, isWorktree: ctx.isWorktree, branch: ctx.branch, ...(s ?? {}) }, true);
+}
+
+function cmdRm() {
+  const w = resolveTarget(arg);
+  if (!w) fail(`worktree não encontrado: ${arg ?? "(atual)"} — veja wt ls`);
+  if (resolve(w.path) === resolve(ctx.mainRoot)) fail("esse é o checkout principal; não se remove");
+  if (resolve(w.path) === resolve(ctx.root)) fail(`rode a partir de outra pasta (ex.: cd ${ctx.mainRoot})`);
+  if (w.locked && !a.force) fail(`${w.path} está travado (${w.locked}); provavelmente uma sessão do Claude Code está usando. Espere ela terminar.`);
+
+  const dirty = run("git", ["status", "--porcelain"], { cwd: w.path }).stdout.trim();
+  if (dirty && !a.force) fail(`${w.path} tem mudanças não commitadas:\n${dirty}\nCommit/descarte antes, ou --force com OK do usuário`);
+
+  const procs = processesIn(w.path);
+  if (procs.length) {
+    if (!a.kill) fail(`processos rodando dentro do worktree:\n${procs.map((p) => `  ${p.pid} ${p.cmd}`).join("\n")}\nUse --kill para encerrá-los`);
+    for (const p of procs) {
+      try {
+        process.kill(p.pid, "SIGTERM");
+      } catch {}
+    }
+  }
+
+  const s = readState(w.path);
+  if (s?.composeProject && existsSync(join(w.path, "docker-compose.yml"))) {
+    run("docker", ["compose", "-p", s.composeProject, "down"], { cwd: w.path });
+  }
+  if (s?.db?.createdByWt && !a["keep-db"]) {
+    const env = { ...readEnv(join(w.path, s.envFile)) };
+    const url = env[s.db.urlKey];
+    if (url) {
+      const adminUrl = withDbName(url, "postgres").url;
+      const drop = cfg.db.drop
+        ? fill(cfg.db.drop, { db: s.db.name, url, adminUrl })
+        : `psql ${sq(adminUrl)} -v ON_ERROR_STOP=1 -c ${sq(`DROP DATABASE IF EXISTS "${s.db.name}"`)}`;
+      if (sh(drop, ctx.mainRoot).code !== 0) process.stderr.write(`aviso: não removi o banco ${s.db.name}\n`);
+    }
+  }
+
+  const r = git(["worktree", "remove", ...(a.force ? ["--force"] : []), w.path]);
+  if (r.code !== 0) fail(r.stderr.trim());
+  let branchMsg = "";
+  if (w.branch) {
+    const d = git(["branch", "-d", w.branch]);
+    branchMsg = d.code === 0 ? `branch ${w.branch} apagada` : `branch ${w.branch} mantida (não mesclada: investigar antes de -D)`;
+  }
+  git(["worktree", "prune"]);
+  print(`removido ${w.path}${branchMsg ? `; ${branchMsg}` : ""}`);
+}
+
+function cmdClean() {
+  const base = cfg.branches.integration ?? cfg.branches.production;
+  git(["fetch", cfg.remote, base]);
+  const prunable = listWorktrees(ctx.mainRoot).filter((w) => w.prunable);
+  const merged = git(["branch", "--merged", `${cfg.remote}/${base}`, "--format=%(refname:short)"]).stdout.split("\n").filter(Boolean);
+  const inUse = new Set(listWorktrees(ctx.mainRoot).map((w) => w.branch));
+  const agentBranches = merged.filter((b) => /^worktree-agent-/.test(b) && !inUse.has(b));
+  const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches };
+  if (!a.yes) {
+    print({ dryRun: true, ...plan, hint: "rode com --yes para aplicar" }, true);
+    return;
+  }
+  git(["worktree", "prune", "-v"]);
+  for (const b of agentBranches) git(["branch", "-d", b]);
+  print({ applied: true, ...plan }, true);
+}
+
+const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, rm: cmdRm, remove: cmdRm, clean: cmdClean };
+if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
+Promise.resolve(cmds[verb]()).catch((e) => fail(e.message));

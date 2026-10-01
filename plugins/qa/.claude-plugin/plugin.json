@@ -1,0 +1,16 @@
+{
+  "name": "qa",
+  "version": "0.1.0",
+  "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
+  "author": {
+    "name": "Elvis Amancio",
+    "email": "elvis.e.amancio@gmail.com"
+  },
+  "repository": "https://github.com/elvisea/agent-harness",
+  "license": "MIT",
+  "keywords": [
+    "harness",
+    "workflow",
+    "qa"
+  ]
+}

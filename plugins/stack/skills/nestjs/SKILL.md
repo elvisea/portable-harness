@@ -1,0 +1,77 @@
+---
+name: nestjs
+description: Regras para escrever ou revisar código NestJS — módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, controller, service, DTO, guard, filtro, config ou schema Prisma num projeto Nest. NÃO use para Next.js (use stack:nextjs) nem para gerar a estrutura de um módulo novo (use stack:scaffold).
+argument-hint: "[tópico, ex.: dto | errors | config | prisma | tests]"
+---
+
+# NestJS
+
+Regras do projeto (`AGENTS.md`, `.harness/review.md`) e o módulo de referência (`stack.reference` no `.harness/config.json`) vencem as gerais abaixo. Confira a API na versão instalada (`node -p "require('@nestjs/core/package.json').version"`; doc via Context7) antes de usar algo novo.
+
+A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestjs-skills`) complementa esta com regras detalhadas de arquitetura, segurança e performance. Use as duas; em conflito, vale o projeto.
+
+## 1. Módulos
+
+- Um módulo por contexto de negócio, coeso. Ele exporta só o que outros módulos precisam (normalmente um service ou uma interface).
+- Sem import circular entre módulos; `forwardRef` é sinal de fronteira errada.
+- Infra compartilhada (Prisma, config, logger, filas) em módulos próprios, importados onde preciso; `@Global()` só para o que é realmente global.
+- Registro de módulo novo no módulo raiz, na ordem que o arquivo já usa.
+
+## 2. Injeção de dependência
+
+- Dependência pelo **construtor**, `private readonly`. Nada de `new Service()` dentro de outro service.
+- Dependa de interface/token quando houver mais de uma implementação ou para isolar infra (repositório, gateway externo): `{ provide: USER_REPOSITORY, useClass: PrismaUserRepository }` + `@Inject(USER_REPOSITORY)`.
+- Controller fino: recebe, valida (DTO), chama um service e devolve. Regra de negócio no service.
+
+## 3. DTO e validação
+
+- `ValidationPipe` global com `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`.
+- Todo corpo, query e param tem DTO com `class-validator` e, quando preciso, `class-transformer` (`@Type(() => Number)` em query).
+- DTO de resposta separado da entidade do banco: nunca devolva o model Prisma cru (vaza campo interno, senha, `deletedAt`). Use um mapper.
+- `PartialType`/`PickType`/`OmitType` do `@nestjs/swagger` (não do `@nestjs/mapped-types`) para manter o Swagger correto.
+- Paginação com limite máximo validado.
+
+## 4. Erros
+
+- O domínio lança **exceções de domínio** (`UserNotFoundError`, `EmailAlreadyUsedError`), sem conhecer HTTP.
+- **Um** filtro de exceção (`@Catch()`) mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404).
+- Resposta de erro sem stack nem mensagem interna; detalhe vai para o log com contexto (o valor recebido e o formato esperado).
+- Nada de `try/catch` que engole erro e devolve `null`.
+
+## 5. Configuração
+
+- `@nestjs/config` com schema validado na inicialização (zod ou Joi): app não sobe com config inválida.
+- Acesso por `ConfigService` tipado ou por objetos de config com `registerAs`. **Nada de `process.env` fora do módulo de config.**
+- Segredo só em env/cofre; `.env.example` com placeholders.
+
+## 6. Prisma
+
+Detalhes em [references/prisma.md](references/prisma.md). O essencial:
+
+- `prisma generate` depois de mudar o schema e no build/CI (o client gerado não é versionado, salvo regra do projeto).
+- **`migrate dev`** só em desenvolvimento (cria migration e pode resetar o banco local). **`migrate deploy`** em CI, staging e produção.
+- Nunca `migrate reset` nem `db push --accept-data-loss` em banco compartilhado.
+- Migration revisada antes do PR: o SQL gerado é o que vai rodar.
+- Consultas com `select`/`include` explícitos; transação (`$transaction`) para escrita em mais de uma tabela.
+
+## 7. Segurança
+
+- Guard de autenticação global com exceção explícita (`@Public()`); autorização por papel ou dono do recurso no service ou num guard dedicado.
+- Busca por `id` **e** dono/tenant (evita IDOR).
+- `helmet`, CORS com lista de origens vinda da config, rate limit (`@nestjs/throttler`) em login e endpoints caros.
+- Nada de `$queryRawUnsafe` com entrada do usuário.
+
+## 8. Testes
+
+- **Unitário** (`*.spec.ts`) para service e regra de negócio, com repositório/gateway falso injetado pelo `Test.createTestingModule` e `overrideProvider`.
+- **e2e** (`test/*.e2e-spec.ts`) com `supertest` sobre o app real e banco de teste isolado (schema ou banco por execução; `migrate deploy` antes).
+- Bug corrigido vem com teste de regressão. Nenhum teste enfraquecido para passar.
+
+## 9. Swagger
+
+- `@ApiTags` por controller, `@ApiOperation` e respostas (`@ApiOkResponse({ type })`, erros) por rota, DTOs com `@ApiProperty`.
+- Documento gerado no bootstrap; desligado ou protegido em produção conforme o projeto.
+
+## 10. Gates
+
+`gates` (plugin `flow`). O `lint` padrão do Nest roda com `--fix`: o projeto precisa de um `lint:check` sem a flag para servir de gate.

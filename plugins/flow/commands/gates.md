@@ -1,0 +1,41 @@
+---
+description: Roda os gates determinísticos do projeto (format, lint, typecheck, test, build e extras) — a definição de "pronto".
+argument-hint: "[--fast | --only lint,test | --skip build | --list]"
+---
+
+# Gates
+
+Os gates são a **única** definição de trabalho pronto. Rode antes de declarar uma tarefa concluída, antes do PR e depois de cada fase de implementação.
+
+```bash
+gates --list      # plano: quais scripts serão usados e o que está faltando
+gates             # todos; para no primeiro que falhar
+gates --fast      # só os rápidos (padrão: typecheck), o mesmo que o hook Stop roda
+```
+
+## Como os gates são escolhidos
+
+Ordem: `format` → `lint` → `typecheck` → `test` → `build`, mais os `gates.extra` do `.harness/config.json` (ex.: `depcruise src`, `madge --circular src`, `knip`).
+
+| Gate      | Scripts aceitos (em ordem)                                   | Sem script                 |
+| --------- | ------------------------------------------------------------ | -------------------------- |
+| format    | `format:check`, `prettier:check`, `fmt:check`, `check:format` | pulado                     |
+| lint      | `lint:check`, `lint`                                          | pulado                     |
+| typecheck | `typecheck`, `type-check`, `types`, `tsc`, `check:types`      | `tsc --noEmit` se houver `tsconfig.json` |
+| test      | `test:unit`, `test`                                           | pulado                     |
+| build     | `build`                                                       | pulado                     |
+
+- Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
+- Para trocar a lista inteira, use `gates.steps` no `.harness/config.json`.
+- O comando é sempre o do gerenciador do projeto (`pm which`).
+
+## Quando falhar
+
+1. Leia a saída. O `gates` mostra as últimas 60 linhas.
+2. Corrija a causa no código.
+3. Rode `gates --only <gate>` até passar, depois `gates` completo.
+
+## Proibido
+
+- Criar outro script ou comando "equivalente" para contornar um gate.
+- Desligar regra de lint, adicionar `@ts-ignore`/`any`, ou pular ou enfraquecer teste para ficar verde, sem o OK explícito do usuário.

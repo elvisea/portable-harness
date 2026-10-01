@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// forge — interface única para GitHub (gh) e Gitea (API REST). Os commands do harness nunca chamam gh/tea direto.
+import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { loadContext } from "./lib/config.mjs";
+import { closingRefs, getForge, summarize } from "./lib/forge.mjs";
+import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
+
+const HELP = `forge — GitHub/Gitea com a mesma interface
+
+  forge info                                   forge, repo canônico, branch padrão, usuário
+  forge issue create --title T [--body B | --body-file F|-] [--assignee U]
+  forge issue view N | forge issue close N [--comment C]
+  forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
+  forge pr view [N|branch]                     padrão: PR aberto da branch atual
+  forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
+  forge pr close N [--comment C]
+  forge pr merge N [--method merge|squash|rebase] [--keep-branch]
+  forge pr refs N                              issues que o PR resolve (número da branch + linhas "Closes #N")
+  forge pr comment N (--body B | --body-file F|-)
+  forge pr edit-body N (--body B | --body-file F|-)
+  forge ci status [PR]                         checks normalizados: success|failure|pending|cancelled|skipped
+  forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
+  forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
+  forge ci rerun RUN_ID
+  forge board add URL                          GitHub Projects (no-op no Gitea)
+  forge branch-link ISSUE BRANCH BASE          gh issue develop (no-op no Gitea)
+
+Todas aceitam --json. Exit 0 = ok; 1 = falha; 2 = uso incorreto; em ci wait, 1 = CI falhou, 3 = sem CI.`;
+
+async function body(a) {
+  if (a.body !== undefined && a.body !== true) return String(a.body);
+  if (a["body-file"] === "-") return await readStdin();
+  if (a["body-file"]) return readFileSync(a["body-file"], "utf8");
+  return undefined;
+}
+
+async function main() {
+  const a = parseArgs(process.argv.slice(2));
+  const [area, verb, ...rest] = a._;
+  if (!area || a.help) return print(HELP);
+  const ctx = loadContext();
+  const f = getForge(ctx);
+  const json = Boolean(a.json);
+
+  const prRef = (x) => {
+    if (x) return x;
+    const pr = f.prFind(ctx.branch);
+    if (!pr) fail(`nenhum PR aberto para a branch ${ctx.branch}`);
+    return pr.number;
+  };
+
+  const key = ["info", "branch-link"].includes(area) ? area : `${area} ${verb ?? ""}`.trim();
+  switch (key) {
+    case "info": {
+      const info = f.repoInfo();
+      return print({ forge: f.name, repo: info.fullName, defaultBranch: info.defaultBranch, url: info.url, user: f.whoami(), branch: ctx.branch, pm: ctx.pm.name }, true);
+    }
+    case "issue create": {
+      if (!a.title) fail("--title é obrigatório", 2);
+      const r = f.issueCreate({ title: a.title, body: await body(a), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
+      return print(json ? r : `#${r.number} ${r.url}`, json);
+    }
+    case "issue view":
+      return print(f.issueView(rest[0] ?? fail("número da issue", 2)), true);
+    case "issue close":
+      f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment });
+      return print(`#${rest[0]} fechada`);
+    case "pr create": {
+      if (!a.title || !a.base) fail("--title e --base são obrigatórios", 2);
+      const r = f.prCreate({ title: a.title, base: a.base, head: a.head, body: await body(a), draft: Boolean(a.draft), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
+      if (ctx.config.board) {
+        const b = f.boardAdd(r.url);
+        if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
+      }
+      return print(json ? r : `#${r.number} ${r.url}`, json);
+    }
+    case "pr view": {
+      const pr = rest[0] ? f.prView(rest[0]) : f.prFind(ctx.branch);
+      if (!pr) fail(`nenhum PR aberto para a branch ${ctx.branch}`, 1);
+      return print(pr, true);
+    }
+    case "pr merge": {
+      const n = rest[0] ?? fail("número do PR", 2);
+      const pr = f.prView(n);
+      if (pr.state !== "open") fail(`PR #${n} está ${pr.state}`);
+      if (pr.mergeable === false) fail(`PR #${n} tem conflito com ${pr.base}`);
+      const keep = Boolean(a["keep-branch"]) || [ctx.config.branches.integration, ctx.config.branches.production].includes(pr.head);
+      f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
+      return print(`PR #${n} mesclado em ${pr.base}${keep ? " (branch de origem mantida)" : " e branch remota apagada"}`);
+    }
+    case "pr refs": {
+      const pr = f.prView(rest[0] ?? prRef());
+      const refs = closingRefs(pr);
+      const out = refs.map((r) => {
+        try {
+          const i = f.issueView(r.number);
+          return { ...r, state: i.state, isPr: i.isPr, title: i.title };
+        } catch {
+          return { ...r, state: "desconhecido" };
+        }
+      });
+      return print({ pr: pr.number, base: pr.base, refs: out }, true);
+    }
+    case "pr list": {
+      const list = f.prList({ author: a.author, base: a.base, state: a.state ?? "open", limit: Number(a.limit ?? 50) });
+      return print(json ? list : list.map((p) => `#${p.number}\t${p.head} → ${p.base}\t${p.author}\t${p.title}`).join("\n") || "nenhum PR", json);
+    }
+    case "pr close":
+      f.prClose(rest[0] ?? fail("número do PR", 2), { comment: a.comment });
+      return print(`PR #${rest[0]} fechado`);
+    case "pr comment":
+      f.prComment(prRef(rest[0]), (await body(a)) ?? fail("--body ou --body-file", 2));
+      return print("comentário publicado");
+    case "pr edit-body":
+      f.prEditBody(prRef(rest[0]), (await body(a)) ?? fail("--body ou --body-file", 2));
+      return print("descrição atualizada");
+    case "ci status": {
+      const checks = f.ciStatus(prRef(rest[0]));
+      const s = summarize(checks);
+      if (json) return print({ ...s, checks }, true);
+      return print([`estado: ${s.state}`, ...checks.map((c) => `  ${c.status.padEnd(9)} ${c.name}${c.runId ? `  (run ${c.runId})` : ""}`)].join("\n"));
+    }
+    case "ci wait": {
+      const n = prRef(rest[0]);
+      const interval = Number(a.interval ?? 15) * 1000;
+      const deadline = Date.now() + Number(a.timeout ?? 2400) * 1000;
+      const appearBy = Date.now() + Number(a.appear ?? 120) * 1000;
+      let last = "";
+      for (;;) {
+        const checks = f.ciStatus(n);
+        const s = summarize(checks);
+        const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
+        if (line.slice(9) !== last) process.stderr.write(line + "\n");
+        last = line.slice(9);
+        if (s.state === "none" && Date.now() > appearBy) {
+          print(json ? { state: "none", checks } : "nenhuma CI disparada (paths-ignore, [skip ci] ou workflow ausente)", json);
+          process.exit(3);
+        }
+        if (s.state === "success" || s.state === "failure") {
+          print(json ? { ...s, checks } : [`CI: ${s.state}`, ...checks.filter((c) => c.status !== "success").map((c) => `  ${c.status} ${c.name} run=${c.runId ?? "-"} ${c.url ?? ""}`)].join("\n"), json);
+          process.exit(s.state === "success" ? 0 : 1);
+        }
+        if (Date.now() > deadline) fail("timeout esperando a CI");
+        await sleep(interval);
+      }
+    }
+    case "ci logs":
+      return print(f.ciLogs(rest[0] ?? fail("RUN_ID", 2), { tail: Number(a.tail ?? 200) }));
+    case "ci rerun": {
+      const r = f.ciRerun(rest[0] ?? fail("RUN_ID", 2));
+      if (!r.ok) fail(r.hint);
+      return print("rerun solicitado");
+    }
+    case "board add": {
+      const r = f.boardAdd(rest[0] ?? fail("URL", 2));
+      return print(r.ok ? "adicionado ao board" : `ignorado: ${r.hint}`);
+    }
+    case "branch-link": {
+      const [issue, branch, base] = [verb, ...rest];
+      if (!issue || !branch || !base) fail("uso: forge branch-link ISSUE BRANCH BASE", 2);
+      const r = f.branchFromIssue(issue, branch, base);
+      return print(r.ok ? `branch ${branch} ligada à #${issue}` : `ignorado: ${r.hint}`);
+    }
+    default:
+      fail(`subcomando desconhecido: ${a._.join(" ")}\n\n${HELP}`, 2);
+  }
+}
+
+main().catch((e) => fail(e.message));

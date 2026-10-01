@@ -1,0 +1,61 @@
+---
+name: scaffold
+description: Gera o esqueleto de um módulo ou feature nova replicando um módulo de referência do próprio projeto (ex.: módulo NestJS, feature Next.js) — mesmos arquivos, camadas, testes e registro no módulo raiz ou nas rotas — lido de .harness/config.json → stack.reference. Usa o script de scaffold do projeto quando existir. Não inventa padrões nem lógica. Use quando pedirem "cria um módulo novo", "scaffold de <x>", "gera a estrutura da feature <y>" ou "novo CRUD a partir do model". NÃO use para implementar regra de negócio, alterar o schema do banco ou ajustar uma feature que já existe.
+argument-hint: "<tipo de referência, ex.: nest-module | next-feature> <nome> [opções]"
+---
+
+# Scaffold a partir da referência
+
+O padrão é **o do projeto**, materializado num módulo de referência. Esta skill copia a **forma** da referência para um novo nome; não copia conteúdo, não inventa camada e não implementa lógica.
+
+## Configuração
+
+`.harness/config.json`:
+
+```json
+{
+  "stack": {
+    "reference": {
+      "nest-module": "src/modules/<modulo-exemplar>",
+      "next-feature": "features/<feature-exemplar>"
+    },
+    "scaffold": {
+      "nest-module": "node scripts/scaffold-module.mjs {Model} {plural} {singular} \"{Tag}\""
+    }
+  }
+}
+```
+
+- `stack.reference.<tipo>`: pasta do módulo exemplar. Os tipos são livres; use os do projeto.
+- `stack.scaffold.<tipo>` (opcional): comando do gerador próprio do projeto.
+- Sem `stack.reference`: **pergunte** qual módulo serve de referência e sugira gravar no config. Não escolha sozinho um módulo "parecido".
+
+## Workflow
+
+1. **Entradas.** Confirme com o usuário: tipo, nome (e variações: singular, plural, PascalCase, kebab-case), rota ou tag de API, fonte de dados (model Prisma, arquivo de conteúdo). Pré-condições do projeto (model já existe e `prisma generate` rodou, pasta destino não existe) vêm do `AGENTS.md` ou do README da referência.
+2. **Gerador do projeto primeiro.** Se houver `stack.scaffold.<tipo>`, ou um script óbvio (`scripts/scaffold*.{mjs,js,ts}`, `plop`, `hygen`, schematics do Nest próprios do projeto), use-o e pule para o passo 5. Leia o script antes para saber o que ele já faz.
+3. **Leia a referência inteira:** árvore (`find <ref> -type f | sort`), cada arquivo e os READMEs das subpastas. Anote:
+   - convenções de nome de arquivo e de classe;
+   - o que é estrutural (decorators, DI, imports de base, exports) e o que é conteúdo do domínio (campos, regras, textos);
+   - testes ao lado de cada arquivo e o que eles cobrem;
+   - onde a referência é **registrada** fora da própria pasta: módulo raiz (`app.module.ts`), rotas (`app/<rota>/page.tsx`, `routes.ts`), sitemap, menu, barrel `index.ts`, Swagger, permissões, DI tokens.
+4. **Gere** na mesma estrutura, trocando só os nomes:
+   - estrutura idêntica; o conteúdo de domínio vira `// TODO: <o que falta>`. **Nunca** infira campos de DTO, response ou formulário;
+   - teste para cada arquivo que a referência testa, com o mínimo que compila e falha de forma útil, ou o mesmo esqueleto da referência;
+   - registre nos mesmos pontos em que a referência é registrada, mantendo a ordem usada no arquivo (ex.: alfabética);
+   - não adicione dependência nova.
+5. **Valide** com `gates` (plugin `flow`). O esqueleto tem que compilar e passar no lint, incluindo regras de fronteira entre camadas. Teste pendente: marque como `todo`/`skip` só se a referência fizer o mesmo; senão, o teste tem que passar.
+6. **Resuma:** arquivos criados, pontos de registro alterados, TODOs deixados. Commit pelo fluxo do projeto (`/flow:commit`), por exemplo `chore(scaffold): módulo <nome>`.
+
+## Regras
+
+- Diferença entre o gerado e a referência que não seja nome ou TODO precisa de motivo explícito.
+- Não toque em `prisma/schema.prisma`, migrations, nem em conteúdo publicado.
+- Não preencha com texto de exemplo que possa ir para produção: dado real ou `TODO` explícito.
+- Se a referência tiver um padrão que parece errado, siga-o e aponte no resumo; não "melhore" no scaffold.
+- Pasta destino já existe: pare e pergunte.
+
+## Exemplos de referência
+
+- **NestJS:** módulo com `controllers/`, `services/`, `dtos/`, `repositories/` (interface + implementação), `mappers/`, `docs/` (Swagger) e specs por operação; registro no `app.module.ts`. Regras gerais em `stack:nestjs`.
+- **Next.js:** feature com `repository/`, `view-model/`, `view/`, `components/` e testes; rota fina em `app/<rota>/page.tsx`, entrada no `app/sitemap.ts`. Regras gerais em `stack:nextjs`.

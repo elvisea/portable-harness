@@ -1,0 +1,199 @@
+// Testes das bibliotecas do plugin flow. Rodar: node --test tests/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { auditCmd, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
+import { giteaToken, normalizeStatus } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
+import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
+import { summarize } from "../plugins/flow/scripts/lib/forge.mjs";
+import { evaluate, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
+import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+
+const dir = (files) => {
+  const d = mkdtempSync(join(tmpdir(), "harness-"));
+  for (const [f, c] of Object.entries(files)) writeFileSync(join(d, f), c);
+  return d;
+};
+const pkg = (extra = {}) => JSON.stringify({ name: "x", ...extra });
+
+test("pm: detecta pelo lockfile", () => {
+  assert.equal(detectPm(dir({ "package.json": pkg(), "bun.lock": "" })).name, "bun");
+  assert.equal(detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "" })).name, "pnpm");
+  assert.equal(detectPm(dir({ "package.json": pkg(), "yarn.lock": "" })).name, "yarn");
+  assert.equal(detectPm(dir({ "package.json": pkg(), "package-lock.json": "" })).name, "npm");
+});
+
+test("pm: packageManager vence o lockfile e avisa divergência", () => {
+  const r = detectPm(dir({ "package.json": pkg({ packageManager: "npm@11.17.0" }), "package-lock.json": "" }));
+  assert.deepEqual([r.name, r.version, r.source], ["npm", "11.17.0", "package.json#packageManager"]);
+  const w = detectPm(dir({ "package.json": pkg({ packageManager: "pnpm@10.2.0+sha512.abc" }), "package-lock.json": "" }));
+  assert.equal(w.name, "pnpm");
+  assert.match(w.warnings.join(), /lockfile é de npm/);
+});
+
+test("pm: dois lockfiles geram aviso", () => {
+  const r = detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "", "package-lock.json": "" }));
+  assert.equal(r.name, "pnpm");
+  assert.match(r.warnings[0], /mais de um lockfile/);
+});
+
+test("pm: sem package.json devolve name null", () => {
+  assert.equal(detectPm(dir({})).name, null);
+});
+
+test("pm: comandos por gerenciador", () => {
+  assert.deepEqual(installCmd({ name: "npm" }), ["npm", "ci"]);
+  assert.deepEqual(installCmd({ name: "pnpm" }), ["pnpm", "install", "--frozen-lockfile"]);
+  assert.deepEqual(installCmd({ name: "yarn", version: "1.22.0" }), ["yarn", "install", "--frozen-lockfile"]);
+  assert.deepEqual(installCmd({ name: "yarn", version: "4.1.0" }), ["yarn", "install", "--immutable"]);
+  assert.deepEqual(installCmd({ name: "bun" }), ["bun", "install", "--frozen-lockfile"]);
+  assert.deepEqual(runCmd({ name: "npm" }, "test", ["--watch"]), ["npm", "run", "test", "--", "--watch"]);
+  assert.deepEqual(runCmd({ name: "bun" }, "build"), ["bun", "--bun", "run", "build"]);
+  assert.deepEqual(execCmd({ name: "npm" }, "tsc", ["--noEmit"]), ["npx", "--no-install", "tsc", "--noEmit"]);
+  assert.deepEqual(execCmd({ name: "bun" }, "prisma", ["generate"]), ["bunx", "--bun", "prisma", "generate"]);
+  assert.deepEqual(auditCmd({ name: "pnpm" }), ["pnpm", "audit", "--audit-level", "high"]);
+});
+
+test("config: parse de remotes", () => {
+  assert.deepEqual(parseRemoteUrl("https://github.com/atzaero/aerobi.git"), { host: "github.com", owner: "atzaero", name: "aerobi" });
+  assert.deepEqual(parseRemoteUrl("git@github.com:elvisea/elvisea.dev.git"), { host: "github.com", owner: "elvisea", name: "elvisea.dev" });
+  assert.deepEqual(parseRemoteUrl("https://git.elvisea.dev/elvisea/prospec-api.git"), { host: "git.elvisea.dev", owner: "elvisea", name: "prospec-api" });
+  assert.deepEqual(parseRemoteUrl("ssh://git@git.elvisea.dev:2222/elvisea/x.git"), { host: "git.elvisea.dev", owner: "elvisea", name: "x" });
+  assert.deepEqual(parseRemoteUrl("https://user:tok@github.com/o/r"), { host: "github.com", owner: "o", name: "r" });
+  assert.equal(detectForge("github.com"), "github");
+  assert.equal(detectForge("git.elvisea.dev"), "gitea");
+});
+
+test("forge: status normalizados", () => {
+  assert.equal(normalizeStatus("completed", "success"), "success");
+  assert.equal(normalizeStatus("completed", "failure"), "failure");
+  assert.equal(normalizeStatus("success"), "success"); // formato legado de /actions/tasks
+  assert.equal(normalizeStatus("running"), "pending");
+  assert.equal(normalizeStatus("waiting"), "pending");
+  assert.equal(checkRunStatus("IN_PROGRESS", null), "pending");
+  assert.equal(checkRunStatus("COMPLETED", "TIMED_OUT"), "failure");
+  assert.equal(checkRunStatus("COMPLETED", "NEUTRAL"), "success");
+  assert.deepEqual(summarize([]).state, "none");
+  assert.deepEqual(summarize([{ status: "success" }, { status: "pending" }]).state, "pending");
+  assert.deepEqual(summarize([{ status: "success" }, { status: "failure" }]).state, "failure");
+  assert.deepEqual(summarize([{ status: "success" }, { status: "skipped" }]).state, "success");
+});
+
+test("forge: token do Gitea pelo env e pelo config do tea", () => {
+  assert.equal(giteaToken("git.x.dev", { GITEA_TOKEN: "abc" }, "/nao/existe"), "abc");
+  const d = dir({
+    "tea.yml": "logins:\n  - name: outro\n    url: https://gitea.com\n    token: t1\n  - name: meu\n    url: https://git.x.dev\n    token: t2\n    default: false\n",
+  });
+  assert.equal(giteaToken("git.x.dev", {}, join(d, "tea.yml")), "t2");
+  assert.equal(giteaToken("nada.dev", {}, join(d, "tea.yml")), null);
+});
+
+const G = { root: "/repo", cwd: "/repo", branch: "feat/12", protectedBranches: ["main", "develop"] };
+const bash = (command, ctx = G) => evaluate("Bash", { command }, ctx);
+
+test("guard: tokenização de comandos compostos", () => {
+  assert.deepEqual(splitCommands("git status && FOO=1 git push -f 'a b' | tee x; sudo rm -rf /"), [
+    ["git", "status"], ["git", "push", "-f", "a b"], ["tee", "x"], ["rm", "-rf", "/"],
+  ]);
+});
+
+test("guard: push", () => {
+  assert.equal(bash("git push --force origin develop").decision, "deny");
+  assert.equal(bash("git push origin +main").decision, "deny");
+  assert.equal(bash("git push origin develop").decision, "deny");
+  assert.equal(bash("git push origin --delete main").decision, "deny");
+  assert.equal(bash("git push -u origin feat/12"), null);
+  assert.equal(bash("git push"), null);
+  assert.equal(bash("git push", { ...G, branch: "develop" }).decision, "deny");
+  assert.equal(bash("git push --force-with-lease").decision, "ask");
+  assert.equal(bash("git push --tags"), null);
+  assert.equal(bash("git -C /x push origin HEAD:refs/heads/main").decision, "deny");
+});
+
+test("guard: commit e hooks", () => {
+  assert.equal(bash("git commit -m x", { ...G, branch: "develop" }).decision, "deny");
+  assert.equal(bash("git commit -m x"), null);
+  assert.equal(bash("git commit --no-verify -m x").decision, "deny");
+  assert.equal(bash("git reset --hard origin/develop").decision, "ask");
+  assert.equal(bash("git branch -D feat/1").decision, "ask");
+  assert.equal(bash("git branch -d feat/1"), null);
+  assert.equal(bash("git checkout -- .").decision, "ask");
+  assert.equal(bash("git restore --staged a.ts"), null);
+});
+
+test("guard: rm e segredos", () => {
+  assert.equal(bash("rm -rf /").decision, "deny");
+  assert.equal(bash("rm -rf ~").decision, "deny");
+  assert.equal(bash("rm -rf ..").decision, "deny");
+  assert.equal(bash("rm -rf node_modules dist"), null);
+  assert.equal(bash("rm -rf /etc/nginx").decision, "ask");
+  assert.equal(bash("rm -rf /tmp/x"), null);
+  assert.equal(bash("rm -rf $DIR").decision, "ask");
+  assert.equal(bash("rm a.txt"), null);
+  assert.equal(bash("cat .env").decision, "deny");
+  assert.equal(bash("cat apps/api/.env.production").decision, "deny");
+  assert.equal(bash("cat .env.example"), null);
+  assert.equal(bash("grep DATABASE_URL .env").decision, "ask");
+  assert.equal(bash("cat .env", { ...G, allowEnvRead: true }), null);
+  assert.equal(evaluate("Read", { file_path: "/repo/.env.local" }, G).decision, "deny");
+  assert.equal(evaluate("Read", { file_path: "/repo/.env.example" }, G), null);
+  assert.equal(evaluate("Edit", { file_path: "/repo/.env" }, G).decision, "ask");
+});
+
+test("guard: banco, docker e flags perigosas", () => {
+  assert.equal(bash("npx prisma migrate reset").decision, "ask");
+  assert.equal(bash("psql -c 'DROP DATABASE x'").decision, "ask");
+  assert.equal(bash("docker compose down -v").decision, "ask");
+  assert.equal(bash("docker compose down"), null);
+  assert.equal(bash("claude --dangerously-skip-permissions").decision, "deny");
+  assert.equal(bash("gh pr merge 3 --merge --admin").decision, "deny");
+  assert.equal(bash("npm test"), null);
+});
+
+test("gates: detecção e scripts que alteram arquivos", () => {
+  const d = dir({
+    "package.json": pkg({ scripts: { "format:check": "prettier -c .", lint: "eslint . --fix", typecheck: "tsc", test: 'echo "Error: no test specified" && exit 1', build: "nest build" } }),
+  });
+  const { gates, skipped } = resolveGates(d, { name: "npm" }, {});
+  assert.deepEqual(gates.map((g) => g.name), ["format", "typecheck", "build"]);
+  assert.match(skipped.find((s) => s.name === "lint").reason, /altera arquivos/);
+  assert.ok(skipped.find((s) => s.name === "test"));
+});
+
+test("gates: tsc quando falta script de typecheck, extras e seleção", () => {
+  const d = dir({ "package.json": pkg({ scripts: { "lint:check": "eslint .", lint: "eslint . --fix" } }), "tsconfig.json": "{}" });
+  const { gates } = resolveGates(d, { name: "pnpm" }, { extra: ["knip"] });
+  assert.deepEqual(gates.map((g) => [g.name, g.cmd.join(" ")]), [
+    ["lint", "pnpm run lint:check"],
+    ["typecheck", "pnpm exec tsc --noEmit -p tsconfig.json"],
+    ["knip", "pnpm exec knip"],
+  ]);
+  assert.deepEqual(selectGates(gates, { fast: true, fastList: ["typecheck"] }).map((g) => g.name), ["typecheck"]);
+  assert.deepEqual(selectGates(gates, { skip: ["knip"] }).map((g) => g.name), ["lint", "typecheck"]);
+});
+
+test("wt: nomes, portas e env", () => {
+  assert.equal(slugify("Feat/42-Nova Tela"), "feat_42_nova_tela");
+  assert.equal(portOffset("feat/42"), portOffset("feat/42"));
+  assert.ok(portOffset("feat/42") >= 1 && portOffset("feat/42") <= 899);
+  const d = dir({ ".env": "A=1\nPORT=3000\n# comentário\n" });
+  upsertEnv(join(d, ".env"), { PORT: 3412, COMPOSE_PROJECT_NAME: "app_42" });
+  assert.deepEqual(readEnv(join(d, ".env")), { A: "1", PORT: "3412", COMPOSE_PROJECT_NAME: "app_42" });
+  assert.match(readFileSync(join(d, ".env"), "utf8"), /# comentário/);
+  const r = withDbName("postgresql://u:p@localhost:5433/aerobi?schema=public", "aerobi_42");
+  assert.equal(r.old, "aerobi");
+  assert.equal(r.url, "postgresql://u:p@localhost:5433/aerobi_42?schema=public");
+});
+
+import { closingRefs } from "../plugins/flow/scripts/lib/forge.mjs";
+test("forge: referências que o PR fecha", () => {
+  const body = "Resumo\nIsso closes #9 no meio da frase\n\nCloses #12\n- Fixes #13.\n```\nCloses #99\n```\n";
+  assert.deepEqual(closingRefs({ head: "fix/39", body }).map((r) => [r.number, r.source]), [[39, "branch"], [12, "body"], [13, "body"]]);
+  assert.deepEqual(closingRefs({ head: "fix/33-publish-version-check", body: "" }).map((r) => r.number), [33]);
+  assert.deepEqual(closingRefs({ head: "develop", body: "" }), []);
+});

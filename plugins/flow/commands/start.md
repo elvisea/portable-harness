@@ -1,0 +1,83 @@
+---
+description: Garante a issue e cria a branch de trabalho (na pasta atual ou num worktree irmão), a partir da branch de integração atualizada no remoto.
+argument-hint: "[número da issue | resumo do trabalho] [--worktree] [--hotfix]"
+---
+
+# Start
+
+Toda mudança começa por uma **issue**, e a branch leva o número dela. Não existe PR sem issue.
+
+Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 2>/dev/null`. Daí saem o forge (GitHub ou Gitea), as branches (`branches.integration`, `branches.production`), o padrão de nome (`branches.pattern`) e o board.
+
+> Os comandos `forge`, `pm`, `gates` e `wt` vêm do plugin `flow`. Se o shell não os encontrar, use `node "${CLAUDE_PLUGIN_ROOT}/scripts/<nome>.mjs"`.
+
+## Tipo e nome
+
+| Tipo       | Uso                                    |
+| ---------- | -------------------------------------- |
+| `feat`     | funcionalidade nova                    |
+| `fix`      | correção de bug                        |
+| `refactor` | reorganização sem mudar comportamento  |
+| `perf`     | desempenho                             |
+| `test`     | testes                                 |
+| `docs`     | documentação                           |
+| `chore`    | manutenção, dependências, configuração |
+| `ci`       | pipelines                              |
+
+- O nome segue `branches.pattern`, que por padrão é `{type}/{issue}`: `feat/42`, `fix/108`.
+- Só `[a-z0-9/-]`.
+- O tipo da branch define o tipo dos commits (`feat/42` → `feat(...)`).
+
+## Base
+
+| Situação                    | Parte de                                    | PR para                                         |
+| --------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| Trabalho normal             | `origin/<integration>` (ex.: `develop`)     | `<integration>`                                 |
+| Repo só com `main`          | `origin/<production>`                       | `<production>`                                  |
+| Correção urgente (hotfix)   | `origin/<production>`                       | `<production>`, depois sincroniza a integração  |
+| Subissue de épico           | `origin/<epicPrefix><nº>`                   | `<epicPrefix><nº>`                              |
+
+Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada.
+
+## Workflow
+
+1. **Issue.** Se o número não veio em `$ARGUMENTS`, procure uma issue existente antes de criar outra. Para criar:
+
+   ```bash
+   forge issue create --title "feat(escopo): descrição curta" --body-file - <<'EOF'
+   ## Contexto
+   Por que isso importa e para quem.
+   ## Escopo
+   O que entra e o que fica de fora.
+   ## Aceite
+   - [ ] critério verificável 1
+   - [ ] critério verificável 2
+   EOF
+   ```
+
+   Use o número devolvido e **nunca invente um**. O `forge` aplica o assignee configurado e adiciona ao board, se houver um.
+   Para trabalho com spec (plugin `sdd`), a issue aponta para `docs/features/<id>-<slug>/`.
+
+2. **Confirme o tipo** com o usuário quando ele não estiver óbvio pela issue.
+
+3. **Onde trabalhar.** Na dúvida, veja `/flow:worktree`.
+   - **Pasta atual**, uma tarefa por vez:
+     ```bash
+     git fetch origin <base>
+     git switch -c <tipo>/<nº> origin/<base>
+     ```
+   - **Worktree irmão** (`--worktree`, outro agente trabalhando no checkout principal, segundo dev server):
+     ```bash
+     wt new <nº> --type <tipo>        # cria ../<repo>-<nº> com deps, porta e env próprios
+     ```
+     Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
+
+4. **No GitHub**, ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`. No Gitea isso não existe, e o vínculo é o `Closes #N` do PR.
+
+5. **Publique** no primeiro commit: `git push -u origin <branch>`.
+
+## Regras
+
+- Nada de commit direto em `develop` ou `main`. O hook do harness bloqueia.
+- Hotfix parte de `origin/<production>`, nunca da integração.
+- Uma branch só pode estar em um worktree por vez.

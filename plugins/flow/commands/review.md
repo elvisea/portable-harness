@@ -1,0 +1,82 @@
+---
+description: Revisa o diff da branch contra o checklist do projeto, o AGENTS.md e o contrato da feature, e classifica os achados por severidade.
+argument-hint: "[base do diff; padrão: branch de integração]"
+---
+
+# Review
+
+Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `code-reviewer` do plugin, para que a leitura fique fora do contexto principal.
+
+## Fontes do checklist, em ordem de prioridade
+
+1. `AGENTS.md` do projeto. Em conflito, ele vence.
+2. `.harness/review.md`, o checklist específico do projeto (stack, gotchas, áreas sensíveis).
+3. O `contract.md` da feature da issue, se existir (plugin `sdd`; localizado pelo campo `issue` em `docs/features/progress.json`). Cada item do contrato tocado pelo diff precisa ter implementação e teste.
+4. O checklist genérico abaixo.
+
+## Workflow
+
+1. **Colete o diff:** `git diff origin/<base>...HEAD`, mais `git diff` e `git diff --cached` se houver mudança não commitada. A base vem de `$ARGUMENTS` ou de `branches.integration`.
+2. **Mapeie o risco** dos arquivos tocados, do maior para o menor: entrada de usuário e auth, dados e migrations, regras de negócio, UI, infra e CI, documentação.
+3. **Aplique os checklists.** Categoria que não se aplica fica como "NA".
+4. **Reporte** com `arquivo:linha`, severidade e correção sugerida.
+5. **Bloqueie** o PR enquanto houver crítico, salvo exceção aceita pelo usuário.
+
+| Nível        | Critério                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| **Crítico**  | segurança, segredo ou dado pessoal exposto, bug provável, quebra de CI ou de contrato     |
+| **Aviso**    | desvio claro de padrão do projeto, teste faltando em regra nova, regressão de manutenção |
+| **Sugestão** | polimento opcional                                                                       |
+
+## Checklist genérico
+
+- **Segurança:**
+  - entrada validada na borda (DTO/zod);
+  - autorização no servidor;
+  - nada de segredo em código, log ou mensagem;
+  - SQL e HTML sempre parametrizados ou escapados.
+- **Dados:**
+  - migration reversível ou com plano;
+  - nada de `migrate reset` ou `db push --accept-data-loss` em ambiente compartilhado;
+  - índices para consultas novas.
+- **Testes:**
+  - regra nova vem com teste;
+  - bug corrigido vem com teste de regressão;
+  - nenhum teste removido ou enfraquecido para passar.
+- **Erros e logs:**
+  - erro com contexto (valor recebido e formato esperado);
+  - log estruturado, sem dado pessoal.
+- **Dependências novas** (o diff toca `package.json` ou lockfile):
+  - não há solução já existente no projeto;
+  - versão estável atual;
+  - licença compatível;
+  - `pm audit` sem alta ou crítica;
+  - lockfile gerado pelo gerenciador do projeto.
+- **Next.js:**
+  - conferir a doc da versão instalada (`node_modules/next/dist/docs/`) antes de usar uma API;
+  - `"use client"` só onde há estado, efeito ou API do navegador;
+  - `params` e `searchParams` são `Promise` (Next ≥ 15).
+- **NestJS:**
+  - módulo coeso;
+  - DI por construtor;
+  - DTO com class-validator;
+  - exceções de domínio mapeadas para HTTP num só lugar;
+  - nada de `process.env` fora da config.
+- **Infra e CI:**
+  - actions fixadas por versão ou SHA;
+  - healthcheck com `127.0.0.1`;
+  - imagens pinadas.
+- **Commits:** Conventional Commits coerentes com a branch.
+
+## Formato
+
+Três rubricas, sempre presentes. Quando vazia, escreva "nenhum":
+
+```
+**Crítico**
+<arquivo>:<linha> — <problema (regra/fonte)>
+  → <correção sugerida em 1 linha>
+**Aviso**
+**Sugestão**
+Total: X crítico, Y aviso, Z sugestão
+```

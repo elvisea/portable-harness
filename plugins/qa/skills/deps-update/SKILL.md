@@ -1,0 +1,89 @@
+---
+name: deps-update
+description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub ou Gitea, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências" ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para adicionar uma dependência nova numa feature.
+argument-hint: "[--bot dependabot|renovate] [--manual] [números de PR]"
+---
+
+# Atualização de dependências
+
+A política e a árvore de decisão estão nas referências. **Leia o playbook antes de classificar.** Esta skill organiza a execução.
+
+- Política genérica: [references/policy.md](references/policy.md).
+- Árvore de decisão e receitas: [references/playbook.md](references/playbook.md).
+- Migração de major: [references/major-migration.md](references/major-migration.md).
+
+**Overlay do projeto:** se existir `.harness/deps-policy.md` (ou `docs/dependencias/POLITICA.md` / `PLAYBOOK.md`), ele **sobrescreve** a política genérica onde divergir (cadência, épico de majors, board, regras de lockfile, repos irmãos que atualizam juntos). Leia antes de tudo.
+
+> `forge`, `pm` e `gates` vêm do plugin `flow`.
+
+## Regras duras
+
+- **Nunca** mesclar com check `failure`, `pending` ou `skipped`. Todos `success` (`forge ci status <N>`).
+- **Nunca** usar auto-merge (`gh pr merge --auto` e equivalentes). Sem required checks ele mescla na hora, com CI vermelho.
+- **Nunca** mesclar major a partir do PR do bot.
+- **Nunca** executar merge, fechamento, push ou edição de issue sem **confirmação explícita** do usuário para aquela ação.
+- Lockfile só com o gerenciador **e a versão** do campo `packageManager` do `package.json` (o mesmo do CI), nunca com o que estiver instalado na máquina.
+
+## Passo 1: contexto
+
+```bash
+forge info                                  # forge, repo, branch padrão
+pm which                                    # gerenciador, versão e origem da detecção
+jq -r '.packageManager // "não pinado"' package.json
+jq '.branches' .harness/config.json 2>/dev/null
+ls .github/dependabot.yml renovate.json* .renovaterc* .github/renovate.json* .gitea/renovate.json* 2>/dev/null
+```
+
+- **Bot:** Dependabot só existe no GitHub. No Gitea, o usual é Renovate. Sem bot, vá para o modo manual (playbook § Modo manual).
+- **Branch alvo:** confira se o `target-branch` (Dependabot) ou `baseBranches` (Renovate) bate com `branches.integration`. O Dependabot lê a config só da branch padrão do repo: avise se divergir.
+- `packageManager` não pinado: avise. Sem pin, a divergência de lockfile entre bot, CI e máquina é provável.
+
+## Passo 2: levantar as atualizações
+
+```bash
+forge pr list --author app/dependabot --json     # GitHub; Renovate: --author app/renovate
+forge pr list --author renovate --json           # Gitea: login do usuário do bot
+```
+
+Fechar PR do bot (com confirmação): `forge pr close <N> --comment "<motivo + link da issue de migração>"`.
+
+Para cada PR: tipo pelo título (grupo, major, patch/minor avulso; em `0.x`, mudança do segundo número também é major), CI com `forge ci status <N>` e, se vermelho, o motivo com `forge ci logs <run-id> --tail 80`: **lockfile** (instalação congelada reclamando de dessincronia) ou **código** (tipos, lint, format, teste, build).
+
+## Passo 3: classificar e mostrar o quadro
+
+Tabela **antes de qualquer ação**:
+
+| PR   | O quê                  | CI                  | Caso do playbook | Ação proposta              |
+| ---- | ---------------------- | ------------------- | ---------------- | -------------------------- |
+| #123 | grupo patch-minor (12) | verde               | 1                | mesclar                    |
+| #124 | next 15 → 16           | vermelho (build)    | 5                | fechar + ignore + issue #… |
+
+Para majors, procure issue de migração aberta antes de propor outra. Veja se o pacote já tem `ignore` na config do bot; se tem e o PR veio mesmo assim, é outra versão ou outro ecossistema: mostre isso.
+
+Peça confirmação: **tudo**, **só alguns** (por número) ou **nada**.
+
+## Passo 4: executar o que foi confirmado
+
+Siga a receita do caso no playbook. Em resumo:
+
+- **Mesclar (1, 4):** recheque o CI imediatamente antes (`forge ci status <N>`), depois `forge pr merge <N> --method merge`.
+- **Lockfile (2):** conserte num worktree irmão no branch do PR, com o gerenciador pinado; `git push`; `forge ci wait <N>`; volte ao caso 1 com nova confirmação.
+- **Código (3):** conserte no branch do PR só se for pequeno e óbvio; senão, fechar + issue `fix(deps)` + `ignore` da versão.
+- **Major (5, 6):** branch `chore/<nº-issue>` a partir da integração (`/flow:start`), `ignore` com motivo e issue, PR da config, fechar o PR do bot com o comentário padrão.
+- **Segurança alta/crítica (7):** no mesmo dia.
+
+Depois de qualquer mudança local: `gates` antes do push.
+
+## Passo 5: registrar
+
+Comente o resumo numa issue de acompanhamento ("Triagem de dependências"); se não existir, proponha criar e deixar aberta como diário:
+
+```text
+Triagem de <AAAA-MM-DD>
+- Mesclados: #…
+- Lockfile consertado: #…
+- Fechados (major → issue): #… → #…
+- Pendentes: …
+```
+
+No fim, informe o que foi feito, o que ficou pendente e por quê.

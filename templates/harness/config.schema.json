@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent-harness — .harness/config.json",
+  "description": "Configuração do agent-harness por projeto. Tudo é opcional: o que faltar é detectado (forge pelo remote, gerenciador pelo lockfile, gates pelos scripts).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string",
+      "description": "Perfil usado no harness init (nome ou caminho)."
+    },
+    "forge": {
+      "enum": [
+        "github",
+        "gitea",
+        null
+      ],
+      "description": "null = detectar pelo host do remote."
+    },
+    "remote": {
+      "type": "string",
+      "default": "origin"
+    },
+    "repo": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "owner/nome; null = derivar do remote."
+    },
+    "branches": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "integration": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Branch de integração (develop). null = repo de branch única."
+        },
+        "production": {
+          "type": "string",
+          "default": "main"
+        },
+        "epicPrefix": {
+          "type": "string",
+          "default": "epic/"
+        },
+        "pattern": {
+          "type": "string",
+          "default": "{type}/{issue}",
+          "description": "Placeholders: {type}, {issue}, {slug}."
+        }
+      }
+    },
+    "assignee": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "null = @me (GitHub) ou o usuário do token (Gitea)."
+    },
+    "board": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "github-project"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "owner",
+        "number"
+      ]
+    },
+    "packageManager": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Força o gerenciador (ex.: pnpm ou pnpm@10.2.0)."
+    },
+    "packageDir": {
+      "type": "string",
+      "default": ".",
+      "description": "Pasta do package.json, relativa à raiz do repo."
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Gate (format|lint|typecheck|test|build) ou script:<nome>."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "run"
+                ]
+              }
+            ]
+          }
+        },
+        "fast": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "typecheck"
+          ]
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "array"
+            ]
+          },
+          "description": "Binários extras via pm exec, ex.: \"knip\", \"madge --circular src\"."
+        }
+      }
+    },
+    "worktree": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deps": {
+          "enum": [
+            "install",
+            "symlink"
+          ],
+          "default": "install"
+        },
+        "envFile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null = .env.local em Next.js, senão .env."
+        },
+        "ports": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Chave do env → porta base."
+        },
+        "composeProject": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "db": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "perWorktree": {
+          "type": "boolean",
+          "default": false
+        },
+        "urlKey": {
+          "type": "string",
+          "default": "DATABASE_URL"
+        },
+        "create": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Comando com {db}, {url}, {adminUrl}. Padrão: psql CREATE DATABASE."
+        },
+        "drop": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Módulos de referência para o scaffold, ex.: {\"nest-module\": \"src/modules/users\"}."
+        },
+        "scaffold": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Comando de scaffold próprio do projeto por tipo, ex.: {\"nest-module\": \"node scripts/scaffold-module.mjs\"}."
+        }
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "guard": {
+          "type": "boolean",
+          "default": true
+        },
+        "stopGates": {
+          "type": "boolean",
+          "default": true
+        },
+        "allowEnvRead": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,113 @@
+---
+name: spec
+description: Gera spec.md, plan.md e contract.md de uma feature (F03 do PRD ou número de issue) em docs/features/<id>-<slug>/. O contrato é Dado/Quando/Então agnóstico de stack, com itens API-/UI-/JOB-/E2E-, pré-requisitos e Coverage Manifest ligando cada critério de aceite aos itens. Aceita uma onda inteira ("onda 2") em modo batch e funciona sem PRD, usando os critérios de aceite da issue. Use antes de implementar uma feature com critérios de aceite, ou para regenerar a spec depois de mudar o PRD. NÃO use para escrever o PRD (use sdd:prd), para implementar (use sdd:implement) nem para bug pequeno ou chore (use /flow:ship).
+argument-hint: "<F03 | #42 | onda N | F04 F05> [--regen] [--auto]"
+---
+
+# Spec
+
+Transforma uma feature em três arquivos irmãos, gerados juntos ou não gerados:
+
+| Arquivo | Conteúdo | Modelo |
+| ------- | -------- | ------ |
+| `spec.md` | como: contexto, escopo, componentes, dados, API/UI, regras, casos de borda, decisões, testes | [references/spec.md](references/spec.md) |
+| `plan.md` | ordem: fases pequenas, cada uma com arquivos, testes, itens do contrato e gates ao final | [references/plan.md](references/plan.md) |
+| `contract.md` | promessa testável: pré-requisitos, gates, Coverage Manifest e itens Dado/Quando/Então | [references/contract.md](references/contract.md) e [references/contract-rules.md](references/contract-rules.md) |
+
+Pasta: `docs/features/<id>-<slug>/`, ex.: `docs/features/F03-upload-de-video/`.
+
+## 1. Resolver a entrada
+
+| `$ARGUMENTS` | Fonte |
+| ------------ | ----- |
+| `F03` | `docs/PRD.md` § F03 e a entrada em `docs/features/progress.json` |
+| `#42` ou `42` | se alguma feature do `progress.json` tem `issue: 42`, é ela. Senão, **modo issue**: `forge issue view 42` |
+| `onda 2`, `F04 F05` | **modo batch** (ver abaixo) |
+
+- **Modo issue (sem PRD ou feature fora dele):** a fonte é o corpo da issue. Os critérios de aceite são os itens da seção "Aceite", numerados na ordem como `AC-F<nn>-1…`. O ID é o próximo `F<nn>` livre no `progress.json` (crie o arquivo com só essa feature, se não existir, com `wave: null`). Issue sem critérios verificáveis: pare e proponha critérios para a pessoa aprovar.
+- Slug: o do `progress.json`; sem ele, título em minúsculas, sem acento, espaços viram `-`, só `[a-z0-9-]`.
+- Pasta já existe com os três arquivos e sem `--regen`: pergunte se é para regenerar. Com só um ou dois arquivos, regenere os três.
+
+## 2. Pré-análise
+
+1. **Dependências:** para cada dependência da feature, veja o `status` no `progress.json`. Alguma não está `done`: avise ("F05 depende de F04, ainda em `spec`. Continuar?") e siga só com OK.
+2. **Fundação:** se o PRD lista features de Fundação e nenhuma está implementada, recomende começar por elas.
+3. **Contexto do PRD sem carregar tudo:** peça ao agente `context-reader` a seção da feature (capacidades, experiência, erros, critérios `AC-F03-*`, critérios de integração que citam F03) e as linhas do grafo.
+4. **Descoberta no código** (obrigatória quando o repo não está vazio). Anote:
+   - stack e layout (Next.js App Router, NestJS, monorepo `apps/*`), ORM e migrations, auth, formato de resposta e erro, validação;
+   - testes: framework, onde ficam, **caminho de fixtures**, **mecanismo de seed**, **arquivo de configuração de teste**, mocks;
+   - contratos anteriores em `docs/features/*/contract.md` (as convenções deles valem para este);
+   - ADRs em `docs/adr/` que afetam a feature;
+   - portas e URL: `.harness/config.json` (`app.url`, `worktree.ports`).
+   - Repo vazio: as perguntas de stack entram na entrevista.
+
+## 3. Entrevista (modo único)
+
+Pergunte **uma coisa por vez**, sempre com a sua recomendação, só o que o PRD, a issue e o código **não** respondem: forma do schema, assinatura de rotas, nome de arquivos novos, escolha de lib sem padrão no projeto, casos de borda que o PRD não cobre, superfícies do contrato (tem UI? precisa de E2E?). Detalhe omitido no PRD ("upload em partes" sem tamanho da parte): pergunte, não suponha.
+
+Com `--auto` (usado no batch): não pergunte. Aplique a recomendação, siga a convenção mais frequente do código e registre cada escolha como **[hipótese]** na `spec.md` § 8.
+
+## 4. Gerar
+
+Anuncie: "Gerando spec, plano e contrato…".
+
+- **spec.md**: siga o modelo. Profundidade proporcional à complexidade (trivial: omita dados e API se não houver). Sem código de implementação. Decisão relevante para além desta feature: sugira `/sdd:adr` e referencie o número.
+- **plan.md**: fases pequenas e revisáveis (trivial 1, simples 2, média 3–4, complexa 5–7). Cada fase compila e passa nos testes sozinha, porque vira **um commit**. Cada fase lista arquivos, testes, itens do contrato atendidos e **gates ao final** (`gates --fast` durante, `gates` antes do commit; a última fase roda `gates` completo com build). A última fase entrega os pré-requisitos do contrato (fixtures, seed, `.env.example`).
+- **contract.md**: siga [references/contract-rules.md](references/contract-rules.md) à risca. A fonte dos itens são os critérios de aceite, capacidades, experiência e erros do PRD (ou da issue), não as escolhas internas da spec. Ordem de trabalho:
+  1. filtre os critérios do escopo desta feature;
+  2. escolha as superfícies (`API`, `JOB`, `UI`, `E2E`);
+  3. gere itens por capacidade, cobrindo sucesso, erro e bordas;
+  4. monte o Coverage Manifest;
+  5. derive os Pré-requisitos dos apelidos usados nos itens.
+
+  O cabeçalho em itálico avisa que o arquivo é gerado e que edição manual é sobrescrita.
+
+## 5. Validar e gravar
+
+Antes de gravar, confira:
+
+- [ ] **Portão de cobertura**: todo critério do manifest tem ao menos um item. Falhou: **não grave nenhum arquivo** e mostre o erro do `contract-rules.md`.
+- [ ] IDs únicos, no formato `<PREFIXO>-<CAPACIDADE>-<NN>`, e todo item tem Dado, Quando, Então e Verificar.
+- [ ] Todo apelido usado está nos Pré-requisitos, e toda declaração é usada.
+- [ ] Nenhum pré-requisito depende de feature fora do fecho de dependências.
+- [ ] Todo item citado no manifest existe, e todo item de `plan.md` → "Itens do contrato" existe.
+- [ ] `spec.md` não tem tabela critério → teste (isso é do manifest).
+- [ ] Regeneração: itens que continuam existindo mantêm o ID.
+
+Grave os três arquivos e releia para confirmar. Atualize a entrada da feature no `progress.json`: `status: "spec"` (só se estava `todo`), `slug`, `updated_at`. Não toque nas outras entradas.
+
+## 6. Issue
+
+- Feature sem issue: pergunte "Abro a issue de F03?". Com OK, crie como em `/sdd:prd` § Issues (título `feat(F03): <título>`, seção Aceite com os critérios e o caminho da pasta) e grave o número devolvido no `progress.json`.
+- Feature com issue: só informe o número. O `forge` não edita issue; se o escopo mudou, sugira atualizar a issue à mão.
+
+## 7. Relatório
+
+```
+F03 Upload de vídeo (média) → docs/features/F03-upload-de-video/
+Plano: 3 fases · Contrato: 11 itens (API 6, JOB 1, UI 3, E2E 1) · 7/7 critérios cobertos
+Hipóteses: 2 (spec § 8) · Issue: #42
+Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /sdd:loop F03)
+```
+
+## Modo batch (onda ou lista)
+
+1. Resolva a lista. **Todas na mesma onda**; misturou ondas: recuse ("gere a onda N primeiro: specs de ondas seguintes ficam melhores com o código das anteriores pronto").
+2. Para cada feature, marque: `nova`, `já tem spec (pular/regenerar?)`, `dependência faltando` ou `Fundação (sequencial)`.
+3. Mostre o plano consolidado e pergunte uma vez: "Gero N specs com as recomendações aceitas automaticamente (`--auto`)? Abro as issues que faltam?". Sem "sim", não faça nada.
+4. Despache um subagente `general-purpose` por feature, **todos na mesma mensagem** (em paralelo). Fundações vão uma de cada vez, antes das demais. Prompt de cada um:
+   ```
+   Invoque a skill sdd:spec com "F04 --auto" (se a Skill tool não estiver disponível,
+   leia ${CLAUDE_PLUGIN_ROOT}/skills/spec/SKILL.md e siga para essa feature).
+   Não pergunte nada: registre cada escolha como [hipótese] na spec.md § 8.
+   Issue: <criar | não criar>. Devolva só: pasta, nº de fases, itens por superfície,
+   critérios cobertos/total, hipóteses, issue, ou o erro que impediu a geração.
+   ```
+5. Consolide: `✓ F04 → docs/features/F04-…/`, `✗ F05 → <motivo>`. Falha de uma não cancela as outras.
+
+## Regras
+
+- Os três arquivos são gravados juntos ou nenhum.
+- Nada de estimativa de tempo, nem código pronto na spec.
+- `contract.md` não se edita à mão: comportamento mudou, regenere.
+- Não invente convenção de fixture, seed ou configuração quando o projeto já tem uma.

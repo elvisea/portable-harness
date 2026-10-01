@@ -1,0 +1,48 @@
+{
+  "name": "agent-harness",
+  "owner": {
+    "name": "Elvis Amancio",
+    "email": "elvis.e.amancio@gmail.com"
+  },
+  "metadata": {
+    "description": "Harness de agentes compartilhado entre projetos Next.js + NestJS (npm, pnpm, yarn, bun; GitHub ou Gitea).",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "flow",
+      "source": "./plugins/flow",
+      "description": "Fluxo de trabalho agnóstico de forge (GitHub/Gitea) e de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "sdd",
+      "source": "./plugins/sdd",
+      "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "qa",
+      "source": "./plugins/qa",
+      "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "infra",
+      "source": "./plugins/infra",
+      "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS) e auditoria de segurança de configuração.",
+      "version": "0.1.0",
+      "category": "development"
+    },
+    {
+      "name": "stack",
+      "source": "./plugins/stack",
+      "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência e checagem de documentação da versão instalada.",
+      "version": "0.1.0",
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "prd": "docs/PRD.md",
+  "features": [
+    {
+      "id": "F01",
+      "slug": "autenticacao",
+      "title": "Autenticação",
+      "status": "todo",
+      "wave": 1,
+      "dependencies": [],
+      "issue": null,
+      "cycles": 0,
+      "last_report": null,
+      "updated_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "id": "F02",
+      "slug": "upload-de-video",
+      "title": "Upload de vídeo",
+      "status": "todo",
+      "wave": 2,
+      "dependencies": ["F01"],
+      "issue": null,
+      "cycles": 0,
+      "last_report": null,
+      "updated_at": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

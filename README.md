@@ -1,0 +1,63 @@
+# agent-harness
+
+Um harness de agentes de IA (Claude Code, Cursor, Codex) compartilhado entre projetos. Ele é agnóstico em três eixos:
+
+- **forge**: GitHub ou Gitea;
+- **gerenciador de pacotes**: npm, pnpm, yarn ou bun;
+- **stack**: Next.js e NestJS como cenários de primeira classe.
+
+Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e que divergiam), e incorpora as boas práticas do MBA de Engenharia de Software com IA da Full Cycle: spec-driven development, contrato de aceite, evaluator independente, gates determinísticos e ADR com evidência.
+
+## Como chega nos projetos
+
+| Peça | O que é | Como chega |
+| --- | --- | --- |
+| **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
+| **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
+| **`harness`** | `init`, `sync`, `doctor`, `ci` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI |
+
+```bash
+git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness && ~/projects/agent-harness/bin/harness install-bin
+cd ~/projects/meu-app && harness doctor && harness init --profile next --yes
+```
+
+O passo a passo completo, incluindo o que remover do projeto, está em [docs/adoption.md](docs/adoption.md).
+
+## Plugins
+
+| Plugin | Conteúdo |
+| --- | --- |
+| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `worktree` · `gates`; skill `pr-watch`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
+| **sdd** | `prd` (entrevista) → `spec` (spec, plan, contract) → `implement` → `evaluate` → `fix` → `loop`; `adr`; agentes `evaluator` e `context-reader` |
+| **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
+| **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |
+| **stack** | `scaffold` (a partir de um módulo de referência), `nextjs`, `nestjs`; templates de regras por caminho |
+
+## Princípios
+
+1. **Pronto = `gates` verde.** "Pronto" tem definição executável, igual na máquina, no hook e na CI.
+2. **Um lugar para cada coisa.** O núcleo fica aqui. O que é do projeto vai em `.harness/` e no `AGENTS.md`. O que é da organização fica num overlay ([docs/overlays-and-mirror.md](docs/overlays-and-mirror.md)).
+3. **Proteção por hook, não só por texto.** Push direto, `--no-verify`, leitura de `.env` e `rm -rf` amplo são bloqueados ([docs/hooks.md](docs/hooks.md)).
+4. **Agnóstico por detecção.** Forge pelo remote, gerenciador pelo lockfile, gates pelos scripts. A config só sobrescreve.
+5. **Paralelo com isolamento.** Um agente por worktree, com porta e banco próprios ([docs/worktrees.md](docs/worktrees.md)).
+
+## Documentação
+
+- [Adoção num projeto](docs/adoption.md)
+- [Worktrees: quando, como e onde](docs/worktrees.md)
+- [GitHub × Gitea](docs/forges.md)
+- [npm, pnpm, yarn, bun](docs/package-managers.md)
+- [Hooks](docs/hooks.md)
+- [Nomes e convenções (e renomeações)](docs/naming.md)
+- [Escrevendo skills](docs/writing-skills.md)
+- [Overlays (Aerobi) e espelho](docs/overlays-and-mirror.md)
+- [Config: JSON Schema](templates/harness/config.schema.json)
+
+## Desenvolvimento
+
+```bash
+npm test                                   # node --test (sem dependências)
+npm run validate                           # claude plugin validate --strict em todos os plugins
+```
+
+Releases: suba a `version` do plugin (e do `marketplace.json`), atualize o `CHANGELOG.md` e rode `claude plugin tag plugins/<p>`.

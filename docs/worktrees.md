@@ -1,0 +1,78 @@
+# Worktrees: quando, como e onde
+
+Uma git worktree é uma segunda pasta de trabalho do mesmo repositório. Compartilha o histórico e o remoto, mas tem branch, arquivos, `node_modules`, porta e (opcionalmente) banco próprios.
+
+## Quando usar
+
+| Situação | Worktree? |
+| --- | --- |
+| Uma tarefa por vez | **Não**: branch na pasta principal (`/flow:start`) |
+| Duas issues em andamento, ou dois agentes ao mesmo tempo | **Sim**, um worktree por issue |
+| Revisar ou testar um PR sem largar o trabalho atual | **Sim**: `wt new <nº-do-pr-ou-issue>` ou `git worktree add --detach` |
+| Segundo dev server (o Next ≥ 16 recusa dois na mesma pasta) | **Sim** |
+| Conferir a integração "limpa" antes de release | **Sim**, destacado e temporário (`mktemp -d`) |
+| Subagente que precisa mexer em arquivos sem afetar a sessão principal | Worktree **efêmero** do Claude Code (`isolation: worktree`) |
+| Dependabot ou conserto de lockfile de outra branch | **Sim**, temporário, removido no fim |
+
+## Onde
+
+| Tipo | Local | Quem cria | Quem remove |
+| --- | --- | --- | --- |
+| Trabalho que vira PR | **irmão** do repo: `../<repo>-<issue>` | `wt new <issue>` | `wt rm <issue>` (ou `/flow:merge`) |
+| Efêmero de agente | `.claude/worktrees/<nome>/` (no `.gitignore`) | `claude --worktree`, `EnterWorktree`, subagente `isolation: worktree` | o Claude Code (sem mudanças: na hora; antigos: após `cleanupPeriodDays`) |
+| Verificação descartável | `$(mktemp -d)/<nome>` | `git worktree add --detach` | `git worktree remove --force` no fim do mesmo comando |
+
+O worktree de trabalho fica **fora** da árvore do repo. Assim, ESLint, Next, Jest e as buscas da pasta principal não o varrem, e apagar `../<repo>-42` nunca afeta o checkout principal. Não use uma pasta central como `~/projetos/worktrees`, porque ela perde a relação visual com o repo.
+
+## Como (`wt`)
+
+```bash
+wt new 42 --type feat          # ../<repo>-42, branch feat/42 a partir de origin/develop
+wt new fix/108 --hotfix        # parte de origin/main
+cd ../<repo>-42 && claude      # um agente por worktree
+wt ls                          # todos, com mudanças, portas e banco
+wt rm 42                       # depois do merge
+wt clean --yes                 # prune e branches worktree-agent-* já mescladas
+```
+
+### O que o `wt new` resolve
+
+| Problema | Solução |
+| --- | --- |
+| Branch local atrasada | `git fetch` e criação a partir de `origin/<base>` |
+| `.env` não versionado | copia o que está listado no `.worktreeinclude`, a mesma lista que o Claude Code usa |
+| `node_modules` | `pm install` (frozen) no worktree. O symlink só com `worktree.deps: "symlink"`, porque o Turbopack quebra com `node_modules` fora da raiz |
+| Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
+| Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>` |
+| Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
+| Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou |
+
+### Configuração (`.harness/config.json`)
+
+```json
+{
+  "worktree": { "deps": "install", "envFile": ".env", "ports": { "PORT": 3333 }, "composeProject": true },
+  "db": { "perWorktree": true, "urlKey": "DATABASE_URL",
+          "create": "docker exec aerobi-postgres createdb -U aerobi {db}",
+          "drop": "docker exec aerobi-postgres dropdb -U aerobi --if-exists {db}" }
+}
+```
+
+Sem `db.create`, o `wt` usa `psql <adminUrl> -c 'CREATE DATABASE ...'`, o que exige o cliente `psql` instalado. Com o Postgres em container, prefira `docker exec`.
+
+## Regras
+
+1. **Um agente por pasta.** Nunca dois agentes editando o mesmo worktree.
+2. Antes de pedir `isolation: worktree` a um subagente, confirme que está num repo (`git rev-parse --show-toplevel`). Fora dele a chamada falha.
+3. Em worktree, use `cd` absoluto em todo comando, ou abra a sessão do agente já dentro dele.
+4. **Remova o worktree antes** de apagar a branch (`gh pr merge --delete-branch` não apaga a branch local que está num worktree).
+5. Nunca `--force` no `wt rm`/`git worktree remove` sem OK do usuário de que o trabalho pode ser descartado. Worktree `locked` está em uso por uma sessão do Claude Code: espere.
+6. Arquivos compartilhados por várias features em paralelo (rotas, módulo raiz, `page.tsx` de índice) geram conflito. Planeje a onda para tocar arquivos disjuntos, ou serialize esses pontos.
+
+## Pegadinhas conhecidas
+
+- **gitleaks** e outras ferramentas que leem `.git` direto não funcionam no worktree, porque lá o `.git` é um arquivo que aponta para fora. Rode na pasta principal.
+- **`container_name` fixo** no compose impede dois stacks ao mesmo tempo, mesmo com `COMPOSE_PROJECT_NAME`. Remova o `container_name` ou suba só o app no worktree.
+- **Prettier/ESLint** da pasta principal não devem varrer `.claude/worktrees/`. O `harness init` adiciona a pasta ao `.gitignore`. Inclua-a também nos ignores do ESLint, se ele não respeitar o `.gitignore`.
+- **`.env.example` não vai no `.worktreeinclude`**: ele é versionado e já está no worktree. Um symlink dele vira type-change no git.
+- **Branch em dois lugares:** `fatal: '<branch>' is already used by worktree`. Para só inspecionar, use `--detach`.

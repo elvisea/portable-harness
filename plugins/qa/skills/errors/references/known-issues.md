@@ -1,0 +1,20 @@
+# Casos conhecidos (Next.js e React)
+
+Antes de aplicar uma correção daqui, confira a doc da versão instalada: as mensagens e as APIs mudam entre versões. Projetos podem ter a sua própria tabela em `.harness/qa.md` ou `AGENTS.md`; ela vence esta.
+
+| Sintoma                                                                        | Causa provável e correção                                                                                                                       |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Hydration failed` / `Text content does not match server-rendered HTML`         | valor que só existe no navegador lido no render (`Date.now()`, `Math.random()`, `window`, `localStorage`, locale). Mova para efeito ou renderize só no cliente. Extensão do navegador alterando o DOM também causa: teste em aba anônima. |
+| `A component is changing an uncontrolled input to be controlled` (ou o inverso) | `value` começou `undefined`. Inicialize com `""`, ou use só `defaultValue`.                                                                     |
+| `A component is changing the default value state of an uncontrolled ...`       | `defaultValue` mudou depois de montar. Remonte o campo com uma `key` derivada dos valores.                                                      |
+| `useSearchParams() should be wrapped in a suspense boundary`                    | componente cliente com `useSearchParams` fora de `<Suspense>` numa página estática.                                                             |
+| `Detected scroll-behavior: smooth on the <html> element`                        | adicione `data-scroll-behavior="smooth"` no `<html>` do layout raiz (Next ≥ 15).                                                                |
+| `params` / `searchParams` should be awaited                                      | Next ≥ 15: são `Promise`. Use `await params` (servidor) ou `use(params)` (cliente).                                                             |
+| `Each child in a list should have a unique "key" prop`                          | `key` ausente ou repetida (índice em lista que reordena).                                                                                       |
+| `Image with src ... has either width or height modified` / `missing "sizes"`    | `next/image` com dimensão forçada só no CSS ou `fill` sem `sizes`.                                                                              |
+| `Invalid src prop ... hostname is not configured`                               | domínio da imagem fora de `images.remotePatterns` no `next.config`.                                                                             |
+| CORS na chamada à API                                                           | origem do front fora da lista de origens permitidas da API, ou credenciais (`credentials: "include"`) sem `Access-Control-Allow-Credentials`.  |
+| Mixed content                                                                   | página em HTTPS chamando `http://`. Use URL relativa ou HTTPS.                                                                                  |
+| `ChunkLoadError` depois de deploy                                               | aba aberta com build antigo. Recarregar resolve; se persistir, cache do CDN servindo HTML velho.                                                |
+| Server Action: `Failed to find Server Action`                                   | build diferente entre instâncias ou aba com build antigo. Confirme que todas as réplicas rodam a mesma imagem.                                  |
+| 404 em `/_next/static/*` só no container                                        | Dockerfile do standalone não copiou `.next/static` (e `public/`).                                                                               |

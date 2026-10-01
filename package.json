@@ -1,0 +1,20 @@
+{
+  "name": "agent-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Harness de agentes compartilhado (plugins do Claude Code + CLIs forge, pm, gates, wt, harness)",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "bin": {
+    "harness": "bin/harness",
+    "forge": "plugins/flow/bin/forge",
+    "pm": "plugins/flow/bin/pm",
+    "gates": "plugins/flow/bin/gates",
+    "wt": "plugins/flow/bin/wt"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "validate": "claude plugin validate --strict . && for p in plugins/*; do claude plugin validate --strict \"$p\" || exit 1; done"
+  }
+}

@@ -1,0 +1,49 @@
+# Gerenciadores de pacotes
+
+O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. Agentes e commands usam **sempre** `pm …`, nunca `npm`/`pnpm`/`yarn`/`bun` direto, a não ser numa instrução específica do projeto.
+
+## Detecção (`pm which`)
+
+1. `packageManager` no `.harness/config.json` (override).
+2. Campo `packageManager` do `package.json` (ex.: `npm@11.17.0`, `pnpm@10.2.0+sha512…`). É o recomendado, porque fixa até a versão.
+3. Lockfile: `bun.lock`/`bun.lockb` → bun, `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `package-lock.json` → npm.
+4. Sem lockfile: npm, com aviso para gerar e versionar um.
+
+**Dois lockfiles** (ex.: `frontend_lawyers_and_clients` com npm e pnpm) geram aviso no `pm which`, no `harness doctor` e no início de sessão. Remova o que não é usado.
+
+## Equivalências
+
+| Ação | npm | pnpm | yarn 1 | yarn ≥ 2 (berry) | bun |
+| --- | --- | --- | --- | --- | --- |
+| Instalar (CI/frozen) | `npm ci` | `pnpm install --frozen-lockfile` | `yarn install --frozen-lockfile` | `yarn install --immutable` | `bun install --frozen-lockfile` |
+| Instalar e atualizar lock | `npm install` | `pnpm install` | `yarn install` | `yarn install` | `bun install` |
+| Adicionar dep | `npm i x` | `pnpm add x` | `yarn add x` | `yarn add x` | `bun add x` |
+| Adicionar dev dep | `npm i -D x` | `pnpm add -D x` | `yarn add -D x` | `yarn add -D x` | `bun add -d x` |
+| Rodar script | `npm run s -- args` | `pnpm run s args` | `yarn run s args` | `yarn run s args` | `bun --bun run s args` |
+| Executar binário | `npx --no-install b` | `pnpm exec b` | `yarn run b` | `yarn exec b` | `bunx --bun b` |
+| Binário avulso (sem instalar) | `npx -y b@v` | `pnpm dlx b@v` | `npx -y b@v` | `yarn dlx b@v` | `bunx b@v` |
+| Auditoria | `npm audit --audit-level=high` | `pnpm audit --audit-level high` | `yarn audit --level high` | `yarn npm audit --severity high` | `bun audit --audit-level=high` |
+| Atualizar dentro do range | `npm update` | `pnpm update` | `yarn upgrade` | `yarn up -R` | `bun update` |
+| Ver desatualizados | `npm outdated` | `pnpm outdated` | `yarn outdated` | `yarn upgrade-interactive` | `bun outdated` |
+| Workspaces | `-w <ws>` | `--filter <ws>` | `workspace <ws>` | `workspace <ws>` | `--filter <ws>` |
+
+`pm install`, `pm run`, `pm exec`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. Os outros comandos ficam na tabela para consulta.
+
+## Pegadinhas
+
+- **bun**:
+  - Use `bun --bun run` para que scripts com shebang `node` rodem no runtime do Bun. O `pm run` já faz isso.
+  - `bun test` é o runner do Bun, não o script `test`. O `pm run test` roda o script.
+  - Imagem Alpine (`oven/bun:alpine`): dependência nativa precisa de variante musl.
+- **npm com `packageManager`**: use exatamente a versão fixada (`npx -y npm@<versão> install`) para não reescrever o lockfile com outro formato. O Corepack (`corepack enable`) resolve isso para pnpm e yarn.
+- **pnpm**:
+  - O `node_modules` isolado (symlinks) às vezes quebra ferramentas que esperam a árvore achatada. Nesse caso use `public-hoist-pattern` no `.npmrc`, não `shamefully-hoist` global.
+  - Monorepo: `pnpm-workspace.yaml` com `packageDir` apontando para o pacote certo no `.harness/config.json`.
+- **yarn berry**: PnP por padrão. Para compatibilidade com Next e Nest, prefira `nodeLinker: node-modules` no `.yarnrc.yml`.
+- **Script `lint` com `--fix`** (padrão do NestJS) não é gate: crie `lint:check`. O mesmo vale para `format` com `--write`.
+- **Script `test` padrão do npm** (`echo "Error: no test specified"`) é ignorado pelo `gates`.
+- **Lockfile** é sempre gerado pelo gerenciador do projeto. Commit separado: `chore(deps)`.
+
+## CI
+
+`harness ci` gera o workflow com o setup certo para cada gerenciador: `actions/setup-node` com cache, `pnpm/action-setup`, `corepack enable` (yarn) ou `oven-sh/setup-bun`. Ele usa os mesmos comandos do `gates` local, então "verde local = verde na CI".

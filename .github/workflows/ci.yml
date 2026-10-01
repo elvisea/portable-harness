@@ -1,0 +1,16 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Validar plugins
+        run: npx -y @anthropic-ai/claude-code plugin validate --strict . && for p in plugins/*; do npx -y @anthropic-ai/claude-code plugin validate --strict "$p" || exit 1; done

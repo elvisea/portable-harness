@@ -1,0 +1,7 @@
+{
+  "marketplaces": {
+    "agent-harness": { "source": "github", "repo": "elvisea/agent-harness" }
+  },
+  "plugins": ["flow", "qa"],
+  "config": {}
+}

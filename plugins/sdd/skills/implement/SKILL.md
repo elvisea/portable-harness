@@ -1,0 +1,94 @@
+---
+name: implement
+description: Implementa uma feature a partir do plan.md, fase a fase - código e testes, gates ao fim de cada fase, um commit por fase em Conventional Commits (regras do /flow:commit), pré-requisitos do contrato produzidos junto (fixtures, seed, configuração), progress.json atualizado e relatório de prontidão contra o contract.md. Use depois do sdd:spec, quando pedirem para implementar F03 ou a issue que já tem spec. NÃO use sem spec/plan/contract (rode sdd:spec), para corrigir falhas de avaliação (use sdd:fix), para verificar o contrato (use sdd:evaluate) nem para mudança pequena sem spec (use /flow:ship).
+argument-hint: "<F03 | #42 | docs/features/F03-…> [--from-phase N] [--yes]"
+---
+
+# Implement
+
+Escreve o código de uma feature seguindo o `plan.md`. Não verifica os itens do contrato: isso é do `/sdd:evaluate`. Aqui o trabalho é deixar o contrato **exercitável** e os gates verdes, com um commit por fase.
+
+## 1. Resolver e checar
+
+1. Resolva a pasta `docs/features/<id>-<slug>/` a partir de `F03`, `#42` (via `issue` no `docs/features/progress.json`) ou caminho. Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`.
+2. **Branch:** leia `branches` em `.harness/config.json`. Na branch de integração ou de produção, pare: o trabalho começa com `/flow:start <issue>` (ou `wt new <issue>`). A branch da feature segue o padrão do flow (`feat/<issue>`).
+3. **Árvore limpa:** `git status --porcelain` vazio, ou só arquivos desta feature. Mudança alheia: pergunte antes de seguir.
+4. **Dependências:** toda dependência da feature com `status: "done"` no `progress.json`. Faltou alguma: pare, a menos que a pessoa confirme.
+5. **Autorização de commit:** este fluxo grava um commit por fase. Se a pessoa não autorizou ainda (`--yes`, `/sdd:loop` ou pedido explícito), confirme uma vez: "Vou implementar N fases com um commit por fase. Sigo?".
+6. Atualize a entrada da feature no `progress.json`: `status: "in-progress"`, `updated_at`. Só essa entrada.
+
+## 2. Ler o contexto
+
+Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que cada fase cita (use o agente `context-reader` se a spec for longa). Leia também `AGENTS.md`, `.harness/review.md` e os ADRs citados na spec.
+
+**Desempate:**
+- **Contrato manda no comportamento observável** (status, corpo, código de erro, texto na tela, efeito persistido). Spec diz uma coisa e um item diz outra: siga o item e registre o desvio.
+- **Spec manda na estrutura interna** (caminhos, nomes, colunas não observáveis, libs).
+- Teste: "quem verifica de fora perceberia a diferença?" Sim: contrato. Não: spec.
+
+## 3. Fases
+
+Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`):
+
+1. **Já feita?** `git log --oneline -30 --grep "(<F03>): fase <N>/"`. Achou: pule e informe.
+2. **Implemente** os passos da fase: código **e** os testes listados na fase. Siga os padrões do projeto e as regras de stack (`AGENTS.md`).
+3. **Pré-requisitos do contrato** que a fase naturalmente produz (migration, seed de `alice`, fixture, chave no `.env.example`) entram nesta fase, não no fim.
+4. **Exercite** o que testes unitários não cobrem: suba o app (`pm run dev` ou o comando do `AGENTS.md`, na porta do `wt env` se for worktree) e chame a rota com `curl`. Para tela coberta por itens `UI-`/`E2E-`, abra no navegador (chrome-devtools-mcp ou `qa:smoke` do plugin qa). Não deu para subir: registre como pendência, não declare a fase pronta por fé.
+5. **Gates:** `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).
+   - Falha pré-existente (já falhava antes, em arquivo não tocado): registre e não conte como tentativa.
+   - Proibido contornar gate: nada de desligar regra, `@ts-ignore`, `any`, pular ou enfraquecer teste (regra do `/flow:gates`).
+6. **Commit** seguindo `/flow:commit` (já autorizado no passo 1.5):
+   - `git add <arquivos da fase>` (nunca `git add -A`), sem `--no-verify`, sem `--amend`.
+   - Mensagem:
+     ```
+     feat(<F03>): fase <N>/<M> — <nome da fase>
+
+     Itens do contrato: API-UPLOAD-01, API-UPLOAD-02.
+     <desvios relevantes, se houver>
+
+     <linha de coautoria do agente>
+     ```
+   - Fase só de testes, refactor ou docs usa o tipo correspondente (`test(F03): …`). Dependência nova: commit `chore(deps): …` separado, com o lockfile gerado pelo `pm`. Migration em commit próprio quando o projeto separa.
+   - Primeiro commit da branch: `git push -u origin <branch>` (o `/flow:start` pede isso). Depois, push só no PR.
+
+**Nunca altere `contract.md`.** Item parece errado ou impossível: pare e explique. O caminho é ajustar o PRD ou a issue e rodar `/sdd:spec <id> --regen`, ou registrar a decisão com `/sdd:adr`.
+
+## 4. Verificação final
+
+Depois da última fase:
+
+1. **`gates` completo** (com build). Falha nova que não apareceu por fase é **regressão**: corrija (até 3 tentativas) com um commit `fix(<F03>): …`.
+2. **Componentes:** todo arquivo da tabela de componentes da `spec.md` existe e cumpre o papel descrito. Faltou: liste.
+3. **Pré-requisitos do contrato:** para **Estado**, **Fixtures** e **Configuração**, confirme que existe o artefato (seed que cria `alice`, arquivo de fixture com a forma declarada, chave no `.env.example` ou config de teste). Faltou e dá para produzir agora: commit `chore(<F03>): pré-requisito do contrato — <apelido>`. Serviços e dependências externas ficam para quem avalia.
+4. **Prontidão por critério:** para cada linha do Coverage Manifest, marque `~ pronto` (gates verdes, pré-requisitos ok, componentes completos) ou `✗ bloqueado: <motivo>`. Isto **não** é veredito: o veredito é do `/sdd:evaluate`.
+
+Status final:
+- `success`: tudo acima verde.
+- `incomplete`: falta componente ou pré-requisito, ou algum critério bloqueado.
+- `regressions`: gates vermelhos que não deu para resolver.
+- `parado na fase N`: a execução parou nas fases.
+
+Atualize o `progress.json`: mantenha `status: "in-progress"` (o `done` vem só do evaluate) e `updated_at`.
+
+## 5. Relatório
+
+```
+F03 Upload de vídeo — success | incomplete | regressions | parado na fase N
+Branch: feat/42 · Fases: 3/3 commitadas (a1b2c3d, d4e5f6a, 0b1c2d3)
+Gates: OK (ou o gate que falhou)
+
+Critérios (prontidão preliminar; o veredito é do /sdd:evaluate):
+~ AC-F03-1 [API-UPLOAD-01, UI-UPLOAD-01]
+✗ AC-F03-3 [JOB-PROCESS-01] — bloqueado: fixture video-30s.mp4 não produzida
+
+Pendências: <componentes, pré-requisitos, verificações que não deu para rodar>
+Desvios: <"spec dizia X, item API-UPLOAD-02 pedia Y, segui Y">
+Próximo passo: /sdd:evaluate F03
+```
+
+## Regras
+
+- Um commit por fase. Nada de commit gigante no fim, nem fase sem commit.
+- Não verifique os itens do contrato como se fosse o avaliador, nem marque a feature `done`.
+- Não edite `contract.md`, `spec.md` (fora de corrigir erro de digitação com OK) nem relatórios de avaliação.
+- Nada de `.env*` real, segredo ou dado pessoal em commit ou mensagem.

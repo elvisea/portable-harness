@@ -1,0 +1,67 @@
+---
+description: Cria, lista ou remove git worktrees para trabalhar em paralelo (outra issue, outro agente, segundo dev server) com deps, porta, compose e banco próprios.
+argument-hint: "[new <issue> | ls | rm <issue> | clean]"
+---
+
+# Worktree
+
+Uma **git worktree** é uma segunda pasta de trabalho do mesmo repositório, com o mesmo histórico e o mesmo remoto. Tem branch, arquivos e `node_modules` próprios, e não precisa de `stash`. Política completa: `docs/worktrees.md` do agent-harness.
+
+## Quando usar
+
+- Duas issues em andamento ao mesmo tempo, ou dois agentes.
+- Revisar ou testar um PR sem largar o trabalho atual.
+- Um segundo dev server. O Next ≥ 16 recusa dois na mesma pasta.
+- Conferir a integração "limpa" antes de uma release.
+
+**Não use** para uma tarefa por vez. Nesse caso basta a branch na pasta principal (`/flow:start`).
+
+## Dois tipos, dois lugares
+
+| Tipo                                 | Onde                                   | Quem cria                                                                 |
+| ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------- |
+| Trabalho que vira PR                 | **irmão** do repo: `../<repo>-<issue>` | `wt new <issue>`                                                          |
+| Isolamento efêmero de agente         | `.claude/worktrees/<nome>/` (ignorado) | `claude --worktree`, `EnterWorktree`, subagente com `isolation: worktree` |
+
+- Worktrees de trabalho ficam **fora** do repo, para não serem varridos por ESLint, Next ou buscas da pasta principal.
+- Os worktrees do Claude Code copiam o que está em `.worktreeinclude`. Com `worktree.baseRef: "head"` no `.claude/settings.json`, eles partem do HEAD atual e não da branch padrão.
+- Antes de pedir `isolation: worktree` a um subagente, confirme `git rev-parse --show-toplevel`. Fora de um repo git, a chamada falha.
+
+## Comandos
+
+```bash
+wt new 42 --type fix          # ../<repo>-42 a partir de origin/<integration>; --hotfix parte da production
+wt ls                         # worktrees, branch, mudanças, portas e banco
+wt env                        # recursos do worktree atual
+wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
+wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
+```
+
+O que o `wt new` faz:
+
+- `git fetch` e cria o worktree a partir do **remoto**, nunca da branch local atrasada.
+- Copia os arquivos listados no `.worktreeinclude` (`.env`, `.env.local`).
+- Instala as dependências com o gerenciador do projeto (`pm install`). **Não** usa symlink de `node_modules`, a menos que `worktree.deps: "symlink"` esteja configurado. O Turbopack quebra com symlink.
+- Aloca porta própria para cada chave de `worktree.ports`, de forma determinística pela branch e procurando a próxima livre. Grava no env file.
+- Define `COMPOSE_PROJECT_NAME=<repo>_<issue>`, para os containers não colidirem.
+- Com `db.perWorktree`, cria o banco `<db>_<issue>`, troca o `DATABASE_URL` e roda `prisma generate`/`migrate deploy`.
+- Guarda o que criou no git-dir do worktree. O `wt rm` remove **só** o que o próprio `wt` criou.
+
+## Trabalhar no worktree
+
+- Abra o agente **dentro** do worktree (`cd ../<repo>-42 && claude`), ou use `cd` absoluto em todo comando.
+- Commit, push e PR saem do próprio worktree. O histórico é compartilhado.
+- Antes do PR: `git fetch origin && git merge origin/<base>`, depois `gates`.
+
+## Pegadinhas
+
+- Uma branch só pode estar em um worktree por vez. Para inspecionar a integração: `git worktree add --detach ../<repo>-check origin/develop`.
+- `container_name` fixo no compose impede dois stacks ao mesmo tempo. Prefira não fixar o nome, ou suba só o app no worktree.
+- O gitleaks (e outras ferramentas que leem `.git`) não funciona dentro do worktree, porque lá o `.git` é um arquivo. Rode na pasta principal.
+- Worktree `locked` está em uso por uma sessão do Claude Code. Espere ela terminar. `git worktree unlock` só se a sessão já morreu.
+- Nunca use `--force` no `wt rm` ou no `git worktree remove` sem o OK do usuário de que o trabalho pode ser descartado.
+
+## Regras
+
+- Um agente ou uma tarefa por worktree. Nunca dois agentes editando a mesma pasta.
+- Worktree de trabalho é sempre irmão do repo, nunca dentro dele.

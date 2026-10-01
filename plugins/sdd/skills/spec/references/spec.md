@@ -1,0 +1,91 @@
+# Spec: <F03> <Nome da feature>
+
+*Gerada por `/sdd:spec` a partir de `docs/PRD.md` § <F03> (ou da issue #<N>). Issue: #<N>. Complexidade: trivial | simples | média | complexa.*
+
+## 1. Contexto
+
+<O que será implementado e por quê, em termos técnicos. 2 a 4 parágrafos. Não repita o PRD: cite a seção.>
+
+## 2. Escopo
+
+**Incluído:**
+- <capacidade>
+- **Entrada (consome):** <dado vindo de F01: campos principais>
+- **Saída (fornece):** <dado que F05 vai usar>
+
+**Fora de escopo:**
+- <o que fica para outra feature ou versão, com o ID quando houver>
+
+## 3. Arquitetura e componentes
+
+```mermaid
+graph TD
+  A[Usuário] --> B["apps/web/app/upload/page.tsx"]
+  B --> C["POST /videos"]
+  C --> D[VideosService]
+  D --> E[(Banco)]
+```
+
+| Arquivo | Novo/Alterado | Papel |
+| ------- | ------------- | ----- |
+| `apps/api/src/videos/videos.controller.ts` | Novo | <responsabilidades> |
+| `apps/web/app/upload/page.tsx` | Novo | <…> |
+
+## 4. Modelo de dados
+
+**Tabela `<nome>`** (ou modelo do ORM do projeto)
+
+| Coluna | Tipo | Nulo | Padrão | Descrição |
+| ------ | ---- | ---- | ------ | --------- |
+| `id` | uuid | não | gerado | chave primária |
+
+**Índices e restrições:** <índice, unique, FK com ON DELETE>
+
+**Migration:** <nome e o que faz. Omita a seção se a feature não toca dados.>
+
+## 5. API e UI
+
+### `POST /<rota>`
+
+- **Autenticação:** <sessão | JWT | pública>
+- **Requisição:** `{ "campo": "valor" }`, com validação por campo.
+- **Resposta 201:** `{ "id": "…", "campo": "…" }`
+- **Erros:**
+
+| Código | HTTP | Quando |
+| ------ | ---- | ------ |
+| `VIDEO_TOO_LARGE` | 413 | arquivo acima de 2 GB |
+
+### Tela `/<rota>`
+
+- **Estados:** vazio, carregando, sucesso, erro.
+- **Componentes:** <server/client, formulários, feedback>
+- **Textos visíveis:** <rótulos e mensagens que o contrato verifica>
+
+## 6. Regras de negócio
+
+1. <regra com número concreto>
+2. <…>
+
+## 7. Casos de borda e erros
+
+| Caso | Comportamento esperado |
+| ---- | ---------------------- |
+| <entrada inválida, concorrência, timeout, dado ausente> | <resposta, mensagem, estado final> |
+
+## 8. Decisões e hipóteses
+
+| Decisão | Escolha | Alternativa | Trade-off | Origem |
+| ------- | ------- | ----------- | --------- | ------ |
+| <tema> | <escolha> | <alternativa> | <o que se aceita> | PRD / código / entrevista / [hipótese] / ADR-000N |
+
+Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
+
+## 9. Estratégia de testes
+
+| Arquivo de teste | Tipo | Alvo | Casos principais |
+| ---------------- | ---- | ---- | ---------------- |
+| `apps/api/src/videos/videos.service.spec.ts` | unitário | `VideosService` | <casos> |
+| `apps/api/test/videos.e2e-spec.ts` | integração | rotas | <casos> |
+
+A ligação entre critérios de aceite e verificação fica no `contract.md` (Coverage Manifest), não aqui.

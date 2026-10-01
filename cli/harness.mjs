@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+// harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | install-bin.
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
+import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { giteaToken } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
+import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
+import { ciPath, renderCi } from "./lib/ci.mjs";
+
+const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
+const BEGIN = "<!-- BEGIN:agent-harness";
+const END = "<!-- END:agent-harness -->";
+
+const HELP = `harness — agent-harness no projeto atual
+
+  harness init [--profile <nome|caminho.json>] [--yes]
+        cria/atualiza: .harness/{config.json,review.md,scopes.md}, bloco do AGENTS.md, CLAUDE.md (@AGENTS.md),
+        .cursor/rules/agents-canonical.mdc, .claude/settings.json (marketplace, plugins, worktree, permissões),
+        .worktreeinclude e .gitignore. Sem --yes, só mostra o plano.
+  harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
+  harness doctor             verifica ferramentas, autenticação, config e gates
+  harness ci [--yes]         gera .github/workflows/ci.yml ou .gitea/workflows/ci.yml com os gates do projeto
+  harness install-bin [--dir ~/.local/bin]
+                             expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
+
+Perfis: templates/profiles/<nome>.json no harness, ou um caminho (ex.: ../aerobi-standards/harness-profile.json).`;
+
+const a = parseArgs(process.argv.slice(2));
+const [verb] = a._;
+if (!verb || a.help) {
+  print(HELP);
+  process.exit(0);
+}
+
+// ---------- utilidades ----------
+const readJson = (f, fallback) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : fallback);
+const fmtJson = (o) => JSON.stringify(o, null, 2) + "\n";
+const uniq = (xs) => [...new Set(xs)];
+
+function loadProfile(nameOrPath) {
+  const base = readJson(join(HARNESS, "templates/profiles/default.json"), {});
+  if (!nameOrPath) return base;
+  const file = nameOrPath.endsWith(".json")
+    ? resolve(nameOrPath)
+    : join(HARNESS, "templates/profiles", `${nameOrPath}.json`);
+  if (!existsSync(file)) fail(`perfil não encontrado: ${file}`);
+  const p = JSON.parse(readFileSync(file, "utf8"));
+  return {
+    marketplaces: { ...base.marketplaces, ...p.marketplaces },
+    plugins: uniq([...(p.replacePlugins ? [] : base.plugins ?? []), ...(p.plugins ?? [])]),
+    config: { ...base.config, ...p.config },
+    agentsNotes: p.agentsNotes ?? base.agentsNotes,
+  };
+}
+
+/** Plano de escrita: lista de { path, content, action } aplicada só com --yes. */
+class Plan {
+  constructor(root) {
+    this.root = root;
+    this.items = [];
+  }
+  put(rel, content, { onlyIfMissing = false } = {}) {
+    const abs = join(this.root, rel);
+    const exists = existsSync(abs);
+    if (onlyIfMissing && exists) return;
+    const old = exists ? readFileSync(abs, "utf8") : null;
+    if (old === content) return;
+    this.items.push({ rel, abs, content, action: exists ? "atualizar" : "criar" });
+  }
+  apply(write) {
+    if (!this.items.length) return print("nada a mudar: tudo em dia");
+    for (const i of this.items) process.stdout.write(`${i.action.padEnd(9)} ${i.rel}\n`);
+    if (!write) return print("\n(plano apenas — rode de novo com --yes para aplicar)");
+    for (const i of this.items) {
+      mkdirSync(dirname(i.abs), { recursive: true });
+      writeFileSync(i.abs, i.content);
+    }
+    print(`\naplicado: ${this.items.length} arquivo(s). Revise com git diff e commite como chore(agents).`);
+  }
+}
+
+function fill(tpl, vars) {
+  return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? "");
+}
+
+function vars(ctx, profile, cfg) {
+  const integration = cfg.branches?.integration ?? DEFAULTS.branches.integration;
+  const production = cfg.branches?.production ?? DEFAULTS.branches.production;
+  const mk = Object.keys(profile.marketplaces)[0];
+  return {
+    repoDir: ctx.repoDirName,
+    marketplace: `${mk} (${describeSource(profile.marketplaces[mk])})`,
+    plugins: profile.plugins.join(", "),
+    branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
+    integration: integration ?? production,
+    protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),
+    forge: ctx.forge === "gitea" ? `Gitea (${ctx.remote.host}, API REST + token do tea/GITEA_TOKEN)` : "GitHub (gh)",
+    pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json",
+  };
+}
+
+function describeSource(s) {
+  if (!s) return "?";
+  if (s.source === "github") return `github.com/${s.repo}`;
+  return s.url ?? s.path ?? JSON.stringify(s);
+}
+
+function agentsMd(existing, block) {
+  if (!existing) return null;
+  const i = existing.indexOf(BEGIN);
+  const j = existing.indexOf(END);
+  if (i >= 0 && j > i) return existing.slice(0, i) + block.trimEnd() + existing.slice(j + END.length);
+  return existing.trimEnd() + "\n\n" + block;
+}
+
+function mergeSettings(cur, profile) {
+  const s = structuredClone(cur ?? {});
+  s.$schema ??= "https://json.schemastore.org/claude-code-settings.json";
+  s.extraKnownMarketplaces = { ...(s.extraKnownMarketplaces ?? {}) };
+  for (const [name, source] of Object.entries(profile.marketplaces)) s.extraKnownMarketplaces[name] = { source };
+  s.enabledPlugins = { ...(s.enabledPlugins ?? {}) };
+  for (const p of profile.plugins) s.enabledPlugins[p.includes("@") ? p : `${p}@${Object.keys(profile.marketplaces)[0]}`] = true;
+  s.worktree = { baseRef: "head", ...(s.worktree ?? {}) };
+  s.permissions = s.permissions ?? {};
+  s.permissions.allow = uniq([...(s.permissions.allow ?? []), "Bash(forge:*)", "Bash(pm:*)", "Bash(gates:*)", "Bash(wt:*)", "Bash(harness doctor:*)"]);
+  s.permissions.deny = uniq([...(s.permissions.deny ?? []), "Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git commit --no-verify:*)"]);
+  return s;
+}
+
+function detectConfig(ctx, profile, existing) {
+  const hasRemoteBranch = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
+  const cfg = {
+    $schema: "https://raw.githubusercontent.com/elvisea/agent-harness/main/templates/harness/config.schema.json",
+    ...profile.config,
+    ...existing,
+  };
+  if (!existing.branches) {
+    cfg.branches = {
+      integration: hasRemoteBranch("develop") ? "develop" : null,
+      production: hasRemoteBranch("main") ? "main" : hasRemoteBranch("master") ? "master" : "main",
+      ...(profile.config.branches ?? {}),
+    };
+  }
+  if (!existing.app && !profile.config.app) cfg.app = { url: null };
+  return cfg;
+}
+
+function gitignoreLines(root) {
+  const f = join(root, ".gitignore");
+  const cur = existsSync(f) ? readFileSync(f, "utf8") : "";
+  const want = [".claude/worktrees/", ".claude/settings.local.json"];
+  const missing = want.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
+  if (!missing.length) return null;
+  return cur.replace(/\n*$/, "\n") + "\n# agent-harness\n" + missing.join("\n") + "\n";
+}
+
+// ---------- comandos ----------
+function cmdInit({ managedOnly = false } = {}) {
+  const ctx = loadContext();
+  const existingCfgFile = join(ctx.root, ".harness/config.json");
+  const existing = readJson(existingCfgFile, {});
+  const profile = loadProfile(a.profile ?? existing.profile);
+  const cfg = detectConfig(ctx, profile, existing);
+  if (a.profile) cfg.profile = a.profile;
+  const plan = new Plan(ctx.root);
+  const v = vars(ctx, profile, cfg);
+  const block = fill(T("AGENTS.block.md"), v) + (profile.agentsNotes ? `\n${profile.agentsNotes}\n` : "");
+
+  if (!managedOnly) {
+    plan.put(".harness/config.json", fmtJson(cfg));
+    plan.put(".harness/review.md", T("harness/review.md"), { onlyIfMissing: true });
+    plan.put(".harness/scopes.md", T("harness/scopes.md"), { onlyIfMissing: true });
+    plan.put(".worktreeinclude", "# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).\n.env\n.env.local\n", { onlyIfMissing: true });
+    const gi = gitignoreLines(ctx.root);
+    if (gi) plan.put(".gitignore", gi);
+  }
+
+  const agentsPath = join(ctx.root, "AGENTS.md");
+  const agentsCur = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null;
+  plan.put("AGENTS.md", agentsCur ? agentsMd(agentsCur, block) : fill(T("AGENTS.project.md"), { ...v, block }));
+
+  const claudePath = join(ctx.root, "CLAUDE.md");
+  const claudeCur = existsSync(claudePath) ? readFileSync(claudePath, "utf8") : null;
+  if (!claudeCur) plan.put("CLAUDE.md", "@AGENTS.md\n\n<!-- Notas só do Claude Code abaixo. Regras do projeto vão no AGENTS.md. -->\n");
+  else if (!/^@AGENTS\.md\s*$/m.test(claudeCur)) plan.put("CLAUDE.md", `@AGENTS.md\n\n${claudeCur}`);
+
+  if (!managedOnly || existsSync(join(ctx.root, ".cursor"))) {
+    plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
+  }
+  const settingsPath = join(ctx.root, ".claude/settings.json");
+  plan.put(".claude/settings.json", fmtJson(mergeSettings(readJson(settingsPath, {}), profile)));
+
+  plan.apply(Boolean(a.yes));
+}
+
+function cmdCi() {
+  const ctx = loadContext();
+  if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
+  const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+  const yml = renderCi({ forge: ctx.forge, pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || "." });
+  const plan = new Plan(ctx.root);
+  const p = ciPath(ctx.forge);
+  if (existsSync(join(ctx.root, p)) && !a.force) {
+    print(`${p} já existe; o CI gerado vai para ${p.replace("ci.yml", "ci.harness.yml")} para você comparar (--force sobrescreve)`);
+    plan.put(p.replace("ci.yml", "ci.harness.yml"), yml);
+  } else plan.put(p, yml);
+  plan.apply(Boolean(a.yes));
+}
+
+function cmdDoctor() {
+  const checks = [];
+  const ok = (name, pass, detail = "") => checks.push({ name, pass, detail });
+  const major = Number(process.versions.node.split(".")[0]);
+  ok("node ≥ 22", major >= 22, process.version);
+  let ctx;
+  try {
+    ctx = loadContext();
+  } catch (e) {
+    ok("repositório git", false, e.message);
+    return report(checks);
+  }
+  ok("repositório git", true, ctx.root + (ctx.isWorktree ? " (worktree)" : ""));
+  ok("remote", Boolean(ctx.repo), ctx.remote.url ?? "sem remote");
+  ok("forge detectado", Boolean(ctx.forge), `${ctx.forge} (${ctx.repo})`);
+  if (ctx.forge === "github") {
+    ok("gh instalado", has("gh"), has("gh") ? run("gh", ["--version"]).stdout.split("\n")[0] : "instale o GitHub CLI");
+    const auth = run("gh", ["auth", "status"]);
+    ok("gh autenticado", auth.code === 0, auth.code === 0 ? "" : "gh auth login");
+  } else if (ctx.forge === "gitea") {
+    const tok = giteaToken(ctx.remote.host);
+    ok("token do Gitea", Boolean(tok), tok ? "GITEA_TOKEN ou ~/.config/tea/config.yml" : `exporte GITEA_TOKEN ou rode: tea login add --url https://${ctx.remote.host}`);
+    ok("tea instalado (opcional)", true, has("tea") ? "sim" : "não (o forge usa a API direto)");
+  }
+  ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
+  ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
+  if (ctx.pm.name) ok(`${ctx.pm.name} instalado`, has(ctx.pm.name), "");
+  for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
+  const agents = existsSync(join(ctx.root, "AGENTS.md")) ? readFileSync(join(ctx.root, "AGENTS.md"), "utf8") : "";
+  ok("AGENTS.md com bloco do harness", agents.includes(BEGIN), agents ? "" : "AGENTS.md ausente");
+  const claude = existsSync(join(ctx.root, "CLAUDE.md")) ? readFileSync(join(ctx.root, "CLAUDE.md"), "utf8") : "";
+  ok("CLAUDE.md importa @AGENTS.md", /^@AGENTS\.md\s*$/m.test(claude), "");
+  const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
+  ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
+  ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  if (ctx.pm.name) {
+    const { gates, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+    ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
+  }
+  for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
+  const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
+  ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
+  report(checks);
+}
+
+function report(checks) {
+  for (const c of checks) process.stdout.write(`${c.pass ? "✓" : "✗"} ${c.name}${c.detail ? ` — ${c.detail}` : ""}\n`);
+  const bad = checks.filter((c) => !c.pass && !c.name.startsWith("aviso") && !c.name.includes("PATH"));
+  process.exit(bad.length ? 1 : 0);
+}
+
+function cmdInstallBin() {
+  const dir = resolve(String(a.dir ?? join(homedir(), ".local/bin")).replace(/^~/, homedir()));
+  mkdirSync(dir, { recursive: true });
+  const targets = {
+    forge: join(HARNESS, "plugins/flow/bin/forge"),
+    pm: join(HARNESS, "plugins/flow/bin/pm"),
+    gates: join(HARNESS, "plugins/flow/bin/gates"),
+    wt: join(HARNESS, "plugins/flow/bin/wt"),
+    harness: join(HARNESS, "bin/harness"),
+  };
+  for (const [name, target] of Object.entries(targets)) {
+    const link = join(dir, name);
+    if (existsSync(link) || isSymlink(link)) {
+      if (!isSymlink(link)) {
+        process.stderr.write(`pulado ${link}: já existe e não é symlink\n`);
+        continue;
+      }
+      unlinkSync(link);
+    }
+    symlinkSync(target, link);
+    process.stdout.write(`${link} → ${target}\n`);
+  }
+  if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
+}
+function isSymlink(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, "install-bin": cmdInstallBin };
+if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
+try {
+  cmds[verb]();
+} catch (e) {
+  fail(e.message);
+}

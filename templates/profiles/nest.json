@@ -1,0 +1,4 @@
+{
+  "plugins": ["sdd", "stack"],
+  "config": { "worktree": { "ports": { "PORT": 3333 } }, "db": { "perWorktree": false, "urlKey": "DATABASE_URL" } }
+}

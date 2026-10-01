@@ -1,0 +1,86 @@
+---
+name: release-check
+description: Verificação completa da branch de integração antes do merge de release para produção — worktree destacado limpo a partir de origin/<integration>, instalação congelada, gates completos, auditoria de dependências, imagem Docker saudável (se houver Dockerfile), gitleaks na pasta principal e semantic-release em dry-run (se configurado). Use antes de pedir o OK de uma release ou quando pedirem para "verificar se dá para lançar a versão", "checar a develop antes da release". NÃO use para validar um PR comum (use /flow:gates e /flow:review) nem para auditoria de segurança ampla (use qa:security).
+argument-hint: "[ref; padrão: origin/<branches.integration>]"
+---
+
+# Verificação de release
+
+Roda num **worktree destacado** da integração, sem depender do estado da pasta principal (que pode ter mudanças locais ou o dev server rodando). **Não altera a branch nem faz merge.**
+
+> `pm`, `gates`, `forge` e `wt` vêm do plugin `flow`.
+
+## Contexto
+
+```bash
+jq '.branches' .harness/config.json 2>/dev/null   # integration (padrão develop), production (padrão main)
+MAIN=$(git rev-parse --path-format=absolute --git-common-dir | xargs dirname)   # pasta principal
+```
+
+Sem branch de integração (repo só com `main`), verifique `origin/<production>` e avise que não há release a montar.
+
+## Passos
+
+Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleaks não depende do build), para o relatório sair completo.
+
+1. **Worktree limpo** (a integração pode estar em uso na pasta principal, por isso `--detach`):
+
+   ```bash
+   git fetch origin <integration>
+   W="$(mktemp -d)/$(basename "$MAIN")-release"
+   git worktree add --detach "$W" origin/<integration>
+   git -C "$W" log --oneline -1
+   ```
+
+   Copie para `$W` só o que o build exige e o `.worktreeinclude` lista (ex.: `.env.example` → `.env` com valores de teste). Nunca segredo de produção.
+
+2. **Instalação congelada:** `cd "$W" && pm install` (é frozen por padrão). Lockfile fora de sincronia é falha.
+
+3. **Gates completos:** `gates` (format, lint, typecheck, test, build e extras do projeto). Anote o total de testes.
+
+4. **Dependências:** `pm audit`. Alta ou crítica é falha, salvo exceção documentada no projeto.
+
+5. **Imagem Docker** (só se houver `Dockerfile`):
+
+   ```bash
+   T="release-check-$(date +%s)"
+   P=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+   docker build -q -t "$T" .
+   docker run -d --name "$T" -p 127.0.0.1:$P:<porta interna do EXPOSE> <env de teste> "$T"
+   ```
+
+   - Com `HEALTHCHECK`: espere sair de `starting` e exija `healthy` (`docker inspect -f '{{.State.Health.Status}}' "$T"`).
+   - Confira o status HTTP das rotas críticas em `http://127.0.0.1:$P`: lista do projeto (`.harness/qa.md`, `AGENTS.md`) ou, sem lista, `/`, `/robots.txt`, `/sitemap.xml` se existirem e uma rota inexistente (404).
+   - Com `docker-compose.yml` de produção, rode também `docker compose config --quiet`.
+
+6. **Segredos no histórico**, na **pasta principal** (num worktree o `.git` é um arquivo que aponta para fora do volume montado e o gitleaks não lê nada):
+
+   ```bash
+   cd "$MAIN"
+   gitleaks detect --source . --no-banner \
+     || docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --no-banner
+   ```
+
+   Use o binário local se existir; senão, o container.
+
+7. **Release simulada** (só se o projeto usa semantic-release: `.releaserc*`, `release.config.*` ou chave `release` no `package.json`):
+
+   ```bash
+   cd "$W"
+   GITHUB_TOKEN="$(gh auth token 2>/dev/null)" pm exec semantic-release --dry-run --no-ci --branches <integration>
+   ```
+
+   No Gitea, o token vem de `GITEA_TOKEN`, conforme o plugin configurado. Anote a versão anunciada. Sem semantic-release, mostre os commits desde a última tag (`git log $(git describe --tags --abbrev=0)..HEAD --oneline`).
+
+8. **Limpeza** (sempre, mesmo com falha):
+
+   ```bash
+   docker rm -f "$T" 2>/dev/null; docker rmi "$T" 2>/dev/null
+   git -C "$MAIN" worktree remove --force "$W"
+   ```
+
+## Relatório
+
+Uma linha por etapa (OK / FALHA / PULADO com motivo), com números reais: commit verificado, total de testes, vulnerabilidades por severidade, status do healthcheck, rotas por status HTTP, resultado do gitleaks e versão anunciada. Esse bloco vai para a seção "Verificação" do PR de release.
+
+Com qualquer FALHA, **não** peça o OK da release: reporte a falha com o trecho de log.

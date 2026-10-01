@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// gates — a definição de "pronto": format → lint → typecheck → test → build (+ extras do .harness/config.json).
+import { spawnSync } from "node:child_process";
+import { loadContext } from "./lib/config.mjs";
+import { resolveGates, selectGates } from "./lib/gates.mjs";
+import { fail, parseArgs, print } from "./lib/sh.mjs";
+
+const HELP = `gates — checagens determinísticas antes de declarar trabalho pronto
+
+  gates                    roda todos, para no primeiro que falhar
+  gates --fast             só os gates rápidos (padrão: typecheck; ajuste em gates.fast)
+  gates --only lint,test   gates --skip build   gates --keep-going
+  gates --list             mostra o plano sem rodar
+  gates --json             relatório em JSON
+
+Exit 0 = tudo verde; 1 = algum gate falhou; 2 = nada para rodar.`;
+
+const a = parseArgs(process.argv.slice(2));
+if (a.help) {
+  print(HELP);
+  process.exit(0);
+}
+
+let ctx;
+try {
+  ctx = loadContext();
+} catch (e) {
+  fail(e.message);
+}
+if (!ctx.pm.name && !ctx.config.gates.steps) fail(`nenhum package.json em ${ctx.pkgDir} e nenhum gates.steps no .harness/config.json`, 2);
+
+const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : undefined);
+const { gates: all, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: ctx.config.gates.fast });
+
+if (a.list) {
+  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.cmd.join(" "), source: g.source })), skipped }, true);
+  process.exit(0);
+}
+if (!gates.length) fail("nenhum gate selecionado", 2);
+
+const results = [];
+let failed = false;
+for (const g of gates) {
+  const t0 = Date.now();
+  if (!a.json) process.stderr.write(`→ ${g.name}: ${g.cmd.join(" ")}\n`);
+  const r = spawnSync(g.cmd[0], g.cmd.slice(1), {
+    cwd: ctx.pkgDir,
+    encoding: "utf8",
+    env: { ...process.env, CI: process.env.CI ?? "1", FORCE_COLOR: "0" },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  const code = r.error?.code === "ENOENT" ? 127 : (r.status ?? 1);
+  const output = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`;
+  const ok = code === 0;
+  results.push({ name: g.name, ok, code, secs: Number(secs), tail: ok ? undefined : output.trim().split("\n").slice(-60).join("\n") });
+  if (!a.json) {
+    process.stderr.write(`${ok ? "✓" : "✗"} ${g.name} (${secs}s)${ok ? "" : ` exit ${code}`}\n`);
+    if (!ok) process.stderr.write(output.trim().split("\n").slice(-60).join("\n") + "\n");
+  }
+  if (!ok) {
+    failed = true;
+    if (!a["keep-going"]) break;
+  }
+}
+
+if (a.json) print({ ok: !failed, results, skipped }, true);
+else {
+  const ran = results.map((r) => `${r.ok ? "✓" : "✗"} ${r.name}`).join("  ");
+  print(`${failed ? "GATES FALHARAM" : "GATES OK"}: ${ran}${skipped.length ? `  (sem: ${skipped.map((s) => s.name).join(", ")})` : ""}`);
+}
+process.exit(failed ? 1 : 0);
