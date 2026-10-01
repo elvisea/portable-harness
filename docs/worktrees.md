@@ -60,6 +60,12 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 
 Sem `db.create`, o `wt` usa `psql <adminUrl> -c 'CREATE DATABASE ...'`, o que exige o cliente `psql` instalado. Com o Postgres em container, prefira `docker exec`.
 
+## A confirmação "permission-root relocation"
+
+Quando o agente entra num worktree irmão com `EnterWorktree`, o Claude Code pergunta se pode mover a raiz de permissões da sessão para `../<repo>-<issue>`, porque a pasta fica fora de `.claude/worktrees/`. A pergunta vem do Claude Code, não do harness. É esperada e segura para os worktrees criados pelo `wt new`. Responda "Yes"; ela aparece uma vez por worktree.
+
+Ela não é evitada de propósito: colocar o trabalho que vira PR dentro de `.claude/worktrees/` faria o ESLint, o Next e as buscas da pasta principal varrerem os worktrees, e a limpeza automática do Claude Code poderia apagar trabalho.
+
 ## Regras
 
 1. **Um agente por pasta.** Nunca dois agentes editando o mesmo worktree.
