@@ -15,7 +15,7 @@ Orquestra os commands do plugin **em sequência**. Em cada etapa, **abra o comma
    - `git worktree list` (ou `wt ls`)
    - PR aberto da branch: `forge pr view`
 2. Execute só as etapas que faltam (tabela no fim).
-3. Peça confirmação onde o command exige: mensagens de commit, criação do PR e **merge** (com `merge.approval: "all"`, o padrão, todo merge; com `"release-only"`, só release e hotfix). "Autorizar o fluxo completo" cobre commits e PR, **não** o merge: pare na etapa 10 e peça o OK.
+3. Peça confirmação onde o command exige: mensagens de commit, criação do PR e **merge** (com `merge.approval: "all"`, o padrão, todo merge; com `"release-only"`, só release e hotfix). "Autorizar o fluxo completo" cobre commits e PR, **não** o merge. Na etapa 10, mostre o resumo e rode o merge: a confirmação do hook é o OK (uma pergunta só, veja `/flow:merge`).
 
 ## Etapas
 

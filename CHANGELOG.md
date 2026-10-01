@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.3.1] — 2026-10-01
+
+### Corrigido
+- Merge pedia OK duas vezes (no chat e no hook). Com `merge.approval: "all"`, o agente mostra o resumo e roda o merge; a confirmação do hook é o OK (uma pergunta só).
+
 ## [flow 0.3.0] — 2026-10-01
 
 ### Mudado (comportamento)

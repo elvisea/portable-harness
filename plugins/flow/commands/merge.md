@@ -17,7 +17,9 @@ disable-model-invocation: true
 
 Sem CI verde ou com conflito, não se mescla em nenhum caso.
 
-A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário. Ao chegar aqui com a CI verde, **pare e peça o OK** mostrando número, título, base e URL; não tente contornar a confirmação.
+A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário.
+
+**Uma pergunta só.** Com `all`, **não** pergunte no chat "posso mesclar?": mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **rode o `forge pr merge`**. A confirmação do hook é o OK do usuário: "Yes" mescla e "No" cancela; nesse caso, pare e pergunte o que ele quer. Se o usuário já autorizou no chat, o hook pergunta do mesmo jeito, e isso é esperado. Com `release-only`, o hook não intercepta: peça o OK no chat para release e hotfix.
 
 ## Workflow
 
@@ -29,7 +31,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
    Aborte se o PR não estiver `open`, se `mergeable` for `false` ou se a CI não estiver verde.
 
-3. **Confirme** número, título, base e URL com o usuário quando a tabela acima exigir OK.
+3. **Resumo antes do merge:** número, título, base, URL, CI e o que o merge dispara. Com `merge.approval: "all"`, o OK é a confirmação do hook no passo seguinte (não pergunte no chat também). Com `release-only`, peça o OK no chat quando a tabela exigir.
 
 4. **Mescle** com merge commit. `--squash` ou `--rebase` só se o usuário pedir:
    ```bash

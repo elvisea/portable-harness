@@ -46,7 +46,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
 6. **Orçamento:** no máximo **3 ciclos** de correção. Ao estourar, pare com um resumo do que tentou e do que falta.
 
 7. **Pare quando:**
-   - a CI ficar verde (pergunte se pode mesclar; não mescle por conta própria);
+   - a CI ficar verde (siga para `/flow:merge`, onde o OK é a confirmação do hook; não pergunte duas vezes);
    - o PR for mesclado ou fechado;
    - houver um bloqueio humano;
    - o usuário interromper.
