@@ -1,6 +1,6 @@
 # Overlays (ex.: Aerobi) e espelho
 
-O núcleo (`elvisea/agent-harness`) é genérico. O que é de uma organização (board, regras de epic, composites de deploy, política de dependências) fica num **overlay**, que é outro marketplace com um plugin próprio, mais um **perfil** de `harness init`.
+O núcleo (`elvisea/agent-harness`) é genérico. O que é de uma organização (board, composites de deploy, decisões de dependências) fica num **overlay**: um repo com o **perfil** de `harness init` e os poucos arquivos que precisam morar nos repos. Plugin próprio só se houver algo que não caiba no núcleo.
 
 ## Estrutura do overlay (ex.: `atzaero/aerobi-standards`)
 
