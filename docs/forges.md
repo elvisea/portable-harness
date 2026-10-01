@@ -35,7 +35,10 @@ Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O
 - **`/actions/tasks`** (legado) usa `status: success|failure|running|waiting`, enquanto `/actions/runs` usa `status: completed` + `conclusion`, como o GitHub. O `forge` aceita os dois.
 - **`/actions/runs` ignora `limit`** em algumas versões e devolve tudo. O `forge` pagina e para quando passa do SHA.
 - **Cloudflare na frente do Gitea:** User-Agent de bibliotecas (ex.: Python `urllib`) leva 403 com code 1010. O `forge` envia um UA próprio.
-- **`GITHUB_SERVER_URL` no runner aponta para o Gitea**, então dependência `github:owner/repo` no `package.json` resolve contra o Gitea (404). Use `git+https://github.com/...`.
+- **`GITHUB_SERVER_URL` no runner aponta para o Gitea.** Por isso:
+  - `uses: org/action@ref` **sem host** resolve contra o Gitea e falha. Use a URL absoluta: `uses: https://github.com/org/action@ref`.
+  - Dependência `github:owner/repo` no `package.json` também resolve contra o Gitea (404). Use `git+https://github.com/...`.
+  - Actions que clonam do GitHub com o token do runner (ex.: `aquasecurity/setup-trivy`) falham com `git exit 128`. Prefira instalar por binário com checksum.
 - **O `GITHUB_TOKEN` automático não autentica no registry do Gitea.** Use um PAT em `secrets.REGISTRY_TOKEN`.
 - **Labels** exigem IDs numéricos na API. O harness não usa labels.
 - **Mirror:** pull-mirror (GitHub → Gitea) não dispara Actions no Gitea. Push-mirror (Gitea → GitHub) é só backup: não abra PR nem acompanhe CI no espelho.

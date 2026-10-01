@@ -46,7 +46,7 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
    T="release-check-$(date +%s)"
    P=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
    docker build -q -t "$T" .
-   docker run -d --name "$T" -p 127.0.0.1:$P:<porta interna do EXPOSE> <env de teste> "$T"
+   docker run -d --name "$T" -p 127.0.0.1:$P:<porta interna do EXPOSE> <env de teste: .harness/qa.md § Build de produção> "$T"
    ```
 
    - Com `HEALTHCHECK`: espere sair de `starting` e exija `healthy` (`docker inspect -f '{{.State.Health.Status}}' "$T"`).

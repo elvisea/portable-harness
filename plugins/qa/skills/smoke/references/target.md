@@ -36,12 +36,14 @@ Use quando a skill pedir build de produção (performance, SEO, verificação an
      ```bash
      cp -r .next/static .next/standalone/.next/static
      [ -d public ] && cp -r public .next/standalone/public
-     (cd .next/standalone && PORT=$P HOSTNAME=127.0.0.1 node server.js)
+     (cd .next/standalone && PORT=$P HOSTNAME=127.0.0.1 node server.js)   # bun: troque `node` por `bun`
      ```
+
+     Use o runtime do projeto: com `pm which` = bun, rode `bun server.js` (o mesmo da imagem `oven/bun`). As variáveis de ambiente que o servidor exige para subir vêm do `.harness/qa.md` § Build de produção.
 
    - **Next.js sem standalone:** `PORT=$P pm run start` (ou `pm exec next start -p $P -H 127.0.0.1`).
    - **Outro framework:** o script `start` do `package.json` com `PORT=$P`. Se o projeto documentar outro jeito (AGENTS.md, README), siga o documento.
-   - Variáveis que o app exige para subir (ex.: transporte de e-mail em modo console, chaves de serviços externos em modo fake) vêm do `AGENTS.md` ou do `.env.example`. Nunca use credencial real de produção.
+   - Variáveis que o app exige para subir (ex.: URL da API, transporte de e-mail em modo console, chaves de serviços externos em modo fake) vêm do `.harness/qa.md` § Build de produção, do `AGENTS.md` ou do `.env.example`. Nunca use credencial real de produção.
 4. Espere responder: `until curl -sf -o /dev/null http://127.0.0.1:$P; do sleep 1; done` (com limite de tempo).
 5. Teste em `http://127.0.0.1:$P`.
 6. **Encerre no fim**, mesmo com falha: mate o processo que você iniciou (pelo id do comando em segundo plano ou `kill <pid>`). Não use `fuser -k` em porta que você não abriu.

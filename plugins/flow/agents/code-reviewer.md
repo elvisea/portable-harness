@@ -44,3 +44,4 @@ Total: X crítico, Y aviso, Z sugestão
 - Nada de comandos que mudam estado: `git commit`, `push`, `merge`, `reset`, `checkout`, install.
 - Diff com mais de ~400 linhas: priorize pelo risco, avise que a revisão foi parcial e diga o que ficou para uma segunda passagem.
 - Diff vazio em relação à base: diga que não há nada novo e pare. Não invente achados.
+- Em `develop`/`main` sem branch de trabalho: pare e sugira criar a branch (`/flow:start`).
