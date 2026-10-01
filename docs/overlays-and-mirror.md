@@ -37,23 +37,31 @@ Um overlay **só precisa de plugin próprio** se tiver um command ou uma skill q
 
 ## Espelho `elvisea/agent-harness` → `atzaero/agent-harness`
 
-Objetivo: a org Aerobi consome uma cópia que ela controla (acesso, auditoria) e que se atualiza sozinha.
+A org Aerobi consome uma cópia **privada** que ela controla. Os membros da org leem pela permissão padrão (`read`) da org, sem convite.
 
-### Opção recomendada: Gitea como relé (sem segredo no GitHub)
+### Como sincroniza: push duplo a partir do clone do harness
 
-O Gitea do homelab já faz pull-mirror de repos do GitHub.
+O clone onde o harness é editado (`~/projects/agent-harness`) envia cada `git push` para os dois repos:
 
-1. No Gitea: **New Migration → GitHub** → `elvisea/agent-harness`, marcar **This repository will be a mirror** (pull, intervalo de 10 min).
-2. No repo espelhado: **Settings → Repository → Mirror settings → Push mirror** → `https://github.com/atzaero/agent-harness.git`, com usuário e um *fine-grained PAT* que tenha `contents: write` **só** nesse repo. Marque "sync on commit".
-3. No GitHub, `atzaero/agent-harness` fica com a descrição "Espelho somente leitura de elvisea/agent-harness — não abra PR aqui", com branch protection bloqueando push de qualquer outra pessoa.
+```bash
+git remote set-url --add --push origin https://github.com/elvisea/agent-harness.git
+git remote set-url --add --push origin https://github.com/atzaero/agent-harness.git
+git remote -v    # 1 fetch (elvisea) + 2 push (elvisea e atzaero)
+```
 
-### Alternativa: GitHub Action no repo de origem
+- Não precisa de token, chave nem Action: usa as credenciais git de quem faz o push (precisa de escrita nos dois repos).
+- Ao editar de outra máquina, configure o mesmo push duplo nela. Para conferir a sincronização, compare `git ls-remote <repo> main` dos dois.
+- O espelho **não roda CI**: o job do `ci.yml` tem `if: github.repository == 'elvisea/agent-harness'`, para não gastar a cota de Actions da org.
+- Por que não deploy key ou Action: a org tem deploy keys desabilitadas por política, e um token em secret precisaria ser criado e renovado à mão.
 
-`.github/workflows/mirror.yml` com `on: push` e `git push --mirror https://x-access-token:${{ secrets.ATZAERO_MIRROR_TOKEN }}@github.com/atzaero/agent-harness.git`. É mais simples, mas guarda um token da org num repo pessoal.
+### Mesmo nome de marketplace, fontes diferentes
 
-### Verificação
+Os projetos pessoais declaram `agent-harness` → `elvisea/agent-harness`, e os da Aerobi declaram `agent-harness` → `atzaero/agent-harness` (perfil do overlay). O Claude Code registra o marketplace pelo nome, **na primeira vez** que o vê na máquina:
 
-Um commit em `elvisea/agent-harness` deve aparecer em `atzaero/agent-harness` em até ~10 minutos: compare `git ls-remote` dos dois. No projeto Aerobi, rode `claude plugin marketplace update agent-harness` (ou espere o auto-update).
+- quem tem acesso aos dois (o dono do harness) fica com o primeiro registrado. Tanto faz qual, porque o conteúdo é idêntico;
+- quem só tem acesso à org registra a partir do `atzaero`.
+
+Os ids dos plugins (`flow@agent-harness`) são os mesmos em todos os projetos.
 
 ## Versionamento
 
