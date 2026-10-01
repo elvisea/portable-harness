@@ -5,6 +5,8 @@ on:
     branches: [main]
 jobs:
   test:
+    # O espelho atzaero/agent-harness não roda CI (cota de Actions da org).
+    if: github.repository == 'elvisea/agent-harness'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
