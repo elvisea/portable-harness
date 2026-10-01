@@ -9,7 +9,7 @@ import { auditCmd, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { giteaToken, normalizeStatus } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
-import { summarize } from "../plugins/flow/scripts/lib/forge.mjs";
+import { summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
@@ -280,4 +280,17 @@ test("aprovação de merge pelo chat", () => {
   assert.equal(prNumberFromMerge("forge pr merge 11"), "11");
   assert.equal(prNumberFromMerge("tea pulls merge 4 --style merge"), "4");
   assert.equal(prNumberFromMerge("curl -X POST https://g/api/v1/repos/a/b/pulls/7/merge"), "7");
+});
+
+test("forge: ci wait não fecha só com check externo (GitGuardian)", () => {
+  const ext = { name: "GitGuardian Security Checks", status: "success", runId: null };
+  const job = (status) => ({ name: "CI / Build", status, runId: "1" });
+  assert.equal(waitOutcome([ext], { appearExpired: false }), null);
+  assert.deepEqual(waitOutcome([ext], { appearExpired: true }), { exit: 3, state: "none", external: [ext.name] });
+  assert.equal(waitOutcome([], { appearExpired: false }), null);
+  assert.equal(waitOutcome([], { appearExpired: true }).exit, 3);
+  assert.equal(waitOutcome([ext, job("pending")], { appearExpired: true }), null);
+  assert.deepEqual(waitOutcome([ext, job("success")], { appearExpired: false }), { exit: 0, state: "success" });
+  assert.equal(waitOutcome([ext, job("failure")], { appearExpired: false }).exit, 1);
+  assert.equal(waitOutcome([{ ...ext, status: "failure" }], { appearExpired: false }).exit, 1);
 });

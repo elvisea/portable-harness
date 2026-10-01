@@ -67,10 +67,22 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 7. **Release simulada** (só se o projeto usa semantic-release: `.releaserc*`, `release.config.*` ou chave `release` no `package.json`):
 
    ```bash
-   cd "$W"
-   pm exec semantic-release --dry-run --no-ci --branches <integration> \
-     --plugins @semantic-release/commit-analyzer,@semantic-release/release-notes-generator
+   cd "$W"   # worktree descartável: pode reescrever a config aqui
+   node -e '
+   const fs = require("fs");
+   const keep = ["@semantic-release/commit-analyzer", "@semantic-release/release-notes-generator"];
+   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+   const src = pkg.release ? "package.json" : [".releaserc", ".releaserc.json"].find((f) => fs.existsSync(f));
+   if (!src) throw new Error("config em YAML ou JS: monte o .releaserc.json à mão (ver abaixo)");
+   const cfg = src === "package.json" ? pkg.release : JSON.parse(fs.readFileSync(src, "utf8"));
+   cfg.plugins = (cfg.plugins ?? keep).filter((p) => keep.includes(Array.isArray(p) ? p[0] : p));
+   if (src === "package.json") fs.writeFileSync(src, JSON.stringify(pkg, null, 2));
+   else fs.writeFileSync(src, JSON.stringify(cfg, null, 2));
+   '
+   pm exec semantic-release --dry-run --no-ci --branches <integration>
    ```
+
+   **Não use `--plugins` na linha de comando:** ele troca as entradas da config só pelos nomes e perde as opções, como o `preset: "conventionalcommits"`. O analisador volta ao preset angular, e a versão anunciada pode sair errada (ex.: `feat!:` sem major). O script mantém só os dois plugins, **com as opções**. Config em YAML ou JS: copie à mão as entradas desses dois plugins para um `.releaserc.json` no `$W` e apague a original.
 
    Só os plugins de **análise** e **notas** rodam: eles calculam a próxima versão e o changelog sem falar com a API do forge, então **nenhum token é necessário**. Nunca exporte token na linha de comando (`GITHUB_TOKEN="$(gh auth token)"`, `GITEA_TOKEN=…`): isso materializa a credencial no ambiente e no log, e o Claude Code bloqueia. Se a verificação de push do git falhar, ela usa as credenciais git normais da máquina. Anote a versão anunciada. Sem semantic-release, mostre os commits desde a última tag (`git log $(git describe --tags --abbrev=0)..HEAD --oneline`).
 

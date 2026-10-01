@@ -20,7 +20,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
    ```
    - exit 0: verde. Informe. O merge é outra etapa (`/flow:merge`), que por padrão **espera o OK do usuário** (`merge.approval`).
    - exit 1: falhou. A saída lista os checks com `run=<id>`. Vá ao passo 3.
-   - exit 3: nenhuma CI foi disparada. Os motivos comuns são o PR tocar só `.claude/**`, `AGENTS.md` ou `*.md` (`paths-ignore`), o topo ter `[skip ci]` ou o workflow não existir. Se o diff toca código, rode `gates` localmente e registre o resultado num comentário (`forge pr comment`).
+   - exit 3: nenhuma CI foi disparada. Checks de apps externos (ex.: GitGuardian), que rodam mesmo assim, não contam como CI: o `wait` espera os workflows aparecerem e lista os externos na saída. Os motivos comuns são o PR tocar só `.claude/**`, `AGENTS.md` ou `*.md` (`paths-ignore`), o topo ter `[skip ci]` ou o workflow não existir. Se o diff toca código, rode `gates` localmente e registre o resultado num comentário (`forge pr comment`).
 
 3. **Leia o log do que falhou:**
    ```bash

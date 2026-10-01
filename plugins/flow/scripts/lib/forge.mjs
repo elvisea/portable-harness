@@ -21,6 +21,23 @@ export function summarize(checks) {
 }
 
 /**
+ * Decide o fim do `forge ci wait`. Só checks com runId são workflows da CI (Actions); os demais são
+ * apps externos (ex.: GitGuardian), que rodam até em PR com paths-ignore ou [skip ci] e costumam
+ * terminar antes de os workflows aparecerem. Sem workflow, espera até o prazo de aparecer; depois,
+ * sai com 3 (sem CI) listando os externos. Devolve null para continuar esperando.
+ */
+export function waitOutcome(checks, { appearExpired }) {
+  const s = summarize(checks);
+  if (s.state === "pending") return null;
+  if (s.state === "failure") return { exit: 1, state: "failure" };
+  if (!checks.some((c) => c.runId)) {
+    if (!appearExpired) return null;
+    return { exit: 3, state: "none", external: checks.map((c) => c.name) };
+  }
+  return { exit: 0, state: "success" };
+}
+
+/**
  * Issues que um PR resolve: o sufixo numérico da branch (fix/39 → 39) e as linhas próprias
  * "Closes/Fixes/Resolves #N" do corpo, fora de blocos de código. Menção no meio de frase não conta.
  */

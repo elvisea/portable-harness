@@ -61,8 +61,19 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 1. **Antes de pedir o OK:** rode `qa:release-check` (plugin `qa`) na integração e registre o resultado na descrição do PR. Se a integração mudar depois, refaça a checagem ou mostre com `git diff --stat` que o diff novo não toca código, build nem dependências.
 2. **Com OK explícito:** `forge pr merge N`. O `forge` mantém a branch de integração.
-3. **Acompanhe o workflow de release** (tag, changelog, imagem) com `forge ci status`/`forge ci logs` no commit de merge.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release:
+3. **Acompanhe o workflow de release** (tag, changelog, imagem). Ele roda por push na produção e não aparece no `forge ci status`, que lê os checks do PR. Espere o run **do commit de merge**, não o de uma release anterior:
+
+   ```bash
+   MERGE=$(forge pr view N --json | jq -r .mergeCommit)
+   # GitHub; no Gitea, a aba Actions do commit de merge
+   until RUN=$(gh run list --workflow <release.yml> --branch <production> --limit 5 --json databaseId,headSha \
+       -q ".[] | select(.headSha == \"$MERGE\") | .databaseId") && [ -n "$RUN" ]; do sleep 5; done
+   gh run watch "$RUN" --exit-status   # falhou: forge ci logs "$RUN"
+   git fetch origin --tags && git describe --tags --abbrev=0
+   ```
+
+   Confira a release publicada (`gh release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
    - abra o PR `production → integration`:
      ```bash
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"

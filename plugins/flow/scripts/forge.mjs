@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
-import { closingRefs, getForge, summarize } from "./lib/forge.mjs";
+import { closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
 const HELP = `forge — GitHub/Gitea com a mesma interface
@@ -137,13 +137,15 @@ async function main() {
         const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
         if (line.slice(9) !== last) process.stderr.write(line + "\n");
         last = line.slice(9);
-        if (s.state === "none" && Date.now() > appearBy) {
-          print(json ? { state: "none", checks } : "nenhuma CI disparada (paths-ignore, [skip ci] ou workflow ausente)", json);
+        const out = waitOutcome(checks, { appearExpired: Date.now() > appearBy });
+        if (out?.state === "none") {
+          const ext = out.external.length ? `; só checks externos: ${out.external.join(", ")}` : "";
+          print(json ? { state: "none", checks } : `nenhuma CI disparada (paths-ignore, [skip ci] ou workflow ausente)${ext}`, json);
           process.exit(3);
         }
-        if (s.state === "success" || s.state === "failure") {
+        if (out) {
           print(json ? { ...s, checks } : [`CI: ${s.state}`, ...checks.filter((c) => c.status !== "success").map((c) => `  ${c.status} ${c.name} run=${c.runId ?? "-"} ${c.url ?? ""}`)].join("\n"), json);
-          process.exit(s.state === "success" ? 0 : 1);
+          process.exit(out.exit);
         }
         if (Date.now() > deadline) fail("timeout esperando a CI");
         await sleep(interval);

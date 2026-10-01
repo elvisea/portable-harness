@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.5.2 · qa 0.1.6] — 2026-10-01
+
+Achados da auditoria da migração do elvisea.dev.
+
+### Corrigido
+- `forge ci wait`: check de app externo (ex.: GitGuardian, que roda até em PR com `paths-ignore` ou `[skip ci]`) não encerra a espera como sucesso antes de os workflows aparecerem; sem workflow até o `--appear`, sai com 3 e lista os externos.
+- `/flow:merge` (release): espera o run de release do commit de merge com `gh run watch` (o `forge ci status` só vê os checks do PR) e confere `0 N` antes do PR de sincronização.
+- `qa:release-check`: o dry-run do semantic-release mantém as opções dos plugins (ex.: `preset: "conventionalcommits"`); `--plugins` na linha de comando voltava ao preset angular e podia anunciar a versão errada.
+- `/flow:start`: corpo de várias linhas por heredoc ou `--body-file` (`\n` em `--body` sai literal).
+- `/flow:ship`: cita o command e a seção ao reportar cada etapa.
+
 ## [flow 0.5.1 · qa 0.1.5] — 2026-10-01
 
 Achados da auditoria das migrações do aerobi-api e do aerobi-web.

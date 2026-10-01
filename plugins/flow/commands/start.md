@@ -55,6 +55,8 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
    EOF
    ```
 
+   Corpo com várias linhas sempre por heredoc ou arquivo (`--body-file`); `\n` dentro de `--body "…"` aparece literal no forge. Vale também para PR e comentário.
+
    Use o número devolvido e **nunca invente um**. O `forge` aplica o assignee configurado e adiciona ao board, se houver um.
    Para trabalho com spec (plugin `sdd`), a issue aponta para `docs/features/<id>-<slug>/`.
 
