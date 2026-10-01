@@ -49,12 +49,12 @@ for (const g of gates) {
   const r = spawnSync(cmd[0], cmd.slice(1), {
     cwd: ctx.pkgDir,
     encoding: "utf8",
-    env: { ...process.env, CI: process.env.CI ?? "1", FORCE_COLOR: "0" },
+    env: { ...process.env, CI: process.env.CI ?? "1", FORCE_COLOR: "0", NO_COLOR: "1" },
     maxBuffer: 64 * 1024 * 1024,
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const code = r.error?.code === "ENOENT" ? 127 : (r.status ?? 1);
-  const output = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`;
+  const output = (`${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`).replace(/\x1b\[[0-9;]*m/g, "");
   const ok = code === 0;
   results.push({ name: g.name, ok, code, secs: Number(secs), tail: ok ? undefined : output.trim().split("\n").slice(-60).join("\n") });
   if (!a.json) {

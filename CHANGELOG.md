@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.2.0 · qa 0.1.1] — 2026-10-01
+
+### Adicionado
+- `/flow:epic`; `forge pr list` e `forge pr close`; `harness deps` (Dependabot/Renovate).
+- `docs/getting-started.md`: como funciona e como adotar (com CLI ou 100% manual).
+
+### Corrigido
+- Hook `stop` só roda com arquivos de código alterados nesta sessão e não bloqueia por ferramenta ausente (exit 127).
+- pnpm/yarn sem binário no PATH caem para corepack; portas de worktree não colidem entre repos.
+- `harness init/sync` formata com o Prettier do projeto (idempotente); saída dos gates sem códigos ANSI.
+- Conhecimento dos kits antigos restaurado (auditoria do piloto): gotchas do Gitea Actions, confirmação de PR, validação no commit.
+
 ## [0.1.0] — 2026-10-01
 
 ### Adicionado

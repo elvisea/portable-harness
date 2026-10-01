@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Hooks do Claude Code do plugin flow: guard (PreToolUse), session (SessionStart), stop (Stop).
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
@@ -9,6 +10,13 @@ import { readState } from "./lib/wt.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// Marca o início da sessão: o Stop só considera arquivos alterados depois disso.
+function sessionFile(id) {
+  const dir = join(tmpdir(), "agent-harness");
+  mkdirSync(dir, { recursive: true });
+  return join(dir, `session-${String(id ?? "default").replace(/[^\w-]/g, "")}.json`);
+}
 const event = process.argv[2];
 const input = JSON.parse((await readStdin()) || "{}");
 const cwd = input.cwd ?? process.cwd();
@@ -45,6 +53,9 @@ if (event === "guard") {
 }
 
 if (event === "session") {
+  try {
+    writeFileSync(sessionFile(input.session_id), JSON.stringify({ startedAt: Date.now() }));
+  } catch {}
   // Disponibiliza forge/pm/gates/wt como comandos no Bash da sessão.
   if (process.env.CLAUDE_ENV_FILE) {
     appendFileSync(process.env.CLAUDE_ENV_FILE, `export PATH="${join(here, "..", "bin")}:$PATH"\n`);
@@ -68,15 +79,39 @@ if (event === "stop") {
   if (input.stop_hook_active) process.exit(0);
   const ctx = ctxOrNull();
   if (!ctx || ctx.config.hooks.stopGates === false || !ctx.pm.name) process.exit(0);
+  let startedAt = 0;
+  try {
+    startedAt = JSON.parse(readFileSync(sessionFile(input.session_id), "utf8")).startedAt ?? 0;
+  } catch {}
+  // Só arquivos de código alterados NESTA sessão (mtime depois do início); sessão de leitura não dispara.
   const changed = run("git", ["status", "--porcelain"], { cwd: ctx.root }).stdout
-    .split("\n").map((l) => l.slice(3)).filter((f) => /\.(m?[jt]sx?|cts|mts|vue|svelte|json)$/.test(f));
+    .split("\n").map((l) => l.slice(3).replace(/^.* -> /, "")).filter((f) => /\.(m?[jt]sx?|cts|mts|vue|svelte)$/.test(f))
+    .filter((f) => {
+      try {
+        return statSync(join(ctx.root, f)).mtimeMs > startedAt;
+      } catch {
+        return false;
+      }
+    });
   if (!changed.length) process.exit(0);
-  const r = run(process.execPath, [join(here, "gates.mjs"), "--fast"], { cwd: ctx.root, timeout: 280_000 });
-  if (r.code === 1) {
+  const r = run(process.execPath, [join(here, "gates.mjs"), "--fast", "--json"], { cwd: ctx.root, timeout: 280_000 });
+  let report;
+  try {
+    report = JSON.parse(r.stdout);
+  } catch {
+    process.exit(0);
+  }
+  const failures = (report.results ?? []).filter((x) => !x.ok);
+  // Ferramenta ausente (exit 127: deps não instaladas) é problema de ambiente, não do código: só avisa.
+  const real = failures.filter((x) => x.code !== 127);
+  if (real.length) {
     process.stdout.write(JSON.stringify({
       decision: "block",
-      reason: `agent-harness: gates --fast falharam com as mudanças atuais. Corrija antes de encerrar:\n${(r.stderr + r.stdout).trim().split("\n").slice(-40).join("\n")}`,
+      reason: `agent-harness: gates --fast falharam com as mudanças desta sessão (${changed.slice(0, 5).join(", ")}). Corrija antes de encerrar:\n` +
+        real.map((x) => `✗ ${x.name} (exit ${x.code})\n${(x.tail ?? "").split("\n").slice(-30).join("\n")}`).join("\n"),
     }));
+  } else if (failures.length) {
+    process.stdout.write(JSON.stringify({ systemMessage: `agent-harness: gates --fast não rodaram (${failures.map((x) => x.name).join(", ")}: comando não encontrado). Rode pm install.` }));
   }
   process.exit(0);
 }

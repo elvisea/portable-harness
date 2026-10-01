@@ -1,0 +1,170 @@
+# Como funciona e como usar num projeto
+
+## A ideia em uma frase
+
+O harness tem **três peças**. Só a primeira é obrigatória.
+
+```
+┌──────────────────────────── github.com/elvisea/agent-harness ────────────────────────────┐
+│                                                                                           │
+│  1. PLUGINS do Claude Code          2. COMANDOS de terminal         3. CLI `harness`       │
+│     (marketplace)                      forge · pm · gates · wt         init · sync ·       │
+│     /flow:* · /sdd:* · qa:* …          (vêm dentro do plugin flow)     doctor · ci · deps  │
+│     + hooks de proteção                                                                   │
+└───────────────┬───────────────────────────────┬──────────────────────────────┬────────────┘
+                │ o Claude Code baixa sozinho    │ o hook põe no PATH do agente  │ você roda uma vez
+                ▼                                ▼                               ▼
+┌──────────────────────────────────────── seu projeto ───────────────────────────────────────┐
+│  .claude/settings.json   → "use o marketplace agent-harness e os plugins flow, qa…"         │
+│  .harness/config.json    → o que é deste projeto (branches, portas, gates…) — opcional      │
+│  .harness/review.md, scopes.md, qa.md → regras específicas do projeto — opcionais           │
+│  AGENTS.md (bloco do harness) → as mesmas regras para Cursor/Codex — opcional               │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **Plugins.** Os commands (`/flow:ship`…), as skills (`qa:smoke`…), os agentes (`code-reviewer`…) e os hooks **não são copiados** para o projeto. O projeto só **declara** no `.claude/settings.json` que usa o marketplace `agent-harness`. Na primeira sessão, o Claude Code baixa os plugins para `~/.claude/plugins/` (usando suas credenciais do GitHub, então funciona com o repo privado).
+2. **Comandos `forge`, `pm`, `gates`, `wt`.** Vêm dentro do plugin `flow`. No início de cada sessão, o hook `session` os coloca no `PATH` do agente. Você só precisa instalá-los no seu terminal se quiser usá-los fora do Claude Code (`harness install-bin`).
+3. **CLI `harness`.** É um gerador. Ele escreve no projeto os arquivos acima, detectando o que puder (forge, gerenciador, scripts). Você pode fazer tudo à mão (veja abaixo); o CLI só poupa trabalho e evita erro de digitação.
+
+Nada disso exige instalar dependência no projeto: os scripts são Node puro (≥ 22).
+
+---
+
+## Projeto novo — jeito rápido (com o CLI)
+
+Uma vez por máquina:
+
+```bash
+git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
+~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, harness em ~/.local/bin
+```
+
+No projeto (já com `git init` e um remote):
+
+```bash
+cd ~/projects/meu-app
+harness doctor                        # diagnóstico: o que falta
+harness init --profile next           # mostra o plano (perfis: default, next, nest, infra)
+harness init --profile next --yes     # escreve os arquivos
+harness ci --yes                      # opcional: CI com os mesmos gates
+harness deps --yes                    # opcional: Dependabot (GitHub) / Renovate (Gitea)
+git add -A && git commit -m "chore(agents): adota o agent-harness"
+claude                                # na 1ª sessão, aceite instalar o marketplace e os plugins
+```
+
+---
+
+## Projeto novo — 100% manual (sem o CLI)
+
+Útil para entender o que o CLI faz, ou numa máquina sem o repo clonado.
+
+### Passo 1 — declarar os plugins (o único obrigatório)
+
+Opção A, pelo Claude Code (escreve o `.claude/settings.json` para você):
+
+```bash
+cd ~/projects/meu-app
+claude plugin marketplace add elvisea/agent-harness --scope project
+claude plugin install flow@agent-harness --scope project
+claude plugin install qa@agent-harness --scope project      # e sdd, stack, infra, se quiser
+```
+
+Opção B, editando o arquivo. Crie ou complete o `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "agent-harness": { "source": { "source": "github", "repo": "elvisea/agent-harness" } }
+  },
+  "enabledPlugins": {
+    "flow@agent-harness": true,
+    "qa@agent-harness": true
+  }
+}
+```
+
+Commite esse arquivo: quem clonar o projeto recebe o convite para instalar os mesmos plugins.
+
+Com só isso, você já tem `/flow:start`, `/flow:ship`, `pr-watch`, `qa:smoke`, os hooks de proteção e os comandos `forge`/`pm`/`gates`/`wt` dentro do Claude Code. Tudo o mais é detectado: GitHub ou Gitea pelo remote, npm/pnpm/yarn/bun pelo lockfile, gates pelos scripts do `package.json`.
+
+### Passo 2 — configuração do projeto (opcional)
+
+Só crie `.harness/config.json` se algo detectado não servir. Exemplo para um Next.js com `develop`:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/elvisea/agent-harness/main/templates/harness/config.schema.json",
+  "branches": { "integration": "develop", "production": "main" },
+  "app": { "url": "http://localhost:3000" },
+  "worktree": { "ports": { "PORT": 3000 } }
+}
+```
+
+Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json). Os mais usados:
+
+| Campo | Quando mexer |
+| --- | --- |
+| `branches.integration` | repo sem `develop`: `null` |
+| `gates.steps` / `gates.extra` | incluir `test:e2e`, `knip`, `depcruise`… |
+| `worktree.ports`, `db.perWorktree` | portas e banco próprios por worktree |
+| `board` | adicionar PRs a um GitHub Project automaticamente |
+| `stack.reference` | módulo de referência para o `stack:scaffold` |
+| `deps` | ajustes do Dependabot/Renovate gerado |
+| `hooks.stopGates` | desligar os gates ao encerrar (ex.: repo de infra) |
+
+### Passo 3 — regras do projeto (opcional, recomendado)
+
+| Arquivo | Conteúdo | Quem lê |
+| --- | --- | --- |
+| `.harness/review.md` | checklist de review específico (áreas de risco, regras, gotchas) | `/flow:review`, agente `code-reviewer` |
+| `.harness/scopes.md` | escopos de commit e regras de agrupamento | `/flow:commit` |
+| `.harness/qa.md` | rotas, env para subir o build, casos conhecidos | `qa:smoke`, `qa:perf`, `qa:errors`, `qa:seo` |
+| `.harness/deps-policy.md` | decisões próprias sobre dependências | `qa:deps-update` |
+
+Modelos em [`templates/harness/`](../templates/harness/).
+
+### Passo 4 — outros agentes (Cursor, Codex) (opcional)
+
+- `AGENTS.md` com as regras do projeto. Cole o bloco de [`templates/AGENTS.block.md`](../templates/AGENTS.block.md), trocando os `{{…}}`.
+- `CLAUDE.md` com a linha `@AGENTS.md`.
+- `.cursor/rules/agents-canonical.mdc` com `alwaysApply: true` e `@AGENTS.md` ([modelo](../templates/cursor/agents-canonical.mdc)).
+- Comandos no terminal: `harness install-bin`, ou crie symlinks de `plugins/flow/bin/*` no seu `PATH`.
+
+### Passo 5 — worktrees e ignores (opcional)
+
+- `.worktreeinclude` com `.env` e `.env.local` (arquivos ignorados que cada worktree precisa).
+- `.gitignore` com `.claude/worktrees/` e `.claude/settings.local.json`.
+
+---
+
+## O que acontece quando você abre o Claude Code no projeto
+
+1. Na primeira vez, ele lê o `.claude/settings.json`, pergunta se você confia no projeto e oferece instalar o marketplace e os plugins.
+2. A cada sessão, o hook `session` coloca `forge`, `pm`, `gates` e `wt` no `PATH` e injeta uma linha de contexto (`agent-harness: forge=gitea repo=… pm=pnpm branch=…`).
+3. Antes de cada comando, o hook `guard` bloqueia o perigoso (push direto em `main`/`develop`, `--no-verify`, ler `.env`…) ou pede confirmação (`reset --hard`, `rm -rf` fora do projeto…).
+4. Ao encerrar um turno em que **arquivos de código foram alterados nesta sessão**, o hook `stop` roda `gates --fast` (typecheck) e devolve o erro ao agente para ele corrigir. Sessão só de leitura não dispara; ferramenta ausente (deps não instaladas) vira aviso.
+5. Você conversa normalmente, ou usa `/flow:ship` para o fluxo inteiro.
+
+## Atualizar
+
+- **Plugins:** cada plugin tem `version` no `plugin.json`. Quando o harness publica versão nova, rode `claude plugin marketplace update agent-harness` (ou `/plugin` → Marketplaces → update) e reinicie a sessão. Quem não atualiza continua na versão que tem.
+- **Arquivos gerados no projeto:** `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings.
+- **CLI local:** `git -C ~/projects/agent-harness pull`.
+
+## Usar só uma parte
+
+| Quero… | Faça |
+| --- | --- |
+| Só os comandos de fluxo | `enabledPlugins`: só `flow@agent-harness` |
+| Só as checagens de navegador | só `qa@agent-harness` (os comandos `pm`/`forge` vêm do `flow`; sem ele, as skills usam o que estiver no PATH) |
+| Sem os gates ao encerrar | `.harness/config.json` → `"hooks": { "stopGates": false }` |
+| Sem o guard | `"hooks": { "guard": false }` (não recomendado) |
+| Desinstalar | `claude plugin uninstall flow@agent-harness --scope project` e apague as entradas do settings |
+
+## Perguntas frequentes
+
+- **O repo do harness é privado. Funciona?** Sim: o Claude Code clona com as suas credenciais git (as do `gh auth`). Quem não tiver acesso ao repo não recebe os plugins.
+- **E no Gitea?** O projeto pode estar no Gitea; o marketplace continua vindo do GitHub. O `forge` detecta o Gitea pelo remote e usa o token do `tea` ou `GITEA_TOKEN`.
+- **Preciso do `.harness/config.json`?** Não. Sem ele, tudo é detectado. O `harness doctor` mostra o que foi detectado.
+- **Onde ficam os plugins baixados?** Em `~/.claude/plugins/cache/agent-harness/…`. Não edite lá: edite no repo do harness e publique.
+- **Testar uma mudança no harness sem publicar?** `claude --plugin-dir ~/projects/agent-harness/plugins/flow` (repita para cada plugin).

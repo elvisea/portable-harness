@@ -21,7 +21,7 @@ git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness && ~
 cd ~/projects/meu-app && harness doctor && harness init --profile next --yes
 ```
 
-O passo a passo completo, incluindo o que remover do projeto, está em [docs/adoption.md](docs/adoption.md).
+**Começando:** [docs/getting-started.md](docs/getting-started.md) explica como as peças se encaixam e como adotar num projeto novo, com o CLI ou 100% à mão. Para migrar um projeto que já tem commands próprios: [docs/adoption.md](docs/adoption.md).
 
 ## Plugins
 
@@ -43,7 +43,8 @@ O passo a passo completo, incluindo o que remover do projeto, está em [docs/ado
 
 ## Documentação
 
-- [Adoção num projeto](docs/adoption.md)
+- [Como funciona e primeiros passos](docs/getting-started.md)
+- [Migrar um projeto existente](docs/adoption.md)
 - [Worktrees: quando, como e onde](docs/worktrees.md)
 - [GitHub × Gitea](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
