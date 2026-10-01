@@ -13,7 +13,7 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho agnóstico de forge (GitHub/Gitea) e de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "category": "development"
     },
     {

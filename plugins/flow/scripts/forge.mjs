@@ -59,6 +59,10 @@ async function main() {
     case "issue create": {
       if (!a.title) fail("--title é obrigatório", 2);
       const r = f.issueCreate({ title: a.title, body: await body(a), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
+      if (ctx.config.board) {
+        const b = f.boardAdd(r.url);
+        if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
+      }
       return print(json ? r : `#${r.number} ${r.url}`, json);
     }
     case "issue view":

@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.4.1] — 2026-10-01
+
+### Adicionado
+- `forge issue create` também adiciona a issue ao board configurado (antes, só PRs).
+
 ## [flow 0.4.0] — 2026-10-01
 
 ### Mudado
