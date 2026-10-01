@@ -35,7 +35,7 @@ const { gates: all, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gate
 const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: ctx.config.gates.fast });
 
 if (a.list) {
-  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.cmd.join(" "), source: g.source })), skipped }, true);
+  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source })), skipped }, true);
   process.exit(0);
 }
 if (!gates.length) fail("nenhum gate selecionado", 2);
@@ -44,7 +44,7 @@ const results = [];
 let failed = false;
 for (const g of gates) {
   const t0 = Date.now();
-  const cmd = resolveCmd(g.cmd);
+  const cmd = g.steps ? ["sh", "-c", g.steps.map((x) => resolveCmd(x).join(" ")).join(" && ")] : resolveCmd(g.cmd);
   if (!a.json) process.stderr.write(`→ ${g.name}: ${cmd.join(" ")}\n`);
   const r = spawnSync(cmd[0], cmd.slice(1), {
     cwd: ctx.pkgDir,

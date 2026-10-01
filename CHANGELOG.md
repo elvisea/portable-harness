@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.2.1] — 2026-10-01
+
+### Corrigido
+- Gate `typecheck` em projeto Next sem script próprio roda `next typegen` antes do `tsc` (tipos globais como `LayoutProps` não existem num checkout limpo; quebrava a CI de projeto recém-criado).
+- CI gerado usa `actions/checkout@v5` e `actions/setup-node@v5` (Node 20 descontinuado nos runners).
+
 ## [flow 0.2.0 · qa 0.1.1] — 2026-10-01
 
 ### Adicionado

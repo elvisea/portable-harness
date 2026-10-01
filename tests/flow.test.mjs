@@ -210,3 +210,11 @@ test("pm: pnpm/yarn sem binário caem para corepack", () => {
 test("wt: mesmo nome de branch em repos diferentes não colide na porta", () => {
   assert.notEqual(portOffset("netyield_api:chore/3:PORT"), portOffset("netyield_web:chore/3:PORT"));
 });
+
+test("gates: projeto Next sem script de typecheck roda next typegen antes do tsc", () => {
+  const d = dir({ "package.json": pkg({ dependencies: { next: "16.0.0" }, scripts: { lint: "eslint" } }), "tsconfig.json": "{}" });
+  const { gates } = resolveGates(d, { name: "bun" }, {});
+  const tc = gates.find((g) => g.name === "typecheck");
+  assert.equal(tc.display, "bunx --bun next typegen && bunx --bun tsc --noEmit -p tsconfig.json");
+  assert.deepEqual(tc.steps.map((x) => x[2]), ["next", "tsc"]);
+});

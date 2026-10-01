@@ -40,7 +40,16 @@ export function resolveGates(dir, pm, cfg = {}) {
       return null;
     }
     if (name === "typecheck" && existsSync(join(dir, "tsconfig.json"))) {
-      return { name, cmd: execCmd(pm, "tsc", ["--noEmit", "-p", "tsconfig.json"]), source: "tsc --noEmit (sem script)" };
+      const tsc = execCmd(pm, "tsc", ["--noEmit", "-p", "tsconfig.json"]);
+      // Next ≥ 15.5 gera tipos globais (LayoutProps, PageProps, rotas tipadas) em .next/types:
+      // sem `next typegen` antes, o tsc falha num checkout limpo (CI).
+      const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+      if (deps.next) {
+        const typegen = execCmd(pm, "next", ["typegen"]);
+        const line = `${typegen.join(" ")} && ${tsc.join(" ")}`;
+        return { name, cmd: ["sh", "-c", line], display: line, steps: [typegen, tsc], source: "next typegen + tsc --noEmit (sem script; sugestão: script typecheck)" };
+      }
+      return { name, cmd: tsc, source: "tsc --noEmit (sem script)" };
     }
     skipped.push({ name, reason: `nenhum script entre ${(CANDIDATES[name] ?? [name]).join(", ")}` });
     return null;

@@ -3,21 +3,21 @@ import { auditCmd, installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 
 const setup = {
   npm: (node) => [
-    "      - uses: actions/setup-node@v4",
+    "      - uses: actions/setup-node@v5",
     "        with:",
     `          node-version: ${node}`,
     "          cache: npm",
   ],
   pnpm: (node) => [
     "      - uses: pnpm/action-setup@v4",
-    "      - uses: actions/setup-node@v4",
+    "      - uses: actions/setup-node@v5",
     "        with:",
     `          node-version: ${node}`,
     "          cache: pnpm",
   ],
   yarn: (node) => [
     "      - run: corepack enable",
-    "      - uses: actions/setup-node@v4",
+    "      - uses: actions/setup-node@v5",
     "        with:",
     `          node-version: ${node}`,
     "          cache: yarn",
@@ -53,11 +53,11 @@ export function renderCi(o) {
     "    runs-on: ubuntu-latest",
     ...(o.workdir && o.workdir !== "." ? ["    defaults:", "      run:", `        working-directory: ${o.workdir}`] : []),
     "    steps:",
-    "      - uses: actions/checkout@v4",
+    "      - uses: actions/checkout@v5",
     ...setup[o.pm.name](node),
     `      - name: Install\n        run: ${installCmd(o.pm).join(" ")}`,
     `      - name: Audit\n        run: ${auditCmd(o.pm).join(" ")}`,
-    ...o.gates.map((g) => `      - name: ${g.name[0].toUpperCase()}${g.name.slice(1)}\n        run: ${g.cmd.join(" ")}`),
+    ...o.gates.map((g) => `      - name: ${g.name[0].toUpperCase()}${g.name.slice(1)}\n        run: ${g.display ?? g.cmd.join(" ")}`),
     "",
   ];
   return lines.join("\n");
