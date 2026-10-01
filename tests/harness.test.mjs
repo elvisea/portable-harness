@@ -86,7 +86,7 @@ test("deps: dependabot com a política central e overrides", () => {
   assert.match(y, /target-branch: 'develop'/);
   assert.match(y, /default-days: 7/);
   assert.match(y, /exclude-patterns:\n {10}- 'prettier'/);
-  assert.match(y, /# next: migração 16 \(#9\)/);
+  assert.match(y, /# next: migração 16 #9/);
   assert.doesNotMatch(y, /@types\/node/); // override substitui a lista
   assert.match(y, /package-ecosystem: 'github-actions'/);
   assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: 'bun'/);

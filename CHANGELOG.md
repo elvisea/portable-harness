@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.5.1 · qa 0.1.5] — 2026-10-01
+
+Achados da auditoria das migrações do aerobi-api e do aerobi-web.
+
+### Corrigido
+- Gate de teste prefere `test:run`/`test:ci` a `test` (que pode ser watch, ex.: vitest).
+- `/flow:pr` reconhece `PULL_REQUEST_TEMPLATE.md` (maiúsculo).
+- Bloco do AGENTS.md: cita o gate `security`; banco por worktree só quando `db.perWorktree`; links e `$schema` apontam para o repo do marketplace do perfil (ex.: o espelho da org).
+- `qa:deps-update`: `ignore` se edita em `.harness/config.json` → `deps.ignoreMajors` + `harness deps`; caso 8 com `@dependabot recreate`.
+- `harness deps`: comentário do `ignore` não repete o nome do pacote.
+
 ## [flow 0.5.0 · qa 0.1.4] — 2026-10-01
 
 Achados da auditoria da migração do aerobi-notifier.

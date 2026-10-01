@@ -20,7 +20,7 @@ As regras e o porquê estão na [política](policy.md). Overlay do projeto (`.ha
 | 5   | **Major** de pacote                                                      | Fechar com o comentário padrão. `ignore` de major na config do bot com o nº da issue. Criar (ou reaproveitar) a issue de migração. Ver [major-migration.md](major-migration.md). |
 | 6   | **Major** de action de CI                                                | Ler o changelog e procurar quebras. **Não feche sozinho:** proponha ao usuário o PR manual `chore(ci)` (em cada repo que compartilha as actions, na mesma leva) e deixe-o decidir quando fazer. |
 | 7   | Alerta de segurança alto/crítico                                         | Mesmo dia. Com PR do bot, casos 1–3. Sem PR: bump manual `fix(deps)` do pacote; se for transitivo, `overrides` (npm/bun), `pnpm.overrides` ou `resolutions` (yarn).          |
-| 8   | PR com conflito ou desatualizado                                         | Dependabot: comentar `@dependabot rebase`. Renovate: marcar a caixa de rebase no PR. Se já houve commit manual, o bot não mexe mais: resolver à mão ou fechar e recriar.      |
+| 8   | PR com conflito ou desatualizado                                         | Dependabot: comentar `@dependabot rebase`. Renovate: marcar a caixa de rebase no PR. Se já houve commit manual, o bot não mexe mais: resolver à mão ou fechar e comentar `@dependabot recreate`.      |
 | 9   | Migração de major concluída                                              | O PR da migração **remove a própria linha de `ignore`** e fecha a issue.                                                                                                     |
 
 **Nunca:** mesclar com check `failure` ou `skipped`; usar auto-merge; mesclar major pelo PR do bot; regenerar o lockfile com versão de gerenciador diferente do `packageManager`.
@@ -70,7 +70,13 @@ Fechar PR: `forge pr close <N> --comment "…"` (GitHub e Gitea).
 
 ## Entrada de `ignore`
 
-Dependabot:
+**Com o agent-harness, a config do bot é gerada:** adicione o `ignore` em `.harness/config.json` → `deps.ignoreMajors` e rode `harness deps --yes`. Não edite o `dependabot.yml`/`renovate.json` à mão.
+
+```json
+{ "name": "<pacote>", "reason": "<major novo>: <por que exige migração, em 1 linha>", "issue": "#<issue>" }
+```
+
+O que o `harness deps` gera, para referência. Dependabot:
 
 ```yaml
 ignore:

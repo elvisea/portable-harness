@@ -9,7 +9,8 @@ export const CANDIDATES = {
   format: ["format:check", "prettier:check", "fmt:check", "check:format"],
   lint: ["lint:check", "lint"],
   typecheck: ["typecheck", "type-check", "types", "tsc", "check:types"],
-  test: ["test:unit", "test"],
+  // test:run/test:ci rodam uma vez; "test" às vezes é watch (vitest), por isso vem por último.
+  test: ["test:unit", "test:run", "test:ci", "test"],
   build: ["build"],
 };
 export const ORDER = ["security", "format", "lint", "typecheck", "test", "build"];

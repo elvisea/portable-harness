@@ -167,6 +167,8 @@ test("gates: detecção e scripts que alteram arquivos", () => {
   assert.deepEqual(gates.map((g) => g.name), ["format", "typecheck", "build"]);
   assert.match(skipped.find((s) => s.name === "lint").reason, /altera arquivos/);
   assert.ok(skipped.find((s) => s.name === "test"));
+  const v = dir({ "package.json": pkg({ scripts: { test: "vitest", "test:run": "vitest run" } }) });
+  assert.equal(resolveGates(v, { name: "npm" }, {}).gates.find((g) => g.name === "test").source, "script test:run");
 });
 
 test("gates: tsc quando falta script de typecheck, extras e seleção", () => {

@@ -57,7 +57,9 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
   if (d.ignoreMajors.length) {
     lines.push("    ignore:");
     for (const i of d.ignoreMajors) {
-      lines.push(`      # ${i.name}: ${i.reason}${i.issue ? ` (${i.issue})` : ""}`);
+      // O motivo costuma já começar pelo nome do pacote ("dotenv 18: …"); não repetir.
+      const label = i.reason.toLowerCase().startsWith(i.name.toLowerCase()) ? i.reason : `${i.name}: ${i.reason}`;
+      lines.push(`      # ${label}${i.issue && !i.reason.includes(i.issue) ? ` ${i.issue}` : ""}`);
       lines.push(`      - dependency-name: ${q(i.name)}`, "        update-types:", "          - 'version-update:semver-major'");
     }
   }

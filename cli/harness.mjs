@@ -118,6 +118,8 @@ function vars(ctx, profile, cfg) {
   const mk = Object.keys(profile.marketplaces)[0];
   return {
     repoDir: ctx.repoDirName,
+    harnessRepo: profile.marketplaces[mk]?.repo ?? "elvisea/agent-harness",
+    dbNote: cfg.db?.perWorktree ? " e banco próprio" : "",
     marketplace: `${mk} (${describeSource(profile.marketplaces[mk])})`,
     plugins: profile.plugins.join(", "),
     branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
@@ -159,7 +161,7 @@ function mergeSettings(cur, profile) {
 function detectConfig(ctx, profile, existing) {
   const hasRemoteBranch = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   const cfg = {
-    $schema: "https://raw.githubusercontent.com/elvisea/agent-harness/main/templates/harness/config.schema.json",
+    $schema: `https://raw.githubusercontent.com/${Object.values(profile.marketplaces)[0]?.repo ?? "elvisea/agent-harness"}/main/templates/harness/config.schema.json`,
     ...profile.config,
     ...existing,
   };
