@@ -337,6 +337,20 @@
           "default": "/"
         }
       }
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval": {
+          "enum": [
+            "all",
+            "release-only"
+          ],
+          "default": "all",
+          "description": "all: todo merge pede OK do usuário (garantido pelo hook). release-only: PR para a integração com CI verde é mesclado sem perguntar."
+        }
+      }
     }
   }
 }

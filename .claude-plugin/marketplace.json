@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Harness de agentes compartilhado entre projetos Next.js + NestJS (npm, pnpm, yarn, bun; GitHub ou Gitea).",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "plugins": [
     {
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho agnóstico de forge (GitHub/Gitea) e de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.2.3",
+      "version": "0.3.0",
       "category": "development"
     },
     {

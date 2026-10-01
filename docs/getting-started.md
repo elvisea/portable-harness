@@ -120,6 +120,7 @@ Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json)
 | `board` | adicionar PRs a um GitHub Project automaticamente |
 | `stack.reference` | módulo de referência para o `stack:scaffold` |
 | `deps` | ajustes do Dependabot/Renovate gerado |
+| `merge.approval` | `"all"` (padrão): todo merge pede seu OK · `"release-only"`: PR para a `develop` com CI verde é mesclado sozinho |
 | `hooks.stopGates` | desligar os gates ao encerrar (ex.: repo de infra) |
 
 ### Passo 3 — regras do projeto (opcional, recomendado)

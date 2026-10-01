@@ -240,3 +240,14 @@ test("guard: worktree remove --force só pede confirmação com risco real", () 
   assert.deepEqual(lineVars('A=1 B="x y"; C=\'z\''), { A: "1", B: "x y", C: "z" });
   assert.equal(expandVars("${A}/$B/$X", { A: "1", B: "2" }), "1/2/$X");
 });
+
+test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
+  assert.match(bash("forge pr merge 10").reason, /merge de PR exige/);
+  assert.match(bash("gh pr merge 10 --merge --delete-branch").reason, /merge de PR exige/);
+  assert.match(bash("node /x/plugins/flow/scripts/forge.mjs pr merge 3").reason, /merge de PR exige/);
+  assert.match(bash("tea pulls merge 4 --style merge").reason, /merge de PR exige/);
+  assert.match(bash('curl -s -X POST -H "x" https://git.x.dev/api/v1/repos/a/b/pulls/4/merge -d "{}"').reason, /merge de PR exige/);
+  assert.equal(bash("forge pr merge 10", { ...G, mergeApproval: "release-only" }), null);
+  assert.equal(bash("forge pr view 10"), null);
+  assert.equal(bash("git merge origin/develop"), null);
+});

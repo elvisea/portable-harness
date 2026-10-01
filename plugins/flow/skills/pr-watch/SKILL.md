@@ -18,7 +18,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
    ```bash
    forge ci wait <N> --interval 20
    ```
-   - exit 0: verde. Informe e siga para `/flow:merge`.
+   - exit 0: verde. Informe. O merge é outra etapa (`/flow:merge`), que por padrão **espera o OK do usuário** (`merge.approval`).
    - exit 1: falhou. A saída lista os checks com `run=<id>`. Vá ao passo 3.
    - exit 3: nenhuma CI foi disparada. Os motivos comuns são o PR tocar só `.claude/**`, `AGENTS.md` ou `*.md` (`paths-ignore`), o topo ter `[skip ci]` ou o workflow não existir. Se o diff toca código, rode `gates` localmente e registre o resultado num comentário (`forge pr comment`).
 
@@ -46,7 +46,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
 6. **Orçamento:** no máximo **3 ciclos** de correção. Ao estourar, pare com um resumo do que tentou e do que falta.
 
 7. **Pare quando:**
-   - a CI ficar verde (siga para `/flow:merge`);
+   - a CI ficar verde (pergunte se pode mesclar; não mescle por conta própria);
    - o PR for mesclado ou fechado;
    - houver um bloqueio humano;
    - o usuário interromper.

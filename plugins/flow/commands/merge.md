@@ -10,12 +10,14 @@ disable-model-invocation: true
 
 | PR                                                  | Merge                                                      |
 | --------------------------------------------------- | ---------------------------------------------------------- |
-| Branch de trabalho → integração (ou `main` em repo de branch única) | autorizado pelo dono assim que a CI passa, **salvo** se o `AGENTS.md` do projeto exigir OK explícito para todo merge |
-| Sincronização `production` → `integration`          | autorizado com validação local registrada no PR (o `[skip ci]` da release impede a CI) |
+| Branch de trabalho → integração (ou `main` em repo de branch única) | `merge.approval: "all"` (padrão): **só com OK explícito**. `"release-only"`: autorizado assim que a CI passa |
+| Sincronização `production` → `integration`          | `all`: OK explícito, com a validação local registrada no PR. `release-only`: autorizado com a validação registrada (o `[skip ci]` da release impede a CI) |
 | Release `integration` → `production`                | **só com OK explícito** (gera tag, release, imagem, deploy) |
 | Hotfix → `production`                               | só com OK explícito                                        |
 
 Sem CI verde ou com conflito, não se mescla em nenhum caso.
+
+A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário. Ao chegar aqui com a CI verde, **pare e peça o OK** mostrando número, título, base e URL; não tente contornar a confirmação.
 
 ## Workflow
 

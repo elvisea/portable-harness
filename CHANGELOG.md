@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.3.0] — 2026-10-01
+
+### Mudado (comportamento)
+- **Todo merge de PR pede o OK do usuário por padrão** (`merge.approval: "all"`), inclusive branch de trabalho → `develop` com CI verde. Antes, esse caso era mesclado sem perguntar. Garantido pelo hook `guard` (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`), não só pelo texto do command. Para o comportamento antigo: `"merge": { "approval": "release-only" }`.
+- `/flow:ship`: "autorizar o fluxo completo" cobre commits e PR, não o merge. `pr-watch` para na CI verde e pergunta.
+
 ## [flow 0.2.3 · qa 0.1.3] — 2026-10-01
 
 ### Corrigido

@@ -39,6 +39,7 @@ if (event === "guard") {
     branch: ctx?.branch ?? null,
     protectedBranches: [b.integration, b.production, "main", "master"].filter(Boolean),
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
+    mergeApproval: ctx?.config.merge?.approval ?? "all",
   });
   if (verdict) {
     process.stdout.write(JSON.stringify({

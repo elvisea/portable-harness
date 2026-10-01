@@ -206,6 +206,16 @@ export function evaluate(toolName, input, ctx) {
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
     if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
+    // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
+    const isMerge =
+      (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined) ||
+      (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
+      (bin === "tea" && /\b(pulls?|pr)\s+merge\b/.test(joined)) ||
+      (bin === "curl" && /\/pulls\/\d+\/merge\b/.test(joined) && /-X\s*POST|--request\s+POST/.test(joined));
+    if (isMerge && /--admin\b/.test(joined)) return { decision: "deny", reason: "merge com --admin pula a proteção de branch" };
+    if (isMerge && (ctx.mergeApproval ?? "all") === "all") {
+      return { decision: "ask", reason: "merge de PR exige o seu OK (merge.approval = all no .harness/config.json)" };
+    }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {
       return { decision: "ask", reason: "remove volumes do Docker (dados persistidos)" };
