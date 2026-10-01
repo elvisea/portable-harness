@@ -172,7 +172,8 @@ export function evaluate(toolName, input, ctx) {
 
     if (bin === "rm" && t.slice(1).some((x) => /^-[a-zA-Z]*[rR]/.test(x) || x === "--recursive")) {
       const targets = t.slice(1).filter((x) => !x.startsWith("-"));
-      for (const raw of targets) {
+      for (const original of targets) {
+        const raw = expandVars(original, vars);
         const p = raw.replace(/^~(?=\/|$)/, homedir()).replace(/^\$HOME(?=\/|$)/, homedir());
         if (/^[/~]$|^\$HOME$|^\.\.?\/?$|^\*$|^\/\*$/.test(raw) || p === homedir()) {
           return { decision: "deny", reason: `rm -r em alvo amplo demais: ${raw}` };

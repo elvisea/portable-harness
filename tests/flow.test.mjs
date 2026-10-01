@@ -135,6 +135,7 @@ test("guard: rm e segredos", () => {
   assert.equal(bash("rm -rf /etc/nginx").decision, "ask");
   assert.equal(bash("rm -rf /tmp/x"), null);
   assert.equal(bash("rm -rf $DIR").decision, "ask");
+  assert.equal(bash('D=/tmp/x/build; rm -rf "$D"'), null);
   assert.equal(bash("rm a.txt"), null);
   assert.equal(bash("cat .env").decision, "deny");
   assert.equal(bash("cat apps/api/.env.production").decision, "deny");
