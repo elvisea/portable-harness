@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { prNumberFromMerge } from "./approval.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -214,7 +215,9 @@ export function evaluate(toolName, input, ctx) {
       (bin === "curl" && /\/pulls\/\d+\/merge\b/.test(joined) && /-X\s*POST|--request\s+POST/.test(joined));
     if (isMerge && /--admin\b/.test(joined)) return { decision: "deny", reason: "merge com --admin pula a proteção de branch" };
     if (isMerge && (ctx.mergeApproval ?? "all") === "all") {
-      return { decision: "ask", reason: "merge de PR exige o seu OK (merge.approval = all no .harness/config.json)" };
+      const n = prNumberFromMerge(joined);
+      if (n && ctx.approvedInChat?.(n)) continue; // OK dado pelo usuário no chat para este PR
+      return { decision: "ask", reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
 import { evaluate } from "./lib/guard.mjs";
+import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
 
@@ -40,6 +41,7 @@ if (event === "guard") {
     protectedBranches: [b.integration, b.production, "main", "master"].filter(Boolean),
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
     mergeApproval: ctx?.config.merge?.approval ?? "all",
+    approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
   });
   if (verdict) {
     process.stdout.write(JSON.stringify({

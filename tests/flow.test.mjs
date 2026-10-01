@@ -242,12 +242,40 @@ test("guard: worktree remove --force só pede confirmação com risco real", () 
 });
 
 test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
-  assert.match(bash("forge pr merge 10").reason, /merge de PR exige/);
-  assert.match(bash("gh pr merge 10 --merge --delete-branch").reason, /merge de PR exige/);
-  assert.match(bash("node /x/plugins/flow/scripts/forge.mjs pr merge 3").reason, /merge de PR exige/);
-  assert.match(bash("tea pulls merge 4 --style merge").reason, /merge de PR exige/);
-  assert.match(bash('curl -s -X POST -H "x" https://git.x.dev/api/v1/repos/a/b/pulls/4/merge -d "{}"').reason, /merge de PR exige/);
+  assert.match(bash("forge pr merge 10").reason, /sem OK seu no chat/);
+  assert.match(bash("gh pr merge 10 --merge --delete-branch").reason, /#10/);
+  assert.match(bash("node /x/plugins/flow/scripts/forge.mjs pr merge 3").reason, /#3/);
+  assert.match(bash("tea pulls merge 4 --style merge").reason, /#4/);
+  assert.match(bash('curl -s -X POST -H "x" https://git.x.dev/api/v1/repos/a/b/pulls/4/merge -d "{}"').reason, /#4/);
+  assert.equal(bash("forge pr merge 10", { ...G, approvedInChat: (n) => n === "10" }), null);
+  assert.equal(bash("forge pr merge 11", { ...G, approvedInChat: (n) => n === "10" }).decision, "ask");
   assert.equal(bash("forge pr merge 10", { ...G, mergeApproval: "release-only" }), null);
   assert.equal(bash("forge pr view 10"), null);
   assert.equal(bash("git merge origin/develop"), null);
+});
+
+import { approves, lastExchange, prNumberFromMerge } from "../plugins/flow/scripts/lib/approval.mjs";
+test("aprovação de merge pelo chat", () => {
+  const ask = "Merge de release precisa do seu OK explícito: posso mesclar o #11?";
+  const ok = (human, assistantBefore = ask, n = 11) => approves({ human, assistantBefore }, n);
+  assert.equal(ok("pode mesclar o #11"), true);
+  assert.equal(ok("pode mesclar"), true);
+  assert.equal(ok("sim"), true);
+  assert.equal(ok("ok, pode"), true);
+  assert.equal(ok("sim", "Quer que eu abra o PR?"), false); // não era pergunta de merge
+  assert.equal(ok("pode mesclar o #12"), false); // outro PR
+  assert.equal(ok("não mescla ainda"), false);
+  assert.equal(ok("espera, antes rode o smoke"), false);
+  assert.equal(ok("mescle o 11", "Abri o PR."), true);
+  assert.equal(ok("e agora, terminou?"), false);
+  const rows = [
+    { type: "assistant", message: { content: [{ type: "text", text: ask }] } },
+    { type: "user", origin: { kind: "human" }, message: { content: "pode mesclar o #11" } },
+    { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash" }] } },
+    { type: "user", message: { content: [{ type: "tool_result", content: "x" }] } },
+  ];
+  assert.deepEqual(lastExchange(rows), { human: "pode mesclar o #11", assistantBefore: ask });
+  assert.equal(prNumberFromMerge("forge pr merge 11"), "11");
+  assert.equal(prNumberFromMerge("tea pulls merge 4 --style merge"), "4");
+  assert.equal(prNumberFromMerge("curl -X POST https://g/api/v1/repos/a/b/pulls/7/merge"), "7");
 });

@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.4.0] — 2026-10-01
+
+### Mudado
+- Merge com OK **no chat**, como nos projetos Aerobi: o agente pergunta "posso mesclar o #N?" e mescla depois da resposta. O hook lê o transcript e libera quando a última mensagem humana autoriza aquele PR ("pode mesclar o #N", ou "sim" logo depois da pergunta sobre o #N). Negação, outro número de PR ou mensagem sem relação → a confirmação do Claude Code aparece como rede de segurança. Substitui o "uma pergunta só" da 0.3.1.
+
 ## [flow 0.3.1] — 2026-10-01
 
 ### Corrigido

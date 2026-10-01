@@ -19,7 +19,7 @@ Sem CI verde ou com conflito, não se mescla em nenhum caso.
 
 A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário.
 
-**Uma pergunta só.** Com `all`, **não** pergunte no chat "posso mesclar?": mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **rode o `forge pr merge`**. A confirmação do hook é o OK do usuário: "Yes" mescla e "No" cancela; nesse caso, pare e pergunte o que ele quer. Se o usuário já autorizou no chat, o hook pergunta do mesmo jeito, e isso é esperado. Com `release-only`, o hook não intercepta: peça o OK no chat para release e hotfix.
+**O OK é no chat.** Mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **pergunte** "posso mesclar o #N?". Espere a resposta. Com o OK ("pode mesclar o #N", "sim"), rode o `forge pr merge N`: o hook lê a última mensagem do usuário e, se ela autoriza **aquele** PR, libera sem perguntar de novo. Sem OK no chat, o hook abre a confirmação do Claude Code como rede de segurança. Não tente mesclar antes da resposta. Com `release-only`, PR para a integração com CI verde não precisa de OK; release e hotfix sim, no chat.
 
 ## Workflow
 
@@ -31,7 +31,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
    Aborte se o PR não estiver `open`, se `mergeable` for `false` ou se a CI não estiver verde.
 
-3. **Resumo antes do merge:** número, título, base, URL, CI e o que o merge dispara. Com `merge.approval: "all"`, o OK é a confirmação do hook no passo seguinte (não pergunte no chat também). Com `release-only`, peça o OK no chat quando a tabela exigir.
+3. **Resumo e OK no chat:** número, título, base, URL, CI e o que o merge dispara; pergunte "posso mesclar o #N?" e espere a resposta (com `release-only`, só quando a tabela exigir).
 
 4. **Mescle** com merge commit. `--squash` ou `--rebase` só se o usuário pedir:
    ```bash
