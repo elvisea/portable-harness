@@ -197,3 +197,16 @@ test("forge: referências que o PR fecha", () => {
   assert.deepEqual(closingRefs({ head: "fix/33-publish-version-check", body: "" }).map((r) => r.number), [33]);
   assert.deepEqual(closingRefs({ head: "develop", body: "" }), []);
 });
+
+import { resolveCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+test("pm: pnpm/yarn sem binário caem para corepack", () => {
+  const only = (...bins) => (b) => bins.includes(b);
+  assert.deepEqual(resolveCmd(["pnpm", "install"], only("corepack")), ["corepack", "pnpm", "install"]);
+  assert.deepEqual(resolveCmd(["pnpm", "install"], only("pnpm", "corepack")), ["pnpm", "install"]);
+  assert.deepEqual(resolveCmd(["yarn", "run", "x"], only()), ["yarn", "run", "x"]);
+  assert.deepEqual(resolveCmd(["npm", "ci"], only("corepack")), ["npm", "ci"]);
+});
+
+test("wt: mesmo nome de branch em repos diferentes não colide na porta", () => {
+  assert.notEqual(portOffset("netyield_api:chore/3:PORT"), portOffset("netyield_web:chore/3:PORT"));
+});

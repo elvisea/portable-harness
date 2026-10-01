@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
-import { auditCmd, execCmd, hasScript, installCmd, runCmd } from "./lib/pm.mjs";
+import { auditCmd, execCmd, hasScript, installCmd, resolveCmd, runCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `pm — gerenciador de pacotes agnóstico
@@ -55,13 +55,13 @@ switch (verb) {
     process.exit(hasScript(ctx.pkgDir, rest[0]) ? 0 : 1);
   case "cmd": {
     const [v, ...args] = rest;
-    print(build(v, args).join(" "));
+    print(resolveCmd(build(v, args)).join(" "));
     break;
   }
   default: {
     // Repassa os argumentos crus depois do script/binário (inclusive flags) sem reinterpretar.
     const raw = argv.slice(argv.indexOf(verb) + 1).filter((x) => x !== "--no-frozen");
-    const cmd = build(verb, verb === "run" || verb === "exec" ? raw.filter((x, i) => !(x === "--" && i === 1)) : rest);
+    const cmd = resolveCmd(build(verb, verb === "run" || verb === "exec" ? raw.filter((x, i) => !(x === "--" && i === 1)) : rest));
     const r = run(cmd[0], cmd.slice(1), { cwd: ctx.pkgDir, inherit: true });
     process.exit(r.code);
   }

@@ -1,4 +1,5 @@
 <!-- BEGIN:agent-harness — gerado por `harness sync`; edite em github.com/elvisea/agent-harness (templates/AGENTS.block.md), não aqui -->
+
 ## Harness de agentes (agent-harness)
 
 Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`{{plugins}}`) vêm do marketplace `{{marketplace}}`, declarado em `.claude/settings.json`. A configuração do projeto fica em `.harness/config.json`.
@@ -19,4 +20,5 @@ Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness
 - **Review:** checklist do projeto em `.harness/review.md`, além deste arquivo.
 
 > Sem os plugins (outros agentes ou terminal): os comandos `forge`, `pm`, `gates` e `wt` são instalados com `harness install-bin`. A documentação completa está no repositório do harness (`docs/`).
+
 <!-- END:agent-harness -->

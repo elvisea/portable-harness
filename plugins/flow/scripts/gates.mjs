@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { loadContext } from "./lib/config.mjs";
 import { resolveGates, selectGates } from "./lib/gates.mjs";
+import { resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
 
 const HELP = `gates — checagens determinísticas antes de declarar trabalho pronto
@@ -43,8 +44,9 @@ const results = [];
 let failed = false;
 for (const g of gates) {
   const t0 = Date.now();
-  if (!a.json) process.stderr.write(`→ ${g.name}: ${g.cmd.join(" ")}\n`);
-  const r = spawnSync(g.cmd[0], g.cmd.slice(1), {
+  const cmd = resolveCmd(g.cmd);
+  if (!a.json) process.stderr.write(`→ ${g.name}: ${cmd.join(" ")}\n`);
+  const r = spawnSync(cmd[0], cmd.slice(1), {
     cwd: ctx.pkgDir,
     encoding: "utf8",
     env: { ...process.env, CI: process.env.CI ?? "1", FORCE_COLOR: "0" },

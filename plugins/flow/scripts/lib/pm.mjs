@@ -128,3 +128,17 @@ export function auditCmd(pm) {
 export function hasScript(dir, script) {
   return Boolean(readPackageJson(dir)?.scripts?.[script]);
 }
+
+/**
+ * Ajusta o comando para a máquina atual: pnpm/yarn sem binário no PATH rodam via corepack
+ * (que respeita a versão do campo packageManager). Aplicar só na hora de executar.
+ */
+export function resolveCmd(cmd, hasBin = defaultHasBin) {
+  const [bin] = cmd;
+  if ((bin === "pnpm" || bin === "yarn") && !hasBin(bin) && hasBin("corepack")) return ["corepack", ...cmd];
+  return cmd;
+}
+
+function defaultHasBin(bin) {
+  return (process.env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, bin)));
+}

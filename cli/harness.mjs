@@ -57,13 +57,29 @@ function loadProfile(nameOrPath) {
   };
 }
 
+/**
+ * Formata com o Prettier do projeto (se instalado), para o arquivo gerado já nascer no estilo do
+ * repo e o sync não brigar com o formatter. Sem Prettier, devolve o conteúdo intacto.
+ */
+function formatter(root) {
+  const bin = join(root, "node_modules/.bin/prettier");
+  if (!existsSync(bin)) return (_, c) => c;
+  return (rel, content) => {
+    if (!/\.(md|mdc|json|ya?ml)$/.test(rel)) return content;
+    const r = run(bin, ["--stdin-filepath", rel], { cwd: root, input: content });
+    return r.code === 0 ? r.stdout : content;
+  };
+}
+
 /** Plano de escrita: lista de { path, content, action } aplicada só com --yes. */
 class Plan {
   constructor(root) {
     this.root = root;
     this.items = [];
+    this.format = formatter(root);
   }
   put(rel, content, { onlyIfMissing = false } = {}) {
+    content = this.format(rel, content);
     const abs = join(this.root, rel);
     const exists = existsSync(abs);
     if (onlyIfMissing && exists) return;
@@ -237,7 +253,10 @@ function cmdDoctor() {
   }
   ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
-  if (ctx.pm.name) ok(`${ctx.pm.name} instalado`, has(ctx.pm.name), "");
+  if (ctx.pm.name) {
+    const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");
+    ok(`${ctx.pm.name} disponível`, has(ctx.pm.name) || viaCorepack, viaCorepack ? "via corepack (sem binário no PATH; ok)" : "");
+  }
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
   const agents = existsSync(join(ctx.root, "AGENTS.md")) ? readFileSync(join(ctx.root, "AGENTS.md"), "utf8") : "";
   ok("AGENTS.md com bloco do harness", agents.includes(BEGIN), agents ? "" : "AGENTS.md ausente");

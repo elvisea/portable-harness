@@ -3,7 +3,7 @@
 import { cpSync, existsSync, globSync, mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
-import { execCmd, installCmd } from "./lib/pm.mjs";
+import { execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
   allocatePort, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude,
@@ -97,7 +97,7 @@ async function cmdNew() {
     listWorktrees(ctx.mainRoot).flatMap((w) => Object.values(readState(w.path)?.ports ?? {})),
   );
   for (const [key, base] of Object.entries(cfg.worktree.ports ?? {})) {
-    const port = await allocatePort(Number(base), `${branch}:${key}`, reserved);
+    const port = await allocatePort(Number(base), `${ctx.repoDirName}:${branch}:${key}`, reserved);
     reserved.add(port);
     values[key] = port;
     state.ports[key] = port;
@@ -131,14 +131,14 @@ async function cmdNew() {
     if (cfg.worktree.deps === "symlink") {
       symlinkSync(join(ctx.pkgDir, "node_modules"), join(pkgDir, "node_modules"));
     } else {
-      const cmd = installCmd(ctx.pm);
+      const cmd = resolveCmd(installCmd(ctx.pm));
       if (sh(cmd.join(" "), pkgDir).code !== 0) process.stderr.write("aviso: install falhou; rode `pm install` no worktree\n");
     }
   }
   if (state.db && existsSync(join(pkgDir, "prisma"))) {
     const env = { [cfg.db.urlKey]: values[cfg.db.urlKey] };
-    sh(execCmd(ctx.pm, "prisma", ["generate"]).join(" "), pkgDir, env);
-    sh(execCmd(ctx.pm, "prisma", ["migrate", "deploy"]).join(" "), pkgDir, env);
+    sh(resolveCmd(execCmd(ctx.pm, "prisma", ["generate"])).join(" "), pkgDir, env);
+    sh(resolveCmd(execCmd(ctx.pm, "prisma", ["migrate", "deploy"])).join(" "), pkgDir, env);
   }
 
   print({ path, branch, from, copied, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);
