@@ -130,6 +130,9 @@ export function evaluate(toolName, input, ctx) {
   const line = String(input.command ?? "");
   if (/--dangerously-skip-permissions/.test(line)) return { decision: "deny", reason: "--dangerously-skip-permissions desliga todas as proteções" };
 
+  if (/\bgh\s+auth\s+token\b/.test(line) || /tea\/config\.ya?ml/.test(line)) {
+    return { decision: "ask", reason: "o comando extrai um token (gh auth token / config do tea) para a linha de comando; o forge e o git já autenticam sozinhos" };
+  }
   const vars = lineVars(line);
   for (const t of splitCommands(line)) {
     const bin = t[0].split("/").pop();
@@ -199,6 +202,7 @@ export function evaluate(toolName, input, ctx) {
     if (bin === "cp" || bin === "mv") continue;
 
     const joined = t.join(" ");
+
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
     if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };

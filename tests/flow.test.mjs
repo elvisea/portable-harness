@@ -155,6 +155,8 @@ test("guard: banco, docker e flags perigosas", () => {
   assert.equal(bash("claude --dangerously-skip-permissions").decision, "deny");
   assert.equal(bash("gh pr merge 3 --merge --admin").decision, "deny");
   assert.equal(bash("npm test"), null);
+  assert.equal(bash('GITHUB_TOKEN="$(gh auth token)" bunx semantic-release --dry-run').decision, "ask");
+  assert.equal(bash("GT=$(sed -n 's/token: //p' ~/.config/tea/config.yml)").decision, "ask");
 });
 
 test("gates: detecção e scripts que alteram arquivos", () => {

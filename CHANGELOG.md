@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.2.3 · qa 0.1.3] — 2026-10-01
+
+### Corrigido
+- `qa:release-check`: dry-run do semantic-release só com commit-analyzer e release-notes-generator, sem token (antes exportava `GITHUB_TOKEN="$(gh auth token)"`, o que o classificador do modo automático bloqueia como materialização de credencial).
+- Guard pede confirmação quando um comando extrai token (`gh auth token`, config do `tea`) para a linha de comando.
+
 ## [flow 0.2.2 · qa 0.1.2] — 2026-10-01
 
 ### Corrigido

@@ -68,10 +68,11 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 
    ```bash
    cd "$W"
-   GITHUB_TOKEN="$(gh auth token 2>/dev/null)" pm exec semantic-release --dry-run --no-ci --branches <integration>
+   pm exec semantic-release --dry-run --no-ci --branches <integration> \
+     --plugins @semantic-release/commit-analyzer,@semantic-release/release-notes-generator
    ```
 
-   No Gitea, o token vem de `GITEA_TOKEN`, conforme o plugin configurado. Anote a versão anunciada. Sem semantic-release, mostre os commits desde a última tag (`git log $(git describe --tags --abbrev=0)..HEAD --oneline`).
+   Só os plugins de **análise** e **notas** rodam: eles calculam a próxima versão e o changelog sem falar com a API do forge, então **nenhum token é necessário**. Nunca exporte token na linha de comando (`GITHUB_TOKEN="$(gh auth token)"`, `GITEA_TOKEN=…`): isso materializa a credencial no ambiente e no log, e o Claude Code bloqueia. Se a verificação de push do git falhar, ela usa as credenciais git normais da máquina. Anote a versão anunciada. Sem semantic-release, mostre os commits desde a última tag (`git log $(git describe --tags --abbrev=0)..HEAD --oneline`).
 
 8. **Limpeza** (sempre, mesmo com falha):
 
