@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.6.0] — 2026-10-02
+
+### Mudado
+- **Guard avalia o repo alvo do comando**, não a pasta da sessão: segue os `cd` da linha e o `git -C`. As regras de fluxo (commit e push direto em branch protegida, OK de merge) só valem em repo com `.harness/config.json`, com as branches e o `merge.approval` dele. Regras de segurança (`--no-verify`, `rm -r` amplo, `.env`, token, push forçado ou apagar `main`/`master`) valem em qualquer repo. Antes, um commit num worktree de outro repo era bloqueado como "commit direto em develop" quando a sessão estava na develop do app.
+
+### Corrigido
+- Guard ignora o corpo de heredoc (`<<'EOF' … EOF`): texto de PR, issue ou commit com "git commit" ou "rm -rf" não é mais lido como comando.
+
 ## [flow 0.5.2 · qa 0.1.6] — 2026-10-01
 
 Achados da auditoria da migração do elvisea.dev.

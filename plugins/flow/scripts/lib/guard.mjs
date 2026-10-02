@@ -1,7 +1,7 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos.
 import { isAbsolute, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
@@ -58,6 +58,21 @@ export function splitCommands(line) {
   }).filter((t) => t.length);
 }
 
+/** Remove o corpo dos heredocs (<<EOF … EOF): é texto passado ao comando, não comandos. */
+export function stripHeredocs(line) {
+  const lines = String(line).split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const delims = [...lines[i].matchAll(/<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/g)].map((m) => ({ tab: m[1] === "-", d: m[3] }));
+    for (const { tab, d } of delims) {
+      while (i + 1 < lines.length && (tab ? lines[i + 1].replace(/^\t+/, "") : lines[i + 1]) !== d) i++;
+      if (i + 1 < lines.length) i++; // a linha do delimitador
+    }
+  }
+  return out.join("\n");
+}
+
 /** Variáveis atribuídas na própria linha (W=/tmp/x; …) para resolver "$W" nos alvos. */
 export function lineVars(line) {
   const vars = {};
@@ -102,6 +117,44 @@ const ENV_FILE = /(^|\/)\.env(\.[\w.-]+)?$/;
 const ENV_SAFE = /\.(example|sample|template|dist|defaults)$/;
 export const isSecretEnv = (p) => ENV_FILE.test(p) && !ENV_SAFE.test(p);
 
+/**
+ * Repo git que contém `dir`: { top, managed, branch, protectedBranches, mergeApproval }, ou null fora de repo.
+ * `managed` = tem .harness/config.json; só aí valem as regras de fluxo (branch protegida, OK de merge).
+ */
+export function repoAt(dir) {
+  if (!dir || !existsSync(dir)) return null;
+  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", timeout: 5000 });
+  const top = git("rev-parse", "--show-toplevel");
+  if (top.status !== 0) return null;
+  const root = top.stdout.trim();
+  const head = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
+  const cfgPath = resolve(root, ".harness/config.json");
+  let cfg = null;
+  if (existsSync(cfgPath)) {
+    try {
+      cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    } catch {
+      cfg = {};
+    }
+  }
+  const b = cfg?.branches ?? {};
+  return {
+    top: root,
+    managed: Boolean(cfg),
+    branch: head && head !== "HEAD" ? head : null,
+    protectedBranches: [b.integration === undefined ? "develop" : b.integration, b.production, "main", "master"].filter(Boolean),
+    mergeApproval: cfg?.merge?.approval ?? "all",
+  };
+}
+
+/** Pasta depois de um `cd` (null = não dá para saber: alvo dinâmico). */
+function cdTarget(t, dir, vars) {
+  const raw = t[1] === undefined || t[1] === "~" ? homedir() : expandVars(t[1], vars).replace(/^~(?=\/)/, homedir()).replace(/^\$HOME(?=\/|$)/, homedir());
+  if (raw === "-" || /[$`]/.test(raw)) return null;
+  if (isAbsolute(raw)) return resolve(raw);
+  return dir ? resolve(dir, raw) : null;
+}
+
 function gitSub(t) {
   // git [-C dir] [-c k=v] <sub> ...
   let i = 1;
@@ -114,9 +167,16 @@ function gitSub(t) {
  * Devolve null (liberado) ou { decision: "deny" | "ask", reason }.
  */
 export function evaluate(toolName, input, ctx) {
-  const prot = new Set(ctx.protectedBranches ?? ["main", "master", "develop"]);
-  const onProtected = ctx.branch && prot.has(ctx.branch);
   const root = ctx.root ? resolve(ctx.root) : null;
+  // Repo alvo de um comando. Sem ctx.repoAt (testes antigos) ou com pasta desconhecida, vale o contexto da sessão.
+  const sessionRepo = { managed: true, branch: ctx.branch ?? null, protectedBranches: ctx.protectedBranches ?? ["main", "master", "develop"], mergeApproval: ctx.mergeApproval ?? "all" };
+  const repoFor = (dir) => {
+    if (!ctx.repoAt || !dir) return sessionRepo;
+    const r = ctx.repoAt(dir);
+    return r ?? { managed: false, branch: null, protectedBranches: [], mergeApproval: "all" };
+  };
+  // Destrutivo em qualquer repo, gerenciado ou não.
+  const ALWAYS_PROTECTED = new Set(["main", "master"]);
 
   if (["Read", "Edit", "Write", "MultiEdit"].includes(toolName)) {
     const p = input.file_path ?? "";
@@ -128,18 +188,29 @@ export function evaluate(toolName, input, ctx) {
   }
   if (toolName !== "Bash") return null;
 
-  const line = String(input.command ?? "");
+  const line = stripHeredocs(input.command ?? "");
   if (/--dangerously-skip-permissions/.test(line)) return { decision: "deny", reason: "--dangerously-skip-permissions desliga todas as proteções" };
 
   if (/\bgh\s+auth\s+token\b/.test(line) || /tea\/config\.ya?ml/.test(line)) {
     return { decision: "ask", reason: "o comando extrai um token (gh auth token / config do tea) para a linha de comando; o forge e o git já autenticam sozinhos" };
   }
   const vars = lineVars(line);
+  let dir = ctx.cwd ?? root; // pasta efetiva, acompanhando os `cd` da linha
   for (const t of splitCommands(line)) {
     const bin = t[0].split("/").pop();
 
+    if (bin === "cd" || bin === "pushd") {
+      dir = cdTarget(t, dir, vars);
+      continue;
+    }
+
     if (bin === "git") {
       const { sub, args } = gitSub(t);
+      const cIdx = t.indexOf("-C");
+      const gitDir = cIdx > 0 && cIdx < t.indexOf(sub) ? cdTarget(["cd", t[cIdx + 1]], dir, vars) : dir;
+      const repo = repoFor(gitDir);
+      const prot = new Set(repo.managed ? repo.protectedBranches : []);
+      const destructive = new Set([...prot, ...ALWAYS_PROTECTED]);
       if (["commit", "push", "merge", "rebase"].includes(sub) && args.includes("--no-verify")) {
         return { decision: "deny", reason: `git ${sub} --no-verify pula os hooks de qualidade; corrija o que o hook acusou` };
       }
@@ -147,17 +218,18 @@ export function evaluate(toolName, input, ctx) {
         const positional = args.filter((x) => !x.startsWith("-"));
         const refspecs = positional.slice(1);
         const force = args.some((x) => /^(--force|--force-with-lease(=.*)?|-f|--mirror)$/.test(x) || /^-[a-zA-Z]*f/.test(x)) || refspecs.some((r) => r.startsWith("+"));
-        const targets = refspecs.length ? refspecs.map((r) => r.replace(/^\+/, "").split(":").pop().replace("refs/heads/", "")) : [ctx.branch];
+        const targets = refspecs.length ? refspecs.map((r) => r.replace(/^\+/, "").split(":").pop().replace("refs/heads/", "")) : [repo.branch];
         const hitsProtected = targets.some((b) => prot.has(b));
+        const hitsDestructive = targets.some((b) => destructive.has(b));
         const deleting = args.includes("--delete") || args.includes("-d") || refspecs.some((r) => r.startsWith(":"));
         if (args.includes("--tags") && !refspecs.length) continue;
-        if (force && hitsProtected) return { decision: "deny", reason: `push forçado em branch protegida (${targets.join(", ")})` };
-        if (deleting && hitsProtected) return { decision: "deny", reason: `apagar branch protegida (${targets.join(", ")})` };
+        if (force && hitsDestructive) return { decision: "deny", reason: `push forçado em branch protegida (${targets.join(", ")})` };
+        if (deleting && hitsDestructive) return { decision: "deny", reason: `apagar branch protegida (${targets.join(", ")})` };
         if (hitsProtected) return { decision: "deny", reason: `push direto em ${targets.join(", ")}: mudanças entram por PR (/flow:pr)` };
         if (force) return { decision: "ask", reason: "push forçado reescreve o histórico remoto da branch" };
       }
-      if (sub === "commit" && onProtected && !args.includes("--dry-run")) {
-        return { decision: "deny", reason: `commit direto em ${ctx.branch}: crie a branch de trabalho antes (/flow:start)` };
+      if (sub === "commit" && repo.branch && prot.has(repo.branch) && !args.includes("--dry-run")) {
+        return { decision: "deny", reason: `commit direto em ${repo.branch}: crie a branch de trabalho antes (/flow:start)` };
       }
       if (sub === "reset" && args.includes("--hard")) return { decision: "ask", reason: "git reset --hard descarta mudanças locais" };
       if (sub === "clean" && args.some((x) => /^-[a-zA-Z]*f/.test(x))) return { decision: "ask", reason: "git clean -f apaga arquivos não versionados" };
@@ -166,7 +238,7 @@ export function evaluate(toolName, input, ctx) {
       if (sub === "branch" && args.some((x) => x === "-D" || (x === "--delete" && args.includes("--force")))) return { decision: "ask", reason: "git branch -D apaga branch não mesclada" };
       if (sub === "worktree" && args[0] === "remove" && (args.includes("--force") || args.includes("-f"))) {
         const target = args.slice(1).find((x) => !x.startsWith("-"));
-        const risk = worktreeRemoveRisk(target ? expandVars(target, vars) : null, ctx.cwd ?? root, ctx.probe);
+        const risk = worktreeRemoveRisk(target ? expandVars(target, vars) : null, gitDir ?? root, ctx.probe);
         if (risk) return { decision: "ask", reason: risk };
         continue;
       }
@@ -183,7 +255,7 @@ export function evaluate(toolName, input, ctx) {
           return { decision: "deny", reason: `rm -r em alvo amplo demais: ${raw}` };
         }
         if (/[$`]/.test(raw)) return { decision: "ask", reason: `rm -r com alvo dinâmico (${raw}): confira a expansão` };
-        const abs = isAbsolute(p) ? resolve(p) : root ? resolve(ctx.cwd ?? root, p) : null;
+        const abs = isAbsolute(p) ? resolve(p) : dir ? resolve(dir, p) : null;
         const inside = (base) => abs && base && !relative(base, abs).startsWith("..") && !isAbsolute(relative(base, abs));
         if (abs && !inside(root) && !inside(tmpdir()) && !inside("/tmp")) {
           return { decision: "ask", reason: `rm -r fora do projeto: ${abs}` };
@@ -214,7 +286,8 @@ export function evaluate(toolName, input, ctx) {
       (bin === "tea" && /\b(pulls?|pr)\s+merge\b/.test(joined)) ||
       (bin === "curl" && /\/pulls\/\d+\/merge\b/.test(joined) && /-X\s*POST|--request\s+POST/.test(joined));
     if (isMerge && /--admin\b/.test(joined)) return { decision: "deny", reason: "merge com --admin pula a proteção de branch" };
-    if (isMerge && (ctx.mergeApproval ?? "all") === "all") {
+    const mergeRepo = repoFor(dir);
+    if (isMerge && mergeRepo.managed && mergeRepo.mergeApproval === "all") {
       const n = prNumberFromMerge(joined);
       if (n && ctx.approvedInChat?.(n)) continue; // OK dado pelo usuário no chat para este PR
       return { decision: "ask", reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
-import { evaluate } from "./lib/guard.mjs";
+import { evaluate, repoAt } from "./lib/guard.mjs";
 import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
@@ -42,6 +42,7 @@ if (event === "guard") {
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
     mergeApproval: ctx?.config.merge?.approval ?? "all",
     approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
+    repoAt, // regras de fluxo pelo repo alvo do comando (cd / git -C), só se ele tiver .harness/config.json
   });
   if (verdict) {
     process.stdout.write(JSON.stringify({

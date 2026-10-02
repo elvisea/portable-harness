@@ -1,7 +1,8 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +11,7 @@ import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.
 import { giteaToken, normalizeStatus } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
-import { evaluate, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
+import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
@@ -293,4 +294,75 @@ test("forge: ci wait não fecha só com check externo (GitGuardian)", () => {
   assert.deepEqual(waitOutcome([ext, job("success")], { appearExpired: false }), { exit: 0, state: "success" });
   assert.equal(waitOutcome([ext, job("failure")], { appearExpired: false }).exit, 1);
   assert.equal(waitOutcome([{ ...ext, status: "failure" }], { appearExpired: false }).exit, 1);
+});
+
+test("guard: regras de fluxo pelo repo alvo (cd / git -C), só em repo com .harness", () => {
+  const repos = {
+    "/w/app": { managed: true, branch: "develop", protectedBranches: ["develop", "main", "master"], mergeApproval: "all" },
+    "/w/app-12": { managed: true, branch: "feat/12", protectedBranches: ["develop", "main", "master"], mergeApproval: "all" },
+    "/w/infra": { managed: false, branch: "main", protectedBranches: ["develop", "main", "master"], mergeApproval: "all" },
+    "/tmp/infra-wt": { managed: false, branch: null, protectedBranches: [], mergeApproval: "all" },
+  };
+  const ctx = { root: "/w/app", cwd: "/w/app", branch: "develop", protectedBranches: ["develop", "main", "master"], repoAt: (d) => repos[d] ?? null };
+  const b = (command, c = ctx) => evaluate("Bash", { command }, c);
+
+  // sessão na develop do app gerenciado: continua bloqueado
+  assert.equal(b("git commit -m x").decision, "deny");
+  assert.equal(b("git push origin develop").decision, "deny");
+  // comando em outro repo, não gerenciado: fluxo livre (commit e push na main do infra)
+  assert.equal(b("cd /w/infra && git commit -am x && git push origin main"), null);
+  assert.equal(b("git -C /tmp/infra-wt commit -qam x && git -C /tmp/infra-wt push origin HEAD:main"), null);
+  // ... mas segurança vale em qualquer repo
+  assert.equal(b("cd /w/infra && git commit --no-verify -m x").decision, "deny");
+  assert.equal(b("git -C /w/infra push --force origin main").decision, "deny");
+  assert.equal(b("git -C /w/infra push origin :main").decision, "deny");
+  assert.equal(b("cd /w/infra && cat .env").decision, "deny");
+  // cd para worktree de trabalho do app: commit liberado; push na develop dele não
+  assert.equal(b("cd /w/app-12 && git commit -m x"), null);
+  assert.equal(b("cd /w/app-12 && git push origin develop").decision, "deny");
+  // cd relativo e sequência: o último cd vale
+  assert.equal(b("cd ../infra && git commit -m x"), null);
+  assert.equal(b("cd /w/infra && cd /w/app && git commit -m x").decision, "deny");
+  // git -C vale só para o próprio comando
+  assert.equal(b("git -C /w/infra commit -m x && git commit -m y").decision, "deny");
+  // pasta dinâmica não resolvida: conservador (contexto da sessão)
+  assert.equal(b("cd $ALGUM && git commit -m x").decision, "deny");
+  // merge de PR: OK exigido só em repo gerenciado
+  assert.equal(b("forge pr merge 7").decision, "ask");
+  assert.equal(b("cd /w/infra && gh pr merge 7 --merge"), null);
+  assert.equal(b("cd /w/infra && gh pr merge 7 --admin").decision, "deny");
+  // fora de qualquer repo git: nada de fluxo
+  assert.equal(b("cd /opt && git commit -m x"), null);
+});
+
+test("guard: corpo de heredoc não é comando", () => {
+  const ctx = { root: "/w/app", cwd: "/w/app", branch: "develop", protectedBranches: ["develop", "main"] };
+  const body = ["forge pr create --title t --body-file - <<'EOF'", "git commit -m x", "git push origin main", "EOF"].join("\n");
+  assert.equal(evaluate("Bash", { command: body }, ctx), null);
+  const tab = ["cat <<-FIM > notas.md", "\tgit commit -m x", "\tFIM", "git commit -m y"].join("\n");
+  assert.equal(evaluate("Bash", { command: tab }, ctx).decision, "deny"); // o commit depois do heredoc ainda conta
+  assert.equal(evaluate("Bash", { command: "cat <<EOF\nrm -rf /\nEOF\nrm -rf /" }, ctx).decision, "deny");
+});
+
+test("guard: repoAt lê branch e .harness de um repo real", () => {
+  const base = mkdtempSync(join(tmpdir(), "guard-"));
+  const sh = (cwd, ...a) => execFileSync("git", a, { cwd, stdio: "pipe" });
+  for (const name of ["managed", "plain"]) {
+    const d = join(base, name);
+    mkdirSync(d);
+    sh(d, "init", "-q", "-b", "main");
+    sh(d, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
+  }
+  mkdirSync(join(base, "managed", ".harness"));
+  writeFileSync(join(base, "managed", ".harness", "config.json"), JSON.stringify({ branches: { integration: null, production: "main" }, merge: { approval: "release-only" } }));
+  const m = repoAt(join(base, "managed"));
+  assert.equal(m.managed, true);
+  assert.equal(m.branch, "main");
+  assert.ok(m.protectedBranches.includes("main") && !m.protectedBranches.includes("develop"));
+  assert.equal(m.mergeApproval, "release-only");
+  assert.equal(repoAt(join(base, "plain")).managed, false);
+  assert.equal(repoAt(base), null);
+  const ctx = { root: base, cwd: base, repoAt };
+  assert.equal(evaluate("Bash", { command: `cd ${join(base, "plain")} && git commit -m x && git push origin main` }, ctx), null);
+  assert.equal(evaluate("Bash", { command: `cd ${join(base, "managed")} && git commit -m x` }, ctx).decision, "deny");
 });

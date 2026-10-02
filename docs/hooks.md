@@ -18,6 +18,28 @@ Avalia `Bash`, `Read`, `Edit`, `Write` e `MultiEdit` antes de executar. A respos
 | | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando a sua última mensagem no chat autoriza aquele PR ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12) |
 | | Extrair token para a linha de comando (`gh auth token`, config do `tea`) |
 
+### Repo alvo: regras de fluxo × regras de segurança
+
+O guard avalia cada comando no **repo que ele mexe**, não na pasta da sessão. A pasta efetiva segue os `cd` da linha, na ordem, e o `git -C <dir>` vale só para o próprio comando. Assim, uma sessão aberta na `develop` do app pode fazer commit num worktree de outro repo.
+
+- **Regras de fluxo** valem só se o repo alvo tem `.harness/config.json`, com as branches e o `merge.approval` **dele**:
+  - commit em branch protegida;
+  - push direto (não forçado) para a integração ou a produção;
+  - OK do usuário para mesclar PR.
+
+  Num repo que não adotou o harness (ex.: um repo de infra com fluxo próprio de commit direto na `main`), elas não se aplicam.
+- **Regras de segurança** valem em qualquer repo:
+  - `--no-verify`;
+  - `rm -r` amplo;
+  - `.env`;
+  - token na linha de comando;
+  - `--dangerously-skip-permissions`;
+  - `merge --admin`;
+  - `reset --hard`;
+  - **push forçado ou apagar `main`/`master`**, que destroem histórico.
+- **Pasta que não dá para resolver** (`cd $VAR` não atribuído na linha): o guard fica conservador e usa o repo da sessão.
+- **Corpo de heredoc** (`<<'EOF' … EOF`) é texto, não comando: ele é ignorado.
+
 `.env.example`, `.sample`, `.template` e `.dist` são livres. Para liberar a leitura de `.env` num projeto (não recomendado), use `hooks.allowEnvRead: true`. Para desligar o guard, use `hooks.guard: false`.
 
 ## SessionStart: `session`
