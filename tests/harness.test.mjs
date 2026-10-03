@@ -145,3 +145,14 @@ test("init: perfil com notas e develop inexistente — notas dentro do bloco, se
   assert.match(block, /a partir de `origin\/main`/);
   assert.doesNotMatch(block, /origin\/develop/);
 });
+
+test("doctor: com o stack habilitado, aponta o typescript-language-server", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
+  const bin = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  const doctor = () => spawnSync(process.execPath, [HARNESS, "doctor", "--offline"], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` } });
+  const without = doctor().stdout;
+  assert.match(without, /✗ typescript-language-server no PATH \(LSP do stack\) — instale: pnpm add -g typescript-language-server typescript/);
+  writeFileSync(join(bin, "typescript-language-server"), "#!/bin/sh\n", { mode: 0o755 });
+  assert.match(doctor().stdout, /✓ typescript-language-server no PATH/);
+});

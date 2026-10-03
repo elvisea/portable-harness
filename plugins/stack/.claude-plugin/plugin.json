@@ -1,7 +1,7 @@
 {
   "name": "stack",
-  "version": "0.1.0",
-  "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência e checagem de documentação da versão instalada.",
+  "version": "0.2.0",
+  "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência, checagem de documentação da versão instalada e LSP de TypeScript.",
   "author": {
     "name": "Elvis Amancio",
     "email": "elvis.e.amancio@gmail.com"
@@ -12,5 +12,23 @@
     "harness",
     "workflow",
     "stack"
-  ]
+  ],
+  "lspServers": {
+    "typescript": {
+      "command": "typescript-language-server",
+      "args": [
+        "--stdio"
+      ],
+      "extensionToLanguage": {
+        ".ts": "typescript",
+        ".tsx": "typescriptreact",
+        ".mts": "typescript",
+        ".cts": "typescript",
+        ".js": "javascript",
+        ".jsx": "javascriptreact",
+        ".mjs": "javascript",
+        ".cjs": "javascript"
+      }
+    }
+  }
 }

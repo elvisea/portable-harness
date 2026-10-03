@@ -316,6 +316,8 @@ function cmdPlugins() {
   print("\nfeito. Reinicie a sessão do Claude Code para carregar os plugins.");
 }
 
+const GLOBAL_ADD = { npm: "npm i -g", pnpm: "pnpm add -g", yarn: "yarn global add", bun: "bun add -g" };
+
 function cmdDoctor() {
   const checks = [];
   const ok = (name, pass, detail = "") => checks.push({ name, pass, detail });
@@ -366,6 +368,11 @@ function cmdDoctor() {
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
   }
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
+  // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
+  if (settings.enabledPlugins?.["stack@agent-harness"]) {
+    const lsp = has("typescript-language-server");
+    ok("typescript-language-server no PATH (LSP do stack)", lsp, lsp ? "" : `instale: ${GLOBAL_ADD[ctx.pm.name] ?? GLOBAL_ADD.npm} typescript-language-server typescript`);
+  }
   const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
   ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
   report(checks);

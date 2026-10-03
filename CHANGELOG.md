@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.2.0] — 2026-10-02
+
+### Adicionado
+- LSP de TypeScript (`typescript-language-server --stdio`) para `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` e `.cjs`: o agente recebe erros de tipo logo após editar e navega por definição e referências. O binário é instalado à parte (o plugin não instala nada).
+- `harness doctor`: com `stack@agent-harness` habilitado, verifica o `typescript-language-server` no PATH e sugere o comando de instalação global do gerenciador do projeto. Aviso, não falha.
+
 ## [flow 0.6.0] — 2026-10-02
 
 ### Mudado

@@ -8,6 +8,7 @@ Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: 
 | `stack:nextjs`    | skill    | escrever ou revisar páginas, layouts, Server Actions, cache, metadata, Docker     |
 | `stack:nestjs`    | skill    | escrever ou revisar módulos, DTOs, erros, config, Prisma, testes, Swagger         |
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
+| `typescript`      | LSP      | erros de tipo logo após cada edição, definição e referências em `.ts/.tsx/.js`    |
 
 ## Configuração
 
@@ -23,6 +24,16 @@ Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: 
 ```
 
 `stack.scaffold` é opcional: quando o projeto tem gerador próprio, a skill usa ele.
+
+## LSP de TypeScript
+
+O plugin declara o `typescript-language-server`, mas não instala o binário (plugin do Claude Code não tem etapa de instalação). Instale uma vez por máquina, com o gerenciador que preferir:
+
+```bash
+npm i -g typescript-language-server typescript   # ou: pnpm add -g, yarn global add, bun add -g
+```
+
+O servidor usa o `typescript` do `node_modules` do projeto quando existe; o global é o fallback. Sem o binário, só o LSP fica inativo; o resto do plugin funciona. O `harness doctor` avisa quando falta.
 
 ## Regras por caminho
 
