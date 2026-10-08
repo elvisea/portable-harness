@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// forge — interface única para GitHub (gh) e Gitea (API REST). Os commands do harness nunca chamam gh/tea direto.
+// forge — interface única para o GitHub (gh). Os commands do harness nunca chamam gh direto.
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
 import { closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
-const HELP = `forge — GitHub/Gitea com a mesma interface
+const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
 
   forge info                                   forge, repo canônico, branch padrão, usuário
   forge issue create --title T [--body B | --body-file F|-] [--assignee U]
@@ -23,8 +23,8 @@ const HELP = `forge — GitHub/Gitea com a mesma interface
   forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
   forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
   forge ci rerun RUN_ID
-  forge board add URL                          GitHub Projects (no-op no Gitea)
-  forge branch-link ISSUE BRANCH BASE          gh issue develop (no-op no Gitea)
+  forge board add URL                          GitHub Projects
+  forge branch-link ISSUE BRANCH BASE          gh issue develop
 
 Todas aceitam --json. Exit 0 = ok; 1 = falha; 2 = uso incorreto; em ci wait, 1 = CI falhou, 3 = sem CI.`;
 

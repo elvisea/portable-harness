@@ -1,8 +1,8 @@
-// Gera a configuração do bot de dependências (Dependabot no GitHub, Renovate no Gitea) a partir da
+// Gera a configuração do bot de dependências (Dependabot por padrão, Renovate opcional) a partir da
 // política central do harness (plugins/qa/skills/deps-update/references/policy.md) e do .harness/config.json.
 
 export const DEPS_DEFAULTS = {
-  bot: null, // null = dependabot no GitHub, renovate no Gitea
+  bot: null, // null = dependabot; "renovate" se o repo usar o app do Renovate
   day: "monday",
   cooldownDays: 7,
   limits: { packages: 8, actions: 5 },
@@ -91,8 +91,8 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
   return lines.join("\n") + "\n";
 }
 
-/** renovate.json (Gitea, ou GitHub com deps.bot = "renovate") */
-export function renderRenovate({ deps, target, forge }) {
+/** renovate.json (com deps.bot = "renovate") */
+export function renderRenovate({ deps, target }) {
   const d = resolveDeps(deps);
   const rules = [
     {
@@ -137,7 +137,6 @@ export function renderRenovate({ deps, target, forge }) {
     automerge: false,
     rangeStrategy: "bump",
     vulnerabilityAlerts: { enabled: true, labels: ["security"], minimumReleaseAge: null },
-    ...(forge === "gitea" ? { "github-actions": { managerFilePatterns: ["/^\\.gitea/workflows/[^/]+\\.ya?ml$/", "/^\\.github/workflows/[^/]+\\.ya?ml$/"] } } : {}),
     packageRules: rules,
   };
   return JSON.stringify(config, null, 2) + "\n";

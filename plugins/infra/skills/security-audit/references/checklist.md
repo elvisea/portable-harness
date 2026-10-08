@@ -1,6 +1,6 @@
 # Checklist da auditoria de infra
 
-Ajuste os diretórios (`roles/ inventory/ playbooks/ compose/ configs/ scripts/ terraform/ .github/ .gitea/`) ao repo. Regra do `docs/SECURITY.md` do projeto vence esta lista.
+Ajuste os diretórios (`roles/ inventory/ playbooks/ compose/ configs/ scripts/ terraform/ .github/`) ao repo. Regra do `docs/SECURITY.md` do projeto vence esta lista.
 
 ## 1. Segredos
 
@@ -80,9 +80,9 @@ git grep -InE '^\s*(ansible\.builtin\.)?(shell|command):' -- roles/ playbooks/
 ## 8. CI
 
 ```bash
-git grep -InE 'uses:\s*[^@]+@(main|master|latest)' -- .github .gitea
-git grep -In 'pull_request_target' -- .github .gitea
-git grep -InE 'echo .*secrets\.' -- .github .gitea
+git grep -InE 'uses:\s*[^@]+@(main|master|latest)' -- .github
+git grep -In 'pull_request_target' -- .github
+git grep -InE 'echo .*secrets\.' -- .github
 ```
 
 - Actions pinadas; `permissions:` mínimas; sem PAT sem justificativa.

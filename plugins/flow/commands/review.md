@@ -64,7 +64,6 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - nada de `process.env` fora da config.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
-  - Gitea Actions: `uses:` com URL absoluta (`https://github.com/org/action@ref`); sem host, resolve contra o Gitea;
   - healthcheck com `127.0.0.1`;
   - imagens pinadas.
 - **Commits:** Conventional Commits coerentes com a branch.

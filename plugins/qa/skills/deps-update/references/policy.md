@@ -39,7 +39,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 
 ## Por que não há auto-merge
 
-Em repositório sem branch protection com required checks (comum em repo privado em plano gratuito, e em Gitea sem proteção configurada), o auto-merge **não espera** o CI: mescla na hora. Uma leva de dependências quebrada entra na integração e quebra todo PR seguinte.
+Em repositório sem branch protection com required checks (comum em repo privado em plano gratuito), o auto-merge **não espera** o CI: mescla na hora. Uma leva de dependências quebrada entra na integração e quebra todo PR seguinte.
 
 Só reavalie quando **todos** valerem:
 
@@ -60,6 +60,6 @@ Quando o bot trocar de versão e os PRs dele voltarem a divergir no lockfile, um
 
 ## Alertas de segurança
 
-- Alertas do forge ligados (Dependabot alerts no GitHub; no Gitea, Renovate com `vulnerabilityAlerts` ou auditoria no CI).
+- Alertas do forge ligados (Dependabot alerts; com Renovate, `vulnerabilityAlerts` ou auditoria no CI).
 - A auditoria do CI (`pm audit`, nível alto, dependências de produção) barra o que for grave.
 - Alerta **alto/crítico** não espera a cadência: segue o caso 7 do playbook no mesmo dia.

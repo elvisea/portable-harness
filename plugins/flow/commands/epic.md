@@ -10,7 +10,7 @@ Concentra num **único PR final** a CI e o deploy de um lote de sub-issues do me
 ## Quando usar
 
 - Várias sub-issues do mesmo épico que só fazem sentido juntas (refatoração em camadas, migração, feature grande quebrada em partes).
-- Minutos de CI limitados (cota do GitHub Actions) ou runner com pouca capacidade (Gitea com `capacity: 1`, jobs em fila).
+- Minutos de CI limitados (cota do GitHub Actions) ou runner self-hosted com pouca capacidade (jobs em fila).
 - Cada merge na integração dispara deploy de staging e você não quer N deploys intermediários.
 
 **Não use** para trabalho avulso ou com poucas issues independentes. Nesse caso, use o fluxo normal (`/flow:ship`).
@@ -39,7 +39,7 @@ O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/
 5. Merge na epic branch: `/flow:merge`. **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
 6. Antes da próxima sub-issue: `git fetch origin epic/<nº>`. O próximo worktree parte da epic atualizada.
 
-A issue da sub-PR **não** fecha nesse merge. O auto-close de GitHub e Gitea só dispara na branch padrão.
+A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara na branch padrão.
 
 ## Fechar
 
@@ -52,6 +52,6 @@ A issue da sub-PR **não** fecha nesse merge. O auto-close de GitHub e Gitea só
 ## Regras
 
 - Nunca pule o `gates` local nos sub-PRs. Até o PR final, ele é a única rede.
-- Mudança de workflow (`.github/workflows`, `.gitea/workflows`) só passa a valer quando chega na integração.
+- Mudança de workflow (`.github/workflows`) só passa a valer quando chega na integração.
 - Sub-issues paralelas tocando os mesmos arquivos (rotas, módulo raiz, índice) geram conflito. Ordene a sequência ou serialize esses pontos.
 - Épico parado por muito tempo: traga a integração para a epic com frequência, para o PR final não virar um merge gigante.

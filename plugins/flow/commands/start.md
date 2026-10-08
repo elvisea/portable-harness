@@ -7,7 +7,7 @@ argument-hint: "[número da issue | resumo do trabalho] [--worktree] [--hotfix]"
 
 Toda mudança começa por uma **issue**, e a branch leva o número dela. Não existe PR sem issue.
 
-Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 2>/dev/null`. Daí saem o forge (GitHub ou Gitea), as branches (`branches.integration`, `branches.production`), o padrão de nome (`branches.pattern`) e o board.
+Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 2>/dev/null`. Daí saem o repo, as branches (`branches.integration`, `branches.production`), o padrão de nome (`branches.pattern`) e o board.
 
 > Os comandos `forge`, `pm`, `gates` e `wt` vêm do plugin `flow`. Se o shell não os encontrar, use `node "${CLAUDE_PLUGIN_ROOT}/scripts/<nome>.mjs"`.
 
@@ -74,7 +74,7 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
      ```
      Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
 
-4. **No GitHub**, ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`. No Gitea isso não existe, e o vínculo é o `Closes #N` do PR.
+4. Ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`.
 
 5. **Publique** no primeiro commit: `git push -u origin <branch>`.
 

@@ -15,10 +15,9 @@
     "forge": {
       "enum": [
         "github",
-        "gitea",
         null
       ],
-      "description": "null = detectar pelo host do remote."
+      "description": "Só GitHub é suportado. null = detectar pelo host do remote (github.com ou *.ghe.com)."
     },
     "remote": {
       "type": "string",
@@ -62,7 +61,7 @@
         "string",
         "null"
       ],
-      "description": "null = @me (GitHub) ou o usuário do token (Gitea)."
+      "description": "null = @me (GitHub)."
     },
     "board": {
       "type": [

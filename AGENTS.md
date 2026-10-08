@@ -14,7 +14,7 @@ Este repo é o **harness** que outros projetos consomem: o marketplace de plugin
 
 - **Sem dependências npm.** Os scripts rodam em qualquer projeto, com qualquer gerenciador. Use só a biblioteca padrão do Node 22.
 - **Nada específico de projeto ou org** nos plugins do núcleo: nada de nomes (aerobi, converso, elvisea.dev), portas, domínios ou IPs. O específico vai em `.harness/config.json` do projeto ou num overlay.
-- **Agnóstico:** commands e skills chamam `forge`, `pm`, `gates` e `wt`, nunca `gh`, `tea`, `npm` ou `bun` direto. A única exceção é documentar uma equivalência.
+- **Agnóstico:** commands e skills chamam `forge`, `pm`, `gates` e `wt`, nunca `gh`, `npm` ou `bun` direto. A única exceção é documentar uma equivalência.
 - **Conteúdo em pt-BR** com acentuação correta. Nomes de arquivos, commands e identificadores em inglês ([docs/naming.md](docs/naming.md)).
 - **Descrição de skill** com gatilhos e anti-gatilhos ([docs/writing-skills.md](docs/writing-skills.md)).
 - **Mudou script:** acrescente ou ajuste o teste em `tests/`. Mudou plugin: `npm run validate`.

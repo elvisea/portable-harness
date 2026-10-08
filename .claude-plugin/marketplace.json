@@ -5,15 +5,15 @@
     "email": "elvis.e.amancio@gmail.com"
   },
   "metadata": {
-    "description": "Harness de agentes compartilhado entre projetos Next.js + NestJS (npm, pnpm, yarn, bun; GitHub ou Gitea).",
-    "version": "0.5.0"
+    "description": "Harness de agentes compartilhado entre projetos Next.js + NestJS (npm, pnpm, yarn, bun; GitHub).",
+    "version": "0.6.0"
   },
   "plugins": [
     {
       "name": "flow",
       "source": "./plugins/flow",
-      "description": "Fluxo de trabalho agnóstico de forge (GitHub/Gitea) e de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.6.0",
+      "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
+      "version": "0.7.0",
       "category": "development"
     },
     {
@@ -27,14 +27,14 @@
       "name": "qa",
       "source": "./plugins/qa",
       "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "category": "development"
     },
     {
       "name": "infra",
       "source": "./plugins/infra",
       "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS) e auditoria de segurança de configuração.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "development"
     },
     {

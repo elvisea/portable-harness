@@ -7,11 +7,11 @@ import { detectPm } from "./pm.mjs";
 export const CONFIG_FILE = join(".harness", "config.json");
 
 export const DEFAULTS = {
-  forge: null, // github | gitea; null = detectar pelo host do remote
+  forge: null, // github; null = detectar pelo host do remote
   remote: "origin",
   repo: null, // owner/nome; null = derivar do remote (e confirmar pela API)
   branches: { integration: "develop", production: "main", epicPrefix: "epic/", pattern: "{type}/{issue}" }, // integration null = só main
-  assignee: null, // null = @me no GitHub, usuário do token no Gitea
+  assignee: null, // null = @me no GitHub
   board: null, // { "type": "github-project", "owner": "org", "number": 2 }
   packageManager: null, // null = detectar
   packageDir: ".",
@@ -76,10 +76,11 @@ export function remoteUrl(cwd, remote = "origin") {
   return r.code === 0 ? r.stdout.trim() : null;
 }
 
+/** "github" para github.com e *.ghe.com; null para qualquer outro host (o harness só suporta GitHub). */
 export function detectForge(host) {
   if (!host) return null;
   if (host === "github.com" || host.endsWith(".ghe.com")) return "github";
-  return "gitea"; // qualquer outro host próprio é tratado como Gitea (git.elvisea.dev)
+  return null;
 }
 
 function isNext(dir) {

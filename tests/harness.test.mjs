@@ -13,7 +13,7 @@ function repo() {
   const d = mkdtempSync(join(tmpdir(), "harness-cli-"));
   const git = (...a) => execFileSync("git", a, { cwd: d });
   git("init", "-q", "-b", "main");
-  git("remote", "add", "origin", "https://git.example.dev/acme/app.git");
+  git("remote", "add", "origin", "https://github.com/acme/app.git");
   writeFileSync(join(d, "package.json"), JSON.stringify({ name: "app", scripts: { typecheck: "tsc", test: "vitest run" } }));
   writeFileSync(join(d, "pnpm-lock.yaml"), "");
   writeFileSync(join(d, "AGENTS.md"), "# App\n\nRegras do projeto.\n");
@@ -36,7 +36,7 @@ test("init --yes: cria arquivos, preserva o AGENTS.md e é idempotente", () => {
   const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
   assert.match(agents, /^# App\n\nRegras do projeto\./);
   assert.match(agents, /BEGIN:agent-harness/);
-  assert.match(agents, /Gitea \(git\.example\.dev/);
+  assert.match(agents, /GitHub \(gh\)/);
   assert.match(agents, /\*\*pnpm\*\*/);
   assert.equal(readFileSync(join(d, "CLAUDE.md"), "utf8").split("\n")[0], "@AGENTS.md");
   const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
@@ -66,17 +66,27 @@ test("init: preserva settings existentes e perfil infra troca os plugins", () =>
   assert.equal(cfg.profile, "infra");
 });
 
-test("ci: workflow por forge e gerenciador", () => {
+test("ci: workflow por gerenciador", () => {
   const gates = [{ name: "typecheck", cmd: ["pnpm", "run", "typecheck"] }];
-  const gh = renderCi({ forge: "github", pm: { name: "pnpm" }, gates, branches: { integration: "develop", production: "main" } });
+  const gh = renderCi({ pm: { name: "pnpm" }, gates, branches: { integration: "develop", production: "main" } });
   assert.match(gh, /pnpm\/action-setup@v4/);
   assert.match(gh, /pnpm install --frozen-lockfile/);
   assert.match(gh, /branches: \[develop, main\]/);
   assert.match(gh, /group: ci-\$\{\{ github\.ref \}\}/);
-  const gt = renderCi({ forge: "gitea", pm: { name: "bun" }, gates, branches: { integration: null, production: "main" } });
-  assert.match(gt, /oven-sh\/setup-bun@v2/);
-  assert.match(gt, /group: ci-\$\{\{ gitea\.ref \}\}/);
-  assert.match(gt, /branches: \[main\]/);
+  const bun = renderCi({ pm: { name: "bun" }, gates, branches: { integration: null, production: "main" } });
+  assert.match(bun, /oven-sh\/setup-bun@v2/);
+  assert.match(bun, /group: ci-\$\{\{ github\.ref \}\}/);
+  assert.match(bun, /branches: \[main\]/);
+});
+
+test("ci/deps: remote fora do GitHub falha com mensagem clara", () => {
+  const d = repo();
+  execFileSync("git", ["remote", "set-url", "origin", "https://git.example.dev/acme/app.git"], { cwd: d });
+  for (const verb of ["ci", "deps"]) {
+    const r = harness(d, verb);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /forge não suportado: git\.example\.dev; o harness só suporta GitHub/);
+  }
 });
 
 import { renderDependabot, renderRenovate } from "../cli/lib/deps.mjs";
@@ -91,12 +101,12 @@ test("deps: dependabot com a política central e overrides", () => {
   assert.match(y, /package-ecosystem: 'github-actions'/);
   assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: 'bun'/);
 });
-test("deps: renovate para Gitea", () => {
-  const r = JSON.parse(renderRenovate({ deps: { day: "tuesday" }, target: "develop", forge: "gitea" }));
+test("deps: renovate opcional", () => {
+  const r = JSON.parse(renderRenovate({ deps: { day: "tuesday" }, target: "develop" }));
   assert.deepEqual(r.baseBranches, ["develop"]);
   assert.equal(r.minimumReleaseAge, "7 days");
   assert.equal(r.automerge, false);
-  assert.ok(r["github-actions"].managerFilePatterns[0].includes(".gitea"));
+  assert.equal(r["github-actions"], undefined);
   assert.ok(r.packageRules.some((p) => p.matchUpdateTypes.includes("major") && p.dependencyDashboardApproval));
   assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
   assert.match(r.schedule[0], / 2$/);

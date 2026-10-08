@@ -1,4 +1,4 @@
-// Gera o workflow de CI (GitHub Actions ou Gitea Actions) rodando os mesmos gates do projeto.
+// Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
 import { auditCmd, installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 
 const setup = {
@@ -26,7 +26,7 @@ const setup = {
 };
 
 /**
- * @param {{ forge: "github"|"gitea", pm: {name, version}, gates: {name, cmd: string[]}[], branches: {integration, production}, node?: number, workdir?: string }} o
+ * @param {{ pm: {name, version}, gates: {name, cmd: string[]}[], branches: {integration, production}, node?: number, workdir?: string }} o
  */
 export function renderCi(o) {
   const node = o.node ?? 22;
@@ -44,7 +44,7 @@ export function renderCi(o) {
     "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.harness/**', 'AGENTS.md', 'CLAUDE.md']",
     "",
     "concurrency:",
-    `  group: ci-\${{ ${o.forge === "gitea" ? "gitea" : "github"}.ref }}`,
+    "  group: ci-${{ github.ref }}",
     "  cancel-in-progress: true",
     "",
     "jobs:",
@@ -63,6 +63,6 @@ export function renderCi(o) {
   return lines.join("\n");
 }
 
-export function ciPath(forge) {
-  return forge === "gitea" ? ".gitea/workflows/ci.yml" : ".github/workflows/ci.yml";
+export function ciPath() {
+  return ".github/workflows/ci.yml";
 }

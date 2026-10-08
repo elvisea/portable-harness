@@ -1,6 +1,6 @@
 # Checklist de segurança da aplicação
 
-Ajuste os diretórios dos greps à estrutura do projeto (`app/ src/ lib/ components/ config/ prisma/ .github/ .gitea/`).
+Ajuste os diretórios dos greps à estrutura do projeto (`app/ src/ lib/ components/ config/ prisma/ .github/`).
 
 ## 1. Segredos
 

@@ -280,6 +280,8 @@ export function evaluate(toolName, input, ctx) {
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
     if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
+    // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
+    // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
     const isMerge =
       (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined) ||
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||

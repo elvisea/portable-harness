@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
-import { giteaToken } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
+import { unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
@@ -25,9 +25,9 @@ const HELP = `harness — agent-harness no projeto atual
         .worktreeinclude e .gitignore. Sem --yes, só mostra o plano.
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
-  harness ci [--yes]         gera .github/workflows/ci.yml ou .gitea/workflows/ci.yml com os gates do projeto
+  harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto
   harness deps [--bot dependabot|renovate] [--yes]
-                             gera .github/dependabot.yml (GitHub) ou renovate.json (Gitea) com a política
+                             gera .github/dependabot.yml (padrão) ou renovate.json com a política
                              central de dependências; ajustes em .harness/config.json → deps
   harness plugins [--install] [--offline]
                              estado dos plugins declarados × instalados × publicados; --install instala, atualiza
@@ -125,7 +125,7 @@ function vars(ctx, profile, cfg) {
     branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
     integration: integration ?? production,
     protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),
-    forge: ctx.forge === "gitea" ? `Gitea (${ctx.remote.host}, API REST + token do tea/GITEA_TOKEN)` : "GitHub (gh)",
+    forge: "GitHub (gh)",
     pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json",
   };
 }
@@ -233,9 +233,10 @@ function cmdCi() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
-  const yml = renderCi({ forge: ctx.forge, pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || "." });
+  if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+  const yml = renderCi({ pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || "." });
   const plan = new Plan(ctx.root);
-  const p = ciPath(ctx.forge);
+  const p = ciPath();
   if (existsSync(join(ctx.root, p)) && !a.force) {
     print(`${p} já existe; o CI gerado vai para ${p.replace("ci.yml", "ci.harness.yml")} para você comparar (--force sobrescreve)`);
     plan.put(p.replace("ci.yml", "ci.harness.yml"), yml);
@@ -247,12 +248,12 @@ function cmdDeps() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: nada para o bot de dependências");
   const deps = ctx.config.deps ?? {};
-  const bot = a.bot ?? deps.bot ?? (ctx.forge === "gitea" ? "renovate" : "dependabot");
-  if (bot === "dependabot" && ctx.forge !== "github") fail("Dependabot só existe no GitHub; use --bot renovate");
+  if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+  const bot = a.bot ?? deps.bot ?? "dependabot";
   const target = ctx.config.branches.integration ?? ctx.config.branches.production;
   const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
   const content = bot === "renovate"
-    ? renderRenovate({ deps, target, forge: ctx.forge })
+    ? renderRenovate({ deps, target })
     : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions });
   // Não perder decisões do arquivo atual: ignores e ecossistemas que a config ainda não tem.
   const cur = join(ctx.root, depsPath(bot));
@@ -275,9 +276,6 @@ function cmdDeps() {
   const plan = new Plan(ctx.root);
   plan.put(depsPath(bot), content);
   plan.apply(Boolean(a.yes));
-  if (bot === "renovate" && ctx.forge === "gitea") {
-    print("\nRenovate no Gitea precisa de um runner do Renovate (self-hosted) com token do bot; veja docs/package-managers.md § Bots.");
-  }
 }
 
 /** Atualiza o cache dos marketplaces declarados no projeto, para comparar com a versão publicada de verdade. */
@@ -332,15 +330,11 @@ function cmdDoctor() {
   }
   ok("repositório git", true, ctx.root + (ctx.isWorktree ? " (worktree)" : ""));
   ok("remote", Boolean(ctx.repo), ctx.remote.url ?? "sem remote");
-  ok("forge detectado", Boolean(ctx.forge), `${ctx.forge} (${ctx.repo})`);
+  ok("forge suportado (GitHub)", ctx.forge === "github", ctx.forge === "github" ? `github (${ctx.repo})` : unsupportedForgeMessage(ctx));
   if (ctx.forge === "github") {
     ok("gh instalado", has("gh"), has("gh") ? run("gh", ["--version"]).stdout.split("\n")[0] : "instale o GitHub CLI");
     const auth = run("gh", ["auth", "status"]);
     ok("gh autenticado", auth.code === 0, auth.code === 0 ? "" : "gh auth login");
-  } else if (ctx.forge === "gitea") {
-    const tok = giteaToken(ctx.remote.host);
-    ok("token do Gitea", Boolean(tok), tok ? "GITEA_TOKEN ou ~/.config/tea/config.yml" : `exporte GITEA_TOKEN ou rode: tea login add --url https://${ctx.remote.host}`);
-    ok("tea instalado (opcional)", true, has("tea") ? "sim" : "não (o forge usa a API direto)");
   }
   ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");

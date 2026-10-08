@@ -65,7 +65,6 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
    ```bash
    MERGE=$(forge pr view N --json | jq -r .mergeCommit)
-   # GitHub; no Gitea, a aba Actions do commit de merge
    until RUN=$(gh run list --workflow <release.yml> --branch <production> --limit 5 --json databaseId,headSha \
        -q ".[] | select(.headSha == \"$MERGE\") | .databaseId") && [ -n "$RUN" ]; do sleep 5; done
    gh run watch "$RUN" --exit-status   # falhou: forge ci logs "$RUN"

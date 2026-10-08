@@ -24,7 +24,7 @@ argument-hint: "[base; padrão: branch de integração]"
 
 ## Descrição
 
-Se o repo tem template de PR (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md` ou o equivalente em `.gitea/`), **siga o template do repo** e preencha as seções dele com o conteúdo abaixo. Sem template, use este:
+Se o repo tem template de PR (`.github/pull_request_template.md`, `.github/PULL_REQUEST_TEMPLATE.md`), **siga o template do repo** e preencha as seções dele com o conteúdo abaixo. Sem template, use este:
 
 O título segue o formato de um Conventional Commit: `tipo(escopo): descrição`.
 
@@ -62,7 +62,7 @@ forge pr create --base <base> --title "feat(escopo): descrição" --body-file - 
 EOF
 ```
 
-O `forge` resolve as diferenças: no GitHub, `gh`, assignee e board configurado; no Gitea, a API e o assignee do token.
+O `forge` cuida do `gh`, do assignee e do board configurado.
 
 Para editar a descrição depois, use `forge pr edit-body <N> --body-file -`. Ele funciona inclusive em repos com Projects clássico, onde o `gh pr edit` falha.
 

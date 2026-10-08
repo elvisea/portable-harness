@@ -1,12 +1,16 @@
-// Seleciona o driver de forge (GitHub ou Gitea) a partir do contexto do repositório.
+// Seleciona o driver de forge a partir do contexto do repositório. O harness só suporta GitHub.
 import { githubDriver } from "./forge-github.mjs";
-import { giteaDriver } from "./forge-gitea.mjs";
+
+/** Mensagem de erro para remote fora do GitHub (host desconhecido ou forge da config diferente de "github"). */
+export function unsupportedForgeMessage(ctx) {
+  const host = ctx.remote?.host ?? ctx.forge ?? "desconhecido";
+  return `forge não suportado: ${host}; o harness só suporta GitHub`;
+}
 
 export function getForge(ctx) {
   if (!ctx.repo) throw new Error(`remote '${ctx.remote.name}' ausente ou ilegível; defina "repo" no .harness/config.json`);
   if (ctx.forge === "github") return githubDriver(ctx);
-  if (ctx.forge === "gitea") return giteaDriver(ctx);
-  throw new Error(`forge desconhecido: ${ctx.forge}`);
+  throw new Error(unsupportedForgeMessage(ctx));
 }
 
 /** Resume uma lista de checks em { state, counts } — state: none | pending | success | failure. */

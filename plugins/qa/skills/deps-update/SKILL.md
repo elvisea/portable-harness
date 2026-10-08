@@ -1,6 +1,6 @@
 ---
 name: deps-update
-description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub ou Gitea, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências" ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para adicionar uma dependência nova numa feature.
+description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências" ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para adicionar uma dependência nova numa feature.
 argument-hint: "[--bot dependabot|renovate] [--manual] [números de PR]"
 ---
 
@@ -32,18 +32,17 @@ forge info                                  # forge, repo, branch padrão
 pm which                                    # gerenciador, versão e origem da detecção
 jq -r '.packageManager // "não pinado"' package.json
 jq '.branches' .harness/config.json 2>/dev/null
-ls .github/dependabot.yml renovate.json* .renovaterc* .github/renovate.json* .gitea/renovate.json* 2>/dev/null
+ls .github/dependabot.yml renovate.json* .renovaterc* .github/renovate.json* 2>/dev/null
 ```
 
-- **Bot:** Dependabot só existe no GitHub. No Gitea, o usual é Renovate. Sem bot, vá para o modo manual (playbook § Modo manual).
+- **Bot:** Dependabot (padrão) ou Renovate. Sem bot, vá para o modo manual (playbook § Modo manual).
 - **Branch alvo:** confira se o `target-branch` (Dependabot) ou `baseBranches` (Renovate) bate com `branches.integration` (ou `branches.production` quando `integration` é `null`). O Dependabot lê a config só da branch padrão do repo: avise se divergir.
 - `packageManager` não pinado: avise. Sem pin, a divergência de lockfile entre bot, CI e máquina é provável.
 
 ## Passo 2: levantar as atualizações
 
 ```bash
-forge pr list --author app/dependabot --json     # GitHub; Renovate: --author app/renovate
-forge pr list --author renovate --json           # Gitea: login do usuário do bot
+forge pr list --author app/dependabot --json     # Renovate: --author app/renovate
 ```
 
 Fechar PR do bot (com confirmação): `forge pr close <N> --comment "<motivo + link da issue de migração>"`.

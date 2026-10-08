@@ -63,7 +63,7 @@ Configs que dependem de certificados ou includes do servidor podem não validar 
 command -v actionlint >/dev/null && actionlint
 ```
 
-Funciona para `.github/workflows`; para `.gitea/workflows` (mesma sintaxe), `actionlint .gitea/workflows/*.yml`.
+Funciona para `.github/workflows`.
 
 ## Segredos
 

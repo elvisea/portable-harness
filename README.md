@@ -2,7 +2,7 @@
 
 Um harness de agentes de IA (Claude Code, Cursor, Codex) compartilhado entre projetos. Ele é agnóstico em três eixos:
 
-- **forge**: GitHub ou Gitea;
+- **forge**: GitHub (via `gh`);
 - **gerenciador de pacotes**: npm, pnpm, yarn ou bun;
 - **stack**: Next.js e NestJS como cenários de primeira classe.
 
@@ -46,7 +46,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Como funciona e primeiros passos](docs/getting-started.md)
 - [Migrar um projeto existente](docs/adoption.md)
 - [Worktrees: quando, como e onde](docs/worktrees.md)
-- [GitHub × Gitea](docs/forges.md)
+- [Forge: GitHub](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
 - [Hooks](docs/hooks.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)

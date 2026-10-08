@@ -8,7 +8,7 @@ git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
 ```
 
 - O `install-bin` é opcional para o Claude Code: o hook de início de sessão já coloca os comandos no `PATH` do agente. Ele serve para o terminal, o Cursor e o Codex.
-- Gitea: `tea login add --url https://git.elvisea.dev`, ou exporte `GITEA_TOKEN`.
+- GitHub: `gh auth login`. O harness só suporta repositórios no GitHub.
 
 ## 2. No projeto
 

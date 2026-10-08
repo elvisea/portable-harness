@@ -6,6 +6,6 @@ Usados no `tipo(escopo): descrição` dos commits e dos títulos de PR. Mantenha
 | -------- | -------------------------------------------------------- |
 | `agents` | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, `.harness/` |
 | `deps`   | dependências e lockfile                                  |
-| `ci`     | pipelines (`.github/workflows`, `.gitea/workflows`)      |
+| `ci`     | pipelines (`.github/workflows`)                          |
 | `docker` | `Dockerfile`, compose                                    |
 | `…`      | módulos e features do projeto                            |

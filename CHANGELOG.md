@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.7.0 · qa 0.1.7 · infra 0.1.1] — 2026-10-08
+
+### Removido
+- **BREAKING: suporte ao Gitea.** O harness passa a ser só GitHub. Sai o driver `forge-gitea.mjs` (API REST, token do `tea`/`GITEA_TOKEN`), o ramo do Gitea no `harness doctor`, o `.gitea/workflows/ci.yml` do `harness ci`, o default de Renovate por forge e o aviso do Renovate no Gitea no `harness deps`. O `forge` no `.harness/config.json` só aceita `"github"`.
+
+### Mudado
+- `detectForge` devolve `null` para host fora de `github.com`/`*.ghe.com` (antes, qualquer outro host virava Gitea). `forge`, `harness ci` e `harness deps` falham com `forge não suportado: <host>; o harness só suporta GitHub`; o `harness doctor` mostra o mesmo aviso.
+- `harness deps`: Dependabot é o padrão; Renovate continua opcional (`--bot renovate` ou `deps.bot`), sem o `managerFilePatterns` do `.gitea/`.
+- Commands, skills (`pr-watch`, `deps-update`, `release-check`, `security`, `security-audit`) e o `infra-reviewer` sem referências a Gitea Actions e `.gitea/`. `docs/forges.md` reescrito só para GitHub.
+- O guard mantém as regras de `tea` e de `POST …/pulls/N/merge` como rede de segurança.
+
 ## [stack 0.2.0] — 2026-10-02
 
 ### Adicionado

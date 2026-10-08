@@ -1,6 +1,6 @@
 ---
 name: pr-watch
-description: Acompanha a CI de um pull request (GitHub Actions ou Gitea Actions) até ficar verde — espera os checks, lê o log do job que falhou, separa falha da branch de instabilidade externa, corrige, faz push e repete (até 3 ciclos). Use logo depois de abrir ou atualizar um PR, ou quando pedirem para "acompanhar a CI", "ver por que o PR falhou", "deixar o PR verde". NÃO use para revisar código (use flow:review) nem para mesclar (use /flow:merge).
+description: Acompanha a CI de um pull request (GitHub Actions) até ficar verde — espera os checks, lê o log do job que falhou, separa falha da branch de instabilidade externa, corrige, faz push e repete (até 3 ciclos). Use logo depois de abrir ou atualizar um PR, ou quando pedirem para "acompanhar a CI", "ver por que o PR falhou", "deixar o PR verde". NÃO use para revisar código (use flow:review) nem para mesclar (use /flow:merge).
 argument-hint: "[número do PR; padrão: o da branch atual]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[número do PR; padrão: o da branch atual]"
 
 Mantém o PR em acompanhamento até a CI passar ou até surgir um bloqueio que exija decisão humana. Não pare enquanto houver check `pending`.
 
-O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o casamento é pelo SHA do head. O log é lido por job, e não pelo id do run.
+O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em `success`, `failure`, `pending`, `cancelled` e `skipped`.
 
 ## Procedimento
 
@@ -37,7 +37,7 @@ O `forge` normaliza GitHub e Gitea. No Gitea, os runs de PR vêm sem branch: o c
      6. Volte ao passo 2.
    - **Externa ou instável**: rede, indisponibilidade do forge, runner sem recurso, CVE nova numa dependência transitiva que o PR não trouxe.
      - Não faça mudança ampla para contornar.
-     - No máximo **um** `forge ci rerun <run-id>`, e **só com o OK do usuário** (mostre o trecho do log que indica instabilidade). No Gitea, se a API recusar, o forge sugere um commit vazio, também só com OK.
+     - No máximo **um** `forge ci rerun <run-id>`, e **só com o OK do usuário** (mostre o trecho do log que indica instabilidade).
      - Se persistir, reporte o trecho do log ao usuário.
    - **Ambiente do runner**: segredo ausente, permissão, registry. Pare e peça ação humana.
 

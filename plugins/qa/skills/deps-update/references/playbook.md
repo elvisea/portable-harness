@@ -66,7 +66,7 @@ Fechado na triagem de dependências: é um major e exige migração, não um mer
 - `ignore` de major adicionado na config do bot (sai no PR da migração).
 ```
 
-Fechar PR: `forge pr close <N> --comment "…"` (GitHub e Gitea).
+Fechar PR: `forge pr close <N> --comment "…"`.
 
 ## Entrada de `ignore`
 

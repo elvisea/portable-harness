@@ -8,9 +8,8 @@ import { join } from "node:path";
 
 import { auditCmd, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
-import { giteaToken, normalizeStatus } from "../plugins/flow/scripts/lib/forge-gitea.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
-import { summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
+import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
@@ -63,19 +62,23 @@ test("pm: comandos por gerenciador", () => {
 test("config: parse de remotes", () => {
   assert.deepEqual(parseRemoteUrl("https://github.com/atzaero/aerobi.git"), { host: "github.com", owner: "atzaero", name: "aerobi" });
   assert.deepEqual(parseRemoteUrl("git@github.com:elvisea/elvisea.dev.git"), { host: "github.com", owner: "elvisea", name: "elvisea.dev" });
-  assert.deepEqual(parseRemoteUrl("https://git.elvisea.dev/elvisea/prospec-api.git"), { host: "git.elvisea.dev", owner: "elvisea", name: "prospec-api" });
-  assert.deepEqual(parseRemoteUrl("ssh://git@git.elvisea.dev:2222/elvisea/x.git"), { host: "git.elvisea.dev", owner: "elvisea", name: "x" });
+  assert.deepEqual(parseRemoteUrl("https://git.example.dev/acme/api.git"), { host: "git.example.dev", owner: "acme", name: "api" });
+  assert.deepEqual(parseRemoteUrl("ssh://git@git.example.dev:2222/acme/x.git"), { host: "git.example.dev", owner: "acme", name: "x" });
   assert.deepEqual(parseRemoteUrl("https://user:tok@github.com/o/r"), { host: "github.com", owner: "o", name: "r" });
   assert.equal(detectForge("github.com"), "github");
-  assert.equal(detectForge("git.elvisea.dev"), "gitea");
+  assert.equal(detectForge("acme.ghe.com"), "github");
+  assert.equal(detectForge("git.example.dev"), null); // host desconhecido: o harness só suporta GitHub
+  assert.equal(detectForge(null), null);
+});
+
+test("forge: host fora do GitHub dá erro claro", () => {
+  const ctx = { repo: "acme/api", forge: null, remote: { name: "origin", host: "git.example.dev" } };
+  assert.throws(() => getForge(ctx), /forge não suportado: git\.example\.dev; o harness só suporta GitHub/);
+  assert.throws(() => getForge({ ...ctx, forge: "gitlab" }), /só suporta GitHub/);
+  assert.equal(getForge({ ...ctx, forge: "github", remote: { name: "origin", host: "github.com" } }).name, "github");
 });
 
 test("forge: status normalizados", () => {
-  assert.equal(normalizeStatus("completed", "success"), "success");
-  assert.equal(normalizeStatus("completed", "failure"), "failure");
-  assert.equal(normalizeStatus("success"), "success"); // formato legado de /actions/tasks
-  assert.equal(normalizeStatus("running"), "pending");
-  assert.equal(normalizeStatus("waiting"), "pending");
   assert.equal(checkRunStatus("IN_PROGRESS", null), "pending");
   assert.equal(checkRunStatus("COMPLETED", "TIMED_OUT"), "failure");
   assert.equal(checkRunStatus("COMPLETED", "NEUTRAL"), "success");
@@ -83,15 +86,6 @@ test("forge: status normalizados", () => {
   assert.deepEqual(summarize([{ status: "success" }, { status: "pending" }]).state, "pending");
   assert.deepEqual(summarize([{ status: "success" }, { status: "failure" }]).state, "failure");
   assert.deepEqual(summarize([{ status: "success" }, { status: "skipped" }]).state, "success");
-});
-
-test("forge: token do Gitea pelo env e pelo config do tea", () => {
-  assert.equal(giteaToken("git.x.dev", { GITEA_TOKEN: "abc" }, "/nao/existe"), "abc");
-  const d = dir({
-    "tea.yml": "logins:\n  - name: outro\n    url: https://gitea.com\n    token: t1\n  - name: meu\n    url: https://git.x.dev\n    token: t2\n    default: false\n",
-  });
-  assert.equal(giteaToken("git.x.dev", {}, join(d, "tea.yml")), "t2");
-  assert.equal(giteaToken("nada.dev", {}, join(d, "tea.yml")), null);
 });
 
 const G = { root: "/repo", cwd: "/repo", branch: "feat/12", protectedBranches: ["main", "develop"] };
