@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.8.0] — 2026-10-08
+
+### Adicionado
+- `harness ci`: o job usa `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Com a variável de repo `CI_RUNNER` (label de um runner self-hosted) o CI roda nele; sem ela, segue no hospedado. No self-hosted, o cache do `setup-node` (`cache` e `package-manager-cache`) fica desligado.
+
 ## [flow 0.7.0 · qa 0.1.7 · infra 0.1.1] — 2026-10-08
 
 ### Removido

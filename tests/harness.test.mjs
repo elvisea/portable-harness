@@ -79,6 +79,17 @@ test("ci: workflow por gerenciador", () => {
   assert.match(bun, /branches: \[main\]/);
 });
 
+test("ci: runner self-hosted opcional via vars.CI_RUNNER", () => {
+  const gates = [{ name: "test", cmd: ["npm", "test"] }];
+  const npm = renderCi({ pm: { name: "npm" }, gates, branches: { integration: null, production: "main" } });
+  assert.match(npm, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(npm, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'npm' \|\| '' \}\}/);
+  assert.match(npm, /package-manager-cache: \$\{\{ vars\.CI_RUNNER == '' \}\}/);
+  assert.doesNotMatch(npm, /runs-on: ubuntu-latest/);
+  const bun = renderCi({ pm: { name: "bun" }, gates, branches: { integration: null, production: "main" } });
+  assert.match(bun, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+});
+
 test("ci/deps: remote fora do GitHub falha com mensagem clara", () => {
   const d = repo();
   execFileSync("git", ["remote", "set-url", "origin", "https://git.example.dev/acme/app.git"], { cwd: d });

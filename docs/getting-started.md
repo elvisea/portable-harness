@@ -53,6 +53,12 @@ git add -A && git commit -m "chore(agents): adota o agent-harness"
 claude                                # reinicie a sessão se ela já estava aberta
 ```
 
+O CI gerado roda em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`: sem configurar nada, usa o
+runner hospedado do GitHub. Para usar um runner self-hosted (repo privado, sem gastar minutos),
+crie a variável de repo com o label dele — `gh variable set CI_RUNNER --body <label>` — e apague-a
+para voltar ao hospedado, sem commit. Nesse modo o cache do `setup-node` fica desligado; job que
+precisa de Docker (`services:`, `docker run`) deve ficar fixo em `ubuntu-latest`.
+
 ---
 
 ## Projeto novo — 100% manual (sem o CLI)
