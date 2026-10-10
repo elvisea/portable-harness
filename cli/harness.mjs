@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | install-bin.
+// harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -8,9 +8,11 @@ import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
+import { keepNewerPins } from "./lib/actions.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus } from "./lib/plugins.mjs";
+import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
@@ -26,6 +28,9 @@ const HELP = `harness — agent-harness no projeto atual
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto
+  harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
+                             produção, imagem no GHCR por imagem declarada e deploy no homelab;
+                             config em .harness/config.json → release (docs/release.md)
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (padrão) ou renovate.json com a política
                              central de dependências; ajustes em .harness/config.json → deps
@@ -126,6 +131,9 @@ function vars(ctx, profile, cfg) {
     integration: integration ?? production,
     protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),
     forge: "GitHub (gh)",
+    releaseLine: cfg.release
+      ? `\n- **Release:** push na \`${production}\` (merge do PR) publica a versão pelo semantic-release, a imagem no GHCR e o deploy. Nunca crie tag ou release à mão.`
+      : "",
     pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json",
   };
 }
@@ -229,19 +237,61 @@ function cmdInit({ managedOnly = false } = {}) {
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
+/** `.bun-version` ao lado do package.json, se existir (senão o setup-bun lê o packageManager do package.json). */
+const bunVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".bun-version")) ? relative(ctx.root, join(ctx.pkgDir, ".bun-version")) : null);
+
+/**
+ * Workflow gerado: mantém os pins mais novos do arquivo atual (Dependabot) e atualiza em cima do que o
+ * harness gerou antes. Um workflow escrito à mão vai para <nome>.harness.yml para comparar (--force sobrescreve).
+ */
+function putWorkflow(plan, root, p, yml) {
+  const abs = join(root, p);
+  const existing = existsSync(abs) ? readFileSync(abs, "utf8") : null;
+  const content = keepNewerPins(existing, yml);
+  if (existing && !existing.includes("Gerado por `harness") && !a.force) {
+    const alt = p.replace(/\.yml$/, ".harness.yml");
+    print(`${p} já existe e não foi gerado pelo harness; o gerado vai para ${alt} para você comparar (--force sobrescreve)`);
+    plan.put(alt, content);
+  } else plan.put(p, content);
+}
+
 function cmdCi() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
-  const yml = renderCi({ pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || "." });
+  const yml = renderCi({ pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || ".", bunVersionFile: bunVersionFile(ctx) });
   const plan = new Plan(ctx.root);
-  const p = ciPath();
-  if (existsSync(join(ctx.root, p)) && !a.force) {
-    print(`${p} já existe; o CI gerado vai para ${p.replace("ci.yml", "ci.harness.yml")} para você comparar (--force sobrescreve)`);
-    plan.put(p.replace("ci.yml", "ci.harness.yml"), yml);
-  } else plan.put(p, yml);
+  putWorkflow(plan, ctx.root, ciPath(), yml);
   plan.apply(Boolean(a.yes));
+}
+
+function cmdRelease() {
+  const ctx = loadContext();
+  if (!ctx.pm.name) fail("sem package.json: gere o release manualmente");
+  if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+  const rel = resolveRelease(ctx.config.release, { repoName: (ctx.repo ?? ctx.repoDirName).split("/").pop() });
+  for (const i of rel.images) {
+    if (!existsSync(join(ctx.root, i.dockerfile))) fail(`Dockerfile não encontrado: ${i.dockerfile} (imagem ${i.name}); ajuste .harness/config.json → release.images`);
+  }
+  const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+  const build = gates.find((g) => g.name === "build");
+  const production = ctx.config.branches.production;
+  const nvmrc = join(ctx.pkgDir, ".nvmrc");
+  const yml = renderRelease({
+    pm: ctx.pm,
+    ...rel,
+    production,
+    build: build ? build.display ?? build.cmd.join(" ") : null,
+    workdir: relative(ctx.root, ctx.pkgDir) || ".",
+    nodeVersionFile: existsSync(nvmrc) ? relative(ctx.root, nvmrc) : null,
+    bunVersionFile: bunVersionFile(ctx),
+  });
+  const plan = new Plan(ctx.root);
+  putWorkflow(plan, ctx.root, releasePath(), yml);
+  plan.put(releasercPath(), renderReleaserc({ production }));
+  plan.apply(Boolean(a.yes));
+  if (a.yes) print("\nPróximo passo: apague tags, jobs e tokens de release manuais. Sem tag semver no repo a primeira versão é 1.0.0 (crie `v0.1.0` antes para começar em 0.x). Ver docs/release.md.");
 }
 
 function cmdDeps() {
@@ -410,7 +460,7 @@ function isSymlink(p) {
   }
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, plugins: cmdPlugins, "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "install-bin": cmdInstallBin };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

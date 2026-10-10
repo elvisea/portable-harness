@@ -48,6 +48,7 @@ harness init --profile next           # mostra o plano (perfis: default, next, n
 harness init --profile next --yes     # escreve os arquivos
 harness ci --yes                      # opcional: CI com os mesmos gates
 harness deps --yes                    # opcional: Dependabot (ou Renovate com --bot renovate)
+harness release --yes                 # opcional: release (semantic-release → GHCR → deploy no homelab), ver docs/release.md
 harness plugins --install             # instala no Claude Code os plugins declarados (veja o aviso abaixo)
 git add -A && git commit -m "chore(agents): adota o agent-harness"
 claude                                # reinicie a sessão se ela já estava aberta
@@ -58,6 +59,11 @@ runner hospedado do GitHub. Para usar um runner self-hosted (repo privado, sem g
 crie a variável de repo com o label dele — `gh variable set CI_RUNNER --body <label>` — e apague-a
 para voltar ao hospedado, sem commit. Nesse modo o cache do `setup-node` fica desligado; job que
 precisa de Docker (`services:`, `docker run`) deve ficar fixo em `ubuntu-latest`.
+
+O release gerado (`harness release`) roda em push na branch de produção: o semantic-release define a
+versão pelos commits, publica a imagem `ghcr.io/<owner>/<imagem>:X.Y.Z` e faz o deploy no homelab.
+O que varia entre repos (imagens, serviço no homelab) fica em `.harness/config.json → release`;
+o arquivo gerado não se edita à mão. Detalhes e decisões em [release.md](release.md).
 
 ---
 

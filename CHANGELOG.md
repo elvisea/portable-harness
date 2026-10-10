@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.9.0] — 2026-10-10
+
+### Adicionado
+- `harness release`: gera `.github/workflows/release.yml` e `.releaserc.json` a partir de `.harness/config.json → release`. Push na produção → semantic-release (preset `conventionalcommits`, bump do `package.json`, CHANGELOG, tag e release com o `GITHUB_TOKEN`) → uma imagem `ghcr.io/<owner>/<imagem>:X.Y.Z` por item de `release.images` (sem `latest`, sem provenance) → deploy pelo `deploy-homelab.yml` do homelab (`release.deploy.target: "homelab"`). Só o `build` roda antes da tag; os gates já rodaram no PR. semantic-release e plugins são baixados no job (`npx -p …@major`), nada nas devDependencies. Deploy em VPS fica fora até existir um workflow reutilizável central. Ver `docs/release.md`.
+- `cli/lib/actions.mjs`: tabela única das actions usadas pelos workflows gerados, pinadas por SHA com a versão no comentário.
+- Bloco do `AGENTS.md`: linha **Release** (push na produção publica versão, imagem e deploy; nunca criar tag à mão) quando a config tem `release`.
+
+### Mudado
+- `harness ci`: actions pinadas por SHA (antes `actions/checkout@v5`, `setup-node@v5`, `pnpm/action-setup@v4`, `setup-bun@v2`); `bun-version-file` aponta para `.bun-version` quando o arquivo existe.
+- `harness ci`/`harness release`: regenerar atualiza em cima do arquivo que o harness gerou antes (só um workflow escrito à mão vai para `<nome>.harness.yml`) e nunca volta um pin de action para versão menor que a do arquivo atual (o Dependabot do repo segue bumpando).
+
 ## [flow 0.8.0] — 2026-10-08
 
 ### Adicionado

@@ -1,17 +1,18 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
 import { auditCmd, installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
+import { uses } from "./actions.mjs";
 
 const setup = {
   npm: (node) => [
-    "      - uses: actions/setup-node@v5",
+    `      - uses: ${uses("actions/setup-node")}`,
     "        with:",
     `          node-version: ${node}`,
     "          cache: ${{ vars.CI_RUNNER == '' && 'npm' || '' }}",
     "          package-manager-cache: ${{ vars.CI_RUNNER == '' }}",
   ],
   pnpm: (node) => [
-    "      - uses: pnpm/action-setup@v4",
-    "      - uses: actions/setup-node@v5",
+    `      - uses: ${uses("pnpm/action-setup")}`,
+    `      - uses: ${uses("actions/setup-node")}`,
     "        with:",
     `          node-version: ${node}`,
     "          cache: ${{ vars.CI_RUNNER == '' && 'pnpm' || '' }}",
@@ -19,17 +20,17 @@ const setup = {
   ],
   yarn: (node) => [
     "      - run: corepack enable",
-    "      - uses: actions/setup-node@v5",
+    `      - uses: ${uses("actions/setup-node")}`,
     "        with:",
     `          node-version: ${node}`,
     "          cache: ${{ vars.CI_RUNNER == '' && 'yarn' || '' }}",
     "          package-manager-cache: ${{ vars.CI_RUNNER == '' }}",
   ],
-  bun: () => ["      - uses: oven-sh/setup-bun@v2", "        with:", "          bun-version-file: package.json"],
+  bun: (_, o) => [`      - uses: ${uses("oven-sh/setup-bun")}`, "        with:", `          bun-version-file: ${o.bunVersionFile ?? "package.json"}`],
 };
 
 /**
- * @param {{ pm: {name, version}, gates: {name, cmd: string[]}[], branches: {integration, production}, node?: number, workdir?: string }} o
+ * @param {{ pm: {name, version}, gates: {name, cmd: string[]}[], branches: {integration, production}, node?: number, workdir?: string, bunVersionFile?: string|null }} o
  */
 export function renderCi(o) {
   const node = o.node ?? 22;
@@ -59,8 +60,8 @@ export function renderCi(o) {
     "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}",
     ...(o.workdir && o.workdir !== "." ? ["    defaults:", "      run:", `        working-directory: ${o.workdir}`] : []),
     "    steps:",
-    "      - uses: actions/checkout@v5",
-    ...setup[o.pm.name](node),
+    `      - uses: ${uses("actions/checkout")}`,
+    ...setup[o.pm.name](node, o),
     `      - name: Install\n        run: ${installCmd(o.pm).join(" ")}`,
     `      - name: Audit\n        run: ${auditCmd(o.pm).join(" ")}`,
     ...o.gates.map((g) => `      - name: ${g.name[0].toUpperCase()}${g.name.slice(1)}\n        run: ${g.display ?? g.cmd.join(" ")}`),

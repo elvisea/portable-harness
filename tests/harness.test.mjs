@@ -5,7 +5,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
 import { renderCi } from "../cli/lib/ci.mjs";
+import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -69,12 +71,12 @@ test("init: preserva settings existentes e perfil infra troca os plugins", () =>
 test("ci: workflow por gerenciador", () => {
   const gates = [{ name: "typecheck", cmd: ["pnpm", "run", "typecheck"] }];
   const gh = renderCi({ pm: { name: "pnpm" }, gates, branches: { integration: "develop", production: "main" } });
-  assert.match(gh, /pnpm\/action-setup@v4/);
+  assert.match(gh, /pnpm\/action-setup@[0-9a-f]{40} # v\d/);
   assert.match(gh, /pnpm install --frozen-lockfile/);
   assert.match(gh, /branches: \[develop, main\]/);
   assert.match(gh, /group: ci-\$\{\{ github\.ref \}\}/);
   const bun = renderCi({ pm: { name: "bun" }, gates, branches: { integration: null, production: "main" } });
-  assert.match(bun, /oven-sh\/setup-bun@v2/);
+  assert.match(bun, /oven-sh\/setup-bun@[0-9a-f]{40} # v\d/);
   assert.match(bun, /group: ci-\$\{\{ github\.ref \}\}/);
   assert.match(bun, /branches: \[main\]/);
 });
@@ -176,4 +178,91 @@ test("doctor: com o stack habilitado, aponta o typescript-language-server", () =
   assert.match(without, /✗ typescript-language-server no PATH \(LSP do stack\) — instale: pnpm add -g typescript-language-server typescript/);
   writeFileSync(join(bin, "typescript-language-server"), "#!/bin/sh\n", { mode: 0o755 });
   assert.match(doctor().stdout, /✓ typescript-language-server no PATH/);
+});
+
+test("actions: pins por SHA no ci e regenerar não volta versão", () => {
+  const gates = [{ name: "test", cmd: ["pnpm", "test"] }];
+  const ci = renderCi({ pm: { name: "pnpm" }, gates, branches: { integration: null, production: "main" } });
+  assert.match(ci, /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+/);
+  assert.doesNotMatch(ci, /@v\d+\n/);
+  const sha = "a".repeat(40);
+  const existing = `      - uses: actions/checkout@${sha} # v99.0.0\n      - uses: actions/setup-node@${sha} # v1.0.0\n`;
+  const out = keepNewerPins(existing, ci);
+  assert.match(out, new RegExp(`actions/checkout@${sha} # v99.0.0`));
+  const [nodeSha, nodeVer] = ACTIONS["actions/setup-node"];
+  assert.match(out, new RegExp(`actions/setup-node@${nodeSha} # ${nodeVer}`));
+  assert.equal(keepNewerPins(null, ci), ci);
+});
+
+test("release: resolve imagens e deploy a partir da config", () => {
+  const d = resolveRelease({}, { repoName: "elvisea.dev" });
+  assert.deepEqual(d.images, [{ name: "elvisea.dev", context: ".", dockerfile: "./Dockerfile", target: "" }]);
+  assert.equal(d.deploy, null);
+  const h = resolveRelease({ images: [{ name: "lumen-app" }, { name: "lumen-voice", context: "services/voice" }], deploy: { target: "homelab" } }, { repoName: "lumen" });
+  assert.equal(h.images[1].dockerfile, "services/voice/Dockerfile");
+  assert.deepEqual(h.deploy.services, { "lumen-app": "lumen-app", "lumen-voice": "lumen-voice" });
+  assert.equal(resolveRelease({ deploy: { target: "homelab" } }, { repoName: "elvisea.dev" }).deploy.services["elvisea.dev"], "elvisea-dev");
+  assert.throws(() => resolveRelease({ deploy: { target: "vps" } }, { repoName: "x" }), /sem suporte: vps/);
+});
+
+test("release: semantic-release, imagem no GHCR e deploy no homelab", () => {
+  const rel = resolveRelease({ images: [{ name: "elvisea.dev", target: "runner" }], deploy: { target: "homelab" } }, { repoName: "elvisea.dev" });
+  const yml = renderRelease({ pm: { name: "bun" }, ...rel, production: "main", build: "bun --bun run build", bunVersionFile: ".bun-version" });
+  assert.match(yml, /branches: \[main\]/);
+  assert.match(yml, /uses: oven-sh\/setup-bun@[0-9a-f]{40} # v/);
+  assert.match(yml, /bun-version-file: \.bun-version/);
+  assert.match(yml, /npx -y -p semantic-release@\d+ .* semantic-release 2>&1/);
+  assert.match(yml, /GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.doesNotMatch(yml, /GH_TOKEN|CI_RUNNER|value=latest/);
+  assert.match(yml, /run: bun --bun run build/);
+  assert.match(yml, /- image: elvisea\.dev\n\s+context: \.\n\s+dockerfile: \.\/Dockerfile\n\s+target: 'runner'/);
+  assert.match(yml, /images: ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/\$\{\{ matrix\.image \}\}/);
+  assert.match(yml, /flavor: latest=false/);
+  assert.match(yml, /uses: elvisea\/homelab\/\.github\/workflows\/deploy-homelab\.yml@main/);
+  assert.match(yml, /services: elvisea-dev=\$\{\{ needs\.release\.outputs\.version \}\}/);
+  assert.match(yml, /send_env: true/);
+});
+
+test("release: duas imagens, pnpm, sem build e sem deploy; .releaserc.json", () => {
+  const rel = resolveRelease({ images: [{ name: "lumen-app" }, { name: "lumen-voice", context: "services/voice" }] }, { repoName: "lumen" });
+  const yml = renderRelease({ pm: { name: "pnpm" }, ...rel, production: "main", build: null, nodeVersionFile: ".nvmrc" });
+  assert.match(yml, /uses: pnpm\/action-setup@/);
+  assert.match(yml, /node-version-file: \.nvmrc/);
+  assert.doesNotMatch(yml, /name: Build\n/);
+  assert.match(yml, /- image: lumen-app\n/);
+  assert.match(yml, /- image: lumen-voice\n\s+context: services\/voice\n\s+dockerfile: services\/voice\/Dockerfile/);
+  assert.doesNotMatch(yml, /deploy-homelab|secrets: inherit/);
+  const rc = JSON.parse(renderReleaserc({ production: "main" }));
+  assert.deepEqual(rc.branches, ["main"]);
+  assert.deepEqual(rc.plugins[0], ["@semantic-release/commit-analyzer", { preset: "conventionalcommits" }]);
+  assert.deepEqual(rc.plugins[3], ["@semantic-release/npm", { npmPublish: false }]);
+  assert.match(rc.plugins[4][1].message, /^chore\(release\): \$\{nextRelease\.version\} \[skip ci\]/);
+});
+
+test("release: comando escreve os arquivos, exige Dockerfile e respeita workflow à mão", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  let r = harness(d, "release", "--yes");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Dockerfile não encontrado/);
+  writeFileSync(join(d, "Dockerfile"), "FROM scratch\n");
+  r = harness(d, "release", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  const yml = readFileSync(join(d, ".github/workflows/release.yml"), "utf8");
+  assert.match(yml, /- image: app\n/);
+  assert.doesNotMatch(yml, /deploy-homelab/);
+  assert.ok(existsSync(join(d, ".releaserc.json")));
+  // Regenerar em cima do gerado: nada a mudar. Um release.yml à mão vai para release.harness.yml.
+  assert.match(harness(d, "release", "--yes").stdout, /nada a mudar/);
+  writeFileSync(join(d, ".github/workflows/release.yml"), "name: meu release\n");
+  assert.match(harness(d, "release").stdout, /release\.harness\.yml/);
+  // Com `release` na config: linha no bloco do AGENTS.md e deploy no workflow (--force sobrescreve o à mão).
+  const cfgFile = join(d, ".harness/config.json");
+  const cfg = JSON.parse(readFileSync(cfgFile, "utf8"));
+  cfg.release = { deploy: { target: "homelab" } };
+  writeFileSync(cfgFile, JSON.stringify(cfg));
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.match(readFileSync(join(d, "AGENTS.md"), "utf8"), /\*\*Release:\*\* push na `main`/);
+  assert.equal(harness(d, "release", "--force", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".github/workflows/release.yml"), "utf8"), /services: app=\$\{\{ needs\.release\.outputs\.version \}\}/);
 });

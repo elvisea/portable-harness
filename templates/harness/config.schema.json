@@ -12,6 +12,43 @@
       "type": "string",
       "description": "Perfil usado no harness init (nome ou caminho)."
     },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Release gerado por `harness release`: semantic-release em push na produção, uma imagem no GHCR por item de `images` e deploy (docs/release.md). Sem `images`, uma imagem com o nome do repo e o Dockerfile da raiz.",
+      "properties": {
+        "images": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "description": "Nome da imagem em ghcr.io/<owner>/<name>." },
+              "context": { "type": "string", "default": ".", "description": "Contexto do build (pasta)." },
+              "dockerfile": { "type": "string", "description": "Padrão: <context>/Dockerfile." },
+              "target": { "type": "string", "description": "Stage do Dockerfile (--target); padrão: o último." }
+            }
+          }
+        },
+        "deploy": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["target"],
+          "properties": {
+            "target": { "enum": ["homelab"], "description": "Só homelab (workflow reutilizável deploy-homelab.yml, ADR-013). VPS fica com release.yml próprio." },
+            "repo": { "type": "string", "default": "elvisea/homelab" },
+            "services": {
+              "type": "object",
+              "additionalProperties": { "type": "string" },
+              "description": "imagem → serviço no homelab. Padrão: o nome da imagem com `.` trocado por `-`."
+            },
+            "sendEnv": { "type": "boolean", "default": true, "description": "Os secrets deste repo viram o .env da app no host." }
+          }
+        }
+      }
+    },
     "forge": {
       "enum": [
         "github",

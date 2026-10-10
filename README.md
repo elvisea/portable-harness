@@ -14,7 +14,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 | --- | --- | --- |
 | **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
 | **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
-| **`harness`** | `init`, `sync`, `doctor`, `ci` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI |
+| **`harness`** | `init`, `sync`, `doctor`, `ci`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, Dependabot, release |
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness && ~/projects/agent-harness/bin/harness install-bin
@@ -49,6 +49,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Forge: GitHub](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
 - [Hooks](docs/hooks.md)
+- [Release: semantic-release, GHCR e deploy](docs/release.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)
 - [Escrevendo skills](docs/writing-skills.md)
 - [Overlays (Aerobi) e espelho](docs/overlays-and-mirror.md)
