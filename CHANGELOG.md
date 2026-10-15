@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.12.0 · stack 0.4.0] — 2026-10-15
+
+### Adicionado
+- `stack:nextjs` → `references/architecture.md`: arquitetura canônica de feature para fronts Next.js (App Router), destilada de netyield-web, elvisea.dev e gestseg-web. MVVM por feature (`features/<feature>/{repository/, domain/, components/, routes.ts}` e, por fluxo, `validations.ts`, `view-model/`, `view/`); rota fina (`await` do view-model → `<XView model />`); só o view-model chama o repository; repository com dependência injetável, zod na borda, cache decidido nele e `server-only`; Server Action fina no repository + `useActionState` no hook; erro esperado vira `status` no model; autenticação conferida em cada página e ação; testes por camada com injeção de dependência. Variantes por ADR: mutação pelo cliente via proxy same-origin e dados no cliente (SDK + TanStack Query).
+- `stack/templates/eslint/next-layers.mjs`: `nextLayers({ root, alias, extra })` gera as fronteiras de import por camada (`no-restricted-imports`) para o `eslint.config.mjs`. Cada bloco já soma a regra da camada e a regra entre features: no flat config, o último bloco que casa o arquivo substitui as opções da mesma regra, e um bloco "entre features" depois do de camada anulava a proteção das views.
+- `stack/templates/rules/next-features.md`: regra por caminho para `features/**`.
+- Perfil `next`: `agentsNotes` com a seção **Arquitetura (Next.js)** no bloco gerenciado do `AGENTS.md`.
+- `/flow:review` e `code-reviewer`: checklist "Next.js, camadas" (Crítico: sessão e papel não conferidos no servidor, módulo de servidor sem `server-only`; Aviso: `page.tsx` buscando dados, view/componente importando repository ou client, erro esperado como exceção, teste com `vi.mock` de módulo do projeto).
+
+### Mudado
+- `stack:nextjs` aponta para a referência; `next-app-router.md` e `stack:scaffold` alinhados (rota fina, layout da feature).
+
 ## [flow 0.11.0 · stack 0.3.2] — 2026-10-15
 
 ### Adicionado

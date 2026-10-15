@@ -1,0 +1,124 @@
+# Arquitetura de feature Next.js (App Router)
+
+Padrão do harness para fronts Next.js com App Router: MVVM por feature, dados no servidor e rota fina. Vale para todo projeto com o perfil `next`, salvo ADR do projeto (`docs/adr/`, via `/sdd:adr`) que registre outra decisão. Onde o projeto tem feature de referência (`stack.reference.next-feature` em `.harness/config.json`), ela mostra a forma concreta; esta página diz as regras.
+
+## 1. Camadas e direção
+
+```
+app/<rota>/page.tsx → <fluxo>/view → <fluxo>/view-model → repository → lib/ (client HTTP, conteúdo, e-mail)
+                          ↓
+                     components/
+```
+
+- **Direção das dependências:** `app/` → `features/` → `components/` → `lib/`, nunca ao contrário.
+- **Rota fina:** `page.tsx` declara a metadata, faz `await` do view-model e renderiza `<XView model={model} />`. Sem busca de dados, regra ou formatação.
+- **View:** só renderiza o `model` recebido por prop. Não busca dado, não conhece o client HTTP nem o repository.
+- **View-model:** monta tudo o que a tela mostra (textos, números formatados, links, estado de erro ou vazio). Único chamador do repository; pode montar o client (`createApiClient(env)`) e injetá-lo, mas quem faz a chamada é o repository.
+- **Repository:** único lugar que fala com a fonte de dados: API, conteúdo em arquivo, storage, e-mail. Sem JSX, sem estado de tela.
+- **`lib/`:** utilitários transversais (client da API, formatação, log). Nunca importa `app/`, `features/` nem `components/`.
+
+## 2. Layout
+
+```
+app/<rota>/page.tsx                 # fina: metadata + await view-model + <View model />
+features/<feature>/
+  routes.ts                         # opcional: caminhos e links da feature
+  repository/                       # acesso a dados; `import "server-only"` quando usa segredo, cookie ou rede
+  domain/                           # opcional: tipos e funções puras que outras features reaproveitam
+  components/                       # componentes da feature (organização interna livre; ex.: atoms/molecules/organisms)
+  <fluxo>/
+    validations.ts                  # schema zod de formulário ou filtro
+    view-model/
+      get-<fluxo>-view-model.ts     # função pura/async do servidor → model completo
+      use-<fluxo>-view-model.ts     # hook de cliente para estado interativo
+    view/<fluxo>-view.tsx           # renderiza o model
+components/                         # compartilhados entre features; `components/ui` (shadcn) não se edita à mão
+lib/api/                            # client HTTP do servidor
+```
+
+`<fluxo>` é a tela ou caso de uso dentro da feature (`list`, `detail`, `form`, `compare`). Feature com um fluxo só pode omitir o nível.
+
+## 3. Repository
+
+- Uma função ou um objeto por fonte, com a dependência **injetável** (client, `fetch`, env, fonte de conteúdo), para o teste não depender de rede:
+  ```ts
+  export function fetchOrders(client: ApiClient, query: OrdersQuery): Promise<OrderPage> {
+    return client.get(`/orders?${toSearch(query)}`, orderPageSchema, { next: { revalidate: ORDERS_REVALIDATE } });
+  }
+  ```
+- Valida a resposta externa com zod na borda; devolve o tipo validado.
+- Decide cache e revalidação da chamada (`revalidate`, `no-store`, `force-static` na rota quando é tudo estático).
+- `import "server-only"` em todo repository e client que usa segredo, cookie de sessão ou rede no servidor.
+- **Server Action** de mutação mora aqui, fina: lê a entrada, valida (zod), confere autorização e delega a uma função pura que recebe as dependências por parâmetro. Depois de mutar, `revalidatePath`/`revalidateTag` do que mudou.
+
+## 4. View-model
+
+- **Tela server-side:** `get-<fluxo>-view-model.ts`, função pura (ou async quando chama o repository) que recebe `params`/`searchParams` já resolvidos e as dependências com default:
+  ```ts
+  export async function getOrdersViewModel(searchParams: SearchParams, deps = defaultDeps): Promise<OrdersViewModel> {
+    const query = ordersQuerySchema.safeParse(searchParams);
+    if (!query.success) return { result: { status: "invalid" }, ...labels };
+    try {
+      const page = await fetchOrders(deps.client, query.data);
+      return page.items.length ? { result: { status: "ok", rows: page.items.map(toOrderRow) }, ...labels } : { result: { status: "empty" }, ...labels };
+    } catch (error) {
+      deps.log.error(error);
+      return { result: { status: "error" }, ...labels };
+    }
+  }
+  ```
+  - Separe a transformação pura (`toOrdersViewModel(dados)`) da orquestração async: a pura ganha teste com números conhecidos.
+  - Erro esperado vira estado de tela (`status: "ok" | "empty" | "error" | "invalid"`), não exceção. Recurso inexistente: devolve `null` e a página chama `notFound()`.
+- **Estado interativo:** `use-<fluxo>-view-model.ts`, hook `"use client"` chamado pela view ou pelo componente que precisa dele. Mutação pelo hook: `useActionState(action)` com a Server Action do repository, e a ação injetável para teste.
+- Textos de interface entram pelo view-model (ou pelo módulo de conteúdo do projeto), não fixos na view.
+
+## 5. View e componentes
+
+- A view recebe `model` (e, se preciso, callbacks do hook) e compõe componentes. Sem `fetch`, sem client HTTP, sem import de valor de `repository/` (import de **tipo** é permitido).
+- `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
+- Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view nem view-model.
+
+## 6. Entre features
+
+Uma feature importa de outra só `repository/`, `domain/`, `routes.ts` e `components/`. Nunca `view/` nem `view-model/` de outra feature.
+
+## 7. Autenticação (quando há)
+
+- Sessão lida no servidor por um módulo único (`lib/session.ts`, com `cache()`), e guards (`requireUser`, `requireRole`) em `lib/guards.ts`.
+- Middleware/proxy só filtra presença de sessão. **Toda página e Server Action protegida confere sessão e papel por conta própria**, no view-model ou na ação.
+
+## 8. Rotas: erro, carregamento e não encontrado
+
+- `notFound()` para recurso inexistente; `app/not-found.tsx` com a cara do app.
+- `error.tsx` por grupo de rotas que busca dados em runtime (página estática não precisa).
+- `loading.tsx` ou `<Suspense>` onde a busca é lenta; `useSearchParams` em página estática dentro de `<Suspense>`.
+
+## 9. Testes
+
+| Camada                | Teste                                                                    |
+| --------------------- | ------------------------------------------------------------------------ |
+| `validations.ts`, `domain/`, view-model puro | unitário com valores conhecidos                   |
+| view-model async      | unitário com dependências injetadas (client/`fetch` falso), sem mock de módulo |
+| repository            | unitário com client ou `fetch` falso; fixtures de resposta real           |
+| hook `use-*`          | `renderHook` com a ação injetada                                         |
+| view e componentes    | render com Testing Library, por papel e texto acessível, com o `model` montado |
+| fluxo no navegador    | `qa:smoke` (plugin `qa`)                                                 |
+
+Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do projeto. Mock global só para módulos do framework (`next/navigation`, `next/headers`, `server-only`).
+
+## 10. Cobrança
+
+- **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Como o lint já é gate, a fronteira passa a ser determinística.
+- **Review:** o `/flow:review` tem o checklist "Next.js, camadas".
+- Conferência rápida:
+  ```bash
+  grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
+  grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
+  ```
+
+## 11. Variantes por ADR
+
+- **Mutação pelo cliente via proxy same-origin** (API com cookie de sessão, `/api/*` reescrito pelo proxy): o hook chama o client do browser e faz `router.refresh()`. Registre em ADR; o client do browser fica em `lib/` e só o hook o chama.
+- **Dados no cliente** (SDK + TanStack Query, app atrás de login sem SSR útil): o view-model é hook (`useQuery` por wrapper do projeto) e o "repository" é o SDK por recurso. Registre em ADR; as fronteiras view → view-model → dados continuam.
+
+Migração de um front que busca dados no `page.tsx`: registre em ADR, migre uma feature de referência primeiro e depois uma feature por PR. Durante a migração, feature ainda não migrada não é achado de review.

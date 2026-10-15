@@ -71,6 +71,14 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** método chamado dentro de transação sem `tx`, ou `tx` acrescentado onde nada roda em transação;
   - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec.
   - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
+- **Next.js, camadas** (padrão em `stack:nextjs` → `references/architecture.md`; ADR do projeto pode mudar; feature ainda não migrada, numa migração declarada em ADR, não é achado):
+  - **Crítico:** página ou Server Action protegida sem conferir sessão e papel no servidor (o proxy/middleware não basta);
+  - **Crítico:** módulo com segredo, cookie ou client do servidor sem `import "server-only"`, ou importado por arquivo `"use client"`;
+  - **Aviso:** `page.tsx` que busca dados ou tem regra, em vez de `await` do view-model e `<View model />`;
+  - **Aviso:** view ou componente que importa valor de `repository/` ou do client HTTP; view-model ou view de outra feature importado;
+  - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
+  - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
+  - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;

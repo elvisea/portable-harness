@@ -439,3 +439,25 @@ test("gates: architecture em error falha com arquivo:linha; em warn passa", () =
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /GATES OK: ✓ architecture/);
 });
+
+test("stack: template de ESLint do Next — um bloco por arquivo já soma camada e entre features", async () => {
+  const { nextLayers } = await import("../plugins/stack/templates/eslint/next-layers.mjs");
+  const d = tree({ "features/orders/list/view/a.tsx": "", "features/users/list/view/b.tsx": "" });
+  const cwd = process.cwd();
+  process.chdir(d);
+  let blocks;
+  try {
+    blocks = nextLayers();
+  } finally {
+    process.chdir(cwd);
+  }
+  const groups = (files) => blocks.find((b) => b.files.includes(files)).rules["no-restricted-imports"][1].patterns.flatMap((p) => p.group);
+  const view = groups("features/orders/*/view/**");
+  assert.ok(view.includes("@/features/*/repository/*"), "view proíbe o repository");
+  assert.ok(view.includes("@/features/users/*/view-model/*"), "view proíbe view-model de outra feature (sem ser anulada pelo bloco entre features)");
+  assert.ok(!groups("features/orders/*/view-model/**").includes("@/lib/api/*"), "view-model pode montar o client");
+  // o bloco mais específico (view) vem depois do bloco da feature inteira
+  const idx = (files) => blocks.findIndex((b) => b.files.includes(files));
+  assert.ok(idx("features/orders/*/view/**") > idx("features/orders/**"));
+  assert.ok(nextLayers({ root: "src/" }).some((b) => b.files.includes("src/features/*/*/view/**")), "sem features/: regras genéricas com root");
+});

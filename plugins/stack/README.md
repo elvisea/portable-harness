@@ -4,12 +4,15 @@ Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: 
 
 Para NestJS, com qualquer ORM, a arquitetura de acesso a dados é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → ORM, com `select`, builder e mapper; Prisma detalhado e equivalentes no Drizzle). O projeto diverge só com ADR.
 
+Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` → `view/`, rota fina, dados no servidor) também é padrão do harness: [skills/nextjs/references/architecture.md](skills/nextjs/references/architecture.md), com as fronteiras cobradas pelo lint ([templates/eslint/next-layers.mjs](templates/eslint/next-layers.mjs)).
+
 | Item              | Tipo     | Quando usar                                                                       |
 | ----------------- | -------- | --------------------------------------------------------------------------------- |
 | `stack:scaffold`  | skill    | criar módulo/feature nova replicando o módulo de referência do projeto            |
-| `stack:nextjs`    | skill    | escrever ou revisar páginas, layouts, Server Actions, cache, metadata, Docker     |
+| `stack:nextjs`    | skill    | escrever ou revisar features (repository, view-model, view), páginas, layouts, Server Actions, cache, metadata, Docker |
 | `stack:nestjs`    | skill    | escrever ou revisar módulos, camadas (repository, select, builder, mapper), DTOs, erros, config, Prisma, testes, Swagger |
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
+| `templates/eslint/next-layers.mjs` | modelo | fronteiras entre camadas de um front Next.js (`no-restricted-imports`), para o `eslint.config.mjs` |
 | `typescript`      | LSP      | erros de tipo logo após cada edição, definição e referências em `.ts/.tsx/.js`    |
 
 ## Configuração

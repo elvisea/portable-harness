@@ -181,6 +181,19 @@ test("init: perfil nest semeia a nota de arquitetura no bloco, sem duplicar no s
   assert.ok(existsSync(resolve(import.meta.dirname, "../plugins/stack/skills/nestjs/references/architecture.md")));
 });
 
+test("init: perfil next semeia a nota de arquitetura de feature, sem duplicar no sync", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.equal(agents.match(/### Arquitetura \(Next\.js\)/g).length, 1);
+  const block = agents.slice(agents.indexOf("BEGIN:agent-harness"), agents.indexOf("END:agent-harness"));
+  assert.match(block, /Só o view-model chama o repository/);
+  for (const f of ["plugins/stack/skills/nextjs/references/architecture.md", "plugins/stack/templates/eslint/next-layers.mjs"]) {
+    assert.ok(existsSync(resolve(import.meta.dirname, "..", f)), f);
+  }
+});
+
 test("doctor: com o stack habilitado, aponta o typescript-language-server", () => {
   const d = repo();
   assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
