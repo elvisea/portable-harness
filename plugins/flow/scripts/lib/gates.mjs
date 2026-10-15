@@ -1,6 +1,7 @@
 // Resolve a lista de gates (checagens determinísticas) a partir do package.json e do .harness/config.json.
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
@@ -13,7 +14,10 @@ export const CANDIDATES = {
   test: ["test:unit", "test:run", "test:ci", "test"],
   build: ["build"],
 };
-export const ORDER = ["security", "format", "lint", "typecheck", "test", "build"];
+export const ORDER = ["security", "format", "lint", "architecture", "typecheck", "test", "build"];
+
+// Gate embutido: roda o layers.mjs do próprio harness pelo node, sem depender de binário no PATH.
+const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs");
 
 const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
@@ -21,8 +25,10 @@ const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
 /**
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
+ * architecture (opcional): `.harness/config.json → architecture`; com dataLayer.mode error|warn, entra o gate
+ * `architecture` (camadas de dados). Sem a chave, o gate não aparece nem como pulado.
  */
-export function resolveGates(dir, pm, cfg = {}) {
+export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
   const scripts = pkg.scripts ?? {};
   const gates = [];
@@ -31,6 +37,10 @@ export function resolveGates(dir, pm, cfg = {}) {
   const fromScript = (name, script) => ({ name, cmd: runCmd(pm, script), source: `script ${script}` });
 
   const detect = (name) => {
+    if (name === "architecture") {
+      const mode = architecture?.dataLayer?.mode ?? "off";
+      return mode === "off" ? null : { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: "architecture.dataLayer" };
+    }
     const names = CANDIDATES[name] ?? [name];
     const usable = (s) => scripts[s] && !(name === "test" && NPM_PLACEHOLDER_TEST.test(scripts[s]));
     // Gate nunca altera arquivos: script com --fix/--write (ex.: "lint" padrão do NestJS) não serve.

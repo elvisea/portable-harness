@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,7 @@ import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
@@ -359,4 +360,82 @@ test("guard: repoAt lê branch e .harness de um repo real", () => {
   const ctx = { root: base, cwd: base, repoAt };
   assert.equal(evaluate("Bash", { command: `cd ${join(base, "plain")} && git commit -m x && git push origin main` }, ctx), null);
   assert.equal(evaluate("Bash", { command: `cd ${join(base, "managed")} && git commit -m x` }, ctx).decision, "deny");
+});
+
+// ---------- layers (architecture.dataLayer) ----------
+const tree = (files) => {
+  const d = mkdtempSync(join(tmpdir(), "harness-layers-"));
+  for (const [f, c] of Object.entries(files)) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), c);
+  }
+  return d;
+};
+const LAYER_CFG = { mode: "error", client: ["PrismaService"], allow: [], roots: ["src"], layerDirs: ["repositories"] };
+
+test("layers: client do banco só na camada de dados, com allowlist", () => {
+  const d = tree({
+    "src/modules/orders/repositories/order.repository.ts": "constructor(private readonly prisma: PrismaService) {}",
+    "src/modules/orders/services/create-order.service.ts": "import { PrismaService } from '../../../prisma/prisma.service';\nexport class S {\n  constructor(\n    @Inject(PrismaService) private readonly prisma: PrismaService,\n  ) {}\n}",
+    "src/modules/orders/services/create-order.service.spec.ts": "const s = new S({} as PrismaService); constructor(private readonly prisma: PrismaService) {}",
+    "src/modules/health/health.service.ts": "constructor(private readonly prisma: PrismaService) {}",
+    "src/modules/ingestion/sources/bcb/sgs.repository.ts": "constructor(@Inject(DB) private readonly db: Database) {}",
+  });
+  const r = checkDataLayer(d, LAYER_CFG);
+  assert.deepEqual(r.findings.map((f) => `${f.file}:${f.line}:${f.level}`), [
+    "src/modules/health/health.service.ts:1:error",
+    "src/modules/orders/services/create-order.service.ts:4:error", // @Inject + tipo na mesma linha = um achado
+  ]);
+  assert.equal(r.ok, false);
+  assert.equal(checkDataLayer(d, { ...LAYER_CFG, allow: ["src/modules/health/**"] }).findings.length, 1);
+  assert.equal(checkDataLayer(d, { ...LAYER_CFG, mode: "warn" }).ok, true); // warn reporta, não falha
+  // Drizzle: o token do client; *.repository.ts fora de repositories/ conta como camada de dados
+  const dz = tree({ "src/modules/x/services/a.service.ts": "constructor(@Inject(DB) private readonly db: Database) {}", "src/modules/x/sources/s/s.repository.ts": "constructor(@Inject(DB) private readonly db: Database) {}" });
+  assert.deepEqual(checkDataLayer(dz, { ...LAYER_CFG, client: ["DB"] }).findings.map((f) => f.file), ["src/modules/x/services/a.service.ts"]);
+});
+
+test("layers: direção dos imports vira aviso", () => {
+  const warn = (rel, text) => checkFile(rel, text, LAYER_CFG).map((f) => `${f.level}:${f.rule}:${f.line}`);
+  assert.deepEqual(warn("src/modules/o/services/list.service.ts", "import { X } from 'a';\nimport { ORDER_SELECT } from '../repositories/order.select';\nimport { buildOrderWhere } from '../repositories/order-prisma.builder.js';"), [
+    "warn:service-importa-select-builder:2",
+    "warn:service-importa-select-builder:3",
+  ]);
+  assert.deepEqual(warn("src/modules/o/mappers/order.mapper.ts", "import type { OrderRow } from '../repositories/order.repository.interface';"), []);
+  assert.deepEqual(warn("src/modules/o/repositories/order.repository.ts", "import { toDto } from '../mappers/order.mapper';\nimport { ORDER_SELECT } from './order.select';"), ["warn:repository-importa-camada-acima:1"]);
+  assert.deepEqual(warn("src/modules/o/repositories/order.select.ts", "import { Prisma } from '@prisma/client';\nimport type { OrderRow } from './order.repository.interface';\nimport { orders } from '../../../database/schema';"), ["warn:select-com-ciclo:2"]);
+  assert.equal(isDataLayer("src/modules/o/repositories/x.ts", ["repositories"]), true);
+  assert.equal(isDataLayer("src/modules/o/services/x.ts", ["repositories"]), false);
+  assert.equal(globToRegExp("src/**/health/**").test("src/modules/health/a/b.ts"), true);
+  assert.equal(globToRegExp("src/prisma/*.ts").test("src/prisma/sub/x.ts"), false);
+});
+
+test("gates: gate architecture só com architecture.dataLayer ligado", () => {
+  const d = dir({ "package.json": pkg({ scripts: { lint: "eslint .", build: "tsc" } }) });
+  assert.deepEqual(resolveGates(d, { name: "npm" }, {}).gates.map((g) => g.name), ["lint", "build"]);
+  const off = resolveGates(d, { name: "npm" }, {}, { dataLayer: { mode: "off" } });
+  assert.deepEqual(off.gates.map((g) => g.name), ["lint", "build"]);
+  assert.ok(!off.skipped.some((s) => s.name === "architecture"));
+  const on = resolveGates(d, { name: "npm" }, {}, { dataLayer: { mode: "warn" } });
+  assert.deepEqual(on.gates.map((g) => g.name), ["lint", "architecture", "build"]);
+  const g = on.gates.find((x) => x.name === "architecture");
+  assert.equal(g.cmd[0], process.execPath);
+  assert.match(g.cmd[1], /plugins\/flow\/scripts\/layers\.mjs$/);
+  assert.equal(g.display, "layers (warn)");
+});
+
+test("gates: architecture em error falha com arquivo:linha; em warn passa", () => {
+  const d = tree({
+    "package.json": pkg(),
+    "src/modules/o/services/a.service.ts": "constructor(private readonly prisma: PrismaService) {}",
+    ".harness/config.json": JSON.stringify({ architecture: { dataLayer: { mode: "error" } } }),
+  });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const gates = (cwd) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd, encoding: "utf8" });
+  const fail = gates(d);
+  assert.equal(fail.status, 1, fail.stderr);
+  assert.match(fail.stderr, /src\/modules\/o\/services\/a\.service\.ts:1 — PrismaService injetado fora da camada de dados/);
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ architecture: { dataLayer: { mode: "warn" } } }));
+  const ok = gates(d);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /GATES OK: ✓ architecture/);
 });

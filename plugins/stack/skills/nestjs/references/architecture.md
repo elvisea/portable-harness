@@ -164,6 +164,8 @@ Builder, select e mapper não ganham interface em nenhum dos níveis: são funç
 
 ## 10. Conferência no review
 
+O gate `architecture` do `gates` (plugin `flow`) faz a primeira checagem de forma determinística: client do banco fora da camada de dados (erro em `mode: "error"`) e imports de select/builder na direção errada (aviso). Ligue em `.harness/config.json` → `architecture.dataLayer`, com a infra autorizada em `allow`; `warn` durante a migração. Os greps abaixo cobrem o resto:
+
 ```bash
 grep -rln "PrismaService" src/modules | grep -v /repositories/      # deve listar só a infra nomeada no AGENTS.md
 grep -rlnE "\.select'|-prisma\.builder'" src/modules/*/services src/modules/*/mappers   # vazio

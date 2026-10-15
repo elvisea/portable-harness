@@ -258,6 +258,7 @@ function putWorkflow(plan, root, p, yml) {
 function cmdCi() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
+  // Sem o gate `architecture`: ele roda o layers.mjs do harness local, que não existe no runner.
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const yml = renderCi({ pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || ".", bunVersionFile: bunVersionFile(ctx) });
@@ -408,8 +409,21 @@ function cmdDoctor() {
     if (ps.items.some((i) => i.state !== "ok")) ok("como resolver", false, "harness plugins --install (ou os comandos de `harness plugins`)");
   }
   if (ctx.pm.name) {
-    const { gates, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+    const { gates, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
+  }
+  // Camadas de dados: projeto Nest sem o gate `architecture` recebe a sugestão com o client detectado.
+  const deps = (() => {
+    const p = readJson(join(ctx.pkgDir, "package.json"), {});
+    return { ...(p.dependencies ?? {}), ...(p.devDependencies ?? {}) };
+  })();
+  if (deps["@nestjs/core"]) {
+    const dl = ctx.config.architecture?.dataLayer;
+    if (dl && (dl.mode ?? "off") !== "off") ok("camadas de dados no gates (architecture.dataLayer)", true, `${dl.mode}, client: ${(dl.client ?? ["PrismaService"]).join(", ")}`);
+    else {
+      const client = deps["drizzle-orm"] ? '["<token do client Drizzle, ex.: DB>"]' : '["PrismaService"]';
+      ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
+    }
   }
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.

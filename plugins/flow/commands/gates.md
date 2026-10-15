@@ -15,7 +15,7 @@ gates --fast      # só os rápidos (padrão: typecheck), o mesmo que o hook Sto
 
 ## Como os gates são escolhidos
 
-Ordem: `security` → `format` → `lint` → `typecheck` → `test` → `build`, mais os `gates.extra` do `.harness/config.json` (ex.: `depcruise src`, `madge --circular src`, `knip`).
+Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` → `test` → `build`, mais os `gates.extra` do `.harness/config.json` (ex.: `depcruise src`, `madge --circular src`, `knip`).
 
 | Gate      | Scripts aceitos (em ordem)                                   | Sem script                 |
 | --------- | ------------------------------------------------------------ | -------------------------- |
@@ -25,9 +25,15 @@ Ordem: `security` → `format` → `lint` → `typecheck` → `test` → `build`
 | typecheck | `typecheck`, `type-check`, `types`, `tsc`, `check:types`      | `tsc --noEmit` se houver `tsconfig.json` (em Next: `next typegen` antes) |
 | test      | `test:unit`, `test:run`, `test:ci`, `test`                    | pulado                     |
 | build     | `build`                                                       | pulado                     |
+| architecture | embutido (`layers`), só com `architecture.dataLayer.mode` `error` ou `warn` | não aparece                |
 
 - Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
 - Para trocar a lista inteira, use `gates.steps` no `.harness/config.json`.
+- **`architecture`** checa as camadas de dados (`stack:nestjs` → `references/architecture.md`): client do banco (`PrismaService`, token do Drizzle) injetado fora de `repositories/` ou `*.repository.ts` falha em `mode: "error"`; imports de select/builder na direção errada são aviso. A infra autorizada vai em `allow`. Use `warn` durante uma migração declarada em ADR. Não entra no CI gerado pelo `harness ci` (roda o script do harness local):
+
+  ```json
+  { "architecture": { "dataLayer": { "mode": "error", "client": ["PrismaService"], "allow": ["src/prisma/**", "src/modules/health/**"] } } }
+  ```
 - O comando é sempre o do gerenciador do projeto (`pm which`).
 
 ## Quando falhar

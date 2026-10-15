@@ -281,6 +281,25 @@
         }
       }
     },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Checagens determinísticas de arquitetura, rodadas pelo `gates` (gate `architecture`). Não entram no CI gerado.",
+      "properties": {
+        "dataLayer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Camada de dados (stack:nestjs → references/architecture.md): o client do banco só é injetado em `repositories/` ou `*.repository.ts`; imports de select/builder na direção certa.",
+          "properties": {
+            "mode": { "enum": ["error", "warn", "off"], "default": "off", "description": "error: client fora da camada falha o gate (o resto é aviso). warn: tudo é aviso. off: não roda." },
+            "client": { "type": "array", "items": { "type": "string" }, "default": ["PrismaService"], "description": "Classes ou tokens do client do banco. Drizzle: o token do módulo de banco, ex.: [\"DB\"]." },
+            "allow": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de infraestrutura autorizada a injetar o client, ex.: [\"src/modules/health/**\", \"src/prisma/**\"]." },
+            "roots": { "type": "array", "items": { "type": "string" }, "default": ["src"], "description": "Pastas varridas, relativas ao packageDir." },
+            "layerDirs": { "type": "array", "items": { "type": "string" }, "default": ["repositories"], "description": "Nomes de pasta da camada de dados." }
+          }
+        }
+      }
+    },
     "hooks": {
       "type": "object",
       "additionalProperties": false,

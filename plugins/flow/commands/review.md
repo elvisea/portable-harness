@@ -70,7 +70,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** ciclo de import entre select, interface, builder e repository; builder que importa de `services/`;
   - **Aviso:** método chamado dentro de transação sem `tx`, ou `tx` acrescentado onde nada roda em transação;
   - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec.
-  - Conferência rápida: `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
+  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;

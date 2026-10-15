@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.11.0 · stack 0.3.2] — 2026-10-15
+
+### Adicionado
+- Gate `architecture` no `gates`: checagem determinística da camada de dados (`stack:nestjs` → `references/architecture.md`), sem dependência. Liga com `.harness/config.json` → `architecture.dataLayer` (`mode`: `error` | `warn` | `off`, padrão `off`; `client`, padrão `["PrismaService"]`, ou o token do Drizzle; `allow` com os globs da infra autorizada; `roots`; `layerDirs`).
+  - **Erro** (em `mode: "error"`): client do banco injetado (por tipo no construtor ou `@Inject(<client>)`) fora de `repositories/` ou `*.repository.ts`.
+  - **Aviso:** service ou mapper importando `*.select`/builder; repository importando `services/`, `dtos/` ou `mappers/`; `select.ts` importando repository, interface, builder ou services.
+  - Specs e `testing/` ficam fora. Saída `arquivo:linha`. Também roda sozinho: `node plugins/flow/scripts/layers.mjs`.
+  - Não entra no CI gerado pelo `harness ci` nem no `harness release` (o script é do harness local).
+- `harness doctor`: projeto Nest sem `architecture.dataLayer` recebe um aviso com a config sugerida (client detectado: `PrismaService` ou token do Drizzle).
+- Schema: `architecture.dataLayer`.
+
+### Mudado
+- `references/architecture.md` §10, `/flow:review`, `/flow:gates` e `docs/getting-started.md` citam o gate.
+
 ## [flow 0.10.1 · stack 0.3.1] — 2026-10-15
 
 ### Corrigido

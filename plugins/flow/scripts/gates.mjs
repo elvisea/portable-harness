@@ -31,7 +31,7 @@ try {
 if (!ctx.pm.name && !ctx.config.gates.steps) fail(`nenhum package.json em ${ctx.pkgDir} e nenhum gates.steps no .harness/config.json`, 2);
 
 const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : undefined);
-const { gates: all, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
+const { gates: all, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
 const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: ctx.config.gates.fast });
 
 if (a.list) {
