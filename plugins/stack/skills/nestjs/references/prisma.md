@@ -27,13 +27,13 @@ Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma
 ## No código
 
 - `PrismaService` (ou o módulo do projeto) como provider único, com `onModuleInit` conectando.
-- Repositório envolve o Prisma; service depende do repositório (interface), não do client direto, se o projeto segue esse padrão.
-- `select` explícito no que vai para fora; nunca devolva o model com campos sensíveis.
-- Escrita em múltiplas tabelas: `$transaction`.
+- Só o repository injeta `PrismaService`; service, guard e listener dependem do repository. Camadas, `select`, builder, `tx` e paginação em [architecture.md](architecture.md).
+- `select` explícito, em constantes de `<entidade>.select.ts`; nunca devolva o model com campos sensíveis.
+- Escrita em múltiplas tabelas: `runInTransaction` do repository, com `tx` repassado aos métodos que participam.
 - Soft delete (`deletedAt`): toda consulta de leitura filtra; confira se o projeto usa extensão do client para isso.
-- Erros conhecidos: `P2002` (único violado) → 409; `P2025` (registro não encontrado) → 404; mapeados no filtro de exceções.
+- Erros conhecidos: `P2002` (único violado) → 409; `P2025` (registro não encontrado) → 404; mapeados num lugar só (filtro de exceções ou util do service), nunca no repository.
 
 ## Testes
 
-- Unitário: repositório falso, sem banco.
+- Unitário: repository mockado no service, sem banco; builder e mapper sem mock.
 - e2e: banco de teste isolado, `migrate deploy` antes, limpeza entre testes (truncate ou transação revertida).

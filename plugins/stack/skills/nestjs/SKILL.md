@@ -1,12 +1,14 @@
 ---
 name: nestjs
-description: Regras para escrever ou revisar código NestJS — módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, controller, service, DTO, guard, filtro, config ou schema Prisma num projeto Nest. NÃO use para Next.js (use stack:nextjs) nem para gerar a estrutura de um módulo novo (use stack:scaffold).
-argument-hint: "[tópico, ex.: dto | errors | config | prisma | tests]"
+description: Regras para escrever ou revisar código NestJS — arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, controller, service, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs) nem para gerar a estrutura de um módulo novo (use stack:scaffold).
+argument-hint: "[tópico, ex.: architecture | dto | errors | config | prisma | tests]"
 ---
 
 # NestJS
 
 Regras do projeto (`AGENTS.md`, `.harness/review.md`) e o módulo de referência (`stack.reference` no `.harness/config.json`) vencem as gerais abaixo. Confira a API na versão instalada (`node -p "require('@nestjs/core/package.json').version"`; doc via Context7) antes de usar algo novo.
+
+**Arquitetura de acesso a dados:** o padrão do harness está em [references/architecture.md](references/architecture.md): só o repository injeta `PrismaService`; `select` e builder ficam em `repositories/`; mapper em `mappers/`, no service. Leia antes de criar ou alterar repository, select, builder, mapper ou service que toca banco. Divergência só com ADR do projeto.
 
 A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestjs-skills`) complementa esta com regras detalhadas de arquitetura, segurança e performance. Use as duas; em conflito, vale o projeto.
 
@@ -20,21 +22,21 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 ## 2. Injeção de dependência
 
 - Dependência pelo **construtor**, `private readonly`. Nada de `new Service()` dentro de outro service.
-- Dependa de interface/token quando houver mais de uma implementação ou para isolar infra (repositório, gateway externo): `{ provide: USER_REPOSITORY, useClass: PrismaUserRepository }` + `@Inject(USER_REPOSITORY)`.
-- Controller fino: recebe, valida (DTO), chama um service e devolve. Regra de negócio no service.
+- Repository: a **classe concreta** em `providers` (a interface `IXRepository` documenta o contrato; o teste mocka a classe). Token (`{ provide: X_REPOSITORY, useClass: … }` + `@Inject`) só quando houver mais de uma implementação real, como gateway externo com fake. Detalhes em [references/architecture.md](references/architecture.md).
+- Controller fino: recebe, valida (DTO), chama um service e devolve. Regra de negócio no service; acesso ao banco no repository.
 
 ## 3. DTO e validação
 
 - `ValidationPipe` global com `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`.
 - Todo corpo, query e param tem DTO com `class-validator` e, quando preciso, `class-transformer` (`@Type(() => Number)` em query).
-- DTO de resposta separado da entidade do banco: nunca devolva o model Prisma cru (vaza campo interno, senha, `deletedAt`). Use um mapper.
+- DTO de resposta separado da entidade do banco: nunca devolva o model Prisma cru (vaza campo interno, senha, `deletedAt`). Use um mapper: função pura em `mappers/`, chamada pelo service. O repository não devolve DTO.
 - `PartialType`/`PickType`/`OmitType` do `@nestjs/swagger` (não do `@nestjs/mapped-types`) para manter o Swagger correto.
 - Paginação com limite máximo validado.
 
 ## 4. Erros
 
 - O domínio lança **exceções de domínio** (`UserNotFoundError`, `EmailAlreadyUsedError`), sem conhecer HTTP.
-- **Um** filtro de exceção (`@Catch()`) mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404).
+- **Um** lugar mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404): o filtro de exceção (`@Catch()`) ou um util chamado pelo service, conforme o `AGENTS.md`. O repository não traduz erro.
 - Resposta de erro sem stack nem mensagem interna; detalhe vai para o log com contexto (o valor recebido e o formato esperado).
 - Nada de `try/catch` que engole erro e devolve `null`.
 
@@ -52,7 +54,7 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 - **`migrate dev`** só em desenvolvimento (cria migration e pode resetar o banco local). **`migrate deploy`** em CI, staging e produção.
 - Nunca `migrate reset` nem `db push --accept-data-loss` em banco compartilhado.
 - Migration revisada antes do PR: o SQL gerado é o que vai rodar.
-- Consultas com `select`/`include` explícitos; transação (`$transaction`) para escrita em mais de uma tabela.
+- Consultas com `select` explícito, em constantes de `<entidade>.select.ts`; transação via `runInTransaction` do repository para escrita em mais de uma tabela, com `tx` repassado (ver [references/architecture.md](references/architecture.md) §5–6).
 
 ## 7. Segurança
 
@@ -63,7 +65,7 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 
 ## 8. Testes
 
-- **Unitário** (`*.spec.ts`) para service e regra de negócio, com repositório/gateway falso injetado pelo `Test.createTestingModule` e `overrideProvider`.
+- **Unitário** (`*.spec.ts`) para service e regra de negócio, com o repository mockado como objeto (`{ findById: vi.fn() } as unknown as XRepository`) ou por `overrideProvider`; nunca imitando o client do Prisma. Builder e mapper com spec sem mock.
 - **e2e** (`test/*.e2e-spec.ts`) com `supertest` sobre o app real e banco de teste isolado (schema ou banco por execução; `migrate deploy` antes).
 - Bug corrigido vem com teste de regressão. Nenhum teste enfraquecido para passar.
 

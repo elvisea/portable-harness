@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.10.0 · stack 0.3.0] — 2026-10-15
+
+### Adicionado
+- `stack:nestjs` → `references/architecture.md`: arquitetura canônica de acesso a dados para NestJS + Prisma. Camadas controller → service → repository → Prisma; só o repository injeta `PrismaService`; layout `repositories/` com `<entidade>.repository.interface.ts` (tipos `Row` via `GetPayload` do select), `<entidade>.repository.ts`, `<entidade>.select.ts` (`as const satisfies Prisma.XSelect`) e `<entidade>-prisma.builder.ts` (funções puras com spec); mapper como função pura em `mappers/`; direção de imports sem ciclo; contrato do repository (sem DTO, sem HTTP, sem tradução de `P20xx`, `null` em não encontrado); tenant no `where` inclusive de `update`/`delete`; `findManyPaginated → { rows, total }`; `runInTransaction` e `tx?: Prisma.TransactionClient`; testes com repository mockado; nível estrito (tipos de domínio na interface) como opção por ADR.
+- `stack/templates/rules`: `nest-repositories.md` e `nest-services.md` (regras por caminho para copiar ao `.claude/rules/`).
+- Perfil `nest`: `agentsNotes` com a seção **Arquitetura (NestJS + Prisma)** no bloco gerenciado do `AGENTS.md` (chega aos projetos existentes pelo `harness sync`).
+- `/flow:review` e `code-reviewer`: checklist de camadas para NestJS + Prisma (Crítico: `PrismaService` fora de `repositories/`, repository sem tenant; Aviso: repository que devolve DTO/HTTP/traduz erro, service que importa select ou builder, `tx` faltando, spec que imita o client do Prisma).
+
+### Mudado
+- `stack:nestjs`: repository registrado pela **classe concreta**; token `Symbol` só com mais de uma implementação real (antes recomendava token). Tradução de erro do Prisma num lugar só (filtro ou util do service), nunca no repository. `references/prisma.md` deixa de tratar o repository como opcional.
+- `stack:scaffold`: layout NestJS de exemplo com `select.ts`, builder e `testing/`; o primeiro módulo de um projeto sem referência segue `references/architecture.md`.
+- `templates/AGENTS.project.md`: seção **Arquitetura** com roteiro (direção das camadas, módulo de referência, infra que fala com o banco, ADRs).
+
 ## [flow 0.9.0] — 2026-10-10
 
 ### Adicionado

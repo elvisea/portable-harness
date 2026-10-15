@@ -2,11 +2,13 @@
 
 Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: o padrão concreto de cada repo vem do próprio repo (módulo de referência, `AGENTS.md`, `.harness/review.md`).
 
+Para NestJS + Prisma, a arquitetura de acesso a dados é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → Prisma, com `select`, builder e mapper). O projeto diverge só com ADR.
+
 | Item              | Tipo     | Quando usar                                                                       |
 | ----------------- | -------- | --------------------------------------------------------------------------------- |
 | `stack:scaffold`  | skill    | criar módulo/feature nova replicando o módulo de referência do projeto            |
 | `stack:nextjs`    | skill    | escrever ou revisar páginas, layouts, Server Actions, cache, metadata, Docker     |
-| `stack:nestjs`    | skill    | escrever ou revisar módulos, DTOs, erros, config, Prisma, testes, Swagger         |
+| `stack:nestjs`    | skill    | escrever ou revisar módulos, camadas (repository, select, builder, mapper), DTOs, erros, config, Prisma, testes, Swagger |
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
 | `typescript`      | LSP      | erros de tipo logo após cada edição, definição e referências em `.ts/.tsx/.js`    |
 

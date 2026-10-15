@@ -62,6 +62,15 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - DTO com class-validator;
   - exceções de domínio mapeadas para HTTP num só lugar;
   - nada de `process.env` fora da config.
+- **NestJS + Prisma, camadas** (padrão em `stack:nestjs` → `references/architecture.md`; ADR do projeto pode mudar; módulo ainda não migrado, numa migração declarada em ADR, não é achado):
+  - **Crítico:** service, guard, checker, listener ou job injetando `PrismaService` (só `repositories/` e a infra nomeada no `AGENTS.md`);
+  - **Crítico:** em projeto multi-tenant, método de repository sem o tenant no `where`, inclusive em `update` e `delete`;
+  - **Aviso:** repository que devolve DTO, lança exceção HTTP ou traduz erro `P20xx`;
+  - **Aviso:** service ou mapper que importa `*.select.ts`, builder ou monta `Prisma.XWhereInput`;
+  - **Aviso:** ciclo de import entre select, interface, builder e repository; builder que importa de `services/`;
+  - **Aviso:** método chamado dentro de transação sem `tx`, ou `tx` acrescentado onde nada roda em transação;
+  - **Aviso:** spec que imita o client do Prisma em vez de mockar o repository; builder ou mapper novo sem spec.
+  - Conferência rápida: `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;
