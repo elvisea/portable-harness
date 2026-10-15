@@ -2,7 +2,7 @@
 
 Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: o padrão concreto de cada repo vem do próprio repo (módulo de referência, `AGENTS.md`, `.harness/review.md`).
 
-Para NestJS + Prisma, a arquitetura de acesso a dados é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → Prisma, com `select`, builder e mapper). O projeto diverge só com ADR.
+Para NestJS, com qualquer ORM, a arquitetura de acesso a dados é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → ORM, com `select`, builder e mapper; Prisma detalhado e equivalentes no Drizzle). O projeto diverge só com ADR.
 
 | Item              | Tipo     | Quando usar                                                                       |
 | ----------------- | -------- | --------------------------------------------------------------------------------- |

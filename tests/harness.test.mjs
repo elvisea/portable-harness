@@ -174,9 +174,9 @@ test("init: perfil nest semeia a nota de arquitetura no bloco, sem duplicar no s
   assert.equal(harness(d, "init", "--profile", "nest", "--yes").status, 0);
   assert.equal(harness(d, "sync", "--yes").status, 0);
   const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
-  assert.equal(agents.match(/### Arquitetura \(NestJS \+ Prisma\)/g).length, 1);
+  assert.equal(agents.match(/### Arquitetura \(NestJS\)/g).length, 1);
   const block = agents.slice(agents.indexOf("BEGIN:agent-harness"), agents.indexOf("END:agent-harness"));
-  assert.match(block, /Só `repositories\/\*\.repository\.ts` injeta `PrismaService`/);
+  assert.match(block, /Só `repositories\/\*\.repository\.ts` injeta o client do banco/);
   // a nota aponta para a referência canônica do stack; ela precisa existir
   assert.ok(existsSync(resolve(import.meta.dirname, "../plugins/stack/skills/nestjs/references/architecture.md")));
 });

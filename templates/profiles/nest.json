@@ -1,5 +1,5 @@
 {
   "plugins": ["sdd", "stack"],
   "config": { "worktree": { "ports": { "PORT": 3333 } }, "db": { "perWorktree": false, "urlKey": "DATABASE_URL" } },
-  "agentsNotes": "### Arquitetura (NestJS + Prisma)\n\n- Camadas: controller → service → repository → Prisma, conforme a skill `stack:nestjs` → `references/architecture.md`.\n- Só `repositories/*.repository.ts` injeta `PrismaService` (exceção: a infraestrutura nomeada na seção Arquitetura deste arquivo). `select` e builder Prisma ficam em `repositories/`; mapper (função pura, `Row` → DTO de resposta) em `mappers/`.\n- Divergência do padrão só com ADR em `docs/adr/` (`/sdd:adr`)."
+  "agentsNotes": "### Arquitetura (NestJS)\n\n- Camadas: controller → service → repository → ORM, conforme a skill `stack:nestjs` → `references/architecture.md` (Prisma detalhado; equivalentes no Drizzle na §11).\n- Só `repositories/*.repository.ts` injeta o client do banco (`PrismaService`, `@Inject(DB)` do Drizzle); exceção só para a infraestrutura nomeada na seção Arquitetura deste arquivo. `select` e builder ficam em `repositories/`; mapper (função pura, `Row` → DTO de resposta) em `mappers/`.\n- Divergência do padrão só com ADR em `docs/adr/` (`/sdd:adr`)."
 }

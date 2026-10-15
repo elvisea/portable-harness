@@ -5,7 +5,7 @@ paths:
 
 # Repositories NestJS + Prisma
 
-Padrão completo: `stack:nestjs` → `references/architecture.md`. Em conflito, vale o ADR do projeto.
+Padrão completo: `stack:nestjs` → `references/architecture.md` (equivalentes no Drizzle na §11). Em conflito, vale o ADR do projeto.
 
 - Arquivos por entidade: `<entidade>.repository.interface.ts` (`IXRepository` + tipos `Row` via `Prisma.XGetPayload<{ select: typeof X_SELECT }>`, params, data, result), `<entidade>.repository.ts` (`@Injectable() XRepository implements IXRepository`), `<entidade>.select.ts` e, quando o `where`/`data` tem ramificação, `<entidade>-prisma.builder.ts`.
 - `select.ts`: constantes `as const satisfies Prisma.XSelect` (e `orderBy`); não importa nada do módulo.

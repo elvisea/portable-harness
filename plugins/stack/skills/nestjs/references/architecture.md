@@ -1,19 +1,19 @@
-# Arquitetura de módulo NestJS + Prisma
+# Arquitetura de módulo NestJS (camada de dados)
 
-Padrão do harness para acesso a dados. Vale para todo projeto Nest com Prisma, salvo ADR do projeto (`docs/adr/`, via `/sdd:adr`) que registre outra decisão. Onde o projeto já tem módulo de referência (`stack.reference` em `.harness/config.json`), ele mostra a forma concreta; esta página diz as regras.
+Padrão do harness para acesso a dados. As camadas e as regras valem para todo projeto Nest, com qualquer ORM; os exemplos usam Prisma e a §11 traz os equivalentes no Drizzle. Vale salvo ADR do projeto (`docs/adr/`, via `/sdd:adr`) que registre outra decisão. Onde o projeto já tem módulo de referência (`stack.reference` em `.harness/config.json`), ele mostra a forma concreta; esta página diz as regras.
 
 ## 1. Camadas e direção
 
 ```
-controller → service → repository → Prisma
+controller → service → repository → ORM (Prisma, Drizzle…)
                 ↓
              mappers/ (Row → DTO de resposta)
 ```
 
 - **Controller:** recebe, valida pelo DTO, chama um service e devolve o DTO de resposta.
 - **Service:** regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
-- **Repository:** único lugar que fala com o Prisma. Sem regra de negócio, sem HTTP.
-- **Quem injeta `PrismaService`:** só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md`. Guard, checker, listener e job também passam pelo repository.
+- **Repository:** único lugar que fala com o ORM. Sem regra de negócio, sem HTTP.
+- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md`. Guard, checker, listener e job também passam pelo repository.
 
 ## 2. Layout
 
@@ -170,4 +170,22 @@ grep -rlnE "\.select'|-prisma\.builder'" src/modules/*/services src/modules/*/ma
 grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories            # vazio
 ```
 
-Migração de projeto que ainda injeta `PrismaService` nos services: registre a decisão em ADR, migre um módulo de referência primeiro e depois um domínio por PR. Durante a migração, módulo ainda não migrado não é achado de review.
+Com Drizzle, troque `PrismaService` por `@Inject(DB)` no primeiro grep.
+
+Migração de projeto que ainda injeta o client do banco nos services: registre a decisão em ADR, migre um módulo de referência primeiro e depois um domínio por PR. Durante a migração, módulo ainda não migrado não é achado de review.
+
+## 11. Outros ORMs (Drizzle)
+
+As camadas, o contrato (§5), os imports (§3) e os testes (§8) não mudam. Muda a forma:
+
+| Prisma                                   | Drizzle                                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `PrismaService` injetado no repository   | client por token do módulo de banco: `@Inject(DB) private readonly db: Database`                |
+| `<entidade>.select.ts` com `satisfies Prisma.XSelect` | objeto de colunas `as const` (`{ id: orders.id, total: orders.totalCents }`) passado a `db.select(…)` |
+| `Row` via `Prisma.XGetPayload<{ select }>` | `Row` via `InferSelectModel<typeof tabela>` ou o tipo inferido do objeto de colunas            |
+| builder → `Prisma.XWhereInput`           | builder → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)`                          |
+| `$transaction([findMany, count])`        | `Promise.all([select…limit/offset, db.$count(tabela, where)])` ou dentro de `db.transaction`    |
+| `Prisma.TransactionClient`               | um tipo do módulo de banco (ex.: `DbTransaction`), declarado uma vez, nunca por domínio          |
+| `P2002` / `P2025` / `P2003`              | código do Postgres no erro: `23505` (único), `23503` (FK); não encontrado é `null` do select     |
+
+Conversão de tipo do banco (`numeric` como string → `number`) é responsabilidade do repository, na borda; o service já recebe o valor do domínio.

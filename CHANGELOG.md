@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.10.1 · stack 0.3.1] — 2026-10-15
+
+### Corrigido
+- A arquitetura de camadas de dados vale para qualquer ORM, não só Prisma: o perfil `nest` injetava no `AGENTS.md` a regra "só o repository injeta `PrismaService`" também em API com Drizzle. A nota passa a se chamar **Arquitetura (NestJS)** e fala em "client do banco" (`PrismaService`, `@Inject(DB)` do Drizzle).
+- `references/architecture.md` ganha a §11 com os equivalentes no Drizzle (token do client, objeto de colunas como select, `InferSelectModel`, builder com `SQL`, paginação com `$count`, tipo de transação do módulo de banco, códigos `23505`/`23503`). `/flow:review`, `code-reviewer` e `nest-services.md` falam em client do ORM.
+
 ## [flow 0.10.0 · stack 0.3.0] — 2026-10-15
 
 ### Adicionado
