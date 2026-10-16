@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.15.1] — 2026-10-16
+
+### Corrigido
+- `wt rm` não se recusa mais a remover um worktree por causa do `.env` que o próprio `wt new` criou num projeto sem `.env` (#35). O `wt new` registra no estado que criou o arquivo e quais chaves gravou. Enquanto o arquivo tiver só essas chaves, o `wt rm` o ignora na checagem de mudanças e o apaga antes do `git worktree remove`. Uma linha a mais (um segredo colado à mão) ou qualquer arquivo versionado alterado continua bloqueando sem `--force`.
+- `wt new` só grava `COMPOSE_PROJECT_NAME` quando o projeto tem `compose.yaml`, `compose.yml`, `docker-compose.yaml` ou `docker-compose.yml`. O `wt rm` reconhece os quatro nomes para o `docker compose down` (antes, só `docker-compose.yml`).
+
 ## [flow 0.15.0] — 2026-10-16
 
 ### Adicionado

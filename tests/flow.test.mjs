@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/fo
 import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
-import { portOffset, slugify, upsertEnv, readEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { isWtOnlyEnv, portOffset, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -360,6 +360,77 @@ test("pm: pnpm/yarn sem binário caem para corepack", () => {
   const line = ["sh", "-c", "yarn audit --level high || [ $(( $? & 24 )) -eq 0 ]"];
   assert.deepEqual(resolveCmd(line, only("corepack")), ["sh", "-c", "corepack yarn audit --level high || [ $(( $? & 24 )) -eq 0 ]"]);
   assert.deepEqual(resolveCmd(line, only("yarn", "corepack")), line);
+});
+
+test("wt: env só do wt × env com linha da pessoa", () => {
+  const own = "\n# agent-harness wt\nPORT=3412\nCOMPOSE_PROJECT_NAME=app_42\n";
+  assert.equal(isWtOnlyEnv(own, ["PORT", "COMPOSE_PROJECT_NAME"]), true);
+  assert.equal(isWtOnlyEnv(own + "API_KEY=segredo\n", ["PORT", "COMPOSE_PROJECT_NAME"]), false);
+  assert.equal(isWtOnlyEnv(own, ["PORT"]), false);
+});
+
+test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade bloqueia", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-e2e-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main });
+  writeFileSync(join(main, "README.md"), "x\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  const wt = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8" });
+  const wtDir = (n) => join(base, `app-${n}`);
+
+  // 1) .env só com as chaves do wt: rm sem --force, e sem COMPOSE_PROJECT_NAME (não há compose).
+  assert.equal(wt("new", "7", "--no-install").status, 0);
+  const env = readFileSync(join(wtDir(7), ".env"), "utf8");
+  assert.match(env, /^PORT=\d+$/m);
+  assert.doesNotMatch(env, /COMPOSE_PROJECT_NAME/);
+  const rm = wt("rm", "7");
+  assert.equal(rm.status, 0, rm.stderr);
+  assert.equal(existsSync(wtDir(7)), false);
+
+  // 2) A pessoa acrescentou uma linha no .env: o rm bloqueia.
+  assert.equal(wt("new", "8", "--no-install").status, 0);
+  writeFileSync(join(wtDir(8), ".env"), readFileSync(join(wtDir(8), ".env"), "utf8") + "API_KEY=segredo\n");
+  const blocked = wt("rm", "8");
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /mudanças não commitadas:\n\?\? \.env/);
+
+  // 3) Arquivo de código alterado continua bloqueando, mesmo com o .env do wt.
+  assert.equal(wt("new", "9", "--no-install").status, 0);
+  writeFileSync(join(wtDir(9), "README.md"), "mudou\n");
+  const code = wt("rm", "9");
+  assert.notEqual(code.status, 0);
+  assert.match(code.stderr, / M README\.md/);
+  assert.doesNotMatch(code.stderr, /\.env/);
+
+  // 4) Estado de um wt antigo (sem envCreatedByWt): o .env não é tratado como do wt e bloqueia.
+  assert.equal(wt("new", "11", "--no-install").status, 0);
+  const state = join(main, ".git/worktrees/app-11/harness-wt.json");
+  const st = JSON.parse(readFileSync(state, "utf8"));
+  delete st.envCreatedByWt;
+  delete st.envKeys;
+  writeFileSync(state, JSON.stringify(st));
+  assert.notEqual(wt("rm", "11").status, 0);
+
+  // 5) .env que veio pelo .worktreeinclude (ignorado no git): não é do wt, fica intacto no principal.
+  writeFileSync(join(main, ".gitignore"), ".env\n");
+  writeFileSync(join(main, ".worktreeinclude"), ".env\n");
+  git("add", "."); git("commit", "-q", "-m", "env"); git("push", "-q", "origin", "main");
+  writeFileSync(join(main, ".env"), "API_KEY=segredo\n");
+  assert.equal(wt("new", "12", "--no-install").status, 0);
+  assert.match(readFileSync(join(wtDir(12), ".env"), "utf8"), /API_KEY=segredo[\s\S]*PORT=/);
+  assert.equal(JSON.parse(readFileSync(join(main, ".git/worktrees/app-12/harness-wt.json"), "utf8")).envCreatedByWt, false);
+  assert.equal(wt("rm", "12").status, 0);
+  assert.equal(readFileSync(join(main, ".env"), "utf8"), "API_KEY=segredo\n");
+
+  // Com compose no projeto, o COMPOSE_PROJECT_NAME volta.
+  writeFileSync(join(main, "compose.yaml"), "services: {}\n");
+  git("add", "."); git("commit", "-q", "-m", "compose"); git("push", "-q", "origin", "main");
+  assert.equal(wt("new", "10", "--no-install").status, 0);
+  assert.match(readFileSync(join(wtDir(10), ".env"), "utf8"), /^COMPOSE_PROJECT_NAME=app_10$/m);
+  assert.equal(wt("rm", "10").status, 0);
 });
 
 test("wt: mesmo nome de branch em repos diferentes não colide na porta", () => {

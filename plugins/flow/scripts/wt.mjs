@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
-import { cpSync, existsSync, globSync, mkdirSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude,
-  slugify, upsertEnv, withDbName, writeState,
+  allocatePort, hasCompose, isWtOnlyEnv, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude, slugify, upsertEnv, withDbName, writeState,
 } from "./lib/wt.mjs";
 
 const HELP = `wt — git worktrees para trabalho em paralelo
@@ -105,7 +104,8 @@ async function cmdNew() {
     values[key] = port;
     state.ports[key] = port;
   }
-  if (cfg.worktree.composeProject) {
+  // COMPOSE_PROJECT_NAME só serve com docker compose.
+  if (cfg.worktree.composeProject && (hasCompose(pkgDir) || hasCompose(path))) {
     state.composeProject = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
     values.COMPOSE_PROJECT_NAME = state.composeProject;
   }
@@ -127,7 +127,12 @@ async function cmdNew() {
     state.db = { name: db, urlKey: cfg.db.urlKey, createdByWt: true };
   }
 
-  if (Object.keys(values).length) upsertEnv(envFile, values);
+  if (Object.keys(values).length) {
+    // Criado aqui (não veio pelo .worktreeinclude): o `wt rm` pode apagá-lo enquanto só tiver estas chaves.
+    state.envCreatedByWt = !existsSync(envFile);
+    state.envKeys = Object.keys(values);
+    upsertEnv(envFile, values);
+  }
   writeState(path, state);
 
   if (!a["no-install"] && ctx.pm.name) {
@@ -169,7 +174,20 @@ function cmdRm() {
   if (resolve(w.path) === resolve(ctx.root)) fail(`rode a partir de outra pasta (ex.: cd ${ctx.mainRoot})`);
   if (w.locked && !a.force) fail(`${w.path} está travado (${w.locked}); provavelmente uma sessão do Claude Code está usando. Espere ela terminar.`);
 
-  const dirty = run("git", ["status", "--porcelain"], { cwd: w.path }).stdout.trim();
+  const s = readState(w.path);
+  const ownEnv = s?.envCreatedByWt && s.envFile ? join(w.path, s.envFile) : null;
+  const ownEnvOnly = ownEnv && existsSync(ownEnv) && isWtOnlyEnv(readFileSync(ownEnv, "utf8"), s.envKeys ?? []);
+  // O .env que o próprio `wt new` criou não conta como mudança (nem bloqueia o `git worktree remove`).
+  // -z e --untracked-files=all: um caminho cru por arquivo (sem aspas e sem colapsar a pasta nova).
+  const entries = run("git", ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd: w.path }).stdout.split("\0");
+  const changes = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (!entries[i]) continue;
+    const [xy, file] = [entries[i].slice(0, 2), entries[i].slice(3)];
+    if (/[RC]/.test(xy)) i++; // rename/cópia: o próximo item é o caminho antigo
+    if (!(ownEnvOnly && xy === "??" && file === s.envFile)) changes.push(`${xy} ${file}`);
+  }
+  const dirty = changes.join("\n");
   if (dirty && !a.force) fail(`${w.path} tem mudanças não commitadas:\n${dirty}\nCommit/descarte antes, ou --force com OK do usuário`);
 
   const procs = processesIn(w.path);
@@ -182,8 +200,7 @@ function cmdRm() {
     }
   }
 
-  const s = readState(w.path);
-  if (s?.composeProject && existsSync(join(w.path, "docker-compose.yml"))) {
+  if (s?.composeProject && hasCompose(w.path)) {
     run("docker", ["compose", "-p", s.composeProject, "down"], { cwd: w.path });
   }
   if (s?.db?.createdByWt && !a["keep-db"]) {
@@ -198,6 +215,8 @@ function cmdRm() {
     }
   }
 
+  // Antes do remove, que recusaria o arquivo não versionado. Se o remove falhar, só se perdeu o que o wt gerou.
+  if (ownEnvOnly) unlinkSync(ownEnv);
   const r = git(["worktree", "remove", ...(a.force ? ["--force"] : []), w.path]);
   if (r.code !== 0) fail(r.stderr.trim());
   let branchMsg = "";

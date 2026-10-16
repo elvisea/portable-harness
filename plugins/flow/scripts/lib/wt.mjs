@@ -65,6 +65,21 @@ export function upsertEnv(file, values, marker = "agent-harness wt") {
   writeFileSync(file, lines.join("\n").replace(/\n*$/, "\n"));
 }
 
+/**
+ * Env que só o `wt` escreveu: cada linha é vazia, o marcador ou uma das chaves que ele gravou. Com
+ * qualquer outra linha (um segredo colado à mão), o arquivo é da pessoa e o `wt rm` não o apaga.
+ */
+export function isWtOnlyEnv(content, keys, marker = "agent-harness wt") {
+  const own = new Set(keys);
+  return content.split("\n").every((line) => {
+    const t = line.trim();
+    return !t || t === `# ${marker}` || own.has(t.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1]);
+  });
+}
+
+export const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+export const hasCompose = (dir) => COMPOSE_FILES.some((f) => existsSync(join(dir, f)));
+
 /** Troca o nome do banco numa URL postgres://.../<db>?... */
 export function withDbName(url, db) {
   const u = new URL(url);

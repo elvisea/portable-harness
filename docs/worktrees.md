@@ -43,9 +43,9 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 | `.env` não versionado | copia o que está listado no `.worktreeinclude`, a mesma lista que o Claude Code usa |
 | `node_modules` | `pm install` (frozen) no worktree. O symlink só com `worktree.deps: "symlink"`, porque o Turbopack quebra com `node_modules` fora da raiz (`Symlink [project]/node_modules is invalid, it points out of the filesystem root`) |
 | Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
-| Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>` |
+| Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>`, só quando o projeto tem `compose.yaml`/`docker-compose.yml` |
 | Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
-| Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou |
+| Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou, inclusive o `.env` que ele gerou num projeto sem `.env`, enquanto o arquivo tiver só as chaves dele (uma linha a mais, como um segredo colado, bloqueia o `rm`) |
 
 ### Configuração (`.harness/config.json`)
 
