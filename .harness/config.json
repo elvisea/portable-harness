@@ -7,7 +7,7 @@
   "hooks": {
     "stopGates": false
   },
-  "profile": "infra",
+  "profile": ".harness/profile.json",
   "gates": {
     "steps": [
       "test",

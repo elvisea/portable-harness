@@ -10,7 +10,6 @@
   },
   "enabledPlugins": {
     "flow@agent-harness": true,
-    "infra@agent-harness": true,
     "sdd@agent-harness": true
   },
   "worktree": {
