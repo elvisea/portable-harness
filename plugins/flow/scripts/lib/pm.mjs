@@ -21,6 +21,14 @@ export function readPackageJson(dir) {
   }
 }
 
+// peerDependencies não são instaladas na raiz e bundleDependencies só valem junto com dependencies.
+const DEP_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
+const hasInstallables = (pkg) => {
+  const ws = pkg.workspaces;
+  const workspaces = Array.isArray(ws) ? ws.length : (ws?.packages?.length ?? 0);
+  return workspaces > 0 || DEP_FIELDS.some((f) => Object.keys(pkg[f] ?? {}).length);
+};
+
 /**
  * Detecta o gerenciador. Ordem: override da config → campo packageManager → lockfile.
  * Devolve { name, version, source, warnings }.
@@ -49,7 +57,8 @@ export function detectPm(dir, override) {
   } else if (pkg) {
     name = "npm";
     source = "padrão (sem lockfile)";
-    warnings.push("sem lockfile: rode o install para gerar um e versione-o");
+    // Sem nada para instalar (ex.: CLI só com a biblioteca padrão), não há lockfile a versionar.
+    if (hasInstallables(pkg)) warnings.push("sem lockfile: rode o install para gerar um e versione-o");
   } else {
     return { name: null, version: null, source: "sem package.json", warnings };
   }

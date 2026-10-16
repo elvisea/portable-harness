@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.13.2] — 2026-10-16
+
+### Corrigido
+- `detectPm` só avisa "sem lockfile" quando o `package.json` tem algo para instalar (`dependencies`, `devDependencies`, `optionalDependencies` ou `workspaces`). Um projeto sem dependências não tem lockfile a versionar e deixa de receber o aviso no `harness doctor`, no início da sessão e no `pm` (#20).
+
 ## [flow 0.13.1] — 2026-10-16
 
 ### Corrigido

@@ -37,6 +37,18 @@ test("pm: packageManager vence o lockfile e avisa divergência", () => {
   assert.match(w.warnings.join(), /lockfile é de npm/);
 });
 
+test("pm: sem lockfile só avisa quando há o que instalar", () => {
+  const quiet = [{ scripts: { test: "node --test" } }, { dependencies: null, devDependencies: {} }, { peerDependencies: { a: "1" } }, { workspaces: [] }, { workspaces: { packages: [] } }];
+  for (const extra of quiet) {
+    const r = detectPm(dir({ "package.json": pkg(extra) }));
+    assert.deepEqual([r.name, r.warnings], ["npm", []], JSON.stringify(extra));
+  }
+  assert.deepEqual(detectPm(dir({ "package.json": pkg({ packageManager: "pnpm@10.2.0", dependencies: { a: "1" } }) })).warnings, []);
+  for (const extra of [{ dependencies: { a: "1" } }, { devDependencies: { a: "1" } }, { optionalDependencies: { a: "1" } }, { workspaces: ["apps/*"] }, { workspaces: { packages: ["apps/*"] } }]) {
+    assert.match(detectPm(dir({ "package.json": pkg(extra) })).warnings.join(), /sem lockfile/, JSON.stringify(extra));
+  }
+});
+
 test("pm: dois lockfiles geram aviso", () => {
   const r = detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "", "package-lock.json": "" }));
   assert.equal(r.name, "pnpm");
