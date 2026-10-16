@@ -6,7 +6,7 @@
 
 ## Contexto
 
-O harness nasceu da fusão de kits por projeto (`aerobi-smoke-test`, `merge-aerobi` e outros; a tabela de renomeações está em `docs/naming.md`, já com nomes genéricos). Esses kits duplicavam o mesmo fluxo com nomes, boards, branches e portas fixos no texto. O marketplace aponta para `main` e é consumido por projetos de mais de uma organização.
+O harness nasceu da fusão de kits por projeto (`aerobi-smoke-test`, `merge-aerobi` e outros; a tabela de renomeações está em `docs/naming.md`, já com nomes genéricos). Esses kits duplicavam o mesmo fluxo com nomes, boards, branches e portas fixos no texto. O marketplace aponta para `main` e, na época, era consumido por projetos de mais de uma organização. Desde 2026-10-16 só os projetos pessoais o consomem: a outra organização mantém um harness próprio (issue #1). A decisão continua valendo, porque o núcleo segue servindo projetos de stacks e configurações diferentes.
 
 ## Opções consideradas
 
