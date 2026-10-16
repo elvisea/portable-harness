@@ -10,7 +10,8 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
 
   forge info                                   forge, repo canônico, branch padrão, usuário
   forge issue create --title T [--body B | --body-file F|-] [--assignee U]
-  forge issue view N | forge issue close N [--comment C]
+  forge issue view N                           título, estado, autor, labels, corpo e comentários
+  forge issue close N [--comment C]
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
@@ -66,7 +67,7 @@ async function main() {
       return print(json ? r : `#${r.number} ${r.url}`, json);
     }
     case "issue view":
-      return print(f.issueView(rest[0] ?? fail("número da issue", 2)), true);
+      return print(f.issueView(rest[0] ?? fail("número da issue", 2), { comments: true }), true);
     case "issue close":
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment });
       return print(`#${rest[0]} fechada`);

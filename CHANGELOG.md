@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.14.1] — 2026-10-16
+
+### Corrigido
+- `forge issue view N` devolve também `author`, `labels`, `body` e `comments` (autor, data e corpo de cada um), não só número, título e estado (#23). O modo issue do `sdd:spec` lê os critérios de aceite do corpo por esse comando e recebia só o título. O `forge pr refs` continua com uma chamada por issue (sem comentários).
+
 ## [flow 0.14.0 · qa 0.1.8] — 2026-10-16
 
 ### Adicionado

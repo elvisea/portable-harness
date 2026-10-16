@@ -39,9 +39,30 @@ export function githubDriver(ctx) {
       return { number: Number(url.split("/").pop()), url };
     },
 
-    issueView(n) {
+    /** Issue com corpo, labels e autor; `comments` busca também os comentários (uma chamada a mais). */
+    issueView(n, { comments = false } = {}) {
       const d = ghJson(["api", `repos/${ctx.repo}/issues/${n}`]);
-      return { number: d.number, title: d.title, state: d.state, isPr: Boolean(d.pull_request), url: d.html_url };
+      const issue = {
+        number: d.number,
+        title: d.title,
+        state: d.state,
+        isPr: Boolean(d.pull_request),
+        url: d.html_url,
+        author: d.user?.login ?? null,
+        labels: (d.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)),
+        body: d.body ?? "",
+      };
+      if (comments) {
+        // Página a página: o --paginate do gh concatena os arrays ("[..][..]") e o --slurp não existe no gh 2.45.
+        const list = [];
+        for (let page = 1; ; page++) {
+          const chunk = ghJson(["api", `repos/${ctx.repo}/issues/${n}/comments?per_page=100&page=${page}`]) ?? [];
+          list.push(...chunk);
+          if (chunk.length < 100) break;
+        }
+        issue.comments = list.map((c) => ({ author: c.user?.login ?? null, createdAt: c.created_at, body: c.body ?? "" }));
+      }
+      return issue;
     },
 
     issueClose(n, { comment } = {}) {

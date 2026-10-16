@@ -22,6 +22,32 @@ const dir = (files) => {
 };
 const pkg = (extra = {}) => JSON.stringify({ name: "x", ...extra });
 
+test("forge issue view: corpo, labels, autor e comentários paginados", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-view-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  // gh falso: cada rota da API é um arquivo JSON (nome = rota com / ? & = trocados por _); rota sem arquivo falha.
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  const route = (r, data) => writeFileSync(join(bin, r.replace(/[/?&=]/g, "_") + ".json"), JSON.stringify(data));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nf="${bin}/$(printf '%s' "$2" | tr '/?&=' '____').json"\n[ -f "$f" ] && exec cat "$f"\necho "rota inesperada: $*" >&2; exit 1\n`, { mode: 0o755 });
+  const comment = (i) => ({ user: { login: "bia" }, created_at: "2026-10-16T00:00:00Z", body: `c${i} it's` });
+  route("repos/acme/app/issues/7", { number: 7, title: "T", state: "open", html_url: "u", user: { login: "ana" }, labels: [{ name: "bug" }, "raw"], body: "## Aceite\n- it's" });
+  route("repos/acme/app/issues/7/comments?per_page=100&page=1", Array.from({ length: 100 }, (_, i) => comment(i)));
+  route("repos/acme/app/issues/7/comments?per_page=100&page=2", [comment(100)]);
+  route("repos/acme/app/issues/8", { number: 8, title: "Sem corpo", state: "closed", html_url: "u8", user: null, labels: [], body: null });
+  route("repos/acme/app/issues/8/comments?per_page=100&page=1", []);
+  const view = (n) => {
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), "issue", "view", n], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const v = view("7");
+  assert.deepEqual([v.author, v.labels, v.body], ["ana", ["bug", "raw"], "## Aceite\n- it's"]);
+  assert.equal(v.comments.length, 101);
+  assert.deepEqual(v.comments[100], { author: "bia", createdAt: "2026-10-16T00:00:00Z", body: "c100 it's" });
+  assert.deepEqual(view("8"), { number: 8, title: "Sem corpo", state: "closed", isPr: false, url: "u8", author: null, labels: [], body: "", comments: [] });
+});
+
 test("pm: detecta pelo lockfile", () => {
   assert.equal(detectPm(dir({ "package.json": pkg(), "bun.lock": "" })).name, "bun");
   assert.equal(detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "" })).name, "pnpm");
