@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { loadContext } from "./lib/config.mjs";
 import { resolveGates, selectGates } from "./lib/gates.mjs";
-import { resolveCmd } from "./lib/pm.mjs";
+import { cmdLine, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
 
 const HELP = `gates — checagens determinísticas antes de declarar trabalho pronto
@@ -44,7 +44,7 @@ const results = [];
 let failed = false;
 for (const g of gates) {
   const t0 = Date.now();
-  const cmd = g.steps ? ["sh", "-c", g.steps.map((x) => resolveCmd(x).join(" ")).join(" && ")] : resolveCmd(g.cmd);
+  const cmd = g.steps ? ["sh", "-c", g.steps.map((x) => cmdLine(resolveCmd(x))).join(" && ")] : resolveCmd(g.cmd);
   if (!a.json) process.stderr.write(`→ ${g.name}: ${cmd.join(" ")}\n`);
   const r = spawnSync(cmd[0], cmd.slice(1), {
     cwd: ctx.pkgDir,

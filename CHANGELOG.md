@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.14.2] — 2026-10-16
+
+### Corrigido
+- **Audit do yarn 1** só falha com vulnerabilidade alta ou crítica (#24). O `--level` do `yarn audit` só filtra a tabela; a saída é a máscara de todas as severidades, então qualquer info ou low derrubava o CI. O comando vira `yarn audit … || [ $(( $? & 24 )) -eq 0 ]`, no `pm audit` (via `sh -c`) e no `run:` do CI gerado. O `resolveCmd` aplica o `corepack` também dentro da linha de shell, e o `pm cmd` a mostra sem o `sh -c`.
+- **Audit do yarn ≥ 2** cobre as dependências transitivas e todos os workspaces (#25): `yarn npm audit --all --recursive`. Antes, só as diretas do workspace atual. O audit do yarn ≥ 2 fica mais rigoroso.
+
 ## [flow 0.14.1] — 2026-10-16
 
 ### Corrigido

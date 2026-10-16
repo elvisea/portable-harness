@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
-import { auditCmd, execCmd, hasScript, installCmd, resolveCmd, runCmd } from "./lib/pm.mjs";
+import { auditCmd, cmdLine, execCmd, hasScript, installCmd, resolveCmd, runCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `pm — gerenciador de pacotes agnóstico
@@ -55,7 +55,7 @@ switch (verb) {
     process.exit(hasScript(ctx.pkgDir, rest[0]) ? 0 : 1);
   case "cmd": {
     const [v, ...args] = rest;
-    print(resolveCmd(build(v, args)).join(" "));
+    print(cmdLine(resolveCmd(build(v, args))));
     break;
   }
   default: {

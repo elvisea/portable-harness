@@ -3,7 +3,7 @@
 import { cpSync, existsSync, globSync, mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
-import { execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
+import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
   allocatePort, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude,
@@ -140,8 +140,8 @@ async function cmdNew() {
   }
   if (state.db && existsSync(join(pkgDir, "prisma"))) {
     const env = { [cfg.db.urlKey]: values[cfg.db.urlKey] };
-    sh(resolveCmd(execCmd(ctx.pm, "prisma", ["generate"])).join(" "), pkgDir, env);
-    sh(resolveCmd(execCmd(ctx.pm, "prisma", ["migrate", "deploy"])).join(" "), pkgDir, env);
+    sh(cmdLine(resolveCmd(execCmd(ctx.pm, "prisma", ["generate"]))), pkgDir, env);
+    sh(cmdLine(resolveCmd(execCmd(ctx.pm, "prisma", ["migrate", "deploy"]))), pkgDir, env);
   }
 
   print({ path, branch, from, copied, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);

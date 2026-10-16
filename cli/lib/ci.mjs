@@ -1,6 +1,6 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
 // Sem `ci` na config: um job `Gates`. Com `ci`: estágios security → quality → test (docs/getting-started.md).
-import { auditCmd, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 import { uses } from "./actions.mjs";
 
 const PATHS_IGNORE = "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.harness/**', 'AGENTS.md', 'CLAUDE.md']";
@@ -153,7 +153,7 @@ function gatesJob(o) {
       ...checkout(),
       ...setupSteps(o),
       ...install(o),
-      `      - name: Audit\n        run: ${auditCmd(o.pm).join(" ")}`,
+      `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
       ...o.gates.map(gateStep),
     ],
   });
@@ -180,7 +180,7 @@ function stages(o) {
         ...checkout(),
         ...setupSteps(o),
         ...install(o),
-        security ? gateStep(security) : `      - name: Audit\n        run: ${auditCmd(o.pm).join(" ")}`,
+        security ? gateStep(security) : `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
         ...(ci.trivy ? trivySteps() : []),
       ],
     }),

@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { auditCmd, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
@@ -75,6 +75,16 @@ test("pm: sem lockfile só avisa quando há o que instalar", () => {
   }
 });
 
+test("pm: audit do yarn 1 só falha com alta ou crítica (máscara 8|16 da saída)", () => {
+  const bin = mkdtempSync(join(tmpdir(), "yarn1-"));
+  writeFileSync(join(bin, "yarn"), '#!/bin/sh\nexit "$YARN_EXIT"\n', { mode: 0o755 });
+  const [sh, c, line] = auditCmd({ name: "yarn", version: "1.22.22" });
+  const status = (code) => spawnSync(sh, [c, line], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, YARN_EXIT: String(code) } }).status;
+  // 1 info, 2 low, 4 moderate, 8 high, 16 critical
+  for (const ok of [0, 1, 2, 4, 7]) assert.equal(status(ok), 0, `saída ${ok} devia passar`);
+  for (const bad of [8, 16, 12, 31]) assert.notEqual(status(bad), 0, `saída ${bad} devia falhar`);
+});
+
 test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   // npm: sempre presente junto do Node (pnpm fora do PATH vira `corepack pnpm`).
   const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
@@ -82,6 +92,11 @@ test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   const pmCli = (...args) => execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" }).trim();
   assert.equal(pmCli("cmd", "audit"), "npm audit --audit-level=high --omit=dev");
   assert.equal(pmCli("cmd", "audit", "--all"), "npm audit --audit-level=high");
+  // yarn 1: a linha de shell aparece sem o `sh -c` (com corepack se o yarn não estiver no PATH).
+  const y = dir({ "package.json": pkg({ packageManager: "yarn@1.22.22" }), "yarn.lock": "" });
+  execFileSync("git", ["init", "-q"], { cwd: y });
+  const out = execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "audit"], { cwd: y, encoding: "utf8" }).trim();
+  assert.match(out, /^(corepack )?yarn audit --level high --groups dependencies \|\| \[ \$\(\( \$\? & 24 \)\) -eq 0 \]$/);
 });
 
 test("pm: dois lockfiles geram aviso", () => {
@@ -106,8 +121,9 @@ test("pm: comandos por gerenciador", () => {
   assert.deepEqual(execCmd({ name: "bun" }, "prisma", ["generate"]), ["bunx", "--bun", "prisma", "generate"]);
   assert.deepEqual(auditCmd({ name: "pnpm" }), ["pnpm", "audit", "--audit-level", "high", "--prod"]);
   assert.deepEqual(auditCmd({ name: "npm" }), ["npm", "audit", "--audit-level=high", "--omit=dev"]);
-  assert.deepEqual(auditCmd({ name: "yarn", version: "1.22.22" }), ["yarn", "audit", "--level", "high", "--groups", "dependencies"]);
-  assert.deepEqual(auditCmd({ name: "yarn", version: "4.1.0" }), ["yarn", "npm", "audit", "--severity", "high", "--environment", "production"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "1.22.22" }), ["sh", "-c", "yarn audit --level high --groups dependencies || [ $(( $? & 24 )) -eq 0 ]"]);
+  assert.equal(cmdLine(auditCmd({ name: "yarn", version: "1.22.22" }, { prod: false })), "yarn audit --level high || [ $(( $? & 24 )) -eq 0 ]");
+  assert.deepEqual(auditCmd({ name: "yarn", version: "4.1.0" }), ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", "--environment", "production"]);
   assert.deepEqual(auditCmd({ name: "bun" }), ["bun", "audit", "--audit-level=high"]);
   assert.deepEqual(auditCmd({ name: "pnpm" }, { prod: false }), ["pnpm", "audit", "--audit-level", "high"]);
 });
@@ -259,6 +275,9 @@ test("pm: pnpm/yarn sem binário caem para corepack", () => {
   assert.deepEqual(resolveCmd(["pnpm", "install"], only("pnpm", "corepack")), ["pnpm", "install"]);
   assert.deepEqual(resolveCmd(["yarn", "run", "x"], only()), ["yarn", "run", "x"]);
   assert.deepEqual(resolveCmd(["npm", "ci"], only("corepack")), ["npm", "ci"]);
+  const line = ["sh", "-c", "yarn audit --level high || [ $(( $? & 24 )) -eq 0 ]"];
+  assert.deepEqual(resolveCmd(line, only("corepack")), ["sh", "-c", "corepack yarn audit --level high || [ $(( $? & 24 )) -eq 0 ]"]);
+  assert.deepEqual(resolveCmd(line, only("yarn", "corepack")), line);
 });
 
 test("wt: mesmo nome de branch em repos diferentes não colide na porta", () => {

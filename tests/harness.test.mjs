@@ -110,6 +110,14 @@ test("ci: workflow por gerenciador", () => {
   assert.match(bun, /oven-sh\/setup-bun@[0-9a-f]{40} # v\d/);
   assert.match(bun, /group: ci-\$\{\{ github\.ref \}\}/);
   assert.match(bun, /branches: \[main\]/);
+  // audit do yarn: a linha de shell do yarn 1 vai crua para o run: (sem "sh -c"); o berry cobre transitivas.
+  const br = { integration: null, production: "main" };
+  for (const ci of [undefined, {}]) {
+    const y1 = renderCi({ pm: { name: "yarn", version: "1.22.22" }, gates, branches: br, ci });
+    assert.match(y1, /run: yarn audit --level high --groups dependencies \|\| \[ \$\(\( \$\? & 24 \)\) -eq 0 \]\n/);
+    assert.doesNotMatch(y1, /sh -c/);
+  }
+  assert.match(renderCi({ pm: { name: "yarn", version: "4.1.0" }, gates, branches: br }), /run: yarn npm audit --all --recursive --severity high --environment production\n/);
 });
 
 test("ci: runner self-hosted opcional via vars.CI_RUNNER", () => {

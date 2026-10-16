@@ -130,9 +130,10 @@ export function auditCmd(pm, { prod = true } = {}) {
     case "pnpm":
       return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : [])];
     case "yarn":
-      return yarnBerry(pm.version)
-        ? ["yarn", "npm", "audit", "--severity", "high", ...(prod ? ["--environment", "production"] : [])]
-        : ["yarn", "audit", "--level", "high", ...(prod ? ["--groups", "dependencies"] : [])];
+      // berry: sem --all --recursive, só as dependências diretas do workspace atual.
+      if (yarnBerry(pm.version)) return ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", ...(prod ? ["--environment", "production"] : [])];
+      // yarn 1: --level só filtra a tabela; a saída é a máscara de todas as severidades (8 alta, 16 crítica).
+      return ["sh", "-c", `yarn audit --level high${prod ? " --groups dependencies" : ""} || [ $(( $? & 24 )) -eq 0 ]`];
     case "bun":
       return ["bun", "audit", "--audit-level=high"];
   }
@@ -148,10 +149,16 @@ export function hasScript(dir, script) {
  * (que respeita a versão do campo packageManager). Aplicar só na hora de executar.
  */
 export function resolveCmd(cmd, hasBin = defaultHasBin) {
-  const [bin] = cmd;
-  if ((bin === "pnpm" || bin === "yarn") && !hasBin(bin) && hasBin("corepack")) return ["corepack", ...cmd];
-  return cmd;
+  const viaCorepack = (bin) => (bin === "pnpm" || bin === "yarn") && !hasBin(bin) && hasBin("corepack");
+  // Linha de shell (audit do yarn 1): premissa de que ela começa pelo binário do gerenciador.
+  if (isShell(cmd)) return viaCorepack(cmd[2].split(" ")[0]) ? ["sh", "-c", `corepack ${cmd[2]}`] : cmd;
+  return viaCorepack(cmd[0]) ? ["corepack", ...cmd] : cmd;
 }
+
+const isShell = (cmd) => cmd[0] === "sh" && cmd[1] === "-c";
+
+/** Linha para exibir ou pôr no `run:` do CI: `sh -c "<linha>"` vira a própria linha. */
+export const cmdLine = (cmd) => (isShell(cmd) ? cmd[2] : cmd.join(" "));
 
 function defaultHasBin(bin) {
   return (process.env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, bin)));
