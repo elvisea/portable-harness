@@ -14,10 +14,31 @@ export function contextStatus(state) {
   return { SUCCESS: "success", PENDING: "pending", EXPECTED: "pending" }[state] ?? "failure";
 }
 
+// Erro de rede ou do lado do GitHub: vale tentar de novo. Autenticação, 404 e validação, não.
+const TRANSIENT = /i\/o timeout|timed? ?out|connection (reset|refused)|ECONNRESET|ETIMEDOUT|unexpected EOF|TLS handshake|no such host|could not resolve host|temporary failure in name resolution|network is unreachable|context deadline exceeded|error connecting to|HTTP 5\d\d|secondary rate limit|was submitted too quickly/i;
+
+export const isTransient = (message) => TRANSIENT.test(message);
+
+/** Esperas entre tentativas, em segundos (FORGE_RETRY_DELAYS="5,15,45"; "0,0" nos testes). */
+const retryDelays = () => (process.env.FORGE_RETRY_DELAYS ?? "5,15,45").split(",").map(Number).filter((n) => n >= 0);
+
+const sleepSync = (s) => s > 0 && Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
+
 export function githubDriver(ctx) {
   const R = ["--repo", ctx.repo];
   const gh = (args, opts) => must("gh", args, { cwd: ctx.root, ...opts });
-  const ghJson = (args) => JSON.parse(gh(args) || "null");
+  // Só leituras passam por aqui: repetir uma escrita (pr create, merge) poderia duplicar o efeito.
+  // A classificação olha só o stderr do gh: os argumentos (branch "fix/timeout-x") não contam.
+  const ghRead = (args) => {
+    for (const delay of [...retryDelays(), null]) {
+      const r = run("gh", args, { cwd: ctx.root });
+      if (r.code === 0) return JSON.parse(r.stdout.trim() || "null");
+      const err = r.stderr.trim() || r.stdout.trim();
+      if (delay === null || !isTransient(err)) throw new Error(`gh ${args.join(" ")} falhou (exit ${r.code}): ${err}`);
+      process.stderr.write(`aviso: gh falhou por rede; nova tentativa em ${delay} s (${err.split("\n")[0].slice(0, 160)})\n`);
+      sleepSync(delay);
+    }
+  };
 
   return {
     name: "github",
@@ -28,7 +49,7 @@ export function githubDriver(ctx) {
     },
 
     repoInfo() {
-      const d = ghJson(["repo", "view", ctx.repo, "--json", "nameWithOwner,defaultBranchRef,url"]);
+      const d = ghRead(["repo", "view", ctx.repo, "--json", "nameWithOwner,defaultBranchRef,url"]);
       return { fullName: d.nameWithOwner, defaultBranch: d.defaultBranchRef?.name, url: d.url };
     },
 
@@ -41,7 +62,7 @@ export function githubDriver(ctx) {
 
     /** Issue com corpo, labels e autor; `comments` busca também os comentários (uma chamada a mais). */
     issueView(n, { comments = false } = {}) {
-      const d = ghJson(["api", `repos/${ctx.repo}/issues/${n}`]);
+      const d = ghRead(["api", `repos/${ctx.repo}/issues/${n}`]);
       const issue = {
         number: d.number,
         title: d.title,
@@ -56,7 +77,7 @@ export function githubDriver(ctx) {
         // Página a página: o --paginate do gh concatena os arrays ("[..][..]") e o --slurp não existe no gh 2.45.
         const list = [];
         for (let page = 1; ; page++) {
-          const chunk = ghJson(["api", `repos/${ctx.repo}/issues/${n}/comments?per_page=100&page=${page}`]) ?? [];
+          const chunk = ghRead(["api", `repos/${ctx.repo}/issues/${n}/comments?per_page=100&page=${page}`]) ?? [];
           list.push(...chunk);
           if (chunk.length < 100) break;
         }
@@ -65,8 +86,18 @@ export function githubDriver(ctx) {
       return issue;
     },
 
-    issueClose(n, { comment } = {}) {
-      const args = ["issue", "close", String(n), ...R, "--reason", "completed"];
+    issueList({ state = "open", label, assignee, limit = 50 } = {}) {
+      const args = ["issue", "list", ...R, "--state", state, "--limit", String(limit), "--json", "number,title,state,labels,author,url"];
+      if (label) args.push("--label", label);
+      if (assignee) args.push("--assignee", assignee);
+      return ghRead(args).map((i) => ({ number: i.number, title: i.title, state: i.state.toLowerCase(), labels: (i.labels ?? []).map((l) => l.name), author: i.author?.login ?? null, url: i.url }));
+    },
+
+    /** reason: completed (padrão) | not-planned. */
+    issueClose(n, { comment, reason = "completed" } = {}) {
+      const REASONS = { completed: "completed", "not-planned": "not planned" };
+      if (!REASONS[reason]) throw new Error(`--reason inválido: ${reason} (use completed ou not-planned)`);
+      const args = ["issue", "close", String(n), ...R, "--reason", REASONS[reason]];
       if (comment) args.push("--comment", comment);
       gh(args);
     },
@@ -80,7 +111,7 @@ export function githubDriver(ctx) {
     },
 
     prView(ref) {
-      const d = ghJson([
+      const d = ghRead([
         "pr", "view", String(ref), ...R, "--json",
         "number,url,state,headRefName,baseRefName,headRefOid,mergeable,title,body,isDraft,mergeCommit",
       ]);
@@ -100,7 +131,7 @@ export function githubDriver(ctx) {
     },
 
     prFind(branch) {
-      const list = ghJson(["pr", "list", ...R, "--head", branch, "--state", "open", "--json", "number"]);
+      const list = ghRead(["pr", "list", ...R, "--head", branch, "--state", "open", "--json", "number"]);
       return list.length ? this.prView(list[0].number) : null;
     },
 
@@ -108,7 +139,7 @@ export function githubDriver(ctx) {
       const args = ["pr", "list", ...R, "--state", state, "--limit", String(limit), "--json", "number,title,headRefName,baseRefName,author,url,isDraft"];
       if (author) args.push("--author", author);
       if (base) args.push("--base", base);
-      return ghJson(args).map((p) => ({ number: p.number, title: p.title, head: p.headRefName, base: p.baseRefName, author: p.author?.login, url: p.url, draft: p.isDraft }));
+      return ghRead(args).map((p) => ({ number: p.number, title: p.title, head: p.headRefName, base: p.baseRefName, author: p.author?.login, url: p.url, draft: p.isDraft }));
     },
 
     prClose(n, { comment } = {}) {
@@ -135,7 +166,7 @@ export function githubDriver(ctx) {
     /** Checks do PR, normalizados: { name, status, url, runId }. */
     ciStatus(n) {
       // statusCheckRollup existe desde gh 2.0; `gh pr checks --json` só nas versões novas.
-      const d = ghJson(["pr", "view", String(n), ...R, "--json", "statusCheckRollup"]);
+      const d = ghRead(["pr", "view", String(n), ...R, "--json", "statusCheckRollup"]);
       return (d.statusCheckRollup ?? []).map((c) => {
         const url = c.detailsUrl ?? c.targetUrl ?? null;
         return {

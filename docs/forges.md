@@ -6,7 +6,9 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | --- | --- | --- |
 | Contexto | `forge info` | `gh repo view` (nome canônico: resolve owner renomeado) |
 | Criar issue | `forge issue create --title … --body-file -` | `gh issue create --assignee @me` + board (Projects) se configurado |
-| Fechar issue | `forge issue close N [--comment]` | `gh issue close --reason completed` |
+| Ver issue | `forge issue view N` | `gh api` da issue e dos comentários (paginados) |
+| Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh issue list --json` |
+| Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh issue close --reason` (padrão `completed`) |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development") |
 | Criar PR | `forge pr create --base … --title … --body-file -` | `gh pr create` + board se configurado |
 | Listar PRs | `forge pr list [--author] [--base] [--state]` | `gh pr list --json` |
@@ -22,6 +24,8 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Board | `forge board add URL` | `gh project item-add` |
 
 Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou) ou 3 (nenhuma CI disparada).
+
+Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `merge`, `close`) **não** se repetem, para não duplicar o efeito.
 
 ## Autenticação
 

@@ -48,6 +48,88 @@ test("forge issue view: corpo, labels, autor e comentários paginados", () => {
   assert.deepEqual(view("8"), { number: 8, title: "Sem corpo", state: "closed", isPr: false, url: "u8", author: null, labels: [], body: "", comments: [] });
 });
 
+// gh falso com script: grava os argumentos de cada chamada em calls.log e, enquanto houver
+// falhas programadas em fails, sai com o erro dado; depois responde o JSON de reply.json.
+function fakeGh(stderrOnFail = "dial tcp 140.82.112.3:443: i/o timeout") {
+  const bin = mkdtempSync(join(tmpdir(), "forge-gh-"));
+  writeFileSync(join(bin, "fails"), "0");
+  writeFileSync(join(bin, "reply.json"), "[]");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${bin}/calls.log"
+n=$(cat "${bin}/fails")
+if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${bin}/fails"; echo '${stderrOnFail}' >&2; exit 1; fi
+cat "${bin}/reply.json"
+`, { mode: 0o755 });
+  const d = mkdtempSync(join(tmpdir(), "forge-repo-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "0,0,0" } });
+  const calls = () => readFileSync(join(bin, "calls.log"), "utf8").trim().split("\n");
+  return { bin, dir: d, forge, calls, fail: (n) => writeFileSync(join(bin, "fails"), String(n)), reply: (o) => writeFileSync(join(bin, "reply.json"), JSON.stringify(o)) };
+}
+
+test("forge ci wait: erro de rede do gh tenta de novo e termina com o estado da CI", () => {
+  const g = fakeGh();
+  g.reply({ statusCheckRollup: [{ __typename: "CheckRun", name: "test", workflowName: "CI", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://github.com/acme/app/actions/runs/9/job/1" }] });
+  g.fail(2);
+  const r = g.forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /CI: success/);
+  assert.equal(r.stderr.match(/nova tentativa/g).length, 2);
+  assert.equal(g.calls().length, 3);
+  // Rede fora por mais tempo que as tentativas: falha com a mensagem original.
+  g.fail(9);
+  const down = g.forge("ci", "status", "5");
+  assert.equal(down.status, 1);
+  assert.match(down.stderr, /i\/o timeout/);
+});
+
+test("forge: erro que não é de rede (autenticação, 404) falha sem tentar de novo", () => {
+  const g = fakeGh("HTTP 401: Bad credentials (https://api.github.com/graphql)");
+  g.fail(1);
+  const r = g.forge("ci", "status", "5");
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.stderr, /nova tentativa/);
+  assert.equal(g.calls().length, 1);
+  // "timeout" no argumento (branch) não faz um 401 parecer erro de rede.
+  g.fail(1);
+  execFileSync("git", ["checkout", "-q", "-b", "fix/timeout-x"], { cwd: g.dir });
+  const pr = g.forge("pr", "view");
+  assert.notEqual(pr.status, 0);
+  assert.doesNotMatch(pr.stderr, /nova tentativa/);
+  assert.equal(g.calls().length, 2);
+});
+
+test("forge: escrita não se repete em erro de rede", () => {
+  const g = fakeGh();
+  g.fail(1);
+  const r = g.forge("issue", "close", "3");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /i\/o timeout/);
+  assert.equal(g.calls().length, 1);
+});
+
+test("forge issue list e issue close --reason", () => {
+  const g = fakeGh();
+  g.reply([{ number: 3, title: "Bug", state: "OPEN", labels: [{ name: "bug" }], author: { login: "ana" }, url: "u3" }]);
+  const list = g.forge("issue", "list", "--label", "bug", "--json");
+  assert.equal(list.status, 0, list.stderr);
+  assert.deepEqual(JSON.parse(list.stdout), [{ number: 3, title: "Bug", state: "open", labels: ["bug"], author: "ana", url: "u3" }]);
+  assert.match(g.calls()[0], /^issue list --repo acme\/app --state open --limit 50 --json number,title,state,labels,author,url --label bug$/);
+  assert.equal(g.forge("issue", "list").stdout.trim(), "#3 Bug [bug]");
+  g.reply([]);
+  assert.equal(g.forge("issue", "list").stdout.trim(), "nenhuma issue");
+  g.reply("");
+  assert.match(g.forge("issue", "close", "3", "--reason", "not-planned").stdout, /#3 fechada \(não planejada\)/);
+  assert.match(g.calls().at(-1), /^issue close 3 --repo acme\/app --reason not planned$/);
+  g.forge("issue", "close", "4");
+  assert.match(g.calls().at(-1), /^issue close 4 --repo acme\/app --reason completed$/);
+  assert.equal(g.forge("issue", "list", "--limit", "abc").status, 2);
+  const bad = g.forge("issue", "close", "5", "--reason", "wontfix");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /--reason inválido/);
+});
+
 test("pm: detecta pelo lockfile", () => {
   assert.equal(detectPm(dir({ "package.json": pkg(), "bun.lock": "" })).name, "bun");
   assert.equal(detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "" })).name, "pnpm");

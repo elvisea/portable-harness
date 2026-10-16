@@ -11,7 +11,8 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge info                                   forge, repo canônico, branch padrão, usuário
   forge issue create --title T [--body B | --body-file F|-] [--assignee U]
   forge issue view N                           título, estado, autor, labels, corpo e comentários
-  forge issue close N [--comment C]
+  forge issue list [--state open|closed|all] [--label L] [--assignee U] [--limit 50]
+  forge issue close N [--comment C] [--reason completed|not-planned]
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
@@ -68,9 +69,15 @@ async function main() {
     }
     case "issue view":
       return print(f.issueView(rest[0] ?? fail("número da issue", 2), { comments: true }), true);
+    case "issue list": {
+      const limit = Number(a.limit ?? 50);
+      if (!Number.isInteger(limit) || limit < 1) fail(`--limit inválido: ${a.limit}`, 2);
+      const list = f.issueList({ state: a.state ?? "open", label: a.label, assignee: a.assignee, limit });
+      return print(json ? list : list.map((i) => `#${i.number} ${i.title}${i.labels.length ? ` [${i.labels.join(", ")}]` : ""}`).join("\n") || "nenhuma issue", json);
+    }
     case "issue close":
-      f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment });
-      return print(`#${rest[0]} fechada`);
+      f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });
+      return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);
     case "pr create": {
       if (!a.title || !a.base) fail("--title e --base são obrigatórios", 2);
       const r = f.prCreate({ title: a.title, base: a.base, head: a.head, body: await body(a), draft: Boolean(a.draft), assignee: a.assignee ?? ctx.config.assignee ?? undefined });

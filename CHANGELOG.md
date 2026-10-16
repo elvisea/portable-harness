@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.15.0] — 2026-10-16
+
+### Adicionado
+- `forge issue list [--state open|closed|all] [--label] [--assignee] [--limit]`, no formato do `forge pr list` (#32).
+- `forge issue close N --reason completed|not-planned` (padrão `completed`); antes, toda issue fechava como concluída (#32).
+
+### Corrigido
+- O `forge` tenta de novo as **leituras** quando o `gh` falha por rede ou do lado do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS` (#31). Uma oscilação de rede não derruba mais um `forge ci wait` de vários minutos. Autenticação e 404 falham na hora; escritas (`create`, `merge`, `close`) não se repetem, para não duplicar PR. `docs/forges.md` atualizado.
+
 ## [flow 0.14.3] — 2026-10-16
 
 ### Corrigido
