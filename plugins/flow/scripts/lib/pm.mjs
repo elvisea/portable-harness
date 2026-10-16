@@ -119,15 +119,20 @@ export function execCmd(pm, bin, args = []) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
-/** Comando para auditoria de dependências (alta ou crítica). */
-export function auditCmd(pm) {
+/**
+ * Comando para auditoria de dependências (alta ou crítica). Padrão: só as de produção, que são as que vão
+ * para a imagem; as de dev ficam com o Dependabot. `prod: false` audita tudo. O bun não tem filtro e audita tudo.
+ */
+export function auditCmd(pm, { prod = true } = {}) {
   switch (pm.name) {
     case "npm":
-      return ["npm", "audit", "--audit-level=high"];
+      return ["npm", "audit", "--audit-level=high", ...(prod ? ["--omit=dev"] : [])];
     case "pnpm":
-      return ["pnpm", "audit", "--audit-level", "high"];
+      return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : [])];
     case "yarn":
-      return yarnBerry(pm.version) ? ["yarn", "npm", "audit", "--severity", "high"] : ["yarn", "audit", "--level", "high"];
+      return yarnBerry(pm.version)
+        ? ["yarn", "npm", "audit", "--severity", "high", ...(prod ? ["--environment", "production"] : [])]
+        : ["yarn", "audit", "--level", "high", ...(prod ? ["--groups", "dependencies"] : [])];
     case "bun":
       return ["bun", "audit", "--audit-level=high"];
   }

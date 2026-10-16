@@ -134,6 +134,7 @@ const CI_SERVICES = {
     mailpit: { image: "axllent/mailpit:v1.21", ports: ["1025:1025", "8025:8025"] },
   },
   env: { DATABASE_URL: "postgresql://app:app@localhost:5432/app_test" },
+  qualityEnv: { API_URL: "http://localhost:3333", NEXT_TELEMETRY_DISABLED: 1, SENTRY_TOKEN: "${{ secrets.SENTRY_TOKEN }}" },
   preSteps: ["pm exec prisma validate"],
   test: ["pm run test", "cp .env.test.example .env.test && pm run test:e2e"],
 };
@@ -163,7 +164,7 @@ test("ci: com ci.services, security → quality no runner e test no hospedado co
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" }, nodeVersionFile: ".nvmrc", ci: CI_SERVICES });
   const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
   assert.match(security, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
-  assert.match(security, /run: pnpm audit --audit-level high/);
+  assert.match(security, /run: pnpm audit --audit-level high --prod\n/);
   assert.match(quality, /needs: security\n/);
   assert.match(quality, /runs-on: \$\{\{ vars\.CI_RUNNER/);
   assert.match(quality, /- run: pnpm exec prisma validate\n {6}- name: Lint/);
@@ -197,6 +198,18 @@ test("ci: ci vazio gera estágios sem test; trivy e gate security no estágio se
   assert.doesNotMatch(jobBlock(trivy, "quality"), /security:check/);
   assert.equal(security.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
   assert.match(security, /scanners: vuln,secret/);
+});
+
+test("ci: qualityEnv vai só para o quality e env só para o test", () => {
+  const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: CI_SERVICES });
+  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
+  assert.match(quality, /timeout-minutes: 20\n {4}env:\n {6}API_URL: 'http:\/\/localhost:3333'\n {6}NEXT_TELEMETRY_DISABLED: '1'\n {6}SENTRY_TOKEN: '\$\{\{ secrets\.SENTRY_TOKEN \}\}'\n/);
+  assert.doesNotMatch(quality, /DATABASE_URL/);
+  assert.doesNotMatch(test, /API_URL/);
+  assert.match(test, /^ {4}env:\n {6}DATABASE_URL: /m);
+  assert.doesNotMatch(security, /^ {4}env:/m);
+  // sem qualityEnv, o quality não ganha env:
+  assert.doesNotMatch(jobBlock(renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: {} }), "quality"), /^ {4}env:/m);
 });
 
 test("ci: config inválida falha com mensagem clara; pm run vira o comando do gerenciador", () => {

@@ -74,6 +74,11 @@
           "additionalProperties": { "type": ["string", "number", "boolean"] },
           "description": "Variáveis do job `test` (ex.: DATABASE_URL apontando para localhost)."
         },
+        "qualityEnv": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "description": "Variáveis do job `quality`, onde rodam os gates e o build (ex.: API_URL que o next build valida). Separada da `env` do `test`."
+        },
         "test": {
           "type": "array",
           "items": { "type": "string" },

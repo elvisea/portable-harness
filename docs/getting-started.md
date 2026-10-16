@@ -62,6 +62,9 @@ PR para a integração e a produção, em push na integração (na produção qu
 repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 
 - **Sem a chave `ci`** no `.harness/config.json`: um job `Gates` (install, audit e gates).
+- **Audit padrão** (sem gate `security` no projeto): só as dependências de produção, nível alto ou
+  crítico, porque só elas vão para a imagem; as de dev ficam com o Dependabot (`harness deps`). Para
+  auditar tudo, crie um script `audit:check` ou `security:check`. O bun não tem filtro e audita tudo.
 - **Com a chave `ci`** (até `{}`): três estágios, `security` (install e audit, ou o gate `security`
   do projeto, mais o Trivy opcional) → `quality` (os gates) → `test`. O `test` só existe com
   `ci.services` e fica fixo no `ubuntu-latest`, porque `services:` exige Docker; o gate `test` sai
@@ -79,12 +82,15 @@ repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
     "mailpit": { "image": "axllent/mailpit:v1.21", "ports": ["1025:1025", "8025:8025"] }
   },
   "env": { "DATABASE_URL": "postgresql://app:app_ci@localhost:5432/app_test" },
+  "qualityEnv": { "API_URL": "http://localhost:3333", "NEXT_TELEMETRY_DISABLED": "1" },
   "preSteps": ["pm exec prisma validate"],
   "test": ["pm run test", "cp .env.test.example .env.test && pm run test:e2e"],
   "trivy": false
 }
 ```
 
+`env` vale só no job `test`; `qualityEnv`, só no `quality` (precisa da chave `ci`: o job único `Gates` não lê nenhuma das duas), onde rodam os gates e o build (ex.: a
+`API_URL` que o `next build` valida). Segredo vai como expressão: `"${{ secrets.X }}"`.
 `preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job hospedado (ex.:
 `pm run db:migrate` antes dos testes no Drizzle). Os comandos aceitam `pm run <script>` e
 `pm exec <bin>`, traduzidos para o gerenciador do projeto (o `pm` não existe no runner). Os serviços

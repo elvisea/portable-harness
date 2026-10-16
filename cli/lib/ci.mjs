@@ -105,7 +105,7 @@ const trivySteps = () => [
 /**
  * @param {{ pm: {name, version}, gates: {name, cmd: string[], display?: string}[], branches: {integration, production},
  *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null,
- *   ci?: { services?: object, env?: object, test?: string[], preSteps?: string[], trivy?: boolean } }} o
+ *   ci?: { services?: object, env?: object, qualityEnv?: object, test?: string[], preSteps?: string[], trivy?: boolean } }} o
  */
 export function renderCi(o) {
   const prBranches = [o.branches.integration, o.branches.production].filter(Boolean);
@@ -191,6 +191,7 @@ function stages(o) {
       runsOn: RUNNER,
       timeout: 20,
       workdir: o.workdir,
+      env: ci.qualityEnv,
       steps: [...checkout(), ...setupSteps(o), ...install(o), ...(ci.preSteps ?? []).map((c) => cmdStep(o.pm, c)), ...quality.map(gateStep)],
     }),
   ];

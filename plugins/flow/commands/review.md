@@ -50,7 +50,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - não há solução já existente no projeto;
   - versão estável atual;
   - licença compatível;
-  - `pm audit` sem alta ou crítica;
+  - `pm audit --all` sem alta ou crítica (o `--all` inclui as dependências de dev);
   - lockfile gerado pelo gerenciador do projeto.
 - **Next.js:**
   - conferir a doc da versão instalada (`node_modules/next/dist/docs/`) antes de usar uma API;

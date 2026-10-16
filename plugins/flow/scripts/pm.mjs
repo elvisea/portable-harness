@@ -10,7 +10,7 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm install [--no-frozen] npm ci | pnpm i --frozen-lockfile | yarn --immutable | bun i --frozen-lockfile
   pm run <script> [-- args]
   pm exec <bin> [args]     npx | pnpm exec | yarn exec | bunx
-  pm audit                 auditoria de dependências (alta ou crítica)
+  pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev
   pm has <script>          exit 0 se o script existe no package.json
   pm cmd <install|run|exec|audit> [...]   só imprime o comando, sem executar`;
 
@@ -41,7 +41,7 @@ function build(v, args) {
     case "exec":
       return execCmd(pm, args[0] ?? fail("binário", 2), args.slice(1));
     case "audit":
-      return auditCmd(pm);
+      return auditCmd(pm, { prod: !a.all });
     default:
       fail(`subcomando desconhecido: ${v}\n\n${HELP}`, 2);
   }

@@ -49,6 +49,15 @@ test("pm: sem lockfile só avisa quando há o que instalar", () => {
   }
 });
 
+test("pm cmd audit: produção por padrão, --all inclui dev", () => {
+  // npm: sempre presente junto do Node (pnpm fora do PATH vira `corepack pnpm`).
+  const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const pmCli = (...args) => execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" }).trim();
+  assert.equal(pmCli("cmd", "audit"), "npm audit --audit-level=high --omit=dev");
+  assert.equal(pmCli("cmd", "audit", "--all"), "npm audit --audit-level=high");
+});
+
 test("pm: dois lockfiles geram aviso", () => {
   const r = detectPm(dir({ "package.json": pkg(), "pnpm-lock.yaml": "", "package-lock.json": "" }));
   assert.equal(r.name, "pnpm");
@@ -69,7 +78,12 @@ test("pm: comandos por gerenciador", () => {
   assert.deepEqual(runCmd({ name: "bun" }, "build"), ["bun", "--bun", "run", "build"]);
   assert.deepEqual(execCmd({ name: "npm" }, "tsc", ["--noEmit"]), ["npx", "--no-install", "tsc", "--noEmit"]);
   assert.deepEqual(execCmd({ name: "bun" }, "prisma", ["generate"]), ["bunx", "--bun", "prisma", "generate"]);
-  assert.deepEqual(auditCmd({ name: "pnpm" }), ["pnpm", "audit", "--audit-level", "high"]);
+  assert.deepEqual(auditCmd({ name: "pnpm" }), ["pnpm", "audit", "--audit-level", "high", "--prod"]);
+  assert.deepEqual(auditCmd({ name: "npm" }), ["npm", "audit", "--audit-level=high", "--omit=dev"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "1.22.22" }), ["yarn", "audit", "--level", "high", "--groups", "dependencies"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "4.1.0" }), ["yarn", "npm", "audit", "--severity", "high", "--environment", "production"]);
+  assert.deepEqual(auditCmd({ name: "bun" }), ["bun", "audit", "--audit-level=high"]);
+  assert.deepEqual(auditCmd({ name: "pnpm" }, { prod: false }), ["pnpm", "audit", "--audit-level", "high"]);
 });
 
 test("config: parse de remotes", () => {

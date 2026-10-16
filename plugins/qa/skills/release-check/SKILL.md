@@ -39,7 +39,7 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 
 3. **Gates completos:** `gates` (format, lint, typecheck, test, build e extras do projeto). Anote o total de testes.
 
-4. **Dependências:** `pm audit`. Alta ou crítica é falha, salvo exceção documentada no projeto.
+4. **Dependências:** `pm audit` (dependências de produção, as que vão para a imagem; o mesmo critério do CI). Alta ou crítica é falha, salvo exceção documentada no projeto.
 
 5. **Imagem Docker** (só se houver `Dockerfile`):
 

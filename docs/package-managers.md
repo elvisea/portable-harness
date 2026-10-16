@@ -22,12 +22,13 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 | Rodar script | `npm run s -- args` | `pnpm run s args` | `yarn run s args` | `yarn run s args` | `bun --bun run s args` |
 | Executar binário | `npx --no-install b` | `pnpm exec b` | `yarn run b` | `yarn exec b` | `bunx --bun b` |
 | Binário avulso (sem instalar) | `npx -y b@v` | `pnpm dlx b@v` | `npx -y b@v` | `yarn dlx b@v` | `bunx b@v` |
-| Auditoria | `npm audit --audit-level=high` | `pnpm audit --audit-level high` | `yarn audit --level high` | `yarn npm audit --severity high` | `bun audit --audit-level=high` |
+| Auditoria (produção; `pm audit`) | `npm audit --audit-level=high --omit=dev` | `pnpm audit --audit-level high --prod` | `yarn audit --level high --groups dependencies` | `yarn npm audit --severity high --environment production` | `bun audit --audit-level=high` (sem filtro) |
+| Auditoria completa (`pm audit --all`) | `npm audit --audit-level=high` | `pnpm audit --audit-level high` | `yarn audit --level high` | `yarn npm audit --severity high` | `bun audit --audit-level=high` |
 | Atualizar dentro do range | `npm update` | `pnpm update` | `yarn upgrade` | `yarn up -R` | `bun update` |
 | Ver desatualizados | `npm outdated` | `pnpm outdated` | `yarn outdated` | `yarn upgrade-interactive` | `bun outdated` |
 | Workspaces | `-w <ws>` | `--filter <ws>` | `workspace <ws>` | `workspace <ws>` | `--filter <ws>` |
 
-`pm install`, `pm run`, `pm exec`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. Os outros comandos ficam na tabela para consulta.
+`pm install`, `pm run`, `pm exec`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. O `--omit=dev` do npm exige npm ≥ 7 (o Node 22 traz o 10). Os outros comandos ficam na tabela para consulta.
 
 ## Pegadinhas
 

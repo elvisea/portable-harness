@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.14.0 · qa 0.1.8] — 2026-10-16
+
+### Adicionado
+- `harness ci`: `ci.qualityEnv`, variáveis do job `quality`, onde rodam os gates e o build (#15). Exemplo: a `API_URL` que o `next build` valida ao coletar os dados das páginas, que antes não tinha como entrar no CI gerado. Separada da `ci.env`, que continua valendo só no job `test` (assim a `DATABASE_URL` dos services não vaza para o build). Aceita expressão de segredo (`"${{ secrets.X }}"`). Schema e `docs/getting-started.md` atualizados.
+- `pm audit --all`: audita também as dependências de dev. O checklist do `/flow:review` para dependência nova, a skill `qa:security` e o fim do playbook do `qa:deps-update` passam a usar `pm audit --all`; o `qa:release-check` segue com `pm audit` (produção, o mesmo critério do CI) e diz isso no texto.
+
+### Mudado
+- **Audit padrão só das dependências de produção** (#15), no `harness ci` (job `Gates` e estágio `security`, quando o projeto não tem gate `security`) e no `pm audit`: `npm --omit=dev`, `pnpm --prod`, `yarn` 1 `--groups dependencies`, `yarn` ≥ 2 `--environment production`. Só elas vão para a imagem; as de dev ficam com o Dependabot. Antes, uma vulnerabilidade numa ferramenta de dev travava o CI. Quem quiser o audit completo cria um script `audit:check` ou `security:check`. O `bun audit` não tem filtro e continua auditando tudo.
+
 ## [flow 0.13.2] — 2026-10-16
 
 ### Corrigido

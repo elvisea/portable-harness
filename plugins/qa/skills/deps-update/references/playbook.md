@@ -100,7 +100,7 @@ O `ignore` vale para o ecossistema onde foi escrito. Pacotes que migram juntos (
 2. Separe patch/minor de major.
 3. Patch/minor: uma branch `chore/<nº-issue>` (`/flow:start`), atualize em lote, `pm install --no-frozen` para regenerar o lockfile, `gates`, PR.
 4. Major: uma issue de migração por pacote ou cadeia acoplada ([major-migration.md](major-migration.md)).
-5. `pm audit` no fim.
+5. `pm audit --all` no fim (inclui dev; o CI só barra produção, então alerta alto em dev vira issue, não bloqueio).
 
 ## Depois da triagem
 
