@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elvisea/agent-harness/main/templates/harness/config.schema.json",
+  "branches": {
+    "integration": null,
+    "production": "main"
+  },
+  "hooks": {
+    "stopGates": false
+  },
+  "profile": "infra",
+  "gates": {
+    "steps": [
+      "test",
+      "script:validate"
+    ]
+  }
+}

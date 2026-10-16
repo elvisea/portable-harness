@@ -1,5 +1,5 @@
 // Aprovação de merge pelo chat: o hook lê o transcript da sessão e verifica se a ÚLTIMA mensagem
-// humana autoriza o merge daquele PR. Assim o OK fica só no chat (como nos projetos Aerobi) e o hook
+// humana autoriza o merge daquele PR. Assim o OK fica só no chat e o hook
 // continua garantindo que ele existiu; sem OK, a confirmação do Claude Code aparece como rede.
 import { existsSync, readFileSync } from "node:fs";
 

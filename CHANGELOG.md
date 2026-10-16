@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.13.1] — 2026-10-16
+
+### Corrigido
+- `harness init`/`sync` com `CLAUDE.md` como symlink para o `AGENTS.md`: o init escrevia `@AGENTS.md` através do link, o que apagava o bloco gerenciado recém-gravado e fazia o `AGENTS.md` importar a si mesmo. Agora o symlink entre os dois, em qualquer direção e mesmo com o alvo ainda inexistente, é tratado como equivalente ao `@AGENTS.md` e fica intacto; o `harness doctor` também o aceita. Lógica em `cli/lib/agents-md.mjs`.
+
+### Mudado
+- Comentários de `lib/config.mjs` e `lib/approval.mjs` sem nome de organização.
+
+### Repositório (não muda os plugins)
+- O agent-harness passa a usar o próprio harness: `.harness/config.json` (gates `test` e `validate`), `.harness/review.md` com as regras deste repo, `.claude/settings.json` e o bloco gerenciado no `AGENTS.md`.
+- `tests/repo.test.mjs`: as regras do `AGENTS.md` viram teste (versões iguais no `plugin.json` e no `marketplace.json`, versão no CHANGELOG, só imports `node:*`, núcleo sem nomes de org nem IPs, skills e agents com gatilho e anti-gatilho, orçamento de linhas).
+- `.claude/agents/skill-reviewer.md`: revisor dos prompts (skills, commands, agents) alterados na branch.
+- `docs/adr/`: ADRs 0001 (sem dependências npm), 0002 (núcleo agnóstico e overlays) e 0003 (só GitHub).
+
 ## [flow 0.13.0] — 2026-10-15
 
 ### Adicionado

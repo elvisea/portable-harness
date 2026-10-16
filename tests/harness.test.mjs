@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
@@ -51,6 +51,37 @@ test("init --yes: cria arquivos, preserva o AGENTS.md e é idempotente", () => {
   const again = harness(d, "init", "--yes");
   assert.match(again.stdout, /nada a mudar/);
   assert.equal(readFileSync(join(d, "AGENTS.md"), "utf8").match(/BEGIN:agent-harness/g).length, 1);
+});
+
+test("init: CLAUDE.md symlink para o AGENTS.md fica intacto e o bloco não se perde", () => {
+  const d = repo();
+  symlinkSync("AGENTS.md", join(d, "CLAUDE.md"));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.doesNotMatch(agents, /^@AGENTS\.md/m);
+  assert.match(agents, /BEGIN:agent-harness/);
+  assert.match(harness(d, "init", "--yes").stdout, /nada a mudar/);
+  assert.match(harness(d, "doctor").stdout, /✓ CLAUDE\.md importa @AGENTS\.md/);
+});
+
+test("init: CLAUDE.md symlink para um AGENTS.md ainda inexistente", () => {
+  const d = repo();
+  execFileSync("rm", [join(d, "AGENTS.md")]);
+  symlinkSync("AGENTS.md", join(d, "CLAUDE.md"));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.doesNotMatch(agents, /^@AGENTS\.md/m);
+  assert.match(agents, /BEGIN:agent-harness/);
+});
+
+test("init: AGENTS.md symlink para o CLAUDE.md (link invertido)", () => {
+  const d = repo();
+  execFileSync("mv", [join(d, "AGENTS.md"), join(d, "CLAUDE.md")]);
+  symlinkSync("CLAUDE.md", join(d, "AGENTS.md"));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const claude = readFileSync(join(d, "CLAUDE.md"), "utf8");
+  assert.doesNotMatch(claude, /^@AGENTS\.md/m);
+  assert.match(claude, /BEGIN:agent-harness/);
 });
 
 test("init: preserva settings existentes e perfil infra troca os plugins", () => {

@@ -8,7 +8,8 @@ Este repo é o **harness** que outros projetos consomem: o marketplace de plugin
 - `plugins/<p>/`: `.claude-plugin/plugin.json`, `commands/`, `skills/<s>/SKILL.md`, `agents/`, `hooks/hooks.json`.
 - `plugins/flow/scripts/`: CLIs em Node ≥ 22, ESM, **sem dependências**. As bibliotecas ficam em `lib/`.
 - `cli/harness.mjs`: init, sync, doctor, ci e install-bin. Os templates ficam em `templates/`.
-- `docs/`: documentação para humanos e agentes. `tests/`: `node:test`.
+- `docs/`: documentação para humanos e agentes; decisões em `docs/adr/`. `tests/`: `node:test`; `tests/repo.test.mjs` verifica as regras abaixo.
+- `.harness/`: este repo usa o próprio harness. O checklist de review está em `.harness/review.md`. Prompts alterados (skills, commands, agents) passam pelo agente `skill-reviewer` (`.claude/agents/`).
 
 ## Regras
 
@@ -23,7 +24,34 @@ Este repo é o **harness** que outros projetos consomem: o marketplace de plugin
 ## Antes de declarar pronto
 
 ```bash
-npm test && npm run validate
+gates   # = npm test && npm run validate
 ```
 
+Antes do PR, rode `/flow:review` e, se o diff tocar prompts, o agente `skill-reviewer`. Mudança major ou de arquitetura ganha um ADR (`sdd:adr`).
+
 Para testar um plugin local num projeto sem publicar: `claude --plugin-dir ~/projects/agent-harness/plugins/flow` (repita a flag para cada plugin).
+
+<!-- BEGIN:agent-harness — gerado por `harness sync`; edite em github.com/elvisea/agent-harness (templates/AGENTS.block.md), não aqui -->
+
+## Harness de agentes (agent-harness)
+
+Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`flow, infra`) vêm do marketplace `agent-harness (github.com/elvisea/agent-harness)`, declarado em `.claude/settings.json`. A configuração do projeto fica em `.harness/config.json`.
+
+### Fluxo
+
+`/flow:start` (issue + branch ou worktree) → implementação → `/flow:commit` → `/flow:gates` → `/flow:review` → `/flow:pr` → `pr-watch` (CI) → `/flow:merge`. O fluxo inteiro: `/flow:ship`. Features com critérios de aceite passam antes por `/sdd:spec`. Lote de sub-issues de um épico: `/flow:epic`.
+
+### Regras que valem para qualquer agente (Claude, Cursor, Codex)
+
+- **Pronto = `gates` verde** (security, format, lint, typecheck, test, build — os que o projeto tiver). Rode antes de declarar uma tarefa concluída. Não crie gate substituto, não desligue regra de lint e não pule teste para ficar verde.
+- **Toda mudança parte de uma issue** e de uma branch `{type}/{issue}` a partir de `origin/main`. Nada de commit ou push direto em `main`.
+- **Commits** em Conventional Commits (`tipo(escopo): descrição`), com escopos em `.harness/scopes.md`.
+- **Forge:** GitHub (gh). Use `forge` (issue, pr, ci), nunca `gh`/curl direto: ele aplica o assignee, o board e a normalização de status.
+- **Pacotes:** **npm** (detectado por padrão (sem lockfile)). Use `pm install`, `pm run <script>`, `pm exec <bin>`. Nunca gere lockfile de outro gerenciador.
+- **Paralelo:** um agente por pasta. Trabalho simultâneo vai num worktree irmão (`wt new <issue>` → `../agent-harness-<issue>`), com porta própria.
+- **Segredos:** não leia nem imprima `.env*`. Use `.env.example`. Nada de segredo em código, log, commit ou PR.
+- **Review:** checklist do projeto em `.harness/review.md`, além deste arquivo.
+
+> Sem os plugins (outros agentes ou terminal): os comandos `forge`, `pm`, `gates` e `wt` são instalados com `harness install-bin`. A documentação completa está no repositório do harness (`docs/`).
+
+<!-- END:agent-harness -->

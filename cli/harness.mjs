@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
+import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus } from "./lib/plugins.mjs";
@@ -16,8 +17,6 @@ import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRele
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
-const BEGIN = "<!-- BEGIN:agent-harness";
-const END = "<!-- END:agent-harness -->";
 
 const HELP = `harness — agent-harness no projeto atual
 
@@ -145,14 +144,6 @@ function describeSource(s) {
   return s.url ?? s.path ?? JSON.stringify(s);
 }
 
-function agentsMd(existing, block) {
-  if (!existing) return null;
-  const i = existing.indexOf(BEGIN);
-  const j = existing.indexOf(END);
-  if (i >= 0 && j > i) return existing.slice(0, i) + block.trimEnd() + existing.slice(j + END.length);
-  return existing.trimEnd() + "\n\n" + block;
-}
-
 function mergeSettings(cur, profile) {
   const s = structuredClone(cur ?? {});
   s.$schema ??= "https://json.schemastore.org/claude-code-settings.json";
@@ -224,9 +215,10 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put("AGENTS.md", agentsCur ? agentsMd(agentsCur, block) : fill(T("AGENTS.project.md"), { ...v, block }));
 
   const claudePath = join(ctx.root, "CLAUDE.md");
+  const linked = claudeIsAgents(ctx.root);
   const claudeCur = existsSync(claudePath) ? readFileSync(claudePath, "utf8") : null;
-  if (!claudeCur) plan.put("CLAUDE.md", "@AGENTS.md\n\n<!-- Notas só do Claude Code abaixo. Regras do projeto vão no AGENTS.md. -->\n");
-  else if (!/^@AGENTS\.md\s*$/m.test(claudeCur)) plan.put("CLAUDE.md", `@AGENTS.md\n\n${claudeCur}`);
+  if (!linked && !claudeCur) plan.put("CLAUDE.md", "@AGENTS.md\n\n<!-- Notas só do Claude Code abaixo. Regras do projeto vão no AGENTS.md. -->\n");
+  else if (!linked && !/^@AGENTS\.md\s*$/m.test(claudeCur)) plan.put("CLAUDE.md", `@AGENTS.md\n\n${claudeCur}`);
 
   if (!managedOnly || existsSync(join(ctx.root, ".cursor"))) {
     plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
@@ -408,7 +400,7 @@ function cmdDoctor() {
   const agents = existsSync(join(ctx.root, "AGENTS.md")) ? readFileSync(join(ctx.root, "AGENTS.md"), "utf8") : "";
   ok("AGENTS.md com bloco do harness", agents.includes(BEGIN), agents ? "" : "AGENTS.md ausente");
   const claude = existsSync(join(ctx.root, "CLAUDE.md")) ? readFileSync(join(ctx.root, "CLAUDE.md"), "utf8") : "";
-  ok("CLAUDE.md importa @AGENTS.md", /^@AGENTS\.md\s*$/m.test(claude), "");
+  ok("CLAUDE.md importa @AGENTS.md", claudeIsAgents(ctx.root) || /^@AGENTS\.md\s*$/m.test(claude), "");
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
@@ -476,13 +468,6 @@ function cmdInstallBin() {
     process.stdout.write(`${link} → ${target}\n`);
   }
   if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
-}
-function isSymlink(p) {
-  try {
-    return lstatSync(p).isSymbolicLink();
-  } catch {
-    return false;
-  }
 }
 
 const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "install-bin": cmdInstallBin };

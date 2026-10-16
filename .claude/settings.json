@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "agent-harness": {
+      "source": {
+        "source": "github",
+        "repo": "elvisea/agent-harness"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "flow@agent-harness": true,
+    "infra@agent-harness": true,
+    "sdd@agent-harness": true
+  },
+  "worktree": {
+    "baseRef": "head"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(forge:*)",
+      "Bash(pm:*)",
+      "Bash(gates:*)",
+      "Bash(wt:*)",
+      "Bash(harness doctor:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git commit --no-verify:*)"
+    ]
+  }
+}

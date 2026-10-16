@@ -1,0 +1,3 @@
+# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).
+.env
+.env.local

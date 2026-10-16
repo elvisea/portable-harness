@@ -28,7 +28,7 @@ export const DEFAULTS = {
   },
   db: { perWorktree: false, urlKey: "DATABASE_URL", create: null, drop: null },
   app: { url: null },
-  // all = todo merge pede OK do usuário (padrão, como na Aerobi); release-only = PR para a integração
+  // all = todo merge pede OK do usuário (padrão); release-only = PR para a integração
   // com CI verde é mesclado sem perguntar (só release/hotfix para a produção pedem OK).
   merge: { approval: "all" },
   hooks: { guard: true, stopGates: true, allowEnvRead: false },

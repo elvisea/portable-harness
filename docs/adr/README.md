@@ -1,0 +1,9 @@
+# Decisões de arquitetura (ADRs)
+
+Decisões do próprio agent-harness que valem além de uma mudança. Registre novas com a skill `sdd:adr`. Toda mudança **major** (renomear command, mudar o formato da config) ou de arquitetura ganha um ADR.
+
+| Nº | Decisão | Status |
+| --- | --- | --- |
+| [0001](0001-scripts-sem-dependencias-npm.md) | Escrever os scripts sem dependências npm | aceita |
+| [0002](0002-nucleo-agnostico-e-overlays.md) | Manter o núcleo agnóstico e levar o específico para config e overlays | aceita |
+| [0003](0003-suportar-so-github-como-forge.md) | Suportar só o GitHub como forge | aceita |
