@@ -287,6 +287,7 @@ function cmdRelease() {
     ...rel,
     production,
     build: build ? build.display ?? build.cmd.join(" ") : null,
+    buildEnv: ctx.config.ci?.qualityEnv,
     workdir: relative(ctx.root, ctx.pkgDir) || ".",
     nodeVersionFile: nodeVersionFile(ctx),
     bunVersionFile: bunVersionFile(ctx),

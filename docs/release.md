@@ -61,7 +61,7 @@ Com `release` na config, o bloco do `AGENTS.md` ganha a linha **Release** no pr�
 | preset `conventionalcommits` | o preset padrão (angular) ignora `feat!:` e erra a major |
 | bump do `package.json` (`@semantic-release/npm` com `npmPublish: false`) | a versão do repo acompanha a tag |
 | sem `latest` | nada consome; o homelab fixa a versão exata (ADR-007) |
-| só `build` antes da tag | build quebrado não vira tag sem imagem; os gates já rodaram no PR |
+| só `build` antes da tag | build quebrado não vira tag sem imagem; os gates já rodaram no PR. Recebe o `ci.qualityEnv` (variáveis que o build valida, como a `API_URL` do Next) |
 | semantic-release e plugins via `npx -p …@major` | não arrastam o `npm` e deps vulneráveis para a árvore do CI; majors em `cli/lib/actions.mjs` |
 | actions pinadas por SHA | tabela única em `cli/lib/actions.mjs`, usada também pelo `harness ci` |
 | runner hospedado sempre | o build da imagem precisa de Docker; o runner local não tem |

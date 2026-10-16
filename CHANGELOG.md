@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.14.3] — 2026-10-16
+
+### Corrigido
+- `harness release`: o passo `Build` do `release.yml` (sanidade antes da tag) recebe o `ci.qualityEnv` como `env:` (#27). É o mesmo build do job `quality`: o `next build` que valida a `API_URL` passava no CI e quebrava o release. Sem chave nova, a variável é declarada uma vez só. Schema, `docs/release.md` e `docs/getting-started.md` atualizados.
+
 ## [flow 0.14.2] — 2026-10-16
 
 ### Corrigido

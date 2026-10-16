@@ -77,7 +77,7 @@
         "qualityEnv": {
           "type": "object",
           "additionalProperties": { "type": ["string", "number", "boolean"] },
-          "description": "Variáveis do job `quality`, onde rodam os gates e o build (ex.: API_URL que o next build valida). Separada da `env` do `test`."
+          "description": "Variáveis do job `quality`, onde rodam os gates e o build (ex.: API_URL que o next build valida), e do passo `Build` do `release.yml` (`harness release`). Separada da `env` do `test`."
         },
         "test": {
           "type": "array",

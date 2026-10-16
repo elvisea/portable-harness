@@ -90,7 +90,8 @@ repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 ```
 
 `env` vale só no job `test`; `qualityEnv`, só no `quality` (precisa da chave `ci`: o job único `Gates` não lê nenhuma das duas), onde rodam os gates e o build (ex.: a
-`API_URL` que o `next build` valida). Segredo vai como expressão: `"${{ secrets.X }}"`.
+`API_URL` que o `next build` valida). O passo `Build` do `release.yml` (`harness release`) usa a mesma
+`qualityEnv`, porque é o mesmo build. Segredo vai como expressão: `"${{ secrets.X }}"`.
 `preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job hospedado (ex.:
 `pm run db:migrate` antes dos testes no Drizzle). Os comandos aceitam `pm run <script>` e
 `pm exec <bin>`, traduzidos para o gerenciador do projeto (o `pm` não existe no runner). Os serviços

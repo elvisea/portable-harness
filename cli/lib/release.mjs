@@ -3,6 +3,7 @@
 // vem de .harness/config.json → release; o resto é igual em todos.
 import { installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 import { RELEASE_PACKAGES, uses } from "./actions.mjs";
+import { q } from "./ci.mjs";
 
 /**
  * Normaliza `release` da config. Sem `images`, uma imagem com o nome do repo e Dockerfile na raiz.
@@ -34,10 +35,13 @@ const setupPm = {
   bun: (o) => [`      - uses: ${uses("oven-sh/setup-bun")}`, "        with:", `          bun-version-file: ${o.bunVersionFile ?? "package.json"}`],
 };
 
+/** `env:` de um passo; o Build do release usa o mesmo `ci.qualityEnv` do build do CI. */
+const stepEnv = (env) => (env && Object.keys(env).length ? ["        env:", ...Object.entries(env).map(([k, v]) => `          ${k}: ${q(v)}`)] : []);
+
 /**
  * @param {{
  *   pm: {name, version}, images: object[], deploy: object|null, production: string,
- *   build?: string|null, workdir?: string, nodeVersionFile?: string|null, bunVersionFile?: string|null,
+ *   build?: string|null, buildEnv?: object, workdir?: string, nodeVersionFile?: string|null, bunVersionFile?: string|null,
  * }} o
  */
 export function renderRelease(o) {
@@ -103,7 +107,7 @@ export function renderRelease(o) {
     "      - name: Install",
     `        run: ${installCmd(o.pm).join(" ")}`,
     ...wd,
-    ...(o.build ? ["      # Sanidade antes da tag: build quebrado não vira release sem imagem. Os gates já rodaram no PR.", "      - name: Build", `        run: ${o.build}`, ...wd] : []),
+    ...(o.build ? ["      # Sanidade antes da tag: build quebrado não vira release sem imagem. Os gates já rodaram no PR.", "      - name: Build", `        run: ${o.build}`, ...wd, ...stepEnv(o.buildEnv)] : []),
     "      - name: Semantic Release",
     "        id: semantic",
     "        env:",

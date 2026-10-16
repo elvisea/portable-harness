@@ -6,7 +6,7 @@ import { uses } from "./actions.mjs";
 const PATHS_IGNORE = "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.harness/**', 'AGENTS.md', 'CLAUDE.md']";
 
 /** Escalar YAML entre aspas simples: env e portas nunca viram número, bool ou sexagesimal. */
-const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+export const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
 /**
  * Passos de setup do gerenciador. No self-hosted (CI_RUNNER) o cache do setup-node fica desligado;

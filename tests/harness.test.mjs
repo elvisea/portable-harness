@@ -413,6 +413,10 @@ test("release: semantic-release, imagem no GHCR e deploy no homelab", () => {
   assert.match(yml, /uses: elvisea\/homelab\/\.github\/workflows\/deploy-homelab\.yml@main/);
   assert.match(yml, /services: elvisea-dev=\$\{\{ needs\.release\.outputs\.version \}\}/);
   assert.match(yml, /send_env: true/);
+  // ci.qualityEnv vira o env: do passo Build (o mesmo build do quality); sem ela, o Build fica sem env:.
+  const env = renderRelease({ pm: { name: "bun" }, ...rel, production: "main", build: "bun --bun run build", buildEnv: { API_URL: "http://localhost:3333", NEXT_TELEMETRY_DISABLED: 1, TOKEN: "${{ secrets.TOKEN }}" } });
+  assert.match(env, /- name: Build\n {8}run: bun --bun run build\n {8}env:\n {10}API_URL: 'http:\/\/localhost:3333'\n {10}NEXT_TELEMETRY_DISABLED: '1'\n {10}TOKEN: '\$\{\{ secrets\.TOKEN \}\}'\n {6}- name: Semantic Release/);
+  assert.doesNotMatch(yml, /- name: Build\n {8}run: [^\n]+\n {8}env:/);
 });
 
 test("release: duas imagens, pnpm, sem build e sem deploy; .releaserc.json", () => {
@@ -457,4 +461,10 @@ test("release: comando escreve os arquivos, exige Dockerfile e respeita workflow
   assert.match(readFileSync(join(d, "AGENTS.md"), "utf8"), /\*\*Release:\*\* push na `main`/);
   assert.equal(harness(d, "release", "--force", "--yes").status, 0);
   assert.match(readFileSync(join(d, ".github/workflows/release.yml"), "utf8"), /services: app=\$\{\{ needs\.release\.outputs\.version \}\}/);
+  // Com script build e ci.qualityEnv: o passo Build do release recebe a mesma env do quality.
+  const pkgFile = join(d, "package.json");
+  writeFileSync(pkgFile, JSON.stringify({ ...JSON.parse(readFileSync(pkgFile, "utf8")), scripts: { test: "vitest run", build: "next build" } }));
+  writeFileSync(cfgFile, JSON.stringify({ ...cfg, ci: { qualityEnv: { API_URL: "http://localhost:3333" } } }));
+  assert.equal(harness(d, "release", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".github/workflows/release.yml"), "utf8"), /- name: Build\n {8}run: pnpm run build\n {8}env:\n {10}API_URL: 'http:\/\/localhost:3333'\n/);
 });
