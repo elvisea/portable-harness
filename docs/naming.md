@@ -3,7 +3,7 @@
 ## Commands e skills
 
 - **Inglês, curto, verbo ou substantivo de ação**: `start`, `commit`, `pr-watch`, `release-check`. O conteúdo é em pt-BR.
-- **Namespace = plugin**: `/flow:ship`, `/sdd:spec`, `qa:smoke`. Nada de prefixo de projeto (`aerobi-smoke-test` virou `qa:smoke`). O projeto entra pela config (`.harness/config.json`), não pelo nome.
+- **Namespace = plugin**: `/flow:ship`, `/sdd:spec`, `qa:smoke`. Nada de prefixo de projeto (`<projeto>-smoke-test` virou `qa:smoke`). O projeto entra pela config (`.harness/config.json`), não pelo nome.
 - **Command** = ação que o usuário dispara e que muda estado (branch, commit, PR, merge). **Skill** = capacidade que o modelo pode acionar sozinho quando a descrição bate (pr-watch, smoke, perf).
 - `disable-model-invocation: true` em ações irreversíveis ou caras: `merge`, `sdd:prd`, `sdd:loop`.
 
@@ -22,8 +22,8 @@
 | `dependabot` | `qa:deps-update` | Funciona com qualquer gerenciador e forge, não só Dependabot |
 | `infra-review`, `infra-reviewer` | `/infra:review`, agente `infra-reviewer` | — |
 | `scaffold-module`, `scaffold-feature` | `stack:scaffold` | Um só, lê o módulo de referência da config |
-| `merge-aerobi` (global) | `/flow:merge` + perfil `aerobi` | O específico vira config do overlay |
-| Estratégia de épico (AGENTS.md da aerobi-web) | `/flow:epic` | Serve para qualquer projeto com CI limitada ou runner de pouca capacidade |
+| `merge-<org>` (global) | `/flow:merge` + perfil do overlay | O específico vira config do overlay |
+| Estratégia de épico (no AGENTS.md de um projeto) | `/flow:epic` | Serve para qualquer projeto com CI limitada ou runner de pouca capacidade |
 
 ## Descrições de skill
 

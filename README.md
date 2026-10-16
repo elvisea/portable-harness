@@ -36,7 +36,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 ## Princípios
 
 1. **Pronto = `gates` verde.** "Pronto" tem definição executável, igual na máquina, no hook e na CI.
-2. **Um lugar para cada coisa.** O núcleo fica aqui. O que é do projeto vai em `.harness/` e no `AGENTS.md`. O que é da organização fica num overlay ([docs/overlays-and-mirror.md](docs/overlays-and-mirror.md)).
+2. **Um lugar para cada coisa.** O núcleo fica aqui. O que é do projeto vai em `.harness/` e no `AGENTS.md`. O que é da organização fica num overlay ([docs/overlays.md](docs/overlays.md)).
 3. **Proteção por hook, não só por texto.** Push direto, `--no-verify`, leitura de `.env` e `rm -rf` amplo são bloqueados ([docs/hooks.md](docs/hooks.md)).
 4. **Agnóstico por detecção.** Forge pelo remote, gerenciador pelo lockfile, gates pelos scripts. A config só sobrescreve.
 5. **Paralelo com isolamento.** Um agente por worktree, com porta e banco próprios ([docs/worktrees.md](docs/worktrees.md)).
@@ -52,7 +52,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Release: semantic-release, GHCR e deploy](docs/release.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)
 - [Escrevendo skills](docs/writing-skills.md)
-- [Overlays (Aerobi) e espelho](docs/overlays-and-mirror.md)
+- [Overlays](docs/overlays.md)
 - [Config: JSON Schema](templates/harness/config.schema.json)
 
 ## Desenvolvimento

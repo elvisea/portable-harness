@@ -71,5 +71,5 @@ harness deps --yes      # aplica
 
 - Os `ignore` de um repo (majors em migração) vão em `deps.ignoreMajors`, cada um com motivo e issue. Se o arquivo atual tiver `ignore` que a config não tem, o `harness deps` avisa e **não aplica** sem `--force`.
 - **Renovate** exige o app do Renovate instalado no repo. Sem bot, use o modo manual do `qa:deps-update`.
-- Organização com decisões próprias (ex.: Aerobi): coloque os valores no perfil do overlay (`config.deps`). Tudo o que for texto de política fica em `.harness/deps-policy.md`.
+- Organização com decisões próprias: coloque os valores no perfil do overlay (`config.deps`). Tudo o que for texto de política fica em `.harness/deps-policy.md`.
 

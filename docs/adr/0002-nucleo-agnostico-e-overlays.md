@@ -2,11 +2,11 @@
 
 - **Status:** aceita
 - **Data:** 2026-10-16 (registro retroativo; em vigor desde a 0.1.0, 2026-10-01)
-- **Relacionada a:** [docs/overlays-and-mirror.md](../overlays-and-mirror.md), [docs/naming.md](../naming.md)
+- **Relacionada a:** [docs/overlays.md](../overlays.md), [docs/naming.md](../naming.md)
 
 ## Contexto
 
-O harness nasceu da fusão de kits por projeto (`aerobi-smoke-test`, `merge-aerobi` e outros, listados em `docs/naming.md`). Esses kits duplicavam o mesmo fluxo com nomes, boards, branches e portas fixos no texto. O marketplace aponta para `main` e é consumido por projetos de mais de uma organização.
+O harness nasceu da fusão de kits por projeto (`aerobi-smoke-test`, `merge-aerobi` e outros; a tabela de renomeações está em `docs/naming.md`, já com nomes genéricos). Esses kits duplicavam o mesmo fluxo com nomes, boards, branches e portas fixos no texto. O marketplace aponta para `main` e é consumido por projetos de mais de uma organização.
 
 ## Opções consideradas
 

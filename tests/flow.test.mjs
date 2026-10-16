@@ -129,7 +129,7 @@ test("pm: comandos por gerenciador", () => {
 });
 
 test("config: parse de remotes", () => {
-  assert.deepEqual(parseRemoteUrl("https://github.com/atzaero/aerobi.git"), { host: "github.com", owner: "atzaero", name: "aerobi" });
+  assert.deepEqual(parseRemoteUrl("https://github.com/acme/app.git"), { host: "github.com", owner: "acme", name: "app" });
   assert.deepEqual(parseRemoteUrl("git@github.com:elvisea/elvisea.dev.git"), { host: "github.com", owner: "elvisea", name: "elvisea.dev" });
   assert.deepEqual(parseRemoteUrl("https://git.example.dev/acme/api.git"), { host: "git.example.dev", owner: "acme", name: "api" });
   assert.deepEqual(parseRemoteUrl("ssh://git@git.example.dev:2222/acme/x.git"), { host: "git.example.dev", owner: "acme", name: "x" });
@@ -255,9 +255,9 @@ test("wt: nomes, portas e env", () => {
   upsertEnv(join(d, ".env"), { PORT: 3412, COMPOSE_PROJECT_NAME: "app_42" });
   assert.deepEqual(readEnv(join(d, ".env")), { A: "1", PORT: "3412", COMPOSE_PROJECT_NAME: "app_42" });
   assert.match(readFileSync(join(d, ".env"), "utf8"), /# comentário/);
-  const r = withDbName("postgresql://u:p@localhost:5433/aerobi?schema=public", "aerobi_42");
-  assert.equal(r.old, "aerobi");
-  assert.equal(r.url, "postgresql://u:p@localhost:5433/aerobi_42?schema=public");
+  const r = withDbName("postgresql://u:p@localhost:5433/app?schema=public", "app_42");
+  assert.equal(r.old, "app");
+  assert.equal(r.url, "postgresql://u:p@localhost:5433/app_42?schema=public");
 });
 
 import { closingRefs } from "../plugins/flow/scripts/lib/forge.mjs";

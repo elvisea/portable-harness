@@ -29,5 +29,4 @@ Usado por `/flow:review` e pelo agente `code-reviewer`, junto com o `AGENTS.md` 
 | ---- | ---------- |
 | CLAUDE.md symlink | Neste repo `CLAUDE.md → AGENTS.md`. Escrever no CLAUDE.md sobrescreve o AGENTS.md. |
 | Marketplace local | Não declare o marketplace `agent-harness` como `directory` aqui: o nome é global por usuário e trocaria a fonte de todos os projetos. Teste plugin local com `claude --plugin-dir`. |
-| Espelho | `atzaero/agent-harness` recebe push duplo e não roda CI; o CI só roda em `elvisea/agent-harness`. |
 | Hooks | `guard` roda em `PreToolUse` com timeout de 10 s: nada de rede nem trabalho pesado ali. |

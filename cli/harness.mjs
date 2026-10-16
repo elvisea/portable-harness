@@ -40,7 +40,7 @@ const HELP = `harness — agent-harness no projeto atual
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
 
-Perfis: templates/profiles/<nome>.json no harness, ou um caminho (ex.: ../aerobi-standards/harness-profile.json).`;
+Perfis: templates/profiles/<nome>.json no harness, ou um caminho (ex.: ../acme-standards/harness-profile.json).`;
 
 const a = parseArgs(process.argv.slice(2));
 const [verb] = a._;

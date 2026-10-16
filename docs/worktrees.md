@@ -53,8 +53,8 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 {
   "worktree": { "deps": "install", "envFile": ".env", "ports": { "PORT": 3333 }, "composeProject": true },
   "db": { "perWorktree": true, "urlKey": "DATABASE_URL",
-          "create": "docker exec aerobi-postgres createdb -U aerobi {db}",
-          "drop": "docker exec aerobi-postgres dropdb -U aerobi --if-exists {db}" }
+          "create": "docker exec app-postgres createdb -U app {db}",
+          "drop": "docker exec app-postgres dropdb -U app --if-exists {db}" }
 }
 ```
 
