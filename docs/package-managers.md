@@ -46,7 +46,7 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 
 ## CI
 
-`harness ci` gera o workflow com o setup certo para cada gerenciador: `actions/setup-node` com cache, `pnpm/action-setup`, `corepack enable` (yarn) ou `oven-sh/setup-bun`. Ele usa os mesmos comandos do `gates` local, então "verde local = verde na CI".
+`harness ci` gera o workflow com o setup certo para cada gerenciador: `actions/setup-node` com cache, `pnpm/action-setup`, `corepack enable` (yarn) ou `oven-sh/setup-bun`. Ele usa os mesmos comandos do `gates` local, então "verde local = verde na CI". Com `.harness/config.json → ci`, gera os estágios `security` → `quality` → `test`, com o `test` no hospedado quando há `services` (ver [getting-started.md](getting-started.md#ci-harness-ci)).
 
 ## Bots de dependências
 

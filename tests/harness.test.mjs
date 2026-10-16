@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
-import { renderCi } from "../cli/lib/ci.mjs";
+import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
@@ -90,6 +90,121 @@ test("ci: runner self-hosted opcional via vars.CI_RUNNER", () => {
   assert.doesNotMatch(npm, /runs-on: ubuntu-latest/);
   const bun = renderCi({ pm: { name: "bun" }, gates, branches: { integration: null, production: "main" } });
   assert.match(bun, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+});
+
+const CI_SERVICES = {
+  services: {
+    postgres: {
+      image: "postgres:18",
+      env: { POSTGRES_USER: "app", POSTGRES_DB: "app_test", TZ: "America/Sao_Paulo", PGTZ: "America/Sao_Paulo" },
+      ports: ["5432:5432"],
+      health: "pg_isready -U app -d app_test",
+    },
+    mailpit: { image: "axllent/mailpit:v1.21", ports: ["1025:1025", "8025:8025"] },
+  },
+  env: { DATABASE_URL: "postgresql://app:app@localhost:5432/app_test" },
+  preSteps: ["pm exec prisma validate"],
+  test: ["pm run test", "cp .env.test.example .env.test && pm run test:e2e"],
+};
+const CI_GATES = [
+  { name: "lint", cmd: ["pnpm", "run", "lint"] },
+  { name: "test", cmd: ["pnpm", "run", "test"] },
+  { name: "build", cmd: ["pnpm", "run", "build"] },
+];
+/** Bloco de um job (do `  <id>:` até o próximo job). */
+const jobBlock = (yml, id) => yml.split(/\n(?= {2}\w[\w-]*:\n)/).find((b) => b.startsWith(`  ${id}:\n`)) ?? "";
+
+test("ci: sem a chave ci, job Gates de hoje; push só na integração e workflow_dispatch", () => {
+  const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" } });
+  assert.match(yml, /^ {2}gates:\n {4}name: Gates$/m);
+  assert.doesNotMatch(yml, /^ {2}(security|quality|test):$/m);
+  assert.match(yml, /pull_request:\n {4}branches: \[develop, main\]/);
+  assert.match(yml, /push:\n {4}branches: \[develop\]/);
+  assert.match(yml, /^ {2}workflow_dispatch:$/m);
+  assert.match(yml, /permissions:\n {2}contents: read/);
+  assert.match(yml, /persist-credentials: false/);
+  assert.match(yml, /name: Test\n {8}run: pnpm run test/);
+  const single = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" } });
+  assert.match(single, /push:\n {4}branches: \[main\]/);
+});
+
+test("ci: com ci.services, security → quality no runner e test no hospedado com services", () => {
+  const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" }, nodeVersionFile: ".nvmrc", ci: CI_SERVICES });
+  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
+  assert.match(security, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(security, /run: pnpm audit --audit-level high/);
+  assert.match(quality, /needs: security\n/);
+  assert.match(quality, /runs-on: \$\{\{ vars\.CI_RUNNER/);
+  assert.match(quality, /- run: pnpm exec prisma validate\n {6}- name: Lint/);
+  assert.doesNotMatch(quality, /name: Test/);
+  assert.match(quality, /name: Build/);
+  assert.match(test, /needs: quality\n/);
+  assert.match(test, /runs-on: ubuntu-latest\n/);
+  assert.doesNotMatch(test, /CI_RUNNER/);
+  assert.match(test, /cache: pnpm\n/);
+  assert.match(test, /node-version-file: \.nvmrc/);
+  assert.match(test, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
+  assert.match(test, /PGTZ: 'America\/Sao_Paulo'/);
+  assert.match(test, /ports:\n {10}- '5432:5432'/);
+  assert.match(test, /--health-cmd "pg_isready -U app -d app_test"/);
+  assert.match(test, /mailpit:\n {8}image: axllent\/mailpit:v1\.21/);
+  assert.match(test, /env:\n {6}DATABASE_URL: 'postgresql:\/\/app:app@localhost:5432\/app_test'/);
+  assert.match(test, /- run: pnpm run test\n {6}- run: \|\n {10}cp \.env\.test\.example \.env\.test\n {10}pnpm run test:e2e/);
+  assert.doesNotMatch(yml, /uses: [\w.-]+\/[\w.-]+@v\d/);
+});
+
+test("ci: ci vazio gera estágios sem test; trivy e gate security no estágio security", () => {
+  const gates = [{ name: "security", cmd: ["bun", "--bun", "run", "security:check"] }, ...CI_GATES];
+  const yml = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: {} });
+  assert.equal(jobBlock(yml, "test"), "");
+  assert.match(jobBlock(yml, "quality"), /name: Test\n {8}run: pnpm run test/);
+  assert.doesNotMatch(jobBlock(yml, "security"), /trivy/);
+  const trivy = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: { trivy: true } });
+  const security = jobBlock(trivy, "security");
+  assert.match(security, /name: Security\n {8}run: bun --bun run security:check/);
+  assert.doesNotMatch(security, /name: Audit/);
+  assert.doesNotMatch(jobBlock(trivy, "quality"), /security:check/);
+  assert.equal(security.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
+  assert.match(security, /scanners: vuln,secret/);
+});
+
+test("ci: config inválida falha com mensagem clara; pm run vira o comando do gerenciador", () => {
+  const br = { integration: null, production: "main" };
+  assert.throws(() => renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: br, ci: { test: ["pm run test"] } }), /ci\.test só vale com ci\.services/);
+  assert.throws(() => renderCi({ pm: { name: "pnpm" }, gates: [], branches: br, ci: { services: CI_SERVICES.services } }), /sem comando de teste/);
+  assert.throws(() => renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: br, ci: { services: { db: {} } } }), /ci\.services\.db: falta image/);
+  assert.equal(translate({ name: "bun" }, "pm run db:migrate && pm exec drizzle-kit check"), "bun --bun run db:migrate && bunx --bun drizzle-kit check");
+  assert.equal(translate({ name: "npm" }, "npm test"), "npm test");
+});
+
+test("ci: YAML gerado passa no actionlint (se instalado)", (t) => {
+  if (spawnSync("actionlint", ["-version"]).error) return t.skip("actionlint fora do PATH");
+  const d = mkdtempSync(join(tmpdir(), "harness-actionlint-"));
+  const br = { integration: "develop", production: "main" };
+  const files = {
+    "gates.yml": renderCi({ pm: { name: "npm" }, gates: CI_GATES, branches: br }),
+    "stages.yml": renderCi({ pm: { name: "bun" }, gates: CI_GATES, branches: br, ci: { trivy: true } }),
+    "services.yml": renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: br, workdir: "apps/api", ci: CI_SERVICES }),
+  };
+  for (const [f, c] of Object.entries(files)) writeFileSync(join(d, f), c);
+  const r = spawnSync("actionlint", Object.keys(files), { cwd: d, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("ci: comando com ci.services escreve o ci.yml, é idempotente e respeita workflow à mão", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const cfgFile = join(d, ".harness/config.json");
+  writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), ci: CI_SERVICES }));
+  let r = harness(d, "ci", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  const yml = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(jobBlock(yml, "test"), /services:/);
+  assert.match(harness(d, "ci", "--yes").stdout, /nada a mudar/);
+  writeFileSync(join(d, ".github/workflows/ci.yml"), "name: meu ci\n");
+  r = harness(d, "ci", "--yes");
+  assert.match(r.stdout, /ci\.harness\.yml/);
+  assert.equal(readFileSync(join(d, ".github/workflows/ci.yml"), "utf8"), "name: meu ci\n");
 });
 
 test("ci/deps: remote fora do GitHub falha com mensagem clara", () => {

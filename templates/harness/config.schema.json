@@ -49,6 +49,44 @@
         }
       }
     },
+    "ci": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "CI em estágios gerado por `harness ci`: security → quality (no runner de vars.CI_RUNNER) → test (só com `services`, fixo no ubuntu-latest). Sem a chave, o CI é um job `Gates` só. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
+      "properties": {
+        "services": {
+          "type": "object",
+          "description": "Serviços do job `test` (exigem Docker, por isso o job fica no hospedado). O gate `test` sai do `quality` e roda aqui.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image"],
+            "properties": {
+              "image": { "type": "string", "description": "Imagem com tag fixa (ex.: postgres:18)." },
+              "env": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+              "ports": { "type": "array", "items": { "type": "string" }, "description": "host:container (ex.: 5432:5432)." },
+              "health": { "type": "string", "description": "Comando de health check do container (ex.: pg_isready -U app -d app_test)." }
+            }
+          }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "description": "Variáveis do job `test` (ex.: DATABASE_URL apontando para localhost)."
+        },
+        "test": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Comandos do job `test`, em ordem (ex.: pm run db:migrate, pm run test). Padrão: o gate test. Só vale com `services`."
+        },
+        "preSteps": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Comandos antes dos gates no `quality` (ex.: pm exec prisma validate)."
+        },
+        "trivy": { "type": "boolean", "default": false, "description": "Scan do Trivy (config e fs com vuln,secret; CRITICAL,HIGH) no estágio security." }
+      }
+    },
     "forge": {
       "enum": [
         "github",

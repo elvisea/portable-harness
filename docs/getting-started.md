@@ -46,7 +46,7 @@ cd ~/projects/meu-app
 harness doctor                        # diagnóstico: o que falta
 harness init --profile next           # mostra o plano (perfis: default, next, nest, infra)
 harness init --profile next --yes     # escreve os arquivos
-harness ci --yes                      # opcional: CI com os mesmos gates
+harness ci --yes                      # CI com os mesmos gates (estágios e services via .harness/config.json → ci)
 harness deps --yes                    # opcional: Dependabot (ou Renovate com --bot renovate)
 harness release --yes                 # opcional: release (semantic-release → GHCR → deploy no homelab), ver docs/release.md
 harness plugins --install             # instala no Claude Code os plugins declarados (veja o aviso abaixo)
@@ -54,11 +54,51 @@ git add -A && git commit -m "chore(agents): adota o agent-harness"
 claude                                # reinicie a sessão se ela já estava aberta
 ```
 
-O CI gerado roda em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`: sem configurar nada, usa o
-runner hospedado do GitHub. Para usar um runner self-hosted (repo privado, sem gastar minutos),
-crie a variável de repo com o label dele — `gh variable set CI_RUNNER --body <label>` — e apague-a
-para voltar ao hospedado, sem commit. Nesse modo o cache do `setup-node` fica desligado; job que
-precisa de Docker (`services:`, `docker run`) deve ficar fixo em `ubuntu-latest`.
+### CI (`harness ci`)
+
+O `harness ci` é o caminho padrão para o CI: não escreva o `ci.yml` à mão. Ele roda os mesmos
+gates do `gates` local, com actions pinadas por SHA (tabela em `cli/lib/actions.mjs`). Dispara em
+PR para a integração e a produção, em push na integração (na produção quem roda é o `release.yml`;
+repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
+
+- **Sem a chave `ci`** no `.harness/config.json`: um job `Gates` (install, audit e gates).
+- **Com a chave `ci`** (até `{}`): três estágios, `security` (install e audit, ou o gate `security`
+  do projeto, mais o Trivy opcional) → `quality` (os gates) → `test`. O `test` só existe com
+  `ci.services` e fica fixo no `ubuntu-latest`, porque `services:` exige Docker; o gate `test` sai
+  do `quality` e roda nele.
+
+```json
+"ci": {
+  "services": {
+    "postgres": {
+      "image": "postgres:18",
+      "env": { "POSTGRES_USER": "app", "POSTGRES_PASSWORD": "app_ci", "POSTGRES_DB": "app_test", "TZ": "America/Sao_Paulo", "PGTZ": "America/Sao_Paulo" },
+      "ports": ["5432:5432"],
+      "health": "pg_isready -U app -d app_test"
+    },
+    "mailpit": { "image": "axllent/mailpit:v1.21", "ports": ["1025:1025", "8025:8025"] }
+  },
+  "env": { "DATABASE_URL": "postgresql://app:app_ci@localhost:5432/app_test" },
+  "preSteps": ["pm exec prisma validate"],
+  "test": ["pm run test", "cp .env.test.example .env.test && pm run test:e2e"],
+  "trivy": false
+}
+```
+
+`preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job hospedado (ex.:
+`pm run db:migrate` antes dos testes no Drizzle). Os comandos aceitam `pm run <script>` e
+`pm exec <bin>`, traduzidos para o gerenciador do projeto (o `pm` não existe no runner). Os serviços
+ficam em `localhost`, nas portas publicadas.
+
+**Runner.** `security`, `quality` e o job `Gates` rodam em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`:
+sem configurar nada, usam o runner hospedado do GitHub. Para usar um runner self-hosted (repo privado,
+sem gastar minutos), crie a variável de repo com o label dele, `gh variable set CI_RUNNER --body <label>`,
+e apague-a para voltar ao hospedado, sem commit. Nesse modo o cache do `setup-node` fica desligado.
+No runner self-hosted, o `pnpm/action-setup` pela tag (`@v6`) quebra por falta de `libatomic.so.1`;
+o gerado usa o SHA, que funciona.
+
+Regenerar (`harness ci --yes`) mantém os pins que o Dependabot já subiu e não sobrescreve um `ci.yml`
+escrito à mão: o gerado vai para `ci.harness.yml` para comparar (`--force` sobrescreve).
 
 O release gerado (`harness release`) roda em push na branch de produção: o semantic-release define a
 versão pelos commits, publica a imagem `ghcr.io/<owner>/<imagem>:X.Y.Z` e faz o deploy no homelab.

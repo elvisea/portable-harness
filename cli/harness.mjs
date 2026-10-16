@@ -27,7 +27,8 @@ const HELP = `harness — agent-harness no projeto atual
         .worktreeinclude e .gitignore. Sem --yes, só mostra o plano.
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
-  harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto
+  harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
+                             estágios security → quality → test (test no hospedado com services)
   harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
                              produção, imagem no GHCR por imagem declarada e deploy no homelab;
                              config em .harness/config.json → release (docs/release.md)
@@ -240,6 +241,9 @@ function cmdInit({ managedOnly = false } = {}) {
 /** `.bun-version` ao lado do package.json, se existir (senão o setup-bun lê o packageManager do package.json). */
 const bunVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".bun-version")) ? relative(ctx.root, join(ctx.pkgDir, ".bun-version")) : null);
 
+/** `.nvmrc` ao lado do package.json, se existir (senão os workflows usam Node 22). */
+const nodeVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".nvmrc")) ? relative(ctx.root, join(ctx.pkgDir, ".nvmrc")) : null);
+
 /**
  * Workflow gerado: mantém os pins mais novos do arquivo atual (Dependabot) e atualiza em cima do que o
  * harness gerou antes. Um workflow escrito à mão vai para <nome>.harness.yml para comparar (--force sobrescreve).
@@ -261,7 +265,15 @@ function cmdCi() {
   // Sem o gate `architecture`: ele roda o layers.mjs do harness local, que não existe no runner.
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
-  const yml = renderCi({ pm: ctx.pm, gates, branches: ctx.config.branches, workdir: relative(ctx.root, ctx.pkgDir) || ".", bunVersionFile: bunVersionFile(ctx) });
+  const yml = renderCi({
+    pm: ctx.pm,
+    gates,
+    branches: ctx.config.branches,
+    ci: ctx.config.ci,
+    workdir: relative(ctx.root, ctx.pkgDir) || ".",
+    nodeVersionFile: nodeVersionFile(ctx),
+    bunVersionFile: bunVersionFile(ctx),
+  });
   const plan = new Plan(ctx.root);
   putWorkflow(plan, ctx.root, ciPath(), yml);
   plan.apply(Boolean(a.yes));
@@ -278,14 +290,13 @@ function cmdRelease() {
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   const build = gates.find((g) => g.name === "build");
   const production = ctx.config.branches.production;
-  const nvmrc = join(ctx.pkgDir, ".nvmrc");
   const yml = renderRelease({
     pm: ctx.pm,
     ...rel,
     production,
     build: build ? build.display ?? build.cmd.join(" ") : null,
     workdir: relative(ctx.root, ctx.pkgDir) || ".",
-    nodeVersionFile: existsSync(nvmrc) ? relative(ctx.root, nvmrc) : null,
+    nodeVersionFile: nodeVersionFile(ctx),
     bunVersionFile: bunVersionFile(ctx),
   });
   const plan = new Plan(ctx.root);

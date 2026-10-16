@@ -7,8 +7,11 @@
 export const ACTIONS = {
   "actions/checkout": ["3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"],
   "actions/setup-node": ["949feb2413d6458794dcd2491c4babbbce0c15c1", "v7.1.0"],
+  // Nunca pela tag: `pnpm/action-setup@v6` instala o bootstrap `@pnpm/exe`, que pede `libatomic.so.1`
+  // e quebra no runner self-hosted (imagem actions-runner). Pelo SHA da v6.1.0 funciona.
   "pnpm/action-setup": ["ea17c68df8912ef543352723c149a84f56e3d413", "v6.1.0"],
   "oven-sh/setup-bun": ["0c5077e51419868618aeaa5fe8019c62421857d6", "v2.2.0"],
+  "aquasecurity/trivy-action": ["ed142fd0673e97e23eac54620cfb913e5ce36c25", "v0.36.0"],
   "docker/setup-buildx-action": ["f87e5991a6d7451dcb8d9637bfbc97413f497069", "v4.4.1"],
   "docker/login-action": ["dbcb813823bdd20940b903addbd779551569679f", "v4.6.0"],
   "docker/metadata-action": ["dc802804100637a589fabce1cb79ff13a1411302", "v6.2.0"],

@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.13.0] — 2026-10-15
+
+### Adicionado
+- `harness ci` em estágios, configurado em `.harness/config.json → ci` (#13): `security` (install e audit, ou o gate `security` do projeto) → `quality` (os gates) no runner de `vars.CI_RUNNER`, e `test` fixo no `ubuntu-latest` quando há `ci.services`, porque `services:` exige Docker e o runner self-hosted não tem.
+  - `ci.services`: serviços do job `test` (`image`, `env`, `ports`, `health` → `--health-cmd`). Com eles, o gate `test` sai do `quality` e roda no hospedado.
+  - `ci.env`: variáveis do job `test`. `ci.test`: comandos do job `test` (padrão: o gate `test`). `ci.preSteps`: comandos antes dos gates no `quality` (ex.: `prisma validate`).
+  - `ci.trivy`: scan do Trivy (config e fs com `vuln,secret`, `CRITICAL,HIGH`) no `security`, com `aquasecurity/trivy-action` pinada por SHA.
+  - Comandos da config aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.
+  - Schema: chave `ci`.
+- Sem a chave `ci`, o CI continua um job `Gates` (o nome do check não muda).
+
+### Mudado
+- CI gerado: push só na integração (na produção roda o `release.yml`; repo sem `develop` mantém a produção), mais `workflow_dispatch`, `permissions: contents: read`, `persist-credentials: false` no checkout, `timeout-minutes` e `node-version-file: .nvmrc` quando existe.
+- `cli/lib/actions.mjs`: nota no pin do `pnpm/action-setup` (pela tag, o bootstrap `@pnpm/exe` pede `libatomic.so.1` e quebra no runner self-hosted).
+- Docs: `getting-started.md` põe o `harness ci` como caminho padrão do CI, com exemplo da chave `ci`.
+
 ## [flow 0.12.0 · stack 0.4.0] — 2026-10-15
 
 ### Adicionado
