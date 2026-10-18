@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.1.0] — 2026-10-18
+
+### Adicionado
+- Plugin **opcional** `monorepo`, para projetos com pnpm workspaces + Turborepo (NestJS + Next.js + pacote de contratos). Só recebe quem o declara no `.claude/settings.json`; nenhum plugin existente mudou (ADR 0004).
+- Skills `monorepo:workspace` (estrutura, `workspace:*`, catálogo, tarefas, cache e variáveis de ambiente do Turbo 2), `monorepo:contracts` (Zod compartilhado → `nestjs-zod` no Nest → formulário, Server Action e repository no Next; evolução sem quebrar), `monorepo:scaffold` (contrato → módulo → feature, orquestrando o `stack:scaffold`), `monorepo:biome` (config única, pegadinhas do Nest, fronteiras de camadas, migração do ESLint) e `monorepo:deploy` (imagem e workflow por app, tag imutável, VPS com rollback).
+- CLI `workspace-check` (Node puro, linear no tamanho do grafo; detecta o gerenciador e só exige `workspace:` onde ele existe): erro para pacote interno sem `workspace:`, app como dependência, ciclo, import de workspace não declarado, import relativo entre workspaces e `catalog:` inexistente; aviso para versões divergentes, app sem `private` e pacote sem `exports`. Testes em `tests/monorepo.test.mjs`.
+- Modelos: `templates/biome/biome.json` (fronteiras MVVM do Next e camada de dados do Nest, verificadas), `templates/deploy/deploy.sh` (trava contra deploys simultâneos, escrita atômica do `.env`, `compose up --wait` e volta para a tag anterior sem depender do registry, com testes) e regras por caminho (`contracts`, `nest-dto-zod`, `workspace-manifests`).
+
 ## [flow 0.15.1] — 2026-10-16
 
 ### Corrigido

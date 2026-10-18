@@ -9,6 +9,7 @@ Usados no `tipo(escopo): descrição` dos commits e dos títulos de PR. Mantenha
 | `qa`      | `plugins/qa/`                                                 |
 | `infra`   | `plugins/infra/`                                              |
 | `stack`   | `plugins/stack/`                                              |
+| `monorepo` | `plugins/monorepo/`                                          |
 | `harness` | `cli/` e `templates/` (o CLI `harness`)                       |
 | `agents`  | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, `.harness/` |
 | `ci`      | `.github/workflows`                                           |

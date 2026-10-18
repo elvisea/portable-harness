@@ -1,0 +1,17 @@
+{
+  "name": "monorepo",
+  "version": "0.1.0",
+  "description": "Monorepo JS/TS com pnpm workspaces e Turborepo (Next.js + NestJS): workspaces e fronteiras, contratos Zod compartilhados, scaffold de ponta a ponta, Biome e deploy por app. Opcional: só para projetos que o ativam.",
+  "author": {
+    "name": "Elvis Amancio",
+    "email": "elvis.e.amancio@gmail.com"
+  },
+  "repository": "https://github.com/elvisea/agent-harness",
+  "license": "MIT",
+  "keywords": [
+    "harness",
+    "monorepo",
+    "pnpm",
+    "turborepo"
+  ]
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Atalho para o script do plugin monorepo; resolve o caminho real mesmo via symlink.
+exec node "$(dirname "$(readlink -f "$0")")/../scripts/workspace-check.mjs" "$@"

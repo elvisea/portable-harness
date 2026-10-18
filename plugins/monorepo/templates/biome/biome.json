@@ -1,0 +1,114 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "main" },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": ["**", "!**/pnpm-lock.yaml", "!**/next-env.d.ts"]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "javascript": {
+    "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all" },
+    "parser": { "unsafeParameterDecoratorsEnabled": true }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": { "preset": "recommended" },
+    "domains": { "test": "recommended" }
+  },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } },
+  "overrides": [
+    {
+      "includes": ["apps/api/**"],
+      "linter": { "rules": { "style": { "useImportType": "off" } } }
+    },
+    {
+      "includes": ["apps/api/src/**", "!apps/api/src/**/repositories/**", "!apps/api/src/**/prisma/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/prisma.service"],
+                    "message": "Só repositories/ fala com o banco (stack:nestjs → architecture.md). Injete o repository."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/**"],
+      "linter": { "domains": { "react": "recommended", "next": "recommended" } }
+    },
+    {
+      "includes": ["apps/web/features/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["@/app/*", "@/app/**"], "message": "Só app/ importa de app/." },
+                  {
+                    "group": ["@/features/*/**", "!@/features/*/domain", "!@/features/*/domain/**", "!@/features/*/routes"],
+                    "message": "Entre features, só domain/ e routes.ts. Dentro da própria feature, use import relativo."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/features/**/view/**", "apps/web/features/*/components/**", "apps/web/components/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["@/app/*", "@/app/**"], "message": "Só app/ importa de app/." },
+                  {
+                    "group": ["@/features/*/**", "!@/features/*/domain", "!@/features/*/domain/**", "!@/features/*/routes"],
+                    "message": "Entre features, só domain/ e routes.ts. Dentro da própria feature, use import relativo."
+                  },
+                  { "group": ["**/repository", "**/repository/**"], "message": "Só o view-model chama o repository; a view recebe tudo por props." },
+                  { "group": ["@/lib/api", "@/lib/api/**"], "message": "View e componentes não conhecem o client HTTP." }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/lib/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["@/app/**", "@/features/**", "@/components/**"], "message": "lib/ é transversal: não importa app/, features/ nem components/." }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
+      "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+    }
+  ]
+}

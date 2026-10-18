@@ -12,7 +12,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 
 | Peça | O que é | Como chega |
 | --- | --- | --- |
-| **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
+| **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`, `monorepo`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
 | **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
 | **`harness`** | `init`, `sync`, `doctor`, `ci`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, Dependabot, release |
 
@@ -32,6 +32,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 | **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
 | **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |
 | **stack** | `scaffold` (a partir de um módulo de referência), `nextjs`, `nestjs`; templates de regras por caminho |
+| **monorepo** (opcional) | pnpm workspaces + Turborepo: `workspace`, `contracts` (Zod compartilhado entre Nest e Next), `scaffold` de ponta a ponta, `biome`, `deploy` por app; CLI `workspace-check` |
 
 ## Princípios
 
