@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.1.1] — 2026-10-19
+
+### Alterado
+- `monorepo:contracts`: o exemplo de controller passa a ser por caso de uso (`CreateUserController.handle()` + `CreateUserDocs()`), com o `@ZodResponse` no controller porque também serializa (#46).
+- `monorepo:biome`: aponta o override de `components/ui/**` para o código gerado pelo shadcn.
+
 ## [monorepo 0.1.0] — 2026-10-18
 
 ### Adicionado
