@@ -46,7 +46,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
 
 6. **Feche as issues.** Comece com `forge pr refs N`, que lista os números da branch e das linhas `Closes #N` com o estado de cada um.
-   - Se a base do PR é a **branch padrão** do repo (`forge info` → `defaultBranch`), o forge fecha as issues sozinho. Só confira.
+   - Se a base do PR é a **branch padrão** do repo (`forge info` → `defaultBranch`), o forge fecha sozinho só as issues do **corpo** (`Closes #N`). Confira; a issue vinda só da **branch** (`source: branch`) que seguir aberta e não for PR, feche: `forge issue close <n> --comment "Concluída no PR #N."`
    - Se não é, por exemplo um PR para `develop` com padrão `main`, feche aqui:
      - Issue vinda da **branch** (`source: branch`), aberta e não PR: `forge issue close <n> --comment "Concluída no PR #N, mesclado na <base>. Chega à <production> com a próxima release."`
      - Issue vinda do **corpo** (`source: body`): **confirme com o usuário** antes de fechar.

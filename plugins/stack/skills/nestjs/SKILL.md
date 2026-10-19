@@ -56,7 +56,7 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 - **`migrate dev`** só em desenvolvimento (cria migration e pode resetar o banco local). **`migrate deploy`** em CI, staging e produção.
 - Nunca `migrate reset` nem `db push --accept-data-loss` em banco compartilhado.
 - Migration revisada antes do PR: o SQL gerado é o que vai rodar.
-- Consultas com `select` explícito, em constantes de `<entidade>.select.ts`; transação via `runInTransaction` do repository para escrita em mais de uma tabela, com `tx` repassado (ver [references/architecture.md](references/architecture.md) §5–6).
+- Consultas com `select` explícito, em constantes de `<entidade>.select.ts`; `where`/`data` com regra (filtro, busca, escopo fail-closed, soft delete com `ACTIVE_X_WHERE`, `connect`) em `<entidade>-prisma.builder.ts` com spec (§2); transação via `runInTransaction` do repository para escrita em mais de uma tabela, com `tx` repassado (ver [references/architecture.md](references/architecture.md) §5–6).
 
 ## 7. Segurança
 
