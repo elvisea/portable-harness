@@ -29,7 +29,7 @@ Pacotes acoplados = **uma** issue e **um** PR. Separar gera PRs que não passam 
 
 ## Major que exige subir o runtime
 
-Antes de classificar, confira o que o major novo exige da plataforma: consulte o registry pelo gerenciador do projeto (`pnpm info`, `yarn info`, `npm view`; no bun, a página do pacote) com `<pacote>@<major> engines peerDependencies type`.
+Antes de classificar, confira o que o major novo exige da plataforma: consulte o registry pelo gerenciador do projeto (o `pm` não tem esse verbo: `pnpm info`, `yarn info` ou `npm view`, conforme o gerenciador; no bun, a página do pacote) com `<pacote>@<major> engines peerDependencies type`.
 
 Se ele pede outro Node (`engines.node`), outro TypeScript (peer `typescript`) ou muda o formato do módulo (`"type": "module"`, só ESM), é **migração de plataforma**, não troca de pacote. Exemplo: o NestJS 12 é só ESM; o Jest só carrega ESM por `require` no Node 24.9+, e o `@nestjs/cli` 12 exige TypeScript 6. A app sobe no Node 22, mas os testes quebram na CI.
 

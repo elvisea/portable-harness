@@ -89,6 +89,6 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 
 ## Relatório
 
-Uma linha por etapa (OK / FALHA / PULADO com motivo), com números reais: commit verificado, total de testes, vulnerabilidades por severidade, status do healthcheck, rotas por status HTTP, resultado do gitleaks e versão anunciada. Esse bloco vai para a seção "Verificação" do PR de release.
+Uma linha por etapa (OK / OK com ressalva / FALHA / PULADO com motivo), com números reais: commit verificado, total de testes, vulnerabilidades por severidade, status do healthcheck, rotas por status HTTP, resultado do gitleaks e versão anunciada. Esse bloco vai para a seção "Verificação" do PR de release.
 
-Com qualquer FALHA, **não** peça o OK da release: reporte a falha com o trecho de log.
+Com qualquer FALHA, **não** peça o OK da release: reporte a falha com o trecho de log. `OK com ressalva` (ex.: achados do gitleaks todos falsos positivos) não é FALHA: peça o OK citando a ressalva.
