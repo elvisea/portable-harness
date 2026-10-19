@@ -13,6 +13,7 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge issue view N                           título, estado, autor, labels, corpo e comentários
   forge issue list [--state open|closed|all] [--label L] [--assignee U] [--limit 50]
   forge issue close N [--comment C] [--reason completed|not-planned]
+  forge issue comment N (--body B | --body-file F|-)
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
@@ -75,6 +76,9 @@ async function main() {
       const list = f.issueList({ state: a.state ?? "open", label: a.label, assignee: a.assignee, limit });
       return print(json ? list : list.map((i) => `#${i.number} ${i.title}${i.labels.length ? ` [${i.labels.join(", ")}]` : ""}`).join("\n") || "nenhuma issue", json);
     }
+    case "issue comment":
+      f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
+      return print(`comentário em #${rest[0]}`);
     case "issue close":
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });
       return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);
