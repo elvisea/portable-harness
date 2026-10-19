@@ -33,7 +33,8 @@ src/modules/<domínio>/
     <entidade>.repository.interface.ts   # IXRepository + tipos Row, params, data e result
     <entidade>.repository.ts             # @Injectable() XRepository implements IXRepository
     <entidade>.select.ts                 # select e orderBy fixos
-    <entidade>-prisma.builder.ts         # opcional: where e data (funções puras, com spec)
+    <entidade>-prisma.builder.ts         # where e data com regra (funções puras, com spec); critério abaixo
+    <entidade>.sql.ts                    # opcional: SQL cru parametrizado (lock, consulta que o ORM não expressa)
   <domínio>.module.ts                    # + <domínio>.module.spec.ts quando a ordem das rotas importa
 ```
 
@@ -83,7 +84,7 @@ export class CreateOrderService {
 - **Service:** um método público `execute(input): Promise<output>`; métodos privados de apoio são permitidos. Pode injetar service de outro módulo (auditoria, resumo exportado). Lógica que vários casos de uso do módulo repetem vai para função pura em `utils/`, para o mapper ou para o repository. Service de apoio sem `execute()` (emissão de token, cliente de gateway) é aceito quando tem estado ou dependência injetada e nenhuma rota; um service "genérico" com um método por operação, não.
 - **Docs:** um arquivo por rota, função que devolve `applyDecorators(...)` com a operação, a resposta de sucesso e **os erros que o service lança** (404, 409, 422…). `docs/index.ts` reexporta.
 - **Módulo:** todos os controllers em `controllers` e todos os services em `providers`; `exports` só do que outro domínio usa.
-- **Ordem das rotas:** com um controller por rota, a precedência entre rotas do mesmo prefixo vem da ordem do array `controllers`. Rota fixa (`GET /orders/export`) vem **antes** da rota com parâmetro (`GET /orders/:id`); senão, `export` cai no handler do `:id`. Trave com `<domínio>.module.spec.ts`, que lê `Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, XModule)` e compara os índices.
+- **Ordem das rotas:** com um controller por rota, a precedência entre rotas do mesmo prefixo vem da ordem do array `controllers`. Rota fixa (`GET /orders/export`) vem **antes** da rota com parâmetro (`GET /orders/:id`); senão, `export` cai no handler do `:id`. Trave com `<domínio>.module.spec.ts`: copie o helper [`templates/nest/route-order.ts`](../../../templates/nest/route-order.ts) (com a spec) para `src/common/testing/` e afirme `expect(shadowedRoutes(moduleControllers(OrdersModule))).toEqual([])`. Ele lê o array `controllers` do `@Module` e acusa rota fixa registrada depois de uma `/:param` do mesmo método (ou `@All`), inclusive com path em array.
 - Com contratos Zod (`monorepo:contracts`), o `@ZodResponse` fica no controller, porque também serializa a resposta; o docs leva a operação e os erros.
 
 ### `<entidade>.select.ts`
@@ -149,9 +150,77 @@ export class OrderRepository implements IOrderRepository {
 }
 ```
 
-### `<entidade>-prisma.builder.ts` (opcional)
+### `<entidade>-prisma.builder.ts`
 
-Funções puras exportadas, `buildXListWhere`, `buildXSearchWhere`, `buildXCreateInput(tenantId, data)`, `buildXUpdateInput(data)`, que devolvem `Prisma.XWhereInput` ou input de escrita. Use quando o `where`/`data` tem ramificação (filtros opcionais, busca, status derivado de data); consulta simples fica inline. Cada builder tem spec sem mock.
+Funções puras exportadas que devolvem `Prisma.XWhereInput` ou input de escrita, cada uma com spec sem mock. **Obrigatório** quando o `where` ou o `data` tem regra:
+
+- filtro opcional ou busca (`if (filters.status !== undefined) where.status = …`);
+- escopo de acesso (dono, grupo, tenant derivado de relação);
+- soft delete;
+- intervalo de datas;
+- input de escrita com `connect`, valor derivado ou normalização (`''` → `null`).
+
+Consulta sem condição (`where: { id }`, `where: { id, tenantId }`) e select fixo ficam inline no repository. Spread condicional no repository (`...(status ? { status } : {})`) é sinal de builder faltando; spread de constante do builder (`{ id, ...ACTIVE_ORDER_WHERE }`) é o uso esperado.
+
+```ts
+/** Pedido não removido: toda leitura e escrita parte daqui. */
+export const ACTIVE_ORDER_WHERE = { deletedAt: null } as const satisfies Prisma.OrderWhereInput;
+
+/**
+ * Filtros + escopo do ator num ponto só (lista, export e contagem reusam).
+ * `none` nunca casa nada (fail-closed); `own` restringe ao dono; `all` não restringe.
+ */
+export function buildOrderScopedWhere(filters: OrderListFilters): Prisma.OrderWhereInput {
+  if (filters.scope.kind === 'none') return { id: { in: [] }, ...ACTIVE_ORDER_WHERE };
+  const where: Prisma.OrderWhereInput = { ...ACTIVE_ORDER_WHERE };
+  if (filters.status !== undefined) where.status = filters.status;
+  if (filters.search) where.number = { contains: filters.search, mode: 'insensitive' };
+  const createdAt = buildDateRange(filters.from, filters.to);
+  if (createdAt) where.createdAt = createdAt;
+  if (filters.scope.kind === 'own') where.customerId = filters.scope.customerId;
+  return where;
+}
+
+/** `YYYY-MM-DD` (validado no DTO): `from` à 0h UTC, `to` ao fim do dia, inclusivos; `undefined` sem nenhum dos dois. */
+function buildDateRange(from?: string, to?: string): Prisma.DateTimeFilter | undefined {
+  if (from === undefined && to === undefined) return undefined;
+  return {
+    ...(from !== undefined && { gte: new Date(`${from}T00:00:00.000Z`) }),
+    ...(to !== undefined && { lte: new Date(`${to}T23:59:59.999Z`) }),
+  };
+}
+
+export function buildOrderCreateInput(tenantId: string, data: CreateOrderData): Prisma.OrderCreateInput {
+  return {
+    tenant: { connect: { id: tenantId } },
+    customer: { connect: { id: data.customerId } },
+    note: data.note ? data.note : null, // undefined, null e '' viram um estado só
+  };
+}
+
+export function buildOrderSoftDeleteInput(now: Date, deletedBy: string): Prisma.OrderUpdateInput {
+  return { deletedAt: now, deletedBy };
+}
+```
+
+```ts
+// <entidade>-prisma.builder.spec.ts: sem mock, um caso por ramificação
+it('escopo none nunca casa, mesmo com filtros', () => {
+  expect(buildOrderScopedWhere({ status: 'PAID', scope: { kind: 'none' } })).toEqual({ id: { in: [] }, deletedAt: null });
+});
+it('sem filtros não escreve chave vazia', () => {
+  expect(buildOrderScopedWhere({ scope: { kind: 'all' } })).toEqual({ deletedAt: null });
+});
+```
+
+- **Soft delete:** `ACTIVE_X_WHERE` entra em toda leitura, inclusive `findById` (`where: { id, ...ACTIVE_ORDER_WHERE }`); método que inclui removidos diz no nome (`findByIdIncludingDeleted`). O update da remoção sai de `buildXSoftDeleteInput`.
+- **Escopo:** o tipo do escopo (`{ kind: 'all' } | { kind: 'own'; … } | { kind: 'none' }`) vem do service, que o resolve a partir do ator; o builder só o traduz. Escopo desconhecido ou vazio nunca vira "sem filtro".
+- **Nomes:** `buildXScopedWhere`/`buildXListWhere`, `buildXSearchWhere`, `buildXCreateInput`, `buildXUpdateInput`, `buildXSoftDeleteInput`. Constantes de `where` reusadas: `ACTIVE_X_WHERE`.
+- Montar input do Prisma é do builder, nunca do mapper nem do service.
+
+### `<entidade>.sql.ts` (opcional)
+
+SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela) fica num arquivo irmão do repository, como função que recebe os parâmetros e devolve `Prisma.sql` (tagged template, parametrizado). Nunca `$queryRawUnsafe` com interpolação de string. O repository chama `(tx ?? this.prisma).$queryRaw(lockOrderSql(id))`.
 
 ## 3. Imports (sem ciclo)
 
@@ -160,8 +229,9 @@ Funções puras exportadas, `buildXListWhere`, `buildXSearchWhere`, `buildXCreat
 | `*.select.ts`       | `@prisma/client`                                                     | nada do módulo                               |
 | `*.interface.ts`    | select (tipos), tipos de domínio do módulo                           | repository, builder, `services/`             |
 | `*-prisma.builder.ts` | tipos da interface, utils de `src/common`                          | `services/`, `PrismaService`                 |
-| `*.repository.ts`   | select, interface, builder, `PrismaService`                          | `services/`, `dtos/`, `mappers/`             |
-| `services/`, `mappers/` | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient` | `PrismaService`, `*.select.ts`, builder |
+| `*.sql.ts`          | `@prisma/client` (`Prisma.sql`)                                      | nada do módulo                               |
+| `*.repository.ts`   | select, interface, builder, `*.sql.ts`, `PrismaService`              | `services/`, `dtos/`, `mappers/`             |
+| `services/`, `mappers/` | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient` | `PrismaService`, `*.select.ts`, builder, `*.sql.ts` |
 
 Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`.
 
@@ -178,6 +248,7 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
 - Não encontrado → `null`; o service decide o 404 (um helper `findXOrThrow` no service evita repetição).
 - **Não traduz erro do Prisma.** `P2002`/`P2025`/`P2003` sobem; a tradução fica num lugar só: no filtro de exceção global ou num util chamado pelo service. O projeto escolhe um e registra no `AGENTS.md`.
 - **Tenant:** em projeto multi-tenant, todo método recebe o tenant como **primeiro parâmetro** e filtra por ele, inclusive no `where` de `update` e `delete` (`where: { id, tenantId }`). Exceção só para busca por segredo em rota anônima (token de convite, link público), nomeada na interface.
+- **Soft delete e escopo:** filtrados aqui, pelo builder (`ACTIVE_X_WHERE`, `buildXScopedWhere`). O service não monta nem completa `where`.
 - **Paginação:** `findManyPaginated({ skip, take, ...filtros }): Promise<{ rows, total }>` com `$transaction([findMany, count])` e o mesmo `where`. O service calcula `skip`/`take` e monta o meta da resposta.
 
 ## 6. Transações e locks
@@ -186,7 +257,7 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
 - Método que participa de transação recebe `tx?: Prisma.TransactionClient` como **último** parâmetro e usa `(tx ?? this.prisma)`. Só os que de fato rodam em transação; não acrescente `tx` "por via das dúvidas".
 - `tx` **obrigatório** quando a escrita nunca pode acontecer fora de transação (cabeçalho + linhas, conta + credencial).
 - `Prisma.TransactionClient` direto, sem alias por domínio. O mesmo `tx` passa entre repositories de domínios diferentes; nunca se abre transação aninhada.
-- Lock (`SELECT … FOR UPDATE` via `tx.$queryRaw`) só quando a regra depende de estado que muda em concorrência (contagem, limite, status). Update simples confia no `P2025`.
+- Lock (`SELECT … FOR UPDATE` via `tx.$queryRaw`, SQL no `<entidade>.sql.ts`) só quando a regra depende de estado que muda em concorrência (contagem, limite, status). Update simples confia no `P2025`.
 - Helper transversal que não pertence a um domínio (sequência numérica, lock de entidade raiz usado por vários módulos) fica como **função** em `src/common`, recebendo `tx`.
 
 ## 7. Mappers
@@ -229,8 +300,10 @@ grep -HcE "@(Get|Post|Put|Patch|Delete)\(" src/modules/*/controllers/*.controlle
 grep -rLE "^\s+(async )?execute\(" src/modules/*/services/*.service.ts                                         # só services de apoio (token, gateway)
 grep -rnE "@Api(Operation|\w+Response|Query|Param|Body)\(" src/modules/*/controllers                      # vazio: docs em docs/
 grep -rln "PrismaService" src/modules | grep -v /repositories/      # deve listar só a infra nomeada no AGENTS.md
-grep -rlnE "\.select'|-prisma\.builder'" src/modules/*/services src/modules/*/mappers   # vazio
+grep -rlnE "\.select'|-prisma\.builder'|\.sql'" src/modules/*/services src/modules/*/mappers   # vazio
 grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories            # vazio
+grep -nE "\.\.\.\(|where\.\w+ = " src/modules/*/repositories/*.repository.ts       # vazio: where com regra vai para o builder
+grep -rn "queryRawUnsafe\|executeRawUnsafe" src/modules                                  # vazio: SQL cru com Prisma.sql
 ```
 
 Com Drizzle, troque `PrismaService` por `@Inject(DB)` no primeiro grep.
@@ -247,6 +320,9 @@ As camadas, o contrato (§5), os imports (§3) e os testes (§8) não mudam. Mud
 | `<entidade>.select.ts` com `satisfies Prisma.XSelect` | objeto de colunas `as const` (`{ id: orders.id, total: orders.totalCents }`) passado a `db.select(…)` |
 | `Row` via `Prisma.XGetPayload<{ select }>` | `Row` via `InferSelectModel<typeof tabela>` ou o tipo inferido do objeto de colunas            |
 | builder → `Prisma.XWhereInput`           | builder → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)`                          |
+| `ACTIVE_X_WHERE = { deletedAt: null }`    | `const activeOrder = isNull(orders.deletedAt)`, combinado com `and(activeOrder, …)`             |
+| escopo `none` → `{ id: { in: [] } }`      | escopo `none` → `sql\`false\`` (nunca `undefined`, que no `where` significa "sem filtro")        |
+| `<entidade>.sql.ts` com `Prisma.sql`      | `<entidade>.sql.ts` com o `sql` do Drizzle (parametrizado), executado por `db.execute(…)`        |
 | `$transaction([findMany, count])`        | `Promise.all([select…limit/offset, db.$count(tabela, where)])` ou dentro de `db.transaction`    |
 | `Prisma.TransactionClient`               | um tipo do módulo de banco (ex.: `DbTransaction`), declarado uma vez, nunca por domínio          |
 | `P2002` / `P2025` / `P2003`              | código do Postgres no erro: `23505` (único), `23503` (FK); não encontrado é `null` do select     |
