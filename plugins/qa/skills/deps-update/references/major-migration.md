@@ -27,6 +27,24 @@ Conteúdo mínimo:
 
 Pacotes acoplados = **uma** issue e **um** PR. Separar gera PRs que não passam isoladamente.
 
+## Major que exige subir o runtime
+
+Antes de classificar, confira o que o major novo exige da plataforma: consulte o registry pelo gerenciador do projeto (`pnpm info`, `yarn info`, `npm view`; no bun, a página do pacote) com `<pacote>@<major> engines peerDependencies type`.
+
+Se ele pede outro Node (`engines.node`), outro TypeScript (peer `typescript`) ou muda o formato do módulo (`"type": "module"`, só ESM), é **migração de plataforma**, não troca de pacote. Exemplo: o NestJS 12 é só ESM; o Jest só carrega ESM por `require` no Node 24.9+, e o `@nestjs/cli` 12 exige TypeScript 6. A app sobe no Node 22, mas os testes quebram na CI.
+
+Prove antes: um teste mínimo com o pacote novo no runtime atual, num worktree, mostra se quebra (`pm install` + `pm run test` numa spec só).
+
+Migração de plataforma é **uma issue e um PR próprios**, com tudo que segue o runtime:
+
+- `.nvmrc`/`engines` e o `node-version` da CI (`harness ci --yes` regera a partir do `.nvmrc`);
+- `Dockerfile` e `Dockerfile.dev` (imagem base);
+- `@types/node` (costuma ter `ignore` de major "segue o runtime": sai do ignore nesta issue);
+- o lockfile gerado com a major do gerenciador que vem com o Node novo (o Node 24 traz o npm 11);
+- os pacotes que motivaram a migração.
+
+Os PRs do bot que dependem dela ficam fechados com `ignore` até ela entrar.
+
 ## Fila de majors
 
 Se o projeto mantém um épico de majors (overlay em `.harness/deps-policy.md`), a issue entra como sub-issue. Ordem sugerida: primeiro o **baixo risco** (tipos, libs de teste, ícones), depois as **cadeias acopladas** na ordem das dependências, e o **framework** por último.
