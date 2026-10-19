@@ -15,7 +15,7 @@ export function contextStatus(state) {
 }
 
 // Erro de rede ou do lado do GitHub: vale tentar de novo. Autenticação, 404 e validação, não.
-const TRANSIENT = /i\/o timeout|timed? ?out|connection (reset|refused)|ECONNRESET|ETIMEDOUT|unexpected EOF|TLS handshake|no such host|could not resolve host|temporary failure in name resolution|network is unreachable|context deadline exceeded|error connecting to|HTTP 5\d\d|secondary rate limit|was submitted too quickly/i;
+const TRANSIENT = /i\/o timeout|timed? ?out|connection (reset|refused)|ECONNRESET|ETIMEDOUT|unexpected EOF|TLS handshake|no such host|could not resolve host|temporary failure in name resolution|network is unreachable|context deadline exceeded|error connecting to|HTTP 5\d\d|HTTP 499|GraphQL: Something went wrong|secondary rate limit|was submitted too quickly/i;
 
 export const isTransient = (message) => TRANSIENT.test(message);
 
@@ -40,6 +40,29 @@ export function githubDriver(ctx) {
     }
   };
 
+  /**
+   * Criação (issue, PR) com retry seguro: em erro de rede, antes de repetir, procura o recurso
+   * (`findExisting`), porque o GitHub pode ter criado mesmo com a resposta perdida. Achou: devolve ele.
+   */
+  const ghCreate = (args, input, findExisting) => {
+    for (const delay of [...retryDelays(), null]) {
+      const r = run("gh", args, { cwd: ctx.root, input });
+      if (r.code === 0) return r.stdout.trim();
+      const err = r.stderr.trim() || r.stdout.trim();
+      if (delay === null || !isTransient(err)) throw new Error(`gh ${args.slice(0, 2).join(" ")} falhou (exit ${r.code}): ${err}`);
+      process.stderr.write(`aviso: gh falhou por rede; confiro se foi criado e tento de novo em ${delay} s (${err.split("\n")[0].slice(0, 160)})\n`);
+      sleepSync(delay);
+      const found = (() => {
+        try {
+          return findExisting();
+        } catch {
+          return null; // a rede ainda falha: a próxima tentativa decide
+        }
+      })();
+      if (found) return found;
+    }
+  };
+
   return {
     name: "github",
     cli: "gh",
@@ -56,7 +79,12 @@ export function githubDriver(ctx) {
     issueCreate({ title, body, assignee, labels = [] }) {
       const args = ["issue", "create", ...R, "--title", title, "--body-file", "-", "--assignee", assignee ?? "@me"];
       for (const l of labels) args.push("--label", l);
-      const url = gh(args, { input: body ?? "" });
+      // Lista REST (não a busca, que demora a indexar): issue aberta com o mesmo título, criada há pouco.
+      const since = Date.now() - 10 * 60 * 1000;
+      const url = ghCreate(args, body ?? "", () =>
+        (ghRead(["api", `repos/${ctx.repo}/issues?state=open&sort=created&direction=desc&per_page=20`]) ?? [])
+          .find((i) => !i.pull_request && i.title === title && Date.parse(i.created_at) >= since)?.html_url,
+      );
       return { number: Number(url.split("/").pop()), url };
     },
 
@@ -106,7 +134,10 @@ export function githubDriver(ctx) {
       const args = ["pr", "create", ...R, "--base", base, "--title", title, "--body-file", "-", "--assignee", assignee ?? "@me"];
       if (head) args.push("--head", head);
       if (draft) args.push("--draft");
-      const url = gh(args, { input: body ?? "" });
+      const branch = head ?? run("git", ["branch", "--show-current"], { cwd: ctx.root }).stdout.trim();
+      const url = ghCreate(args, body ?? "", () =>
+        branch ? ghRead(["pr", "list", ...R, "--head", branch, "--base", base, "--state", "open", "--json", "url", "--limit", "1"])?.[0]?.url : null,
+      );
       return { number: Number(url.split("/").pop()), url };
     },
 

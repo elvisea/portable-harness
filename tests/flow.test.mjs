@@ -128,6 +128,47 @@ test("forge: erro que não é de rede (autenticação, 404) falha sem tentar de 
   assert.equal(g.calls().length, 2);
 });
 
+test("forge: criação com erro de rede confere se foi criada antes de repetir", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-create-"));
+  execFileSync("git", ["init", "-q", "-b", "fix/7"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  // gh falso: "create" falha enquanto houver falhas programadas; "api …issues" e "pr list" leem found.json.
+  writeFileSync(join(bin, "fails"), "1");
+  writeFileSync(join(bin, "found.json"), "[]");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${bin}/calls.log"
+case "$1 $2" in
+  "issue create"|"pr create")
+    n=$(cat "${bin}/fails")
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${bin}/fails"; echo 'HTTP 499: 499  (https://api.github.com/graphql)' >&2; exit 1; fi
+    echo "https://github.com/acme/app/$( [ "$1" = pr ] && echo pull || echo issues)/9";;
+  *) cat "${bin}/found.json";;
+esac
+`, { mode: 0o755 });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "0,0" } });
+  const creates = () => readFileSync(join(bin, "calls.log"), "utf8").match(/^(issue|pr) create/gm)?.length ?? 0;
+  // 1) Não foi criada: repete e cria.
+  const a = forge("issue", "create", "--title", "Bug X", "--body", "b");
+  assert.equal(a.status, 0, a.stderr);
+  assert.match(a.stdout, /#9/);
+  assert.equal(creates(), 2);
+  // 2) O GitHub criou apesar do 499: devolve a existente sem criar outra.
+  writeFileSync(join(bin, "fails"), "1");
+  writeFileSync(join(bin, "found.json"), JSON.stringify([{ title: "Bug X", created_at: new Date().toISOString(), html_url: "https://github.com/acme/app/issues/8" }]));
+  const b = forge("issue", "create", "--title", "Bug X", "--body", "b");
+  assert.equal(b.status, 0, b.stderr);
+  assert.match(b.stdout, /#8/);
+  assert.equal(creates(), 3);
+  // 3) PR: procura pela branch atual.
+  writeFileSync(join(bin, "fails"), "1");
+  writeFileSync(join(bin, "found.json"), JSON.stringify([{ url: "https://github.com/acme/app/pull/12" }]));
+  const c = forge("pr", "create", "--title", "fix", "--base", "main", "--body", "b");
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /#12/);
+  assert.match(readFileSync(join(bin, "calls.log"), "utf8"), /^pr list --repo acme\/app --head fix\/7 --base main --state open/m);
+});
+
 test("forge: escrita não se repete em erro de rede", () => {
   const g = fakeGh();
   g.fail(1);
