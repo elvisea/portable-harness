@@ -34,6 +34,23 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `stack:nextjs` §5: link com cara de botão é `Link` com `className={buttonVariants(...)}`. O `Button` com `asChild` (Radix) ou `render` (Base UI, base-nova) pode trocar o papel do elemento para botão (#56).
 
+## [qa 0.1.10] — 2026-10-19
+
+### Alterado
+- `qa:release-check`, gitleaks (`references/gitleaks.md`, #42):
+  - imagem fixa (`v8.30.1`);
+  - o container só entra sem binário local (antes, um achado disparava o container também);
+  - `--redact` com relatório em JSON fora do repo e listagem sem o segredo;
+  - triagem: exemplo de documentação, fixture ou boilerplate é falso positivo, que vai para o `.gitleaksignore` com fingerprint num PR próprio. Qualquer outro achado é vazamento: FALHA e rotação. Achados todos falsos positivos dão `OK com ressalva`, não travam a release.
+- `qa:deps-update` (`references/major-migration.md`): seção "Major que exige subir o runtime" (#41).
+  - Conferir `engines`, peers e `type` do major novo antes de classificar.
+  - Se ele pede outro Node ou TypeScript, ou passa a ser só ESM, é migração de plataforma, numa issue e num PR próprios: `.nvmrc`/`engines`, CI, Dockerfile, `@types/node`, lockfile e os pacotes.
+
+## [stack 0.6.3] — 2026-10-19
+
+### Alterado
+- `stack:nestjs`: nota do NestJS 12 (só ESM; Jest exige Node 24.9+ ou Vitest; CLI e schematics pedem TypeScript 6), tratado como migração de plataforma (#41).
+
 ## [flow 0.19.0] — 2026-10-19
 
 ### Adicionado
