@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.19.1] — 2026-10-19
+
+### Corrigido
+- `wt stop` acha também o dev que não abriu porta (o app não subiu, ou subiu numa porta fora de `worktree.ports`): processos com cwd no worktree cujo comando é de dev (`turbo run dev`, inclusive com `--filter`; `next dev`; `nest start`; `vite`; `tsx watch`; `nodemon`; `<pm> run dev`), com a mesma subida e as mesmas fronteiras de antes (#65).
+
+## [sdd 0.1.4] — 2026-10-19
+
+### Corrigido
+- `sdd:evaluate` e `sdd:loop`: depois do evaluator, encerram os PIDs que ele deixou no `.pids` e registram a limpeza no resumo (#65).
+
+## [CLI] — 2026-10-19 (modelo de branches)
+
+### Alterado
+- `harness init`: sem `origin/develop`, não grava `integration: null` em silêncio. Avisa que o repo fica de branch única, e `--create-develop` cria a develop a partir da produção. Config com `integration: null` herdado de template, num repo que tem `origin/develop`, é reavaliado para develop (#44).
+- `harness doctor`: mostra o modelo de branches (git flow ou branch única) e acusa a divergência entre o config e o remoto (#44).
+
 ## [CLI] — 2026-10-19
 
 ### Adicionado
