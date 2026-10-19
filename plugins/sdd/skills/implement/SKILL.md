@@ -23,7 +23,7 @@ Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que 
 
 **Desempate:**
 - **Contrato manda no comportamento observável** (status, corpo, código de erro, texto na tela, efeito persistido). Spec diz uma coisa e um item diz outra: siga o item e registre o desvio.
-- **Spec manda na estrutura interna** (caminhos, nomes, colunas não observáveis, libs), dentro do padrão de stack. Plano que foge da skill de stack sem ADR (no NestJS, um controller e um service para o módulo inteiro, em vez de um por caso de uso, como manda o `stack:nestjs`): siga a skill de stack e registre o desvio no relatório.
+- **Spec manda na estrutura interna** (caminhos, nomes, colunas não observáveis, libs), dentro do padrão de stack. Plano que foge da skill de stack sem ADR em `docs/adr/` que o autorize (confira antes; no NestJS, um controller e um service para o módulo inteiro, em vez de um por caso de uso, como manda o `stack:nestjs`): siga a skill de stack e registre o desvio no relatório.
 - Teste: "quem verifica de fora perceberia a diferença?" Sim: contrato. Não: spec.
 
 ## 3. Fases
