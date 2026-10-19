@@ -28,7 +28,13 @@ git fetch origin <integration>
 git switch -c epic/<nº> origin/<integration> && git push -u origin epic/<nº>
 ```
 
-O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/`). Registre na issue do épico a lista de sub-issues e a ordem planejada: `forge issue comment <épico> --body-file -`.
+O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/`). Registre na issue do épico a lista de sub-issues e a ordem planejada:
+
+```bash
+forge issue comment <épico> --body-file - <<'EOF'
+Sub-issues, na ordem: #12 (schema), #13 (API), #14 (tela).
+EOF
+```
 
 ## Cada sub-issue
 

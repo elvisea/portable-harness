@@ -79,7 +79,7 @@ HTTP/1.1 201 Created
 - ✓ barra de progresso visível · observado: `progressbar` no snapshot
 - `*` "Vídeo enviado" · interpretado como: texto visível no `status` da página · observado: presente
 
-Screenshot: `eval-<execução>/UI-UPLOAD-01.png`
+Screenshot: `eval-<run_id>/UI-UPLOAD-01.png`
 
 ## Observações
 

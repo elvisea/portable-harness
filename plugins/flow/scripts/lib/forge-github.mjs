@@ -19,8 +19,8 @@ const TRANSIENT = /i\/o timeout|timed? ?out|connection (reset|refused)|ECONNRESE
 
 export const isTransient = (message) => TRANSIENT.test(message);
 
-/** Esperas entre tentativas, em segundos (FORGE_RETRY_DELAYS="5,15,45"; "0,0" nos testes). */
-const retryDelays = () => (process.env.FORGE_RETRY_DELAYS ?? "5,15,45").split(",").map(Number).filter((n) => n >= 0);
+/** Esperas entre tentativas, em segundos (FORGE_RETRY_DELAYS="5,15,45"; "0,0" nos testes; "" = sem repetir). */
+const retryDelays = () => (process.env.FORGE_RETRY_DELAYS ?? "5,15,45").split(",").filter((x) => x.trim()).map(Number).filter((n) => n >= 0);
 
 const sleepSync = (s) => s > 0 && Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 
@@ -45,21 +45,30 @@ export function githubDriver(ctx) {
    * (`findExisting`), porque o GitHub pode ter criado mesmo com a resposta perdida. Achou: devolve ele.
    */
   const ghCreate = (args, input, findExisting) => {
+    const lookup = () => {
+      try {
+        return findExisting();
+      } catch {
+        return null; // a rede ainda falha: a próxima tentativa decide
+      }
+    };
     for (const delay of [...retryDelays(), null]) {
       const r = run("gh", args, { cwd: ctx.root, input });
       if (r.code === 0) return r.stdout.trim();
       const err = r.stderr.trim() || r.stdout.trim();
-      if (delay === null || !isTransient(err)) throw new Error(`gh ${args.slice(0, 2).join(" ")} falhou (exit ${r.code}): ${err}`);
-      process.stderr.write(`aviso: gh falhou por rede; confiro se foi criado e tento de novo em ${delay} s (${err.split("\n")[0].slice(0, 160)})\n`);
-      sleepSync(delay);
-      const found = (() => {
-        try {
-          return findExisting();
-        } catch {
-          return null; // a rede ainda falha: a próxima tentativa decide
-        }
-      })();
-      if (found) return found;
+      const fail = () => new Error(`gh ${args.slice(0, 2).join(" ")} falhou (exit ${r.code}): ${err}`);
+      if (!isTransient(err)) throw fail();
+      if (delay !== null) {
+        process.stderr.write(`aviso: gh falhou por rede; confiro se foi criado e tento de novo em ${delay} s (${err.split("\n")[0].slice(0, 160)})\n`);
+        sleepSync(delay);
+      }
+      const found = lookup();
+      if (found) {
+        process.stderr.write(`aviso: ${found} já existia depois do erro de rede; reaproveitado (confira assignee e labels)\n`);
+        return found;
+      }
+      // Última tentativa: o erro sai com a dica, para quem repetir à mão conferir antes.
+      if (delay === null) throw new Error(`${fail().message}\nconfira se foi criado antes de repetir`);
     }
   };
 
@@ -79,12 +88,16 @@ export function githubDriver(ctx) {
     issueCreate({ title, body, assignee, labels = [] }) {
       const args = ["issue", "create", ...R, "--title", title, "--body-file", "-", "--assignee", assignee ?? "@me"];
       for (const l of labels) args.push("--label", l);
-      // Lista REST (não a busca, que demora a indexar): issue aberta com o mesmo título, criada há pouco.
-      const since = Date.now() - 10 * 60 * 1000;
-      const url = ghCreate(args, body ?? "", () =>
-        (ghRead(["api", `repos/${ctx.repo}/issues?state=open&sort=created&direction=desc&per_page=20`]) ?? [])
-          .find((i) => !i.pull_request && i.title === title && Date.parse(i.created_at) >= since)?.html_url,
-      );
+      // Lista REST (não a busca, que demora a indexar): issue aberta minha, com o mesmo título e corpo,
+      // criada desde a primeira tentativa (1 min de folga para o relógio).
+      const since = Date.now() - 60 * 1000;
+      let me;
+      const url = ghCreate(args, body ?? "", () => {
+        me ??= gh(["api", "user", "--jq", ".login"]);
+        return (ghRead(["api", `repos/${ctx.repo}/issues?state=open&sort=created&direction=desc&per_page=20`]) ?? []).find(
+          (i) => !i.pull_request && i.user?.login === me && i.title === title && (i.body ?? "").trim() === (body ?? "").trim() && Date.parse(i.created_at) >= since,
+        )?.html_url;
+      });
       return { number: Number(url.split("/").pop()), url };
     },
 

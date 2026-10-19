@@ -59,7 +59,7 @@ docs/
     F03-<slug>/
       spec.md  plan.md  contract.md     # contract.md é gerado: não edite à mão
       eval-report-<ISO>.md              # um por avaliação
-      eval-<ISO>/                       # screenshots
+      eval-<run_id>/                    # screenshots
       orchestration-<ISO>.md            # journal do /sdd:loop
 ```
 

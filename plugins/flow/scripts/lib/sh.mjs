@@ -1,12 +1,14 @@
 // Execução de processos e utilidades de saída compartilhadas pelos scripts do harness.
 import { spawnSync } from "node:child_process";
 
-// `forge issue create … | head -1`: o leitor fecha o pipe antes da hora. O trabalho já foi feito;
-// sai em silêncio em vez de despejar o stack trace do Node.
-process.stdout.on("error", (e) => {
-  if (e.code === "EPIPE") process.exit(0);
-  throw e;
-});
+// `forge issue create … | head -1`: o leitor fecha o pipe antes da hora. Em vez do stack trace do Node,
+// a saída é descartada e o comando termina o que estava fazendo, com o código de saída dele.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (e) => {
+    if (e.code === "EPIPE" || e.code === "ERR_STREAM_DESTROYED") return stream.destroy();
+    throw e;
+  });
+}
 
 /** Roda um comando sem shell e devolve { code, stdout, stderr }. Nunca lança por exit code. */
 export function run(cmd, args = [], opts = {}) {

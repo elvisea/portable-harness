@@ -8,8 +8,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 - `forge issue comment N (--body B | --body-file F|-)`. O `/flow:epic` o usa para registrar as sub-issues na issue do épico (#52).
 
 ### Corrigido
-- CLIs do harness (`forge`, `pm`, `gates`, `wt`): com a saída num pipe que o leitor fecha cedo (`forge issue create … | head -1`), saem em silêncio em vez de imprimir o stack trace do EPIPE (#52).
-- `forge issue create` e `forge pr create`: HTTP 499, 5xx e "GraphQL: Something went wrong" contam como erro de rede. Antes de repetir a criação, o forge confere se o GitHub criou mesmo assim (issue aberta com o mesmo título nos últimos 10 min, PR aberto da branch) e devolve a existente, sem duplicar.
+- CLIs do harness (`forge`, `pm`, `gates`, `wt`): com a saída num pipe que o leitor fecha cedo (`forge issue create … | head -1`), descartam a saída em vez de imprimir o stack trace do EPIPE e terminam o que estavam fazendo, com o código de saída deles (#52).
+- `forge issue create` e `forge pr create`: HTTP 499, 5xx e "GraphQL: Something went wrong" contam como erro de rede. Antes de repetir a criação, o forge confere se o GitHub criou mesmo assim (issue aberta sua, com o mesmo título e corpo, criada desde a primeira tentativa; PR aberto da branch) e devolve a existente com aviso, sem duplicar. A conferência vale também depois da última tentativa; esgotada sem achar, o erro diz para conferir antes de repetir. `FORGE_RETRY_DELAYS=""` desliga as repetições.
 
 ## [sdd 0.1.3] — 2026-10-19
 

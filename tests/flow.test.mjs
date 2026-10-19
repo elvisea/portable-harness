@@ -136,12 +136,14 @@ test("forge: criação com erro de rede confere se foi criada antes de repetir",
   // gh falso: "create" falha enquanto houver falhas programadas; "api …issues" e "pr list" leem found.json.
   writeFileSync(join(bin, "fails"), "1");
   writeFileSync(join(bin, "found.json"), "[]");
+  writeFileSync(join(bin, "err"), "HTTP 499: 499  (https://api.github.com/graphql)\n");
   writeFileSync(join(bin, "gh"), `#!/bin/sh
 printf '%s\\n' "$*" >> "${bin}/calls.log"
 case "$1 $2" in
+  "api user") echo ana;;
   "issue create"|"pr create")
     n=$(cat "${bin}/fails")
-    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${bin}/fails"; echo 'HTTP 499: 499  (https://api.github.com/graphql)' >&2; exit 1; fi
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${bin}/fails"; cat "${bin}/err" >&2; exit 1; fi
     echo "https://github.com/acme/app/$( [ "$1" = pr ] && echo pull || echo issues)/9";;
   *) cat "${bin}/found.json";;
 esac
@@ -155,11 +157,22 @@ esac
   assert.equal(creates(), 2);
   // 2) O GitHub criou apesar do 499: devolve a existente sem criar outra.
   writeFileSync(join(bin, "fails"), "1");
-  writeFileSync(join(bin, "found.json"), JSON.stringify([{ title: "Bug X", created_at: new Date().toISOString(), html_url: "https://github.com/acme/app/issues/8" }]));
+  const issue = (n, extra = {}) => ({ number: n, title: "Bug X", body: "b", user: { login: "ana" }, created_at: new Date().toISOString(), html_url: `https://github.com/acme/app/issues/${n}`, ...extra });
+  writeFileSync(join(bin, "found.json"), JSON.stringify([
+    issue(5, { user: { login: "bia" } }), // outra pessoa
+    issue(6, { body: "outro corpo" }),
+    issue(7, { created_at: new Date(Date.now() - 3600e3).toISOString() }), // já existia antes
+    issue(4, { pull_request: {} }),
+    issue(8),
+  ]));
   const b = forge("issue", "create", "--title", "Bug X", "--body", "b");
   assert.equal(b.status, 0, b.stderr);
   assert.match(b.stdout, /#8/);
+  assert.match(b.stderr, /issues\/8 já existia depois do erro de rede; reaproveitado/);
   assert.equal(creates(), 3);
+  // A conferência vem antes da segunda tentativa.
+  const log = readFileSync(join(bin, "calls.log"), "utf8").trim().split("\n");
+  assert.match(log.at(-1), /^api repos\/acme\/app\/issues\?state=open/);
   // 3) PR: procura pela branch atual.
   writeFileSync(join(bin, "fails"), "1");
   writeFileSync(join(bin, "found.json"), JSON.stringify([{ url: "https://github.com/acme/app/pull/12" }]));
@@ -167,6 +180,27 @@ esac
   assert.equal(c.status, 0, c.stderr);
   assert.match(c.stdout, /#12/);
   assert.match(readFileSync(join(bin, "calls.log"), "utf8"), /^pr list --repo acme\/app --head fix\/7 --base main --state open/m);
+  // 4) Falha na última tentativa (aqui, a única: sem retry), mas o GitHub criou: acha na conferência final.
+  writeFileSync(join(bin, "fails"), "1");
+  writeFileSync(join(bin, "found.json"), JSON.stringify([issue(8)]));
+  const before = creates();
+  const e = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), "issue", "create", "--title", "Bug X", "--body", "b"], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "" } });
+  assert.equal(e.status, 0, e.stderr);
+  assert.match(e.stdout, /#8/);
+  assert.equal(creates() - before, 1);
+  // 5) Esgotou sem achar: erro com a dica de conferir antes de repetir.
+  writeFileSync(join(bin, "fails"), "3");
+  writeFileSync(join(bin, "found.json"), "[]");
+  const f = forge("issue", "create", "--title", "Bug X", "--body", "b");
+  assert.notEqual(f.status, 0);
+  assert.match(f.stderr, /confira se foi criado antes de repetir/);
+  // 6) Erro que não é de rede: nem confere nem repete.
+  writeFileSync(join(bin, "fails"), "1");
+  writeFileSync(join(bin, "err"), "HTTP 422: Validation Failed\n");
+  const g = forge("issue", "create", "--title", "Bug X", "--body", "b");
+  assert.notEqual(g.status, 0);
+  assert.doesNotMatch(g.stderr, /confiro se foi criado/);
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8").trim().split("\n").at(-1).startsWith("issue create"), true);
 });
 
 test("forge: escrita não se repete em erro de rede", () => {
@@ -178,7 +212,7 @@ test("forge: escrita não se repete em erro de rede", () => {
   assert.equal(g.calls().length, 1);
 });
 
-test("forge: pipe fechado cedo (| head -1) sai sem stack trace; issue comment", () => {
+test("forge: pipe fechado cedo (| head -1) sai sem stack trace", () => {
   const g = fakeGh();
   g.reply(Array.from({ length: 5000 }, (_, i) => ({ number: i, title: `issue ${i} ${"x".repeat(80)}`, state: "OPEN", labels: [], author: { login: "ana" }, url: "u" })));
   const err = join(g.bin, "err.txt");
@@ -186,10 +220,17 @@ test("forge: pipe fechado cedo (| head -1) sai sem stack trace; issue comment", 
   const r = spawnSync("sh", ["-c", `"${process.execPath}" "${forgeBin}" issue list --limit 5000 2>"${err}" | head -1`], { cwd: g.dir, encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "0" } });
   assert.match(r.stdout, /^#0 issue 0/);
   assert.equal(readFileSync(err, "utf8"), "");
+});
+
+test("forge issue comment: --body e --body-file -", () => {
+  const g = fakeGh();
   g.reply("");
   const c = g.forge("issue", "comment", "7", "--body", "sub-issues: #8, #9");
   assert.equal(c.status, 0, c.stderr);
   assert.match(g.calls().at(-1), /^issue comment 7 --repo acme\/app --body-file -$/);
+  const forgeBin = join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs");
+  const stdin = spawnSync(process.execPath, [forgeBin, "issue", "comment", "7", "--body-file", "-"], { cwd: g.dir, input: "da entrada", encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}` } });
+  assert.equal(stdin.status, 0, stdin.stderr);
   assert.equal(g.forge("issue", "comment", "7").status, 2);
 });
 
