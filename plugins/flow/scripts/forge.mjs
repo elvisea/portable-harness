@@ -139,8 +139,9 @@ async function main() {
       const deadline = Date.now() + Number(a.timeout ?? 2400) * 1000;
       const appearBy = Date.now() + Number(a.appear ?? 120) * 1000;
       let last = "";
-      for (;;) {
-        const checks = f.ciStatus(n);
+      // A consulta aos runs (job preso num run já concluído) custa uma chamada por run: a cada 4 voltas.
+      for (let poll = 0; ; poll++) {
+        const checks = f.ciStatus(n, { runs: poll % 4 === 0 });
         const s = summarize(checks);
         const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
         if (line.slice(9) !== last) process.stderr.write(line + "\n");

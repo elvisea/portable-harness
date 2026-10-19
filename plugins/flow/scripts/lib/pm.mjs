@@ -1,6 +1,6 @@
 // Detecção do gerenciador de pacotes e tradução dos comandos comuns entre npm, pnpm, yarn e bun.
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 export const LOCKFILES = [
   ["bun", "bun.lock"],
@@ -95,7 +95,7 @@ export function runCmd(pm, script, args = [], { filter = [] } = {}) {
       case "npm":
         return ["npm", "run", script, ...filter.flatMap((f) => ["--workspace", f]), ...extra];
       case "pnpm":
-        return ["pnpm", ...filter.flatMap((f) => ["--filter", f]), "run", script, ...extra];
+        return ["pnpm", ...pnpmFilter(filter), "run", script, ...extra];
       case "yarn":
         return ["yarn", "workspace", oneFilter(pm, filter), "run", script, ...extra];
       case "bun":
@@ -123,7 +123,7 @@ export function execCmd(pm, bin, args = [], { filter = [] } = {}) {
       case "npm":
         return ["npm", "exec", "--no", ...filter.flatMap((f) => ["--workspace", f]), "--", bin, ...args];
       case "pnpm":
-        return ["pnpm", ...filter.flatMap((f) => ["--filter", f]), "exec", bin, ...args];
+        return ["pnpm", ...pnpmFilter(filter), "exec", bin, ...args];
       case "yarn":
         return ["yarn", "workspace", oneFilter(pm, filter), yarnBerry(pm.version) ? "exec" : "run", bin, ...args];
       case "bun":
@@ -143,6 +143,9 @@ export function execCmd(pm, bin, args = [], { filter = [] } = {}) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
+// Sem --fail-if-no-match, filtro com erro de digitação sai com exit 0 sem rodar nada.
+const pnpmFilter = (filter) => [...filter.flatMap((f) => ["--filter", f]), "--fail-if-no-match"];
+
 function oneFilter(pm, filter) {
   if (filter.length > 1) throw new Error(`o ${pm.name} roda um workspace por vez: passe um --filter só`);
   return filter[0];
@@ -154,7 +157,7 @@ function oneFilter(pm, filter) {
  */
 export function packageDirFor(cwd, root) {
   const rel = relative(root, cwd);
-  if (rel.startsWith("..") || isAbsolute(rel)) return root;
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return root;
   for (let d = cwd; ; d = dirname(d)) {
     if (d === root || existsSync(join(d, "package.json"))) return d;
   }

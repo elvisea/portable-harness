@@ -11,27 +11,34 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm run <script> [-- args]
   pm exec <bin> [args]     npx | pnpm exec | yarn exec | bunx
   pm --filter <pkg> run|exec …   no pacote <pkg> do workspace (repita para mais de um; yarn: um só)
+  pm --root run|exec …           na raiz do projeto, de qualquer pasta (ex.: turbo prune)
   pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev
   pm has <script>          exit 0 se o script existe no package.json
   pm cmd <install|run|exec|audit> [...]   só imprime o comando, sem executar
 
 run, exec e has agem no package.json mais próximo da pasta atual (dentro do projeto), como o
-npm e o pnpm fazem num workspace; com --filter, a partir da raiz do projeto.`;
+npm e o pnpm fazem num workspace; com --filter ou --root, a partir da raiz do projeto.`;
 
-// --filter/-F só antes do script ou binário: o que vem depois é repassado cru.
+// --filter/-F, --root e --help só antes do script ou binário: o que vem depois é repassado cru.
 const argv = [];
 const filter = [];
+let root = false;
+let help = false;
+const pkgName = (v) => (v && !v.startsWith("-") ? v : fail("--filter sem pacote", 2));
 for (let i = 2; i < process.argv.length; i++) {
   const x = process.argv[i];
   const pos = argv.filter((y) => !y.startsWith("-"));
   const beforeTarget = pos.length < (pos[0] === "cmd" ? 3 : 2);
-  if (beforeTarget && (x === "--filter" || x === "-F")) filter.push(process.argv[++i] ?? fail("--filter sem pacote", 2));
-  else if (beforeTarget && x.startsWith("--filter=")) filter.push(x.slice("--filter=".length));
+  if (!beforeTarget) argv.push(x);
+  else if (x === "--filter" || x === "-F") filter.push(pkgName(process.argv[++i]));
+  else if (x.startsWith("--filter=")) filter.push(pkgName(x.slice("--filter=".length)));
+  else if (x === "--root") root = true;
+  else if (x === "--help" || x === "-h") help = true;
   else argv.push(x);
 }
 const a = parseArgs(argv);
 const [verb, ...rest] = a._;
-if (!verb || a.help) {
+if (!verb || help) {
   print(HELP);
   process.exit(0);
 }
@@ -47,8 +54,8 @@ if (!pm.name) fail(`nenhum package.json em ${ctx.pkgDir}`);
 for (const w of pm.warnings) process.stderr.write(`aviso: ${w}\n`);
 if (filter.length && !["run", "exec", "cmd"].includes(verb)) fail("--filter vale só para run e exec", 2);
 const local = packageDirFor(process.cwd(), ctx.pkgDir);
-// Com --filter, o gerenciador escolhe o pacote a partir da raiz do workspace.
-const cwd = filter.length ? ctx.pkgDir : local;
+// Com --filter, o gerenciador escolhe o pacote a partir da raiz do workspace; --root força a raiz.
+const cwd = filter.length || root ? ctx.pkgDir : local;
 
 function build(v, args) {
   if (filter.length && v !== "run" && v !== "exec") fail("--filter vale só para run e exec", 2);

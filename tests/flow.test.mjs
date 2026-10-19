@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -104,6 +104,12 @@ test("forge ci: job pendente em run já concluído herda a conclusão do run", (
   writeFileSync(join(bin, "10.json"), JSON.stringify({ status: "completed", conclusion: "success" }));
   const w = forge("ci", "wait", "5", "--interval", "0");
   assert.equal(w.status, 1, w.stdout + w.stderr);
+  // Run inacessível: o check segue pendente e o status do PR sai mesmo assim, com aviso.
+  rmSync(join(bin, "9.json"));
+  const gone = forge("ci", "status", "5", "--json");
+  assert.equal(gone.status, 0, gone.stderr);
+  assert.deepEqual(JSON.parse(gone.stdout).checks.map((c) => c.status), ["pending", "pending", "success"]);
+  assert.match(gone.stderr, /aviso: run 9/);
 });
 
 test("forge: erro que não é de rede (autenticação, 404) falha sem tentar de novo", () => {
@@ -205,11 +211,11 @@ test("pm cmd audit: produção por padrão, --all inclui dev", () => {
 
 test("pm: --filter traduz para o workspace de cada gerenciador", () => {
   const f = { filter: ["web"] };
-  assert.deepEqual(runCmd({ name: "pnpm" }, "dev", ["--port", "3001"], f), ["pnpm", "--filter", "web", "run", "dev", "--port", "3001"]);
+  assert.deepEqual(runCmd({ name: "pnpm" }, "dev", ["--port", "3001"], f), ["pnpm", "--filter", "web", "--fail-if-no-match", "run", "dev", "--port", "3001"]);
   assert.deepEqual(runCmd({ name: "npm" }, "dev", ["--port", "3001"], f), ["npm", "run", "dev", "--workspace", "web", "--", "--port", "3001"]);
   assert.deepEqual(runCmd({ name: "yarn", version: "4.1.0" }, "dev", [], f), ["yarn", "workspace", "web", "run", "dev"]);
   assert.deepEqual(runCmd({ name: "bun" }, "dev", [], f), ["bun", "--bun", "run", "--filter", "web", "dev"]);
-  assert.deepEqual(execCmd({ name: "pnpm" }, "shadcn", ["add", "button"], f), ["pnpm", "--filter", "web", "exec", "shadcn", "add", "button"]);
+  assert.deepEqual(execCmd({ name: "pnpm" }, "shadcn", ["add", "button"], f), ["pnpm", "--filter", "web", "--fail-if-no-match", "exec", "shadcn", "add", "button"]);
   assert.deepEqual(execCmd({ name: "npm" }, "shadcn", ["add"], f), ["npm", "exec", "--no", "--workspace", "web", "--", "shadcn", "add"]);
   assert.deepEqual(execCmd({ name: "yarn", version: "1.22.0" }, "tsc", [], f), ["yarn", "workspace", "web", "run", "tsc"]);
   assert.throws(() => execCmd({ name: "bun" }, "tsc", [], f), /bunx não tem --filter/);
@@ -223,18 +229,23 @@ test("pm CLI: --filter antes do alvo, e run/exec/has no pacote da pasta atual", 
   writeFileSync(join(d, "apps/web/package.json"), pkg({ name: "web", scripts: { lint: "x" } }));
   const pmCli = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd, encoding: "utf8" });
   const line = (cwd, ...args) => pmCli(cwd, ...args).stdout.trim().replace(/^corepack /, "");
-  assert.equal(line(d, "cmd", "--filter", "web", "run", "dev", "--", "--port", "3001"), "pnpm --filter web run dev --port 3001");
-  assert.equal(line(d, "cmd", "run", "-F", "web", "dev"), "pnpm --filter web run dev");
-  assert.equal(line(d, "cmd", "exec", "--filter=web", "shadcn", "add"), "pnpm --filter web exec shadcn add");
+  assert.equal(line(d, "cmd", "--filter", "web", "run", "dev", "--", "--port", "3001"), "pnpm --filter web --fail-if-no-match run dev --port 3001");
+  assert.equal(line(d, "cmd", "run", "-F", "web", "-F", "api", "dev"), "pnpm --filter web --filter api --fail-if-no-match run dev");
+  assert.equal(line(d, "cmd", "exec", "--filter=web", "shadcn", "add"), "pnpm --filter web --fail-if-no-match exec shadcn add");
   // Depois do script, --filter é argumento do script.
   assert.equal(line(d, "cmd", "run", "dev", "--filter", "x"), "pnpm run dev --filter x");
   assert.equal(pmCli(d, "install", "--filter", "web").status, 2);
+  for (const bad of [["--filter="], ["--filter", "--x"], ["-F"]]) assert.equal(pmCli(d, "cmd", ...bad, "run", "dev").status, 2, bad.join(" "));
+  // --help depois do script é do script.
+  assert.equal(line(d, "cmd", "run", "dev", "--help"), "pnpm run dev --help");
+  assert.match(pmCli(d, "--help").stdout, /pm --root/);
   // O package.json mais próximo vale para has (e para o cwd de run/exec).
   const sub = join(d, "apps/web/src");
   assert.equal(JSON.parse(pmCli(sub, "which").stdout).package, join(d, "apps/web"));
   assert.equal(pmCli(sub, "has", "lint").status, 0);
   assert.equal(pmCli(sub, "has", "dev").status, 1);
   assert.equal(pmCli(d, "has", "dev").status, 0);
+  assert.equal(JSON.parse(pmCli(d, "which").stdout).package, d);
 });
 
 test("pm: packageDirFor sobe até o package.json, sem passar da raiz", () => {
@@ -245,6 +256,9 @@ test("pm: packageDirFor sobe até o package.json, sem passar da raiz", () => {
   assert.equal(packageDirFor(join(d, "apps/web/src"), d), join(d, "apps/web"));
   assert.equal(packageDirFor(join(d, "docs/a"), d), d);
   assert.equal(packageDirFor(tmpdir(), d), d);
+  // "..cache" é uma pasta dentro da raiz, não acima dela.
+  mkdirSync(join(d, "..cache"));
+  assert.equal(packageDirFor(join(d, "..cache"), d), d);
 });
 
 test("pm: dois lockfiles geram aviso", () => {

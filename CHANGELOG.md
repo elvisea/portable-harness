@@ -5,13 +5,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [flow 0.17.0] — 2026-10-19
 
 ### Adicionado
-- `pm --filter <ws> run|exec …` (também `-F` e `--filter=`): roda o script ou o binário num workspace do monorepo, traduzido para cada gerenciador (`pnpm --filter`, `npm -w`, `yarn workspace`, `bun run --filter`) (#48).
+- `pm --filter <ws> run|exec …` (também `-F` e `--filter=`): roda o script ou o binário num workspace do monorepo, traduzido para cada gerenciador (`pnpm --filter … --fail-if-no-match`, `npm -w`, `yarn workspace`, `bun run --filter`) (#48).
+- `pm --root run|exec …`: roda na raiz do projeto a partir de qualquer pasta.
 
 ### Corrigido
 - `pm` descartava o `--filter` e rodava o script da raiz (#48).
-- `pm run`, `pm exec` e `pm has` agem no `package.json` mais próximo da pasta atual, como o npm e o pnpm: `pm exec shadcn add` dentro de `apps/web` acha o binário do app (#48). `pm install` e `pm audit` continuam na raiz. `pm cmd run|exec` passou a repassar as flags do script.
+- `pm run`, `pm exec` e `pm has` agem no `package.json` mais próximo da pasta atual, como o npm e o pnpm: `pm exec shadcn add` dentro de `apps/web` acha o binário do app (#48). `pm install` e `pm audit` continuam na raiz. `pm cmd run|exec` passou a repassar as flags do script, e `--help` depois do script vai para o script.
 - `gates` avisa quando o `lint:check` roda `biome lint`, que não confere a ordem dos imports como o `biome ci` da CI (#49). O aviso aparece também no `gates --list`/`--json` e no `harness doctor`.
-- `forge ci status` e `forge ci wait`: job que segue `queued`/`in_progress` num run já concluído (cancelado, sem runner) herda a conclusão do run, em vez de deixar o `wait` pendente até o timeout (#53).
+- `forge ci status` e `forge ci wait`: job que segue `queued`/`in_progress` num run já concluído (cancelado, sem runner) herda a conclusão do run, em vez de deixar o `wait` pendente até o timeout (#53). O `wait` consulta os runs a cada 4 voltas, e run inacessível mantém o check pendente com aviso.
+
+### Migração
+- Quem roda `pm run` ou `pm exec` de dentro de um app esperando o script ou o binário da raiz (ex.: `pm exec turbo prune <app> --docker`, que grava `out/` na pasta atual) passa a usar `pm --root …` ou a rodar da raiz.
 
 ## [monorepo 0.1.2] — 2026-10-19
 
