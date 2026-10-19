@@ -29,8 +29,8 @@ harness release --yes    # escreve .github/workflows/release.yml e .releaserc.js
 
    O PR aberto pelo `GITHUB_TOKEN` não dispara CI, o que aqui é o desejado (o conteúdo é o da release). O repo precisa
    liberar **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**;
-   sem isso, ou com a integração protegida por checks obrigatórios, o job termina com aviso, e o PR é
-   aberto ou mesclado à mão.
+   sem isso, o job termina com aviso, e o PR é aberto à mão. Com a integração protegida por checks
+   obrigatórios, o PR do token não roda CI: feche e reabra o PR para disparar, ou mescle pelo `/flow:merge`.
 
 Ninguém cria tag à mão. `feat:` sobe minor, `fix:` sobe patch, `feat!:`/`BREAKING CHANGE` sobe major.
 

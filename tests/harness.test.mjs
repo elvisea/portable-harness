@@ -599,7 +599,29 @@ test("release: job sync abre o PR produção → integração e só mescla com a
   assert.equal(r.status, 0, r.stderr);
   assert.match(calls(), /^pr comment https:\/\/x\/pull\/7 --body A develop tem 1 commit/m);
   assert.doesNotMatch(calls(), /pr merge/);
+  // PR já aberto (release anterior não mesclada): não cria outro nem repete o comentário.
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bin}/calls"\ncase "$1 $2" in "pr list") echo https://x/pull/7;; esac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "calls"), "");
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(calls(), /pr create|pr comment/);
+  // gh pr merge falha (branch protegida): aviso, job verde.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(src, "rev-parse", "main").trim());
+  git(src, "checkout", "-q", "main");
+  git(src, "commit", "-q", "--allow-empty", "-m", "chore(release): 1.1.0 [skip ci]");
+  git(base, "--git-dir", join(base, "o.git"), "fetch", "-q", src, "main:main");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$1 $2" in "pr list") echo https://x/pull/8;; "pr merge") echo "base branch policy prohibits the merge" >&2; exit 1;; esac\n`, { mode: 0o755 });
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::warning::PR aberto, mas não mesclado: https:\/\/x\/pull\/8/);
+  // Integração já tem tudo: sai sem chamar o gh.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(base, "--git-dir", join(base, "o.git"), "rev-parse", "main").trim());
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho chamado >&2; exit 1\n`, { mode: 0o755 });
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /develop já tem tudo da main/);
   // gh sem permissão para abrir PR: aviso, job verde.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(base, "--git-dir", join(base, "o.git"), "rev-parse", "main~1").trim());
   writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$1 $2" in "pr list") echo "";; *) echo "GitHub Actions is not permitted to create or approve pull requests" >&2; exit 1;; esac\n`, { mode: 0o755 });
   r = run();
   assert.equal(r.status, 0, r.stderr);
