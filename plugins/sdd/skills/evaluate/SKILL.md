@@ -48,8 +48,9 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 
 ## 4. Conferir e registrar
 
-1. Confira que o arquivo do relatório existe e tem a linha `**Status:**`. O agente devolveu `aborted` ou não gravou: informe o motivo e não mexa no `progress.json`.
-2. Atualize **só a entrada desta feature** no `progress.json`:
+1. **Processos que o agente deixou:** se `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids` existe, encerre os PIDs vivos dele (`kill <pid>`; `wt stop` se o dev do worktree foi subido pelo agente) e apague o arquivo. Diga no resumo que a limpeza foi feita por fora.
+2. Confira que o arquivo do relatório existe e tem a linha `**Status:**`. O agente devolveu `aborted` ou não gravou: informe o motivo e não mexa no `progress.json`.
+3. Atualize **só a entrada desta feature** no `progress.json`:
 
    | Status | `status` | Outros campos |
    | ------ | -------- | ------------- |
@@ -57,7 +58,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
    | `failure` | `eval-failed` | `last_report`, `updated_at` |
 
    `cycles` não muda aqui (quem conta ciclo é o `/sdd:fix`).
-3. Não faça commit do relatório por conta própria. Ele entra no próximo commit da feature (`/sdd:fix`, ou um `docs(<F03>): relatório de avaliação` proposto via `/flow:commit`).
+4. Não faça commit do relatório por conta própria. Ele entra no próximo commit da feature (`/sdd:fix`, ou um `docs(<F03>): relatório de avaliação` proposto via `/flow:commit`).
 
 ## 5. Resumo
 
