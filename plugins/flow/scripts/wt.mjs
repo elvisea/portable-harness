@@ -18,7 +18,8 @@ const HELP = `wt — git worktrees para trabalho em paralelo
   wt ls                         worktrees com branch, portas, banco e estado
   wt env                        recursos do worktree atual (para hooks e agentes); avisa porta da config que falta
   wt sync                       aloca no worktree atual as portas de worktree.ports que faltam e grava no env dele
-  wt stop [--dry-run]           encerra o dev do worktree atual: só os processos nas portas dele (e os filhos)
+  wt stop [--dry-run]           encerra o dev do worktree atual: processos nas portas dele ou com comando de dev
+                                (turbo run dev, next dev, nest start, vite, <pm> run dev), e os filhos
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
                                 para (com --kill), remove o banco criado pelo wt, a pasta e a branch local mesclada
   wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
@@ -205,7 +206,6 @@ async function cmdSync() {
 function cmdStop() {
   // No checkout principal, o dev roda nas portas base da config.
   const ports = ctx.isWorktree ? Object.values(readState(ctx.root)?.ports ?? {}) : Object.values(cfg.worktree.ports ?? {}).map(Number);
-  if (!ports.length) fail("nenhuma porta conhecida neste worktree (worktree.ports na config, `wt sync`)");
   // No checkout principal, os worktrees aninhados (ex.: .claude/worktrees/*) não são dele.
   const nested = listWorktrees(ctx.mainRoot).map((w) => resolve(w.path)).filter((p) => p !== resolve(ctx.root));
   const procs = devTrees(processTable(), listeningInodes(ports), ctx.root, selfAndAncestors(), nested);
