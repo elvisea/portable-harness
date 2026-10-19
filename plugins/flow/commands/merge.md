@@ -11,7 +11,7 @@ disable-model-invocation: true
 | PR                                                  | Merge                                                      |
 | --------------------------------------------------- | ---------------------------------------------------------- |
 | Branch de trabalho → integração (ou `main` em repo de branch única) | `merge.approval: "all"` (padrão): **só com OK explícito**. `"release-only"`: autorizado assim que a CI passa |
-| Sincronização `production` → `integration`          | `all`: OK explícito, com a validação local registrada no PR. `release-only`: autorizado com a validação registrada (o `[skip ci]` da release impede a CI) |
+| Sincronização `production` → `integration`          | `all`: OK explícito, com a validação local registrada no PR. `release-only`: autorizado com a validação registrada (o `[skip ci]` da release impede a CI). Exceção: com `release.syncAutoMerge: true`, o job `sync` do `release.yml` mescla sozinho quando a integração só está atrás, por decisão do dono registrada na config |
 | Release `integration` → `production`                | **só com OK explícito** (gera tag, release, imagem, deploy) |
 | Hotfix → `production`                               | só com OK explícito                                        |
 
@@ -72,7 +72,12 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
 
    Confira a release publicada (`gh release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já abre o PR `production → integration` (e mescla, com `release.syncAutoMerge`): procure-o (`forge pr list --base <integration>`) e siga daqui só com o que ele deixou aberto. Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Procure o PR na linha `<production> → <integration>` do `forge pr list --base <integration> --state all`:
+   - **mesclado pelo job** (`release.syncAutoMerge`): só confira o `1 0` abaixo e encerre;
+   - **aberto com comentário** (a integração tem commits próprios): valide como abaixo e mescle com OK;
+   - **nenhum** (job com aviso, sem permissão do Actions, ou repo sem o `release.yml` gerado): siga os itens abaixo.
+
+   Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
    - abra o PR `production → integration`:
      ```bash
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"
