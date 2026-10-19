@@ -100,7 +100,7 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
   | `<table>`                                      | `Table`                                                  |
   | modal, gaveta, toast, tooltip próprios         | `Dialog`/`AlertDialog`, `Sheet`/`Drawer`, `Sonner`, `Tooltip` |
 
-  ¹ Link continua link (navegação, `href`, abrir em nova aba). O `Button` com `asChild` (Radix) ou `render` (Base UI, estilo base-nova) pode trocar o papel do elemento para botão; o `buttonVariants()` só empresta o estilo. Confira a assinatura no `components/ui/button.tsx` do projeto.
+  ¹ Link continua link (navegação, `href`, abrir em nova aba). O `Button` com `asChild` (Radix) ou `render` (Base UI, estilo base-nova) pode deixar o `Link` com papel de botão; o `buttonVariants()` só empresta o estilo. Importe o `buttonVariants` do `components/ui/button.tsx` do projeto e confira a assinatura lá.
 
   Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md`.
 - **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables, config do Tailwind) ou de um wrapper em `components/` que compõe o átomo. Cor só por token do tema, sem paleta inventada na view.

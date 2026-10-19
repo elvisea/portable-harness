@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
@@ -476,10 +476,58 @@ test("plugins --prune: só versões sem instalação que as use, nunca a mais no
     outro: { x: ["1.0.0", "2.0.0"] },
   };
   const installed = ["/c/agent-harness/flow/0.15.1", "/c/agent-harness/flow/0.10.1/"];
-  const out = pruneCandidates(cache, installed, ["agent-harness"], root);
+  const real = (p) => resolve(p);
+  const out = pruneCandidates(cache, installed, ["agent-harness"], root, real);
   // Ordem por versão (0.2.0 antes de 0.9.0), não alfabética.
   assert.deepEqual(out.map((c) => `${c.plugin} ${c.version}`), ["flow 0.2.0", "flow 0.9.0"]);
   assert.equal(out[0].path, "/c/agent-harness/flow/0.2.0");
-  assert.deepEqual(pruneCandidates(cache, [], ["outro"], root).map((c) => c.version), ["1.0.0"]);
-  assert.deepEqual(pruneCandidates(cache, [], [], root), []);
+  assert.deepEqual(pruneCandidates(cache, [], ["outro"], root, real).map((c) => c.version), ["1.0.0"]);
+  assert.deepEqual(pruneCandidates(cache, [], [], root, real), []);
+  assert.deepEqual(pruneCandidates({ "..": { x: ["1.0.0", "2.0.0"] } }, [], [".."], root, real), []);
+});
+
+test("plugins --prune ponta a ponta: dry-run não apaga; --yes só o sem uso; traversal, não semver e installed inválido", () => {
+  const home = mkdtempSync(join(tmpdir(), "prune-home-"));
+  const cache = join(home, ".claude/plugins/cache");
+  const mk = (...p) => mkdirSync(join(cache, ...p), { recursive: true });
+  for (const v of ["0.2.0", "0.9.0", "0.10.1", "0.19.0"]) mk("agent-harness", "flow", v);
+  for (const v of ["0.1.0", "abc1234"]) mk("agent-harness", "git-plugin", v); // não semver: fica inteiro
+  mk("agent-harness", "sdd", "0.1.3");
+  mkdirSync(join(home, "precioso/x/1.0.0"), { recursive: true }); // alvo de um "../.." no settings
+  // installPath por symlink: a versão 0.9.0 está em uso por um caminho que passa por um link.
+  symlinkSync(join(cache, "agent-harness"), join(home, "link-market"));
+  const installed = { version: 2, plugins: { "flow@agent-harness": [
+    { scope: "project", projectPath: "/p/a", installPath: join(cache, "agent-harness/flow/0.10.1") },
+    { scope: "project", projectPath: "/p/b", installPath: join(home, "link-market/flow/0.9.0") },
+  ] } };
+  writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify(installed));
+  const d = mkdtempSync(join(tmpdir(), "prune-proj-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, ".claude"));
+  writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ extraKnownMarketplaces: { "agent-harness": {}, "../..": {}, "..": {} } }));
+  const run = (...args) => spawnSync(process.execPath, [HARNESS, "plugins", "--prune", ...args], { cwd: d, encoding: "utf8", env: { ...process.env, HOME: home } });
+
+  const dry = run();
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.deepEqual(dry.stdout.match(/^removível .*$/gm), ["removível agent-harness/flow 0.2.0"]);
+  assert.ok(existsSync(join(cache, "agent-harness/flow/0.2.0")));
+
+  const yes = run("--yes");
+  assert.equal(yes.status, 0, yes.stderr);
+  assert.equal(existsSync(join(cache, "agent-harness/flow/0.2.0")), false);
+  for (const kept of ["flow/0.9.0", "flow/0.10.1", "flow/0.19.0", "git-plugin/0.1.0", "git-plugin/abc1234", "sdd/0.1.3"]) {
+    assert.ok(existsSync(join(cache, "agent-harness", kept)), kept);
+  }
+  assert.ok(existsSync(join(home, "precioso/x/1.0.0")));
+  assert.match(run().stdout, /nada a limpar/);
+
+  // installed_plugins.json ilegível: aborta sem apagar nada.
+  mk("agent-harness", "flow", "0.3.0");
+  writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), "{ meio escrito");
+  const broken = run("--yes");
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stderr, /nada foi apagado/);
+  assert.ok(existsSync(join(cache, "agent-harness/flow/0.3.0")));
+  writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "flow@agent-harness": [{ scope: "user" }] } }));
+  assert.match(run("--yes").stderr, /sem installPath/);
 });

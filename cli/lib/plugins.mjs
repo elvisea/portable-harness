@@ -1,9 +1,9 @@
 // Estado dos plugins declarados no .claude/settings.json do projeto × instalados no Claude Code.
 // O Claude Code só oferece instalar quando o marketplace é desconhecido na máquina; se ele já é
 // conhecido (outro projeto o registrou), os plugins declarados podem ficar sem instalar, em silêncio.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { run } from "../../plugins/flow/scripts/lib/sh.mjs";
 
 const PLUGINS_DIR = join(homedir(), ".claude/plugins");
@@ -107,33 +107,80 @@ export function describe(i) {
 
 export const pluginsDirExists = () => existsSync(PLUGINS_DIR);
 
+const SEMVER = /^\d+\.\d+\.\d+$/;
+// Nome de marketplace vem do settings.json do repo: nada de `..`, `/` ou `\` que leve o rm para fora do cache.
+export const safeName = (n) => /^[A-Za-z0-9._-]+$/.test(n) && n !== "." && n !== "..";
+
+const realOr = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
+
 /**
  * Versões no cache que nenhuma instalação usa: `cache/<marketplace>/<plugin>/<versão>`, exceto as que
  * algum projeto ou o escopo user referencia em installed_plugins.json e a mais nova de cada plugin.
- * Só nos marketplaces pedidos (os declarados no projeto). Função pura sobre a listagem.
+ * Só nos marketplaces pedidos (os declarados no projeto). Plugin com alguma pasta fora de x.y.z
+ * (hash do git, pré-release) fica inteiro: sem ordem confiável, não se sabe qual é a mais nova.
  */
-export function pruneCandidates(cache, installedPaths, markets, cacheRoot = join(PLUGINS_DIR, "cache")) {
-  const keep = new Set([...installedPaths].map((p) => resolve(p)));
+export function pruneCandidates(cache, installedPaths, markets, cacheRoot = join(PLUGINS_DIR, "cache"), real = realOr) {
+  const keep = new Set(installedPaths.map(real));
+  const root = real(cacheRoot);
   const out = [];
-  for (const market of markets) {
+  for (const market of markets.filter(safeName)) {
     for (const [plugin, versions] of Object.entries(cache[market] ?? {})) {
+      if (!safeName(plugin) || !versions.every((v) => SEMVER.test(v))) continue;
       const sorted = [...versions].sort(cmpVersion);
       const newest = sorted.at(-1);
       for (const v of sorted) {
         const path = resolve(cacheRoot, market, plugin, v);
-        if (v !== newest && !keep.has(path)) out.push({ market, plugin, version: v, path });
+        const rel = relative(root, real(path));
+        if (v === newest || keep.has(real(path)) || rel.startsWith("..") || isAbsolute(rel)) continue;
+        out.push({ market, plugin, version: v, path });
       }
     }
   }
   return out;
 }
 
-/** Lê o cache e o installed_plugins.json reais para o `pruneCandidates`. */
+/** Lê o cache e o installed_plugins.json reais para o `pruneCandidates`. Sem ler o arquivo, não poda nada. */
 export function pruneScan(markets) {
   const cacheDir = join(PLUGINS_DIR, "cache");
+  const file = join(PLUGINS_DIR, "installed_plugins.json");
+  const data = readJson(file);
+  if (!data || typeof data.plugins !== "object" || data.plugins === null || Array.isArray(data.plugins)) {
+    throw new Error(`não consegui ler ${file} (ausente, inválido ou formato desconhecido): nada foi apagado`);
+  }
+  const entries = Object.values(data.plugins).flat();
+  if (entries.some((i) => typeof i?.installPath !== "string")) throw new Error(`${file} tem entrada sem installPath: nada foi apagado`);
   const ls = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []);
-  const cache = Object.fromEntries(markets.map((m) => [m, Object.fromEntries(ls(join(cacheDir, m)).map((p) => [p, ls(join(cacheDir, m, p))]))]));
-  const installed = readJson(join(PLUGINS_DIR, "installed_plugins.json"))?.plugins ?? {};
-  const paths = Object.values(installed).flat().map((i) => i.installPath).filter(Boolean);
-  return pruneCandidates(cache, paths, markets);
+  const safe = markets.filter(safeName);
+  const cache = Object.fromEntries(safe.map((m) => [m, Object.fromEntries(ls(join(cacheDir, m)).map((p) => [p, ls(join(cacheDir, m, p))]))]));
+  return pruneCandidates(cache, entries.map((i) => i.installPath), safe, cacheDir);
+}
+
+const PRUNE_WARN = "Sessão do Claude Code aberta antes de uma atualização pode estar numa dessas versões: reinicie as sessões antes.";
+
+/** `harness plugins --prune`: lista (dry-run) ou apaga com `yes`. Devolve o resumo e quantas falharam. */
+export function prune(markets, { yes = false, log = () => {} } = {}) {
+  const list = pruneScan(markets);
+  if (!list.length) return { summary: "nada a limpar: o cache só tem versões em uso e a mais nova de cada plugin", failed: 0 };
+  if (!yes) {
+    for (const c of list) log(`removível ${c.market}/${c.plugin} ${c.version}`);
+    return { summary: `\n${list.length} ${list.length === 1 ? "versão" : "versões"} sem uso. ${PRUNE_WARN} Depois, rode com --yes.`, failed: 0 };
+  }
+  log(`aviso: ${PRUNE_WARN}`);
+  let failed = 0;
+  for (const c of list) {
+    try {
+      rmSync(c.path, { recursive: true });
+      log(`removido ${c.market}/${c.plugin} ${c.version}`);
+    } catch (e) {
+      failed++;
+      log(`falhou ${c.market}/${c.plugin} ${c.version}: ${e.code ?? e.message}`);
+    }
+  }
+  return { summary: `\n${list.length - failed} removidas${failed ? `, ${failed} com falha` : ""}.`, failed };
 }

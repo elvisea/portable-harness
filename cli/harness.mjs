@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { describe as describePlugin, fixCommands, pluginStatus, pruneScan } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -373,12 +373,14 @@ function cmdPlugins() {
 /** Versões antigas no cache dos marketplaces do projeto; dry-run sem --yes. */
 function cmdPrune(ctx) {
   const markets = Object.keys(readJson(join(ctx.root, ".claude/settings.json"), {}).extraKnownMarketplaces ?? {});
-  const list = pruneScan(markets);
-  if (!list.length) return print("nada a limpar: o cache só tem versões em uso e a mais nova de cada plugin");
-  for (const c of list) process.stdout.write(`${a.yes ? "removido" : "removível"} ${c.market}/${c.plugin} ${c.version}\n`);
-  if (!a.yes) return print(`\n${list.length} versões sem uso. Sessão do Claude Code aberta antes de uma atualização pode estar numa delas: reinicie as sessões e rode com --yes.`);
-  for (const c of list) rmSync(c.path, { recursive: true, force: true });
-  print(`\n${list.length} versões removidas.`);
+  let r;
+  try {
+    r = prune(markets, { yes: Boolean(a.yes), log: (l) => process.stdout.write(`${l}\n`) });
+  } catch (e) {
+    fail(e.message);
+  }
+  print(r.summary);
+  if (r.failed) process.exit(1);
 }
 
 const GLOBAL_ADD = { npm: "npm i -g", pnpm: "pnpm add -g", yarn: "yarn global add", bun: "bun add -g" };

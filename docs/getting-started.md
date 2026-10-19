@@ -218,7 +218,7 @@ Modelos em [`templates/harness/`](../templates/harness/).
 
 ## Atualizar
 
-- **Plugins:** cada plugin tem `version` no `plugin.json`. Quem não atualiza continua na versão que tem. Para atualizar, rode `harness plugins --install` (atualiza o marketplace e os plugins desatualizados) ou `claude plugin marketplace update agent-harness` + `claude plugin update <plugin>@agent-harness --scope project`, e reinicie a sessão. O `harness plugins` mostra a versão instalada × a publicada.
+- **Plugins:** cada plugin tem `version` no `plugin.json`. Quem não atualiza continua na versão que tem. Para atualizar, rode `harness plugins --install` (atualiza o marketplace e os plugins desatualizados) ou `claude plugin marketplace update agent-harness` + `claude plugin update <plugin>@agent-harness --scope project`, e reinicie a sessão. O `harness plugins` mostra a versão instalada × a publicada. Versões antigas se acumulam no cache (`~/.claude/plugins/cache`): `harness plugins --prune` lista as que nenhum projeto usa, e `--yes` apaga, depois de reiniciar as sessões abertas.
 - **Arquivos gerados no projeto:** `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings.
 - **CLI local:** `git -C ~/projects/agent-harness pull`.
 
