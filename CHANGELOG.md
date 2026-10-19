@@ -7,7 +7,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Corrigido
 - `harness init`/`sync` (`.harness/config.json`, `.claude/settings.json`), `harness release` (`.releaserc.json`) e `harness deps` (`renovate.json`) gravam JSON como o Biome e o Prettier formatam (#71).
   - Objetos ficam expandidos; arrays que cabem na largura ficam numa linha.
-  - A largura vem do `biome.json(c)` (`json.formatter.lineWidth` ou `formatter.lineWidth`) ou do `.prettierrc` (`printWidth`); o padrão é 80.
+  - Largura e indentação vêm do formatter do projeto: `biome.json(c)` (`json.formatter` vence `formatter`; o padrão do Biome é tab) ou Prettier (`.prettierrc` em JSON ou YAML simples, ou `package.json#prettier`). Sem formatter: 2 espaços e 80.
+  - Matriz (array de arrays): o Prettier quebra e o Biome não; segue o formatter do projeto.
   - Antes, `JSON.stringify` quebrava `["@biomejs/biome"]` em três linhas e o `gates` falhava no format logo depois do `init`.
 
 ## [stack 0.7.0] — 2026-10-19

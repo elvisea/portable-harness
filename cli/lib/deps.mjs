@@ -93,7 +93,7 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
 }
 
 /** renovate.json (com deps.bot = "renovate") */
-export function renderRenovate({ deps, target, width = 80 }) {
+export function renderRenovate({ deps, target, style = 80 }) {
   const d = resolveDeps(deps);
   const rules = [
     {
@@ -140,7 +140,7 @@ export function renderRenovate({ deps, target, width = 80 }) {
     vulnerabilityAlerts: { enabled: true, labels: ["security"], minimumReleaseAge: null },
     packageRules: rules,
   };
-  return formatJson(config, width);
+  return formatJson(config, style);
 }
 
 export function depsPath(bot) {

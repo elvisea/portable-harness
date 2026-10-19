@@ -253,8 +253,8 @@ function syncJob(o) {
   ];
 }
 
-/** .releaserc.json: uma config para todos os repos. */
-export function renderReleaserc({ production, width = 80 }) {
+/** .releaserc.json: uma config para todos os repos. `style`: o `jsonStyle` do projeto (largura e indentação). */
+export function renderReleaserc({ production, style = 80 }) {
   const cfg = {
     branches: [production],
     plugins: [
@@ -272,7 +272,7 @@ export function renderReleaserc({ production, width = 80 }) {
       "@semantic-release/github",
     ],
   };
-  return formatJson(cfg, width);
+  return formatJson(cfg, style);
 }
 
 export function releasePath() {
