@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.19.2] — 2026-10-19
+
+### Alterado
+- `/flow:merge`, passo de sincronização: confere o PR `production → integration` que o job `sync` do `release.yml` abriu, e só completa o que ele deixou aberto (#40).
+
+## [CLI] — 2026-10-19 (sync após o release)
+
+### Adicionado
+- `harness release`: job `sync` no `release.yml`, depois do `release`, quando há `branches.integration` e saiu versão (#40).
+  - Abre o PR `production → integration` com o commit de release.
+  - Com `release.syncAutoMerge: true` e a integração só atrás, mescla (merge commit, mantém a branch).
+  - Integração com commits próprios: só o PR, com um comentário do motivo.
+  - Usa só o `GITHUB_TOKEN`. Falha ao abrir ou mesclar (permissão do Actions, branch protegida) vira aviso, não job vermelho.
+  - Config: `release.sync` (padrão `true`) e `release.syncAutoMerge` (padrão `false`).
+
+### Migração
+- Rode `harness release --yes` nos repos com git flow para ganhar o job. Para o PR abrir, libere **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
+
 ## [qa 0.1.10] — 2026-10-19
 
 ### Alterado

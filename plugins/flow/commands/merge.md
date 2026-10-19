@@ -72,7 +72,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
 
    Confira a release publicada (`gh release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já abre o PR `production → integration` (e mescla, com `release.syncAutoMerge`): procure-o (`forge pr list --base <integration>`) e siga daqui só com o que ele deixou aberto. Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
    - abra o PR `production → integration`:
      ```bash
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"
