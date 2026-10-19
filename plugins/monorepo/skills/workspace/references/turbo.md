@@ -8,14 +8,15 @@ Confira a versão (`pm exec turbo --version`) e a doc dela antes de usar uma op�
 {
   "$schema": "https://turborepo.dev/schema.json",
   "tasks": {
+    "db:generate": { "inputs": ["prisma/**", "prisma.config.ts"], "outputs": ["src/generated/**"] },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "db:generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
-    "typecheck": { "dependsOn": ["^build"] },
-    "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
-    "test:e2e": { "dependsOn": ["^build"], "env": ["DATABASE_URL"], "cache": false },
-    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true }
+    "typecheck": { "dependsOn": ["^build", "db:generate"] },
+    "test": { "dependsOn": ["^build", "db:generate"], "outputs": ["coverage/**"] },
+    "test:e2e": { "dependsOn": ["^build", "db:generate"], "env": ["DATABASE_URL"], "cache": false },
+    "dev": { "dependsOn": ["^build", "db:generate"], "cache": false, "persistent": true }
   }
 }
 ```
@@ -24,6 +25,7 @@ Confira a versão (`pm exec turbo --version`) e a doc dela antes de usar uma op�
 - `outputs`: o que o cache guarda e restaura. Tarefa que gera arquivo sem `outputs` "passa" no cache, mas não devolve o arquivo.
 - `inputs` (opcional): restringe o que invalida o cache (ex.: ignorar `*.md`).
 - `persistent: true` + `cache: false` em servidor de desenvolvimento.
+- **Client do Prisma numa tarefa só:** o app com Prisma tem o script `"db:generate": "prisma generate"`, e `build`, `typecheck`, `test` e `dev` dependem de `db:generate`; nenhum desses scripts roda `prisma generate` por conta própria. Com o `generate` dentro de cada script, `turbo run typecheck test build` gera o client três vezes em paralelo na mesma pasta e quebra (`ENOTEMPTY: rmdir src/generated/prisma/…`) assim que há muitos models. Os `outputs` seguem o `output` do schema (Prisma 7 gera dentro do projeto; ajuste o caminho); com eles, o cache devolve o client sem gerar de novo. Workspace sem o script `db:generate` não roda a tarefa.
 - Formatação e lint rodam na raiz (Biome é rápido e já percorre tudo); não precisam de tarefa no turbo.
 
 ## Variáveis de ambiente (modo estrito)

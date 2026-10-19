@@ -52,7 +52,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 
 Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 
-- `prisma generate` depois de mudar o schema e no build/CI (o client gerado não é versionado, salvo regra do projeto).
+- `prisma generate` depois de mudar o schema e no build/CI (o client gerado não é versionado, salvo regra do projeto), por um script `db:generate`; em monorepo com Turborepo, tarefa `db:generate` da qual build, typecheck e test dependem ([references/prisma.md](references/prisma.md)).
 - **`migrate dev`** só em desenvolvimento (cria migration e pode resetar o banco local). **`migrate deploy`** em CI, staging e produção.
 - Nunca `migrate reset` nem `db push --accept-data-loss` em banco compartilhado.
 - Migration revisada antes do PR: o SQL gerado é o que vai rodar.
