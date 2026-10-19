@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { auditCmd, cmdLine, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
@@ -179,6 +179,50 @@ test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   execFileSync("git", ["init", "-q"], { cwd: y });
   const out = execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "audit"], { cwd: y, encoding: "utf8" }).trim();
   assert.match(out, /^(corepack )?yarn audit --level high --groups dependencies \|\| \[ \$\(\( \$\? & 24 \)\) -eq 0 \]$/);
+});
+
+test("pm: --filter traduz para o workspace de cada gerenciador", () => {
+  const f = { filter: ["web"] };
+  assert.deepEqual(runCmd({ name: "pnpm" }, "dev", ["--port", "3001"], f), ["pnpm", "--filter", "web", "run", "dev", "--port", "3001"]);
+  assert.deepEqual(runCmd({ name: "npm" }, "dev", ["--port", "3001"], f), ["npm", "run", "dev", "--workspace", "web", "--", "--port", "3001"]);
+  assert.deepEqual(runCmd({ name: "yarn", version: "4.1.0" }, "dev", [], f), ["yarn", "workspace", "web", "run", "dev"]);
+  assert.deepEqual(runCmd({ name: "bun" }, "dev", [], f), ["bun", "--bun", "run", "--filter", "web", "dev"]);
+  assert.deepEqual(execCmd({ name: "pnpm" }, "shadcn", ["add", "button"], f), ["pnpm", "--filter", "web", "exec", "shadcn", "add", "button"]);
+  assert.deepEqual(execCmd({ name: "npm" }, "shadcn", ["add"], f), ["npm", "exec", "--no", "--workspace", "web", "--", "shadcn", "add"]);
+  assert.deepEqual(execCmd({ name: "yarn", version: "1.22.0" }, "tsc", [], f), ["yarn", "workspace", "web", "run", "tsc"]);
+  assert.throws(() => execCmd({ name: "bun" }, "tsc", [], f), /bunx não tem --filter/);
+  assert.throws(() => runCmd({ name: "yarn" }, "dev", [], { filter: ["a", "b"] }), /um --filter só/);
+});
+
+test("pm CLI: --filter antes do alvo, e run/exec/has no pacote da pasta atual", () => {
+  const d = dir({ "package.json": pkg({ packageManager: "pnpm@10.0.0", scripts: { dev: "root" } }) });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, "apps/web/src"), { recursive: true });
+  writeFileSync(join(d, "apps/web/package.json"), pkg({ name: "web", scripts: { lint: "x" } }));
+  const pmCli = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd, encoding: "utf8" });
+  const line = (cwd, ...args) => pmCli(cwd, ...args).stdout.trim().replace(/^corepack /, "");
+  assert.equal(line(d, "cmd", "--filter", "web", "run", "dev", "--", "--port", "3001"), "pnpm --filter web run dev --port 3001");
+  assert.equal(line(d, "cmd", "run", "-F", "web", "dev"), "pnpm --filter web run dev");
+  assert.equal(line(d, "cmd", "exec", "--filter=web", "shadcn", "add"), "pnpm --filter web exec shadcn add");
+  // Depois do script, --filter é argumento do script.
+  assert.equal(line(d, "cmd", "run", "dev", "--filter", "x"), "pnpm run dev --filter x");
+  assert.equal(pmCli(d, "install", "--filter", "web").status, 2);
+  // O package.json mais próximo vale para has (e para o cwd de run/exec).
+  const sub = join(d, "apps/web/src");
+  assert.equal(JSON.parse(pmCli(sub, "which").stdout).package, join(d, "apps/web"));
+  assert.equal(pmCli(sub, "has", "lint").status, 0);
+  assert.equal(pmCli(sub, "has", "dev").status, 1);
+  assert.equal(pmCli(d, "has", "dev").status, 0);
+});
+
+test("pm: packageDirFor sobe até o package.json, sem passar da raiz", () => {
+  const d = dir({ "package.json": pkg() });
+  mkdirSync(join(d, "apps/web/src"), { recursive: true });
+  writeFileSync(join(d, "apps/web/package.json"), pkg());
+  mkdirSync(join(d, "docs/a"), { recursive: true });
+  assert.equal(packageDirFor(join(d, "apps/web/src"), d), join(d, "apps/web"));
+  assert.equal(packageDirFor(join(d, "docs/a"), d), d);
+  assert.equal(packageDirFor(tmpdir(), d), d);
 });
 
 test("pm: dois lockfiles geram aviso", () => {

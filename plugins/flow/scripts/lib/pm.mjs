@@ -1,6 +1,6 @@
 // Detecção do gerenciador de pacotes e tradução dos comandos comuns entre npm, pnpm, yarn e bun.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 export const LOCKFILES = [
   ["bun", "bun.lock"],
@@ -87,9 +87,21 @@ export function installCmd(pm, { frozen = true } = {}) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
-/** Comando para rodar um script do package.json. */
-export function runCmd(pm, script, args = []) {
+/** Comando para rodar um script do package.json. `filter`: pacotes do workspace (nome; no npm e no pnpm, também caminho). */
+export function runCmd(pm, script, args = [], { filter = [] } = {}) {
   const extra = args.length ? (pm.name === "npm" ? ["--", ...args] : args) : [];
+  if (filter.length) {
+    switch (pm.name) {
+      case "npm":
+        return ["npm", "run", script, ...filter.flatMap((f) => ["--workspace", f]), ...extra];
+      case "pnpm":
+        return ["pnpm", ...filter.flatMap((f) => ["--filter", f]), "run", script, ...extra];
+      case "yarn":
+        return ["yarn", "workspace", oneFilter(pm, filter), "run", script, ...extra];
+      case "bun":
+        return ["bun", "--bun", "run", ...filter.flatMap((f) => ["--filter", f]), script, ...extra];
+    }
+  }
   switch (pm.name) {
     case "npm":
       return ["npm", "run", script, ...extra];
@@ -104,8 +116,20 @@ export function runCmd(pm, script, args = []) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
-/** Comando para executar um binário das dependências (equivalente a npx). */
-export function execCmd(pm, bin, args = []) {
+/** Comando para executar um binário das dependências (equivalente a npx). `filter`: como em runCmd. */
+export function execCmd(pm, bin, args = [], { filter = [] } = {}) {
+  if (filter.length) {
+    switch (pm.name) {
+      case "npm":
+        return ["npm", "exec", "--no", ...filter.flatMap((f) => ["--workspace", f]), "--", bin, ...args];
+      case "pnpm":
+        return ["pnpm", ...filter.flatMap((f) => ["--filter", f]), "exec", bin, ...args];
+      case "yarn":
+        return ["yarn", "workspace", oneFilter(pm, filter), yarnBerry(pm.version) ? "exec" : "run", bin, ...args];
+      case "bun":
+        throw new Error("o bunx não tem --filter: rode `pm exec` de dentro da pasta do pacote");
+    }
+  }
   switch (pm.name) {
     case "npm":
       return ["npx", "--no-install", bin, ...args];
@@ -117,6 +141,23 @@ export function execCmd(pm, bin, args = []) {
       return ["bunx", "--bun", bin, ...args];
   }
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+function oneFilter(pm, filter) {
+  if (filter.length > 1) throw new Error(`o ${pm.name} roda um workspace por vez: passe um --filter só`);
+  return filter[0];
+}
+
+/**
+ * Pacote em que `run`, `exec` e `has` agem: o package.json mais próximo de `cwd`, subindo até `root`
+ * (a pasta do projeto). Fora de `root`, vale `root`. Como o npm e o pnpm fazem de dentro de um workspace.
+ */
+export function packageDirFor(cwd, root) {
+  const rel = relative(root, cwd);
+  if (rel.startsWith("..") || isAbsolute(rel)) return root;
+  for (let d = cwd; ; d = dirname(d)) {
+    if (d === root || existsSync(join(d, "package.json"))) return d;
+  }
 }
 
 /**

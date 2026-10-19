@@ -28,7 +28,7 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 | Ver desatualizados | `npm outdated` | `pnpm outdated` | `yarn outdated` | `yarn upgrade-interactive` | `bun outdated` |
 | Workspaces | `-w <ws>` | `--filter <ws>` | `workspace <ws>` | `workspace <ws>` | `--filter <ws>` |
 
-`pm install`, `pm run`, `pm exec`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. O `--omit=dev` do npm exige npm ≥ 7 (o Node 22 traz o 10). O `pm` assume um shell POSIX (`sh` no PATH): Linux, macOS ou WSL.
+`pm install`, `pm run`, `pm exec`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. Em monorepo, `pm --filter <ws> run|exec …` traduz a linha "Workspaces" (o yarn aceita um workspace por vez; o `bunx` não tem filtro). Sem `--filter`, `pm run`, `pm exec` e `pm has` agem no `package.json` mais próximo da pasta atual, como o npm e o pnpm fazem; `pm install` e `pm audit` agem na raiz. O `--omit=dev` do npm exige npm ≥ 7 (o Node 22 traz o 10). O `pm` assume um shell POSIX (`sh` no PATH): Linux, macOS ou WSL.
 
 ¹ No yarn 1, `--level` só filtra a tabela: a saída é a máscara de todas as severidades encontradas (1 info, 2 low, 4 moderate, 8 high, 16 critical). O `pm audit` e o CI gerado completam com `|| [ $(( $? & 24 )) -eq 0 ]`, que só falha com alta ou crítica. No yarn ≥ 2, sem `--all --recursive` o `yarn npm audit` cobre só as dependências diretas do workspace atual. Os outros comandos ficam na tabela para consulta.
 
