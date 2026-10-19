@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.17.0] — 2026-10-19
+
+### Adicionado
+- `pm --filter <ws> run|exec …` (também `-F` e `--filter=`): roda o script ou o binário num workspace do monorepo, traduzido para cada gerenciador (`pnpm --filter`, `npm -w`, `yarn workspace`, `bun run --filter`) (#48).
+
+### Corrigido
+- `pm` descartava o `--filter` e rodava o script da raiz (#48).
+- `pm run`, `pm exec` e `pm has` agem no `package.json` mais próximo da pasta atual, como o npm e o pnpm: `pm exec shadcn add` dentro de `apps/web` acha o binário do app (#48). `pm install` e `pm audit` continuam na raiz. `pm cmd run|exec` passou a repassar as flags do script.
+- `gates` avisa quando o `lint:check` roda `biome lint`, que não confere a ordem dos imports como o `biome ci` da CI (#49). O aviso aparece também no `gates --list`/`--json` e no `harness doctor`.
+- `forge ci status` e `forge ci wait`: job que segue `queued`/`in_progress` num run já concluído (cancelado, sem runner) herda a conclusão do run, em vez de deixar o `wait` pendente até o timeout (#53).
+
+## [monorepo 0.1.2] — 2026-10-19
+
+### Corrigido
+- `monorepo:biome` e `monorepo:workspace`: `lint:check` é `biome check .` (lint, formatação e imports, sem escrever), o mesmo que o `biome ci` confere (#49).
+- `monorepo:workspace`: o `pm --filter` aparece ao lado da tabela de comandos por workspace.
+
 ## [stack 0.5.0] — 2026-10-19
 
 ### Adicionado
