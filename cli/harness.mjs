@@ -13,6 +13,7 @@ import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
+import { formatJson, jsonStyle } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -53,7 +54,6 @@ if (!verb || a.help) {
 
 // ---------- utilidades ----------
 const readJson = (f, fallback) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : fallback);
-const fmtJson = (o) => JSON.stringify(o, null, 2) + "\n";
 const uniq = (xs) => [...new Set(xs)];
 
 function loadProfile(nameOrPath) {
@@ -203,7 +203,7 @@ function cmdInit({ managedOnly = false } = {}) {
   const block = profile.agentsNotes ? rendered.replace(END, `${profile.agentsNotes.trim()}\n\n${END}`) : rendered;
 
   if (!managedOnly) {
-    plan.put(".harness/config.json", fmtJson(cfg));
+    plan.put(".harness/config.json", formatJson(cfg, jsonStyle(ctx.root)));
     plan.put(".harness/review.md", T("harness/review.md"), { onlyIfMissing: true });
     plan.put(".harness/scopes.md", T("harness/scopes.md"), { onlyIfMissing: true });
     plan.put(".worktreeinclude", "# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).\n.env\n.env.local\n", { onlyIfMissing: true });
@@ -225,7 +225,7 @@ function cmdInit({ managedOnly = false } = {}) {
     plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
   }
   const settingsPath = join(ctx.root, ".claude/settings.json");
-  plan.put(".claude/settings.json", fmtJson(mergeSettings(readJson(settingsPath, {}), profile)));
+  plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
 
   plan.apply(Boolean(a.yes));
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
@@ -296,7 +296,7 @@ function cmdRelease() {
   });
   const plan = new Plan(ctx.root);
   putWorkflow(plan, ctx.root, releasePath(), yml);
-  plan.put(releasercPath(), renderReleaserc({ production }));
+  plan.put(releasercPath(), renderReleaserc({ production, style: jsonStyle(ctx.root) }));
   plan.apply(Boolean(a.yes));
   if (a.yes) print("\nPróximo passo: apague tags, jobs e tokens de release manuais. Sem tag semver no repo a primeira versão é 1.0.0 (crie `v0.1.0` antes para começar em 0.x). Ver docs/release.md.");
 }
@@ -310,7 +310,7 @@ function cmdDeps() {
   const target = ctx.config.branches.integration ?? ctx.config.branches.production;
   const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
   const content = bot === "renovate"
-    ? renderRenovate({ deps, target })
+    ? renderRenovate({ deps, target, style: jsonStyle(ctx.root) })
     : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions });
   // Não perder decisões do arquivo atual: ignores e ecossistemas que a config ainda não tem.
   const cur = join(ctx.root, depsPath(bot));

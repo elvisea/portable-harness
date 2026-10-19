@@ -2,11 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
 import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
+import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 
@@ -626,4 +627,39 @@ test("release: job sync abre o PR produção → integração e só mescla com a
   r = run();
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /::warning::não consegui abrir o PR main → develop/);
+});
+
+test("json: formata como Biome/Prettier, com a largura e a indentação do projeto", () => {
+  const cfg = { deps: { ownPr: ["@biomejs/biome"], groups: [] }, branches: { integration: null }, x: undefined, release: { images: [{ name: "a" }] } };
+  assert.equal(
+    formatJson(cfg),
+    '{\n  "deps": {\n    "ownPr": ["@biomejs/biome"],\n    "groups": []\n  },\n  "branches": {\n    "integration": null\n  },\n  "release": {\n    "images": [\n      {\n        "name": "a"\n      }\n    ]\n  }\n}\n',
+  );
+  assert.deepEqual(JSON.parse(formatJson(cfg)), JSON.parse(JSON.stringify(cfg)));
+  // Borda: a última propriedade não tem vírgula, então a linha de exatamente 80 cabe; com vírgula, quebra.
+  const a69 = "a".repeat(69);
+  assert.match(formatJson({ k: [a69] }, 80), /^ {2}"k": \["a{69}"\]$/m);
+  assert.match(formatJson({ k: [a69], z: 1 }, 80), /"k": \[\n/);
+  // Matriz: o Prettier quebra, o Biome não.
+  assert.match(formatJson({ a: [[1, 2], [3, 4]] }, { width: 80, indent: "  ", formatter: "prettier" }), /"a": \[\n {4}\[1, 2\],/);
+  assert.match(formatJson({ a: [[1, 2], [3, 4]] }, { width: 80, indent: "  ", formatter: "biome" }), /"a": \[\[1, 2\], \[3, 4\]\]/);
+  assert.match(formatJson({ a: { b: 1 } }, { width: 80, indent: "\t" }), /^\t"a": \{\n\t\t"b": 1\n\t\}/m);
+
+  const d = () => mkdtempSync(join(tmpdir(), "style-"));
+  assert.deepEqual(jsonStyle(d()), { width: 80, indent: "  ", formatter: null });
+  // Biome: padrão tab; json.formatter vence formatter; biome.jsonc com comentário e vírgula final.
+  const b = d();
+  writeFileSync(join(b, "biome.json"), "{}");
+  assert.deepEqual(jsonStyle(b), { width: 80, indent: "\t", formatter: "biome" });
+  rmSync(join(b, "biome.json"));
+  writeFileSync(join(b, "biome.jsonc"), '{\n  /* bloco */ "formatter": { "indentStyle": "space", "lineWidth": 100, }, // fim\n  "json": { "formatter": { "lineWidth": 120 } },\n}');
+  assert.deepEqual(jsonStyle(b), { width: 120, indent: "  ", formatter: "biome" });
+  // Prettier: YAML simples e package.json#prettier.
+  const y = d();
+  writeFileSync(join(y, ".prettierrc"), "printWidth: 100\ntabWidth: 4\n");
+  assert.deepEqual(jsonStyle(y), { width: 100, indent: "    ", formatter: "prettier" });
+  const pk = d();
+  writeFileSync(join(pk, "package.json"), JSON.stringify({ name: "x", prettier: { printWidth: 90, useTabs: true } }));
+  assert.deepEqual(jsonStyle(pk), { width: 90, indent: "\t", formatter: "prettier" });
+  assert.equal(stripJsonc('{"u": "http://x//y", /* c */ "a": [1,],}'), '{"u": "http://x//y",  "a": [1]}');
 });
