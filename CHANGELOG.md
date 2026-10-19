@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.7.0] — 2026-10-19
+
+### Adicionado
+- Modelos de imagem Docker de produção (#39):
+  - `templates/docker/nest/`: `Dockerfile` base → builder → runner, Debian slim, tini como PID 1, usuário `nestjs` 1001, HEALTHCHECK com `node -e fetch` em `127.0.0.1`, só deps de produção; `entrypoint.sh` com `migrate deploy` e seed opcional (`RUN_SEEDS_ON_BOOT`); `.dockerignore`.
+  - `templates/docker/next/`: `Dockerfile` standalone com estágio `dev` para o compose, usuário `nextjs` 1001, imagem independente do ambiente, HEALTHCHECK com `wget --spider`; `.dockerignore`.
+- `stack:nestjs` e `stack:nextjs` → `references/docker.md`: o que o modelo garante, os ajustes (porta, health, Drizzle, sem banco, gerenciador, runtime Bun, variável exigida no build) e como conferir a imagem.
+
+### Migração
+- Repo com Dockerfile próprio compara com o modelo e traz o que falta num PR `build(docker): …`. Os furos mais comuns são HEALTHCHECK ausente, migração no `CMD` e `.dockerignore` sem `.env*`. Monorepo com Turborepo segue o `monorepo:deploy`.
+
 ## [flow 0.19.2] — 2026-10-19
 
 ### Alterado

@@ -13,6 +13,7 @@ Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` �
 | `stack:nestjs`    | skill    | escrever ou revisar módulos, camadas (repository, select, builder, mapper), DTOs, erros, config, Prisma, testes, Swagger |
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
 | `templates/eslint/next-layers.mjs` | modelo | fronteiras entre camadas de um front Next.js (`no-restricted-imports`), para o `eslint.config.mjs` |
+| `templates/docker/nest/`, `templates/docker/next/` | modelo | imagem de produção: `Dockerfile` (+ `entrypoint.sh` com a migração na API) e `.dockerignore`. Ajustes em `skills/nestjs/references/docker.md` e `skills/nextjs/references/docker.md` |
 | `templates/nest/route-order.ts` | modelo | `shadowedRoutes` (com spec): trava a ordem das rotas no `<domínio>.module.spec.ts` com um controller por caso de uso; copie para `src/common/testing/` |
 | `typescript`      | LSP      | erros de tipo logo após cada edição, definição e referências em `.ts/.tsx/.js`    |
 
