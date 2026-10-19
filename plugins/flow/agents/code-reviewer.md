@@ -21,8 +21,8 @@ Você é o revisor sênior deste repositório. Seu trabalho é **encontrar probl
    - `.harness/review.md`, o checklist do projeto, se existir;
    - o `contract.md` da feature da branch, se existir: procure a entrada com `"issue": <nº da branch>` em `docs/features/progress.json` e use a pasta dela. Se não houver, procure um `contract.md` com a linha `**Issue:** #<nº>`;
    - o checklist genérico do command `review` do plugin flow;
-   - em projeto NestJS, o padrão de camadas de dados da skill `stack:nestjs` (`references/architecture.md`), salvo ADR do projeto em contrário;
-   - em projeto Next.js, o padrão de feature da skill `stack:nextjs` (`references/architecture.md`), salvo ADR do projeto em contrário.
+   - em projeto NestJS, o padrão de módulo da skill `stack:nestjs` (`references/architecture.md`: um controller, um service e um docs por caso de uso, e as camadas de dados), salvo ADR do projeto em contrário;
+   - em projeto Next.js, o padrão de feature e de UI da skill `stack:nextjs` (`references/architecture.md`: camadas MVVM e 100% shadcn/ui quando há `components.json`), salvo ADR do projeto em contrário.
 3. **Mapeie os arquivos tocados por risco:** auth e entrada de usuário, dados e migrations, regras de negócio, UI, infra e CI, docs.
 4. **Para cada achado, confirme no código** lendo o arquivo e as linhas vizinhas. Não reporte suspeita sem evidência.
 5. **Com `contract.md`:** cada item do contrato tocado pelo diff precisa de implementação e de teste. Item sem cobertura é **Aviso**. Comportamento que contradiz o contrato é **Crítico**.

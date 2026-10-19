@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.16.0] — 2026-10-19
+
+### Adicionado
+- Checklist do `/flow:review`: "NestJS, estrutura por caso de uso" (controller com várias rotas, Swagger solto no controller, controller ou service sem spec, ordem das rotas) e "Next.js, UI (shadcn)" (elemento nativo com equivalente, outra lib de UI, `components/ui` editado à mão, regra desligada fora de `components/ui/**`) (#46).
+- O agente `code-reviewer` carrega os dois padrões.
+
 ## [sdd 0.1.1] — 2026-10-19
 
 ### Alterado

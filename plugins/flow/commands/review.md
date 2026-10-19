@@ -62,6 +62,12 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - DTO com class-validator;
   - exceções de domínio mapeadas para HTTP num só lugar;
   - nada de `process.env` fora da config.
+- **NestJS, estrutura por caso de uso** (padrão em `stack:nestjs` → `references/architecture.md` §2; ADR do projeto pode mudar; módulo ainda não migrado, numa migração declarada em ADR, não é achado):
+  - **Aviso:** controller com mais de uma rota, ou service com mais de um caso de uso público (`OrdersController`/`OrdersService` por módulo); o esperado é `controllers/<acao>-<recurso>.controller.ts` com `handle()` e `services/<acao>-<recurso>.service.ts` com `execute()`;
+  - **Aviso:** `@ApiOperation` ou `@Api*Response` solto no controller, em vez de `docs/<acao>-<recurso>.docs.ts` com `applyDecorators`; docs sem os erros que o service lança;
+  - **Aviso:** controller ou service novo sem spec ao lado;
+  - **Aviso:** rota fixa (`/export`) registrada depois da rota `/:id` do mesmo prefixo no array `controllers`.
+  - Conferência rápida: os greps de `references/architecture.md` §10.
 - **NestJS, camadas de dados** (qualquer ORM) (padrão em `stack:nestjs` → `references/architecture.md`; ADR do projeto pode mudar; módulo ainda não migrado, numa migração declarada em ADR, não é achado):
   - **Crítico:** service, guard, checker, listener ou job injetando o client do banco (`PrismaService`, `@Inject(DB)` do Drizzle); só `repositories/` e a infra nomeada no `AGENTS.md`;
   - **Crítico:** em projeto multi-tenant, método de repository sem o tenant no `where`, inclusive em `update` e `delete`;
@@ -79,6 +85,11 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
   - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
   - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
+- **Next.js, UI (shadcn)** (projeto com `components.json`; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR do projeto pode mudar):
+  - **Aviso:** elemento nativo cru (`<button>`, `<select>`, `<input type="date">`/`"time"`, `<table>`) ou componente próprio onde o shadcn tem equivalente, fora das exceções listadas no `AGENTS.md`;
+  - **Aviso:** outra biblioteca de UI, ou átomo do shadcn reimplementado em vez de adicionado pelo CLI;
+  - **Aviso:** arquivo de `components/ui` editado à mão para passar no lint, ou regra desligada fora de `components/ui/**`;
+  - **Sugestão:** cor fora dos tokens do tema.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;
