@@ -23,7 +23,7 @@ Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que 
 
 **Desempate:**
 - **Contrato manda no comportamento observável** (status, corpo, código de erro, texto na tela, efeito persistido). Spec diz uma coisa e um item diz outra: siga o item e registre o desvio.
-- **Spec manda na estrutura interna** (caminhos, nomes, colunas não observáveis, libs).
+- **Spec manda na estrutura interna** (caminhos, nomes, colunas não observáveis, libs), dentro do padrão de stack. Plano que foge da skill de stack sem ADR em `docs/adr/` que o autorize (confira antes; no NestJS, um controller e um service para o módulo inteiro, em vez de um por caso de uso, como manda o `stack:nestjs`): siga a skill de stack e registre o desvio no relatório.
 - Teste: "quem verifica de fora perceberia a diferença?" Sim: contrato. Não: spec.
 
 ## 3. Fases
@@ -31,7 +31,7 @@ Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que 
 Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`):
 
 1. **Já feita?** `git log --oneline -30 --grep "(<F03>): fase <N>/"`. Achou: pule e informe.
-2. **Implemente** os passos da fase: código **e** os testes listados na fase. Siga os padrões do projeto e as regras de stack (`AGENTS.md`).
+2. **Implemente** os passos da fase: código **e** os testes listados na fase. Siga os padrões do projeto (`AGENTS.md`, módulo de referência em `stack.reference`) e a skill de stack da camada que a fase toca: `stack:nestjs` (estrutura por caso de uso e camadas de dados) e `stack:nextjs` (MVVM e shadcn/ui). Leia o `references/architecture.md` dela antes do primeiro arquivo da fase.
 3. **Pré-requisitos do contrato** que a fase naturalmente produz (migration, seed de `alice`, fixture, chave no `.env.example`) entram nesta fase, não no fim.
 4. **Exercite** o que testes unitários não cobrem: suba o app (`pm run dev` ou o comando do `AGENTS.md`, na porta do `wt env` se for worktree) e chame a rota com `curl`. Para tela coberta por itens `UI-`/`E2E-`, abra no navegador (chrome-devtools-mcp ou `qa:smoke` do plugin qa). Não deu para subir: registre como pendência, não declare a fase pronta por fé.
 5. **Gates:** `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).

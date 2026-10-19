@@ -30,6 +30,8 @@ O Biome substitui o template de ESLint do `stack:nextjs` (`next-layers.mjs`) com
 - **Next:** view e components não importam repository nem client HTTP; `lib/` não importa features; feature não importa outra feature por dentro.
 - **Nest:** só `repositories/` importa o client do banco (quando o projeto configura `architecture.dataLayer`, o gate `architecture` do `gates` faz a checagem principal; o Biome antecipa no editor).
 
+Código gerado pelo shadcn em `apps/web/components/ui/**` que viola uma regra: override só nesse caminho, desligando só as regras que disparam (`stack:nextjs` → `references/architecture.md` §5), nunca a regra no front inteiro.
+
 **Pegadinha:** quando dois overrides casam o mesmo arquivo e configuram a mesma regra, o **último substitui** as opções do anterior (verificado). Cada override leva **todos** os padrões que valem para aqueles arquivos, e os mais específicos vêm por último. Modelos prontos: [references/layers.md](references/layers.md).
 
 ## 4. Scripts e gates

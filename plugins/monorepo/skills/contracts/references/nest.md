@@ -38,26 +38,35 @@ export class UserResponseDto extends createZodDto(userResponseSchema) {}
 
 ## Controller
 
+Um controller, um service e um docs por caso de uso, como no `stack:nestjs` (`references/architecture.md` §2). O contrato Zod muda só o DTO e a resposta:
+
 ```ts
+// docs/create-user.docs.ts
+export function CreateUserDocs() {
+  return applyDecorators(
+    ApiOperation({ summary: "Cria um usuário" }),
+    ApiConflictResponse({ description: "E-mail já usado" }),
+  );
+}
+
+// controllers/create-user.controller.ts
+@ApiTags("users")
 @Controller("users")
-export class UsersController {
-  constructor(private readonly users: UsersService) {}
+export class CreateUserController {
+  constructor(private readonly service: CreateUserService) {}
 
   @Post()
+  @CreateUserDocs()
   @ZodResponse({ status: 201, type: UserResponseDto })
-  create(@Body() dto: CreateUserDto) {
-    return this.users.create(dto);
-  }
-
-  @Get()
-  @ZodResponse({ status: 200, type: [UserResponseDto] })
-  list(@Query() query: ListUsersQueryDto) {
-    return this.users.list(query);
+  handle(@Body() dto: CreateUserDto) {
+    return this.service.execute(dto);
   }
 }
 ```
 
-O `@ZodResponse` aplica de uma vez a serialização (`@ZodSerializerDto`), a documentação (`@ApiResponse`) e o status (`@HttpCode`). Ele exige `@nestjs/swagger` instalado; sem Swagger no projeto, use `@ZodSerializerDto(UserResponseDto)`.
+`list-users.controller.ts` segue igual, com `@Query() query: ListUsersQueryDto` e `@ZodResponse({ status: 200, type: [UserResponseDto] })`.
+
+O `@ZodResponse` aplica de uma vez a serialização (`@ZodSerializerDto`), a documentação da resposta de sucesso (`@ApiResponse`) e o status (`@HttpCode`). Por serializar, ele fica no controller; o `docs/` (o mesmo do `stack:nestjs`) leva a operação e os erros, inclusive sem Swagger de resposta. Ele exige `@nestjs/swagger` instalado; sem Swagger no projeto, use `@ZodSerializerDto(UserResponseDto)`.
 
 ## Swagger
 
@@ -94,5 +103,5 @@ O mesmo Zod valida o ambiente na inicialização (`@nestjs/config` com `validate
 
 ## Testes
 
-- Service: como no `stack:nestjs` (repository mockado). O DTO não precisa de teste próprio: o schema é testado no pacote.
+- Controller e service: uma spec de cada, como no `stack:nestjs` (repository mockado no service). O DTO não precisa de teste próprio: o schema é testado no pacote.
 - e2e (`supertest`): body inválido → 400 no formato do `apiErrorSchema`; resposta validada com `userResponseSchema.strict().parse(body)` para provar que nenhum campo interno escapou.

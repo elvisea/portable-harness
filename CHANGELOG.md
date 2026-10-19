@@ -2,6 +2,38 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.5.0] — 2026-10-19
+
+### Adicionado
+- `stack:nestjs`: estrutura **por caso de uso** como padrão (#46). Cada rota tem `controllers/<acao>-<recurso>.controller.ts` (método `handle()`), `services/<acao>-<recurso>.service.ts` (método `execute()`) e `docs/<acao>-<recurso>.docs.ts` (`applyDecorators` com a operação, a resposta e os erros), com spec por controller e por service, `README.md` por pasta e `<domínio>.module.spec.ts` travando rota fixa antes de `/:id`. O Swagger sai do controller. Forma e exemplo em `references/architecture.md` §2, greps de conferência no §10. Vale salvo ADR do projeto.
+- `stack:nextjs`: UI **100% shadcn/ui** em projeto com `components.json` (#46). Componente que falta entra pelo CLI; elemento nativo só sem equivalente (tabela em `references/architecture.md` §5: `Select` para hora, `Calendar` + `Popover` para data, `Label`/`Field`, `InputOTP`…). Código gerado que viola o lint ganha override só em `components/ui/**`, nunca edição à mão nem regra desligada no projeto todo.
+
+### Alterado
+- `stack:scaffold` gera um trio controller/service/docs por caso de uso e, diante de referência Nest com um controller por módulo sem ADR, pergunta antes de copiá-la.
+- Regras `nest-controllers.md` (agora também em `docs/`) e `nest-services.md` descrevem uma rota por controller e um caso de uso por service.
+- README do `stack` lista todas as regras por caminho (`nest-services.md` e `nest-repositories.md` faltavam).
+
+### Migração
+- Projeto com módulos Nest no formato antigo (um controller e um service por módulo) não precisa reescrever nada de uma vez. O `/flow:review` só cobra a estrutura nos módulos que o diff cria ou altera. Para manter o formato antigo, registre um ADR (`sdd:adr`); para migrar aos poucos, registre a migração em ADR e converta um módulo por PR.
+
+## [flow 0.16.0] — 2026-10-19
+
+### Adicionado
+- Checklist do `/flow:review`: "NestJS, estrutura por caso de uso" (controller com várias rotas, Swagger solto no controller, controller ou service sem spec, ordem das rotas) e "Next.js, UI (shadcn)" (elemento nativo com equivalente, outra lib de UI, `components/ui` editado à mão, regra desligada fora de `components/ui/**`) (#46).
+- O agente `code-reviewer` carrega os dois padrões.
+
+## [sdd 0.1.1] — 2026-10-19
+
+### Alterado
+- `sdd:spec`: os caminhos do `plan.md` seguem o módulo de referência e a skill de stack (no NestJS, um controller, um service e um docs por rota) (#46).
+- `sdd:implement`: lê o `references/architecture.md` da skill de stack antes de cada fase; plano que foge do padrão sem ADR não prevalece, e o desvio vai no relatório.
+
+## [monorepo 0.1.1] — 2026-10-19
+
+### Alterado
+- `monorepo:contracts`: o exemplo de controller passa a ser por caso de uso (`CreateUserController.handle()` + `CreateUserDocs()`), com o `@ZodResponse` no controller porque também serializa (#46).
+- `monorepo:biome`: aponta o override de `components/ui/**` para o código gerado pelo shadcn.
+
 ## [monorepo 0.1.0] — 2026-10-18
 
 ### Adicionado

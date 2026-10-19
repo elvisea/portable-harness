@@ -2,9 +2,9 @@
 
 Padrões para projetos Next.js (App Router) e NestJS, sem amarrar a um projeto: o padrão concreto de cada repo vem do próprio repo (módulo de referência, `AGENTS.md`, `.harness/review.md`).
 
-Para NestJS, com qualquer ORM, a arquitetura de acesso a dados é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → ORM, com `select`, builder e mapper; Prisma detalhado e equivalentes no Drizzle). O projeto diverge só com ADR.
+Para NestJS, a estrutura do módulo é **por caso de uso**: um controller (`handle()`), um service (`execute()`) e um docs do Swagger (`applyDecorators`) por rota, cada um com spec. Com qualquer ORM, a arquitetura de acesso a dados também é **padrão do harness**, não sugestão: [skills/nestjs/references/architecture.md](skills/nestjs/references/architecture.md) (controller → service → repository → ORM, com `select`, builder e mapper; Prisma detalhado e equivalentes no Drizzle). O projeto diverge só com ADR.
 
-Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` → `view/`, rota fina, dados no servidor) também é padrão do harness: [skills/nextjs/references/architecture.md](skills/nextjs/references/architecture.md), com as fronteiras cobradas pelo lint ([templates/eslint/next-layers.mjs](templates/eslint/next-layers.mjs)).
+Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` → `view/`, rota fina, dados no servidor) e a UI 100% shadcn/ui (em projeto com `components.json`) também são padrão do harness: [skills/nextjs/references/architecture.md](skills/nextjs/references/architecture.md), com as fronteiras cobradas pelo lint ([templates/eslint/next-layers.mjs](templates/eslint/next-layers.mjs)).
 
 | Item              | Tipo     | Quando usar                                                                       |
 | ----------------- | -------- | --------------------------------------------------------------------------------- |
@@ -44,11 +44,13 @@ O servidor usa o `typescript` do `node_modules` do projeto quando existe; o glob
 
 Plugins não carregam `.claude/rules/`. Copie os modelos que fazem sentido de `plugins/stack/templates/rules/` (no clone do agent-harness ou no cache de plugins do Claude Code) para `.claude/rules/` do projeto e ajuste os `paths:` à estrutura dele. Também dá para pedir ao Claude: "copie as regras de `stack/templates/rules` que servem para este projeto".
 
-| Modelo                 | `paths:`                                   |
-| ---------------------- | ------------------------------------------ |
-| `nest-controllers.md`  | `src/**/*.controller.ts`                   |
-| `nest-dto.md`          | `src/**/*.dto.ts`, `src/**/dto(s)/**`      |
-| `next-app-router.md`   | `app/**/*.tsx`, `src/app/**`               |
-| `prisma.md`            | `prisma/**`                                |
+| Modelo                 | `paths:`                                                          |
+| ---------------------- | ----------------------------------------------------------------- |
+| `nest-controllers.md`  | `src/**/*.controller.ts`, `src/**/docs/*.ts`                      |
+| `nest-services.md`     | `src/**/services/**`, `src/**/*.service.ts`, `src/**/mappers/**`  |
+| `nest-repositories.md` | `src/**/repositories/**`                                          |
+| `nest-dto.md`          | `src/**/*.dto.ts`, `src/**/dto(s)/**`                             |
+| `next-app-router.md`   | `app/**/*.tsx`, `src/app/**`                                      |
+| `prisma.md`            | `prisma/**`                                                       |
 
 A skill comunitária `nestjs-best-practices` (`kadajett/agent-nestjs-skills`) complementa `stack:nestjs`.
