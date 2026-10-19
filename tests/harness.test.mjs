@@ -531,3 +531,28 @@ test("plugins --prune ponta a ponta: dry-run não apaga; --yes só o sem uso; tr
   writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "flow@agent-harness": [{ scope: "user" }] } }));
   assert.match(run("--yes").stderr, /sem installPath/);
 });
+
+import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
+test("branches: init não grava branch única em silêncio; reavalia o null herdado; doctor acusa divergência", () => {
+  const remote = (...bs) => (b) => bs.includes(b);
+  // Repo só com main, sem config: branch única com aviso; --create-develop cria.
+  const only = decideIntegration({ hasRemote: remote("main") });
+  assert.equal(only.integration, null);
+  assert.match(only.note, /origin\/develop não existe: branch única.*--create-develop/);
+  assert.deepEqual(decideIntegration({ hasRemote: remote("main"), create: true }).create, "develop");
+  // develop existe: git flow sem aviso.
+  assert.deepEqual(decideIntegration({ hasRemote: remote("main", "develop") }), { integration: "develop", note: null });
+  // Config herdado do template com null, num repo que tem develop: reavalia.
+  const inherited = decideIntegration({ existing: { branches: { integration: null, production: "main" } }, hasRemote: remote("main", "develop") });
+  assert.equal(inherited.integration, "develop");
+  assert.match(inherited.note, /dizia branch única/);
+  // Escolha explícita de branch única (perfil ou config) é respeitada.
+  assert.deepEqual(decideIntegration({ profileBranches: { integration: null }, hasRemote: remote("main", "develop") }), { integration: null, note: null });
+  assert.equal(decideIntegration({ existing: { branches: { integration: null } }, hasRemote: remote("main") }).integration, null);
+
+  assert.deepEqual(branchReport({ integration: "develop", production: "main" }, remote("main", "develop")).map((r) => [r.pass, r.detail]), [[true, "git flow: develop → main"]]);
+  assert.match(branchReport({ integration: "develop", production: "main" }, remote("main"))[0].detail, /não existe no remoto: crie/);
+  assert.equal(branchReport({ integration: null, production: "main" }, remote("main", "develop"))[0].pass, false);
+  assert.deepEqual(branchReport({ integration: null, production: "main" }, remote("main")).map((r) => r.detail), ["branch única: main"]);
+  assert.equal(branchReport({ integration: null, production: "main" }, remote()).length, 2);
+});
