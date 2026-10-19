@@ -1,0 +1,29 @@
+# Modelo do agent-harness (stack:nestjs → references/docker.md).
+node_modules
+dist
+coverage
+src/generated
+test
+docs
+*.md
+*.log
+
+# Segredos e config local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Ferramentas e metadados que não entram na imagem
+.git
+.github
+.claude
+.cursor
+.harness
+.vscode
+.idea
+.worktreeinclude
+Dockerfile*
+docker-compose*.yml
+.dockerignore

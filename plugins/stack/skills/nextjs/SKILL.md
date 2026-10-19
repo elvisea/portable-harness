@@ -75,7 +75,7 @@ Nas versões recentes o arquivo `middleware.ts` foi renomeado (`proxy.ts` no Nex
 
 - Turbopack **não segue symlink** de `node_modules`: em worktree, instale as dependências de verdade (`wt new` já faz isso). Erro de módulo não encontrado só em worktree costuma ser isso.
 - Dois `next dev` na mesma pasta não convivem (Next ≥ 16): use outro worktree.
-- `output: "standalone"` para Docker; veja [references/gotchas.md](references/gotchas.md) § Docker (copiar `.next/static` e `public`, `HOSTNAME`, usuário não-root, healthcheck com `127.0.0.1`).
+- `output: "standalone"` para Docker. A imagem de produção parte do modelo `templates/docker/next/` do plugin: [references/docker.md](references/docker.md) (estágios, usuário não-root, healthcheck com `127.0.0.1`, imagem independente do ambiente, variante Bun). Pegadinhas em [references/gotchas.md](references/gotchas.md) § Docker.
 - Variável `NEXT_PUBLIC_*` é embutida no **build**: mudar no runtime do container não tem efeito.
 
 ## 9. Gates

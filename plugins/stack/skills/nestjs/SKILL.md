@@ -59,6 +59,8 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 - Migration revisada antes do PR: o SQL gerado é o que vai rodar.
 - Consultas com `select` explícito, em constantes de `<entidade>.select.ts`; `where`/`data` com regra (filtro, busca, escopo fail-closed, soft delete com `ACTIVE_X_WHERE`, `connect`) em `<entidade>-prisma.builder.ts` com spec (§2); transação via `runInTransaction` do repository para escrita em mais de uma tabela, com `tx` repassado (ver [references/architecture.md](references/architecture.md) §5–6).
 
+**Docker:** a imagem de produção parte do modelo `templates/docker/nest/` do plugin (`Dockerfile`, `entrypoint.sh` com a migração, `.dockerignore`). O que ele garante, os ajustes (porta, health, Drizzle, sem banco, gerenciador) e como conferir estão em [references/docker.md](references/docker.md).
+
 ## 7. Segurança
 
 - Guard de autenticação global com exceção explícita (`@Public()`); autorização por papel ou dono do recurso no service ou num guard dedicado.

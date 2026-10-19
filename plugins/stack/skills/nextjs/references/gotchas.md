@@ -56,22 +56,7 @@ Com `scroll-behavior: smooth` no CSS, adicione `data-scroll-behavior="smooth"` a
 
 ## Docker (standalone)
 
-`next.config`: `output: "standalone"`.
-
-```dockerfile
-# estágio final
-FROM node:<versão pinada>-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=<porta interna do app>
-RUN addgroup -S app && adduser -S app -G app
-COPY --from=build --chown=app:app /app/.next/standalone ./
-COPY --from=build --chown=app:app /app/.next/static ./.next/static
-COPY --from=build --chown=app:app /app/public ./public
-USER app
-EXPOSE ${PORT}
-HEALTHCHECK CMD wget -qO- "http://127.0.0.1:${PORT}/" >/dev/null || exit 1
-CMD ["node", "server.js"]
-```
+`next.config`: `output: "standalone"`. A imagem de produção parte do modelo do plugin (`templates/docker/next/`): veja [docker.md](docker.md). As pegadinhas que ele já resolve: copiar `.next/static` e `public` à parte (o standalone não os inclui), `HOSTNAME=0.0.0.0`, usuário não-root e healthcheck em `127.0.0.1` (não `localhost`, que pode resolver para `::1`).
 
 - O standalone **não** inclui `.next/static` nem `public/`: sem as duas cópias, CSS, JS e imagens dão 404.
 - Dentro do container, `HOSTNAME=0.0.0.0` (para o proxy alcançar); **fora**, publique a porta só em `127.0.0.1:` atrás do proxy.
