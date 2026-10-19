@@ -15,6 +15,6 @@ Padrão completo: `stack:nestjs` → `references/architecture.md` §2. Em confli
 - Sem `try/catch` para traduzir erro: o service lança exceção de domínio e o filtro global mapeia para HTTP.
 - Autenticação pelo guard global; rota pública só com o decorator explícito do projeto (ex.: `@Public()`). Autorização por papel ou dono do recurso declarada aqui ou garantida no service.
 - Swagger: `@ApiTags` no controller. Operação, resposta de sucesso e erros que o service lança ficam em `docs/<acao>-<recurso>.docs.ts`, função que devolve `applyDecorators(...)`, reexportada em `docs/index.ts` e aplicada como `@<Acao><Recurso>Docs()` na rota. Nada de `@ApiOperation` ou `@Api*Response` solto no controller.
-- Siga a estrutura e os nomes do módulo de referência (`stack.reference` em `.harness/config.json`).
+- Siga os nomes e a forma do módulo de referência (`stack.reference` em `.harness/config.json`), exceto a granularidade: sem ADR, um controller por rota vence a referência que agrupa rotas.
 - Todo controller novo ou alterado tem `<acao>-<recurso>.controller.spec.ts` cobrindo o repasse ao `execute()` (classe instanciada direto, service como objeto).
 - Rota fixa (`/export`) registrada no módulo **antes** da rota com parâmetro (`/:id`) do mesmo prefixo, travada por `<domínio>.module.spec.ts`.

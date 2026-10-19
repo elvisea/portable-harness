@@ -44,13 +44,13 @@ O servidor usa o `typescript` do `node_modules` do projeto quando existe; o glob
 
 Plugins não carregam `.claude/rules/`. Copie os modelos que fazem sentido de `plugins/stack/templates/rules/` (no clone do agent-harness ou no cache de plugins do Claude Code) para `.claude/rules/` do projeto e ajuste os `paths:` à estrutura dele. Também dá para pedir ao Claude: "copie as regras de `stack/templates/rules` que servem para este projeto".
 
-| Modelo                 | `paths:`                                   |
-| ---------------------- | ------------------------------------------ |
-| `nest-controllers.md`  | `src/**/*.controller.ts`, `src/**/docs/*.ts` |
-| `nest-services.md`     | `src/**/services/**`, `src/**/*.service.ts`, `src/**/mappers/**` |
-| `nest-repositories.md` | `src/**/repositories/**`                   |
-| `nest-dto.md`          | `src/**/*.dto.ts`, `src/**/dto(s)/**`      |
-| `next-app-router.md`   | `app/**/*.tsx`, `src/app/**`               |
-| `prisma.md`            | `prisma/**`                                |
+| Modelo                 | `paths:`                                                          |
+| ---------------------- | ----------------------------------------------------------------- |
+| `nest-controllers.md`  | `src/**/*.controller.ts`, `src/**/docs/*.ts`                      |
+| `nest-services.md`     | `src/**/services/**`, `src/**/*.service.ts`, `src/**/mappers/**`  |
+| `nest-repositories.md` | `src/**/repositories/**`                                          |
+| `nest-dto.md`          | `src/**/*.dto.ts`, `src/**/dto(s)/**`                             |
+| `next-app-router.md`   | `app/**/*.tsx`, `src/app/**`                                      |
+| `prisma.md`            | `prisma/**`                                                       |
 
 A skill comunitária `nestjs-best-practices` (`kadajett/agent-nestjs-skills`) complementa `stack:nestjs`.

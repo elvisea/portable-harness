@@ -11,6 +11,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `stack:scaffold` gera um trio controller/service/docs por caso de uso e, diante de referência Nest com um controller por módulo sem ADR, pergunta antes de copiá-la.
 - Regras `nest-controllers.md` (agora também em `docs/`) e `nest-services.md` descrevem uma rota por controller e um caso de uso por service.
+- README do `stack` lista todas as regras por caminho (`nest-services.md` e `nest-repositories.md` faltavam).
+
+### Migração
+- Projeto com módulos Nest no formato antigo (um controller e um service por módulo) não precisa reescrever nada de uma vez. O `/flow:review` só cobra a estrutura nos módulos que o diff cria ou altera. Para manter o formato antigo, registre um ADR (`sdd:adr`); para migrar aos poucos, registre a migração em ADR e converta um módulo por PR.
 
 ## [flow 0.16.0] — 2026-10-19
 

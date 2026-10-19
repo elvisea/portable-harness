@@ -225,9 +225,9 @@ Builder, select e mapper não ganham interface em nenhum dos níveis: são funç
 A estrutura por caso de uso (§2) se confere pelos três primeiros greps abaixo. Para a camada de dados, o gate `architecture` do `gates` (plugin `flow`) faz a primeira checagem de forma determinística: client do banco fora da camada de dados (erro em `mode: "error"`) e imports de select/builder na direção errada (aviso). Ligue em `.harness/config.json` → `architecture.dataLayer`, com a infra autorizada em `allow`; `warn` durante a migração. Os greps abaixo cobrem o resto:
 
 ```bash
-grep -cE "@(Get|Post|Put|Patch|Delete)\(" src/modules/*/controllers/*.controller.ts | grep -v ":1$"          # vazio: uma rota por controller
+grep -HcE "@(Get|Post|Put|Patch|Delete)\(" src/modules/*/controllers/*.controller.ts | grep -v ":1$"          # vazio: uma rota por controller
 grep -rLE "^\s+(async )?execute\(" src/modules/*/services/*.service.ts                                         # só services de apoio (token, gateway)
-grep -rnE "@Api(Operation|(Ok|Created|NotFound|Conflict|BadRequest)Response)\(" src/modules/*/controllers       # vazio: docs em docs/
+grep -rnE "@Api(Operation|\w+Response|Query|Param|Body)\(" src/modules/*/controllers                      # vazio: docs em docs/
 grep -rln "PrismaService" src/modules | grep -v /repositories/      # deve listar só a infra nomeada no AGENTS.md
 grep -rlnE "\.select'|-prisma\.builder'" src/modules/*/services src/modules/*/mappers   # vazio
 grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories            # vazio

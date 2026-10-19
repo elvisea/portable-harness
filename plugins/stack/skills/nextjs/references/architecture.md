@@ -148,8 +148,9 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
-  grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include=*.tsx | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
+  grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include='*.tsx' | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
   ```
+  Os caminhos são da raiz do front: ajuste para `src/…` ou `apps/web/…` conforme o projeto (pasta inexistente faz o grep passar vazio sem aviso).
 
 ## 11. Variantes por ADR
 
