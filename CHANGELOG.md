@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.1.1] — 2026-10-19
+
+### Alterado
+- `sdd:spec`: os caminhos do `plan.md` seguem o módulo de referência e a skill de stack (no NestJS, um controller, um service e um docs por rota) (#46).
+- `sdd:implement`: lê o `references/architecture.md` da skill de stack antes de cada fase; plano que foge do padrão sem ADR não prevalece, e o desvio vai no relatório.
+
 ## [monorepo 0.1.1] — 2026-10-19
 
 ### Alterado
