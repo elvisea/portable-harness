@@ -88,7 +88,8 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
 
   | Em vez de                                     | Use                                                      |
   | --------------------------------------------- | -------------------------------------------------------- |
-  | `<button>`, `<a>` com cara de botão            | `Button` (`asChild` com `Link`)                          |
+  | `<button>`                                     | `Button`                                                 |
+  | `<a>`/`Link` com cara de botão                 | `Link` com `className={buttonVariants({ variant })}` ¹   |
   | `<input>`, `<textarea>`                        | `Input`, `Textarea`                                      |
   | `<label>` e mensagem de erro soltas            | `Label`, ou `Field` / `Form` conforme a versão instalada |
   | `<select>`                                     | `Select` (lista longa ou com busca: `Combobox`/`Command`)|
@@ -98,6 +99,8 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
   | código de verificação em vários `<input>`      | `InputOTP`                                               |
   | `<table>`                                      | `Table`                                                  |
   | modal, gaveta, toast, tooltip próprios         | `Dialog`/`AlertDialog`, `Sheet`/`Drawer`, `Sonner`, `Tooltip` |
+
+  ¹ Link continua link (navegação, `href`, abrir em nova aba). O `Button` com `asChild` (Radix) ou `render` (Base UI, estilo base-nova) pode trocar o papel do elemento para botão; o `buttonVariants()` só empresta o estilo. Confira a assinatura no `components/ui/button.tsx` do projeto.
 
   Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md`.
 - **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables, config do Tailwind) ou de um wrapper em `components/` que compõe o átomo. Cor só por token do tema, sem paleta inventada na view.
