@@ -167,7 +167,7 @@ export function githubDriver(ctx) {
     ciStatus(n) {
       // statusCheckRollup existe desde gh 2.0; `gh pr checks --json` só nas versões novas.
       const d = ghRead(["pr", "view", String(n), ...R, "--json", "statusCheckRollup"]);
-      return (d.statusCheckRollup ?? []).map((c) => {
+      const checks = (d.statusCheckRollup ?? []).map((c) => {
         const url = c.detailsUrl ?? c.targetUrl ?? null;
         return {
           name: c.workflowName ? `${c.workflowName} / ${c.name}` : (c.name ?? c.context),
@@ -176,6 +176,16 @@ export function githubDriver(ctx) {
           runId: url?.match(/\/runs\/(\d+)/)?.[1] ?? null,
         };
       });
+      // Job que segue queued/in_progress num run já concluído (cancelado, runner que nunca veio)
+      // deixaria o wait pendente até o timeout: vale a conclusão do run.
+      const runs = new Map();
+      for (const c of checks) {
+        if (c.status !== "pending" || !c.runId) continue;
+        if (!runs.has(c.runId)) runs.set(c.runId, ghRead(["run", "view", c.runId, ...R, "--json", "status,conclusion"]));
+        const r = runs.get(c.runId);
+        if (String(r?.status).toUpperCase() === "COMPLETED") c.status = checkRunStatus("COMPLETED", String(r.conclusion).toUpperCase());
+      }
+      return checks;
     },
 
     ciLogs(runId, { tail = 200 } = {}) {

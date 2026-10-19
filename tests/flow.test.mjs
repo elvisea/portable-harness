@@ -84,6 +84,28 @@ test("forge ci wait: erro de rede do gh tenta de novo e termina com o estado da 
   assert.match(down.stderr, /i\/o timeout/);
 });
 
+test("forge ci: job pendente em run já concluído herda a conclusão do run", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-run-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  const job = (name, run, status) => ({ __typename: "CheckRun", name, workflowName: "CI", status, conclusion: "", detailsUrl: `https://github.com/acme/app/actions/runs/${run}/job/1` });
+  writeFileSync(join(bin, "pr.json"), JSON.stringify({ statusCheckRollup: [job("test", 9, "QUEUED"), job("lint", 9, "IN_PROGRESS"), job("build", 10, "QUEUED")] }));
+  writeFileSync(join(bin, "9.json"), JSON.stringify({ status: "completed", conclusion: "failure" }));
+  writeFileSync(join(bin, "10.json"), JSON.stringify({ status: "in_progress", conclusion: "" }));
+  // gh falso: pr view devolve os checks; run view <id> devolve o run (uma chamada por run).
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bin}/calls.log"\n[ "$1" = pr ] && exec cat "${bin}/pr.json"\nexec cat "${bin}/$3.json"\n`, { mode: 0o755 });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const r = forge("ci", "status", "5", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).checks.map((c) => c.status), ["failure", "failure", "pending"]);
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8").match(/^run view/gm).length, 2);
+  // Com o run 10 concluído, o wait termina como falha em vez de esperar o timeout.
+  writeFileSync(join(bin, "10.json"), JSON.stringify({ status: "completed", conclusion: "success" }));
+  const w = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(w.status, 1, w.stdout + w.stderr);
+});
+
 test("forge: erro que não é de rede (autenticação, 404) falha sem tentar de novo", () => {
   const g = fakeGh("HTTP 401: Bad credentials (https://api.github.com/graphql)");
   g.fail(1);
