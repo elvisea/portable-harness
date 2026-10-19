@@ -40,12 +40,13 @@ Na raiz:
 
 ```json
 "format:check": "biome format .",
-"lint:check": "biome lint .",
+"lint:check": "biome check .",
 "check": "biome check --write .",
 "ci:quality": "biome ci ."
 ```
 
 - O `gates` (plugin `flow`) procura `format:check` e `lint:check`. Script com `--write` não é gate.
+- `lint:check` é `biome check .` (lint, formatação e ordem dos imports, sem escrever), o mesmo que o `biome ci` confere. Com `biome lint .`, imports fora de ordem passam no `gates` e quebram na CI; o `gates` avisa.
 - No CI, `biome ci` (formatação + lint + imports, sem escrever). Com a action `biomejs/setup-biome`, confira na documentação dela como a versão é detectada, ou fixe `version:` igual à do projeto.
 - `check --write` é para o desenvolvedor; o agente roda só nos arquivos que ele alterou, nunca no repo inteiro dentro de um PR de feature (gera diff de formatação alheio).
 

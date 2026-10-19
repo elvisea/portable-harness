@@ -1,12 +1,12 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { auditCmd, cmdLine, detectPm, execCmd, installCmd, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
@@ -82,6 +82,34 @@ test("forge ci wait: erro de rede do gh tenta de novo e termina com o estado da 
   const down = g.forge("ci", "status", "5");
   assert.equal(down.status, 1);
   assert.match(down.stderr, /i\/o timeout/);
+});
+
+test("forge ci: job pendente em run já concluído herda a conclusão do run", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-run-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  const job = (name, run, status) => ({ __typename: "CheckRun", name, workflowName: "CI", status, conclusion: "", detailsUrl: `https://github.com/acme/app/actions/runs/${run}/job/1` });
+  writeFileSync(join(bin, "pr.json"), JSON.stringify({ statusCheckRollup: [job("test", 9, "QUEUED"), job("lint", 9, "IN_PROGRESS"), job("build", 10, "QUEUED")] }));
+  writeFileSync(join(bin, "9.json"), JSON.stringify({ status: "completed", conclusion: "failure" }));
+  writeFileSync(join(bin, "10.json"), JSON.stringify({ status: "in_progress", conclusion: "" }));
+  // gh falso: pr view devolve os checks; run view <id> devolve o run (uma chamada por run).
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bin}/calls.log"\n[ "$1" = pr ] && exec cat "${bin}/pr.json"\nexec cat "${bin}/$3.json"\n`, { mode: 0o755 });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const r = forge("ci", "status", "5", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).checks.map((c) => c.status), ["failure", "failure", "pending"]);
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8").match(/^run view/gm).length, 2);
+  // Com o run 10 concluído, o wait termina como falha em vez de esperar o timeout.
+  writeFileSync(join(bin, "10.json"), JSON.stringify({ status: "completed", conclusion: "success" }));
+  const w = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(w.status, 1, w.stdout + w.stderr);
+  // Run inacessível: o check segue pendente e o status do PR sai mesmo assim, com aviso.
+  rmSync(join(bin, "9.json"));
+  const gone = forge("ci", "status", "5", "--json");
+  assert.equal(gone.status, 0, gone.stderr);
+  assert.deepEqual(JSON.parse(gone.stdout).checks.map((c) => c.status), ["pending", "pending", "success"]);
+  assert.match(gone.stderr, /aviso: run 9/);
 });
 
 test("forge: erro que não é de rede (autenticação, 404) falha sem tentar de novo", () => {
@@ -179,6 +207,58 @@ test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   execFileSync("git", ["init", "-q"], { cwd: y });
   const out = execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "audit"], { cwd: y, encoding: "utf8" }).trim();
   assert.match(out, /^(corepack )?yarn audit --level high --groups dependencies \|\| \[ \$\(\( \$\? & 24 \)\) -eq 0 \]$/);
+});
+
+test("pm: --filter traduz para o workspace de cada gerenciador", () => {
+  const f = { filter: ["web"] };
+  assert.deepEqual(runCmd({ name: "pnpm" }, "dev", ["--port", "3001"], f), ["pnpm", "--filter", "web", "--fail-if-no-match", "run", "dev", "--port", "3001"]);
+  assert.deepEqual(runCmd({ name: "npm" }, "dev", ["--port", "3001"], f), ["npm", "run", "dev", "--workspace", "web", "--", "--port", "3001"]);
+  assert.deepEqual(runCmd({ name: "yarn", version: "4.1.0" }, "dev", [], f), ["yarn", "workspace", "web", "run", "dev"]);
+  assert.deepEqual(runCmd({ name: "bun" }, "dev", [], f), ["bun", "--bun", "run", "--filter", "web", "dev"]);
+  assert.deepEqual(execCmd({ name: "pnpm" }, "shadcn", ["add", "button"], f), ["pnpm", "--filter", "web", "--fail-if-no-match", "exec", "shadcn", "add", "button"]);
+  assert.deepEqual(execCmd({ name: "npm" }, "shadcn", ["add"], f), ["npm", "exec", "--no", "--workspace", "web", "--", "shadcn", "add"]);
+  assert.deepEqual(execCmd({ name: "yarn", version: "1.22.0" }, "tsc", [], f), ["yarn", "workspace", "web", "run", "tsc"]);
+  assert.throws(() => execCmd({ name: "bun" }, "tsc", [], f), /bunx não tem --filter/);
+  assert.throws(() => runCmd({ name: "yarn" }, "dev", [], { filter: ["a", "b"] }), /um --filter só/);
+});
+
+test("pm CLI: --filter antes do alvo, e run/exec/has no pacote da pasta atual", () => {
+  const d = dir({ "package.json": pkg({ packageManager: "pnpm@10.0.0", scripts: { dev: "root" } }) });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, "apps/web/src"), { recursive: true });
+  writeFileSync(join(d, "apps/web/package.json"), pkg({ name: "web", scripts: { lint: "x" } }));
+  const pmCli = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd, encoding: "utf8" });
+  const line = (cwd, ...args) => pmCli(cwd, ...args).stdout.trim().replace(/^corepack /, "");
+  assert.equal(line(d, "cmd", "--filter", "web", "run", "dev", "--", "--port", "3001"), "pnpm --filter web --fail-if-no-match run dev --port 3001");
+  assert.equal(line(d, "cmd", "run", "-F", "web", "-F", "api", "dev"), "pnpm --filter web --filter api --fail-if-no-match run dev");
+  assert.equal(line(d, "cmd", "exec", "--filter=web", "shadcn", "add"), "pnpm --filter web --fail-if-no-match exec shadcn add");
+  // Depois do script, --filter é argumento do script.
+  assert.equal(line(d, "cmd", "run", "dev", "--filter", "x"), "pnpm run dev --filter x");
+  assert.equal(pmCli(d, "install", "--filter", "web").status, 2);
+  for (const bad of [["--filter="], ["--filter", "--x"], ["-F"]]) assert.equal(pmCli(d, "cmd", ...bad, "run", "dev").status, 2, bad.join(" "));
+  // --help depois do script é do script.
+  assert.equal(line(d, "cmd", "run", "dev", "--help"), "pnpm run dev --help");
+  assert.match(pmCli(d, "--help").stdout, /pm --root/);
+  // O package.json mais próximo vale para has (e para o cwd de run/exec).
+  const sub = join(d, "apps/web/src");
+  assert.equal(JSON.parse(pmCli(sub, "which").stdout).package, join(d, "apps/web"));
+  assert.equal(pmCli(sub, "has", "lint").status, 0);
+  assert.equal(pmCli(sub, "has", "dev").status, 1);
+  assert.equal(pmCli(d, "has", "dev").status, 0);
+  assert.equal(JSON.parse(pmCli(d, "which").stdout).package, d);
+});
+
+test("pm: packageDirFor sobe até o package.json, sem passar da raiz", () => {
+  const d = dir({ "package.json": pkg() });
+  mkdirSync(join(d, "apps/web/src"), { recursive: true });
+  writeFileSync(join(d, "apps/web/package.json"), pkg());
+  mkdirSync(join(d, "docs/a"), { recursive: true });
+  assert.equal(packageDirFor(join(d, "apps/web/src"), d), join(d, "apps/web"));
+  assert.equal(packageDirFor(join(d, "docs/a"), d), d);
+  assert.equal(packageDirFor(tmpdir(), d), d);
+  // "..cache" é uma pasta dentro da raiz, não acima dela.
+  mkdirSync(join(d, "..cache"));
+  assert.equal(packageDirFor(join(d, "..cache"), d), d);
 });
 
 test("pm: dois lockfiles geram aviso", () => {
@@ -327,6 +407,15 @@ test("gates: tsc quando falta script de typecheck, extras e seleção", () => {
   ]);
   assert.deepEqual(selectGates(gates, { fast: true, fastList: ["typecheck"] }).map((g) => g.name), ["typecheck"]);
   assert.deepEqual(selectGates(gates, { skip: ["knip"] }).map((g) => g.name), ["lint", "typecheck"]);
+});
+
+test("gates: lint:check com biome lint avisa que a CI (biome ci) confere mais", () => {
+  const lintOnly = dir({ "package.json": pkg({ scripts: { "format:check": "biome format .", "lint:check": "biome lint ." } }) });
+  const r = resolveGates(lintOnly, { name: "npm" }, {});
+  assert.deepEqual(r.gates.map((g) => g.name), ["format", "lint"]);
+  assert.match(r.warnings.join(), /biome lint.*biome check \./);
+  const check = dir({ "package.json": pkg({ scripts: { "lint:check": "biome check ." } }) });
+  assert.deepEqual(resolveGates(check, { name: "npm" }, {}).warnings, []);
 });
 
 test("wt: nomes, portas e env", () => {

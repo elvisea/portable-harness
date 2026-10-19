@@ -59,4 +59,6 @@ Em monorepo de apps (nada é publicado), use `workspace:*`. Nunca uma versão do
 | Script em um workspace | `pnpm --filter web run build` | `npm run build -w web` | `yarn workspace web run build` | `bun run --filter web build` |
 | Em todos | `pnpm -r run build` | `npm run build --workspaces` | `yarn workspaces foreach -A run build` | `bun run --filter '*' build` |
 
+O `pm` traduz a linha "Script em um workspace": `pm --filter web run build` e `pm --filter web exec shadcn add button`. De dentro da pasta do app, `pm run` e `pm exec` já agem nele.
+
 O `workspace-check` lê `pnpm-workspace.yaml` ou o campo `workspaces` (inclusive catálogos do bun).

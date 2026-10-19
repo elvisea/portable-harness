@@ -163,11 +163,14 @@ export function githubDriver(ctx) {
       gh(["api", "-X", "PATCH", `repos/${ctx.repo}/pulls/${n}`, "-F", "body=@-"], { input: body });
     },
 
-    /** Checks do PR, normalizados: { name, status, url, runId }. */
-    ciStatus(n) {
+    /**
+     * Checks do PR, normalizados: { name, status, url, runId }. `runs: false` pula a consulta aos runs
+     * dos checks pendentes (o `ci wait` só a faz de tempos em tempos).
+     */
+    ciStatus(n, { runs: checkRuns = true } = {}) {
       // statusCheckRollup existe desde gh 2.0; `gh pr checks --json` só nas versões novas.
       const d = ghRead(["pr", "view", String(n), ...R, "--json", "statusCheckRollup"]);
-      return (d.statusCheckRollup ?? []).map((c) => {
+      const checks = (d.statusCheckRollup ?? []).map((c) => {
         const url = c.detailsUrl ?? c.targetUrl ?? null;
         return {
           name: c.workflowName ? `${c.workflowName} / ${c.name}` : (c.name ?? c.context),
@@ -176,6 +179,25 @@ export function githubDriver(ctx) {
           runId: url?.match(/\/runs\/(\d+)/)?.[1] ?? null,
         };
       });
+      // Job que segue queued/in_progress num run já concluído (cancelado, runner que nunca veio)
+      // deixaria o wait pendente até o timeout: vale a conclusão do run.
+      const runs = new Map();
+      const runOf = (id) => {
+        try {
+          return ghRead(["run", "view", id, ...R, "--json", "status,conclusion"]);
+        } catch (e) {
+          // Run apagado ou inacessível: o check segue pendente, sem derrubar o status do PR.
+          process.stderr.write(`aviso: run ${id}: ${e.message.split("\n")[0].slice(0, 160)}\n`);
+          return null;
+        }
+      };
+      for (const c of checks) {
+        if (!checkRuns || c.status !== "pending" || !c.runId) continue;
+        if (!runs.has(c.runId)) runs.set(c.runId, runOf(c.runId));
+        const r = runs.get(c.runId);
+        if (String(r?.status).toUpperCase() === "COMPLETED") c.status = checkRunStatus("COMPLETED", String(r.conclusion).toUpperCase());
+      }
+      return checks;
     },
 
     ciLogs(runId, { tail = 200 } = {}) {
