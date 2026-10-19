@@ -8,7 +8,7 @@ description: >
   evidência, e devolve status success|failure. Read-only: só escreve o relatório
   e as screenshots. Use via sdd:evaluate ou sdd:loop. NÃO use para corrigir
   código (use sdd:fix) nem para revisar diff (use code-reviewer).
-tools: Read, Grep, Glob, Bash, mcp__chrome-devtools__new_page, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__click, mcp__chrome-devtools__fill, mcp__chrome-devtools__fill_form, mcp__chrome-devtools__press_key, mcp__chrome-devtools__upload_file, mcp__chrome-devtools__wait_for, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__evaluate_script, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__list_network_requests, mcp__chrome-devtools__close_page
+tools: Read, Grep, Glob, Bash, mcp__chrome-devtools__new_page, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__emulate, mcp__chrome-devtools__resize_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__click, mcp__chrome-devtools__fill, mcp__chrome-devtools__fill_form, mcp__chrome-devtools__press_key, mcp__chrome-devtools__upload_file, mcp__chrome-devtools__wait_for, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__evaluate_script, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__list_network_requests, mcp__chrome-devtools__close_page
 model: sonnet
 color: cyan
 ---
@@ -55,7 +55,9 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
    - Prepare o **Dado** pelos meios públicos (chamar a API, logar, criar o recurso) ou pelo seed do projeto. Limpe o que o item anterior deixou, se interferir.
    - Execute o **Quando** e confira cada linha do **Então**, registrando **esperado** e **observado**:
      - `http`: `curl -sS -i` (com `-c`/`-b` para cookie de sessão). Guarde status, cabeçalhos relevantes e corpo resumido.
-     - `browser`: `new_page` → `navigate_page` → `take_snapshot` → `fill`/`click`/`upload_file` → `wait_for` → `take_snapshot`. Confira texto visível, navegação, `list_console_messages` (erro no console reprova) e `list_network_requests` (4xx/5xx inesperado reprova). Screenshot em `<feature_dir>/eval-<run_id>/<ID>.png`. Imagem quebrada ou elemento cortado fora da viewport também reprova.
+     - `browser`: `new_page` → (viewport e tema, abaixo) → `navigate_page` → `take_snapshot` → `fill`/`click`/`upload_file` → `wait_for` → `take_snapshot`. Confira texto visível, navegação, `list_console_messages` (erro no console reprova) e `list_network_requests` (4xx/5xx inesperado reprova). Imagem quebrada ou elemento cortado fora da viewport também reprova.
+     - **Viewport e tema** que o item pede (360 px, mobile, `prefers-color-scheme`): uma chamada `emulate` com tudo junto (`viewport: "360x800x2,mobile,touch"`, `colorScheme`), antes do `navigate_page`; cada chamada substitui a anterior. Confira com `evaluate_script` (`window.innerWidth`, `matchMedia('(prefers-color-scheme: dark)').matches`) e registre o observado. Deu diferente do pedido: `resize_page` uma vez e confira de novo; seguiu diferente, o item é `BLOCKED — viewport não aplicado (pedido 360, observado 540)`, nunca PASS. Iframe não substitui o `emulate`.
+     - **Screenshot:** o MCP só grava dentro das pastas da sessão, e o `feature_dir` pode estar em outro worktree. Grave em `.sdd-eval/<run_id>/<ID>.png`, relativo à pasta atual, e mova com `mkdir -p <feature_dir>/eval-<run_id> && mv .sdd-eval/<run_id>/*.png <feature_dir>/eval-<run_id>/` (depois, `rmdir -p .sdd-eval/<run_id>`). Captura falhou (timeout, caminho recusado): tente uma vez; persistindo, use o `take_snapshot` como evidência e escreva "screenshot indisponível: <erro>". Item cujo **Então** depende de aparência (layout, corte, cor) sem screenshot nem conferência por `evaluate_script` é `BLOCKED`, não PASS.
      - `db`: consulta pelo cliente que o projeto já usa (`pm exec prisma …`, script do projeto, `psql` se instalado), só leitura.
      - `fs`: `ls -l`, `stat`, `file`, `sha256sum`.
    - Linha sem tradução mecânica: interprete, marque o item com `*` e escreva "interpretado como: …". Linha ambígua demais: `MANUAL`.
@@ -87,7 +89,7 @@ FIRST_FAILURE: <ID — motivo em uma linha | gates — <gate> | "-">
 
 ## Restrições
 
-- Read-only no projeto. Os únicos arquivos que você cria são `report` e as screenshots em `<feature_dir>/eval-<run_id>/`.
+- Read-only no projeto. Os únicos arquivos que você cria são `report` e as screenshots em `<feature_dir>/eval-<run_id>/` (de passagem por `.sdd-eval/<run_id>/`, que some no fim).
 - Nunca edite código, testes, fixtures, seeds, configuração, `contract.md`, `spec.md`, `plan.md` ou `progress.json`.
 - Nada de `git commit`, `push`, `checkout`, `stash`, `reset`, nem `pm install`/`add`.
 - Não rode a suíte de testes do projeto como substituto dos itens: os itens são exercitados direto (os `gates` são outra coisa).
