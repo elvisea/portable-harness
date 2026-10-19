@@ -152,3 +152,102 @@ export function processesIn(dir) {
   }
   return out;
 }
+
+/** Chaves de `worktree.ports` da config que o worktree ainda não tem (porta criada depois do `wt new`). */
+export function missingPorts(configPorts = {}, statePorts = {}) {
+  return Object.keys(configPorts).filter((k) => statePorts[k] === undefined);
+}
+
+/** Inodes dos sockets TCP em LISTEN nas portas dadas, lidos de /proc/net/tcp e tcp6 (Linux). */
+export function listeningInodes(ports, procNet = "/proc/net") {
+  const want = new Set(ports.map(Number));
+  const inodes = new Set();
+  for (const f of ["tcp", "tcp6"]) {
+    const file = join(procNet, f);
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, "utf8").split("\n").slice(1)) {
+      const cols = line.trim().split(/\s+/);
+      if (cols.length < 10 || cols[3] !== "0A") continue; // 0A = LISTEN
+      const port = parseInt(cols[1].split(":")[1], 16);
+      if (want.has(port)) inodes.add(cols[9]);
+    }
+  }
+  return inodes;
+}
+
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh"]);
+
+/** Tabela de processos (Linux): pid → { ppid, comm, cwd, cmd, sockets }. */
+export function processTable(proc = "/proc") {
+  const table = new Map();
+  if (!existsSync(proc)) return table;
+  for (const name of readdirSync(proc)) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const stat = readFileSync(join(proc, name, "stat"), "utf8");
+      const comm = stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")"));
+      const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+      const cmd = readFileSync(join(proc, name, "cmdline"), "utf8").replaceAll("\0", " ").trim().slice(0, 120);
+      let cwd = null;
+      const sockets = [];
+      try {
+        cwd = readlinkSync(join(proc, name, "cwd"));
+        for (const fd of readdirSync(join(proc, name, "fd"))) {
+          const m = readlinkSync(join(proc, name, "fd", fd)).match(/^socket:\[(\d+)\]$/);
+          if (m) sockets.push(m[1]);
+        }
+      } catch {
+        // processo de outro usuário: sem cwd nem fds
+      }
+      table.set(Number(name), { pid: Number(name), ppid, comm, cwd, cmd, sockets });
+    } catch {
+      // processo encerrado durante a leitura
+    }
+  }
+  return table;
+}
+
+/**
+ * Árvores de processo que servem as portas do worktree: a partir de cada processo em LISTEN numa das
+ * portas e com o cwd dentro de `dir`, sobe enquanto o pai roda dentro de `dir` e não é shell nem `protect` (o agente e seus
+ * ancestrais), e devolve a raiz e todos os descendentes. Assim `turbo run dev` sai inteiro e o
+ * dev de outro worktree, em outra porta, fica de pé.
+ */
+export function devTrees(table, inodes, dir, protect = new Set()) {
+  const inside = (p) => p?.cwd && (p.cwd === dir || p.cwd.startsWith(dir + "/"));
+  const roots = new Set();
+  for (const p of table.values()) {
+    // Só processo rodando dentro do worktree: a mesma porta pode ser de outro projeto (ou do docker-proxy).
+    if (protect.has(p.pid) || !inside(p) || !p.sockets.some((s) => inodes.has(s))) continue;
+    let top = p;
+    for (let up = table.get(top.ppid); up && inside(up) && !SHELLS.has(up.comm) && !protect.has(up.pid); up = table.get(up.ppid)) top = up;
+    roots.add(top.pid);
+  }
+  const children = new Map();
+  for (const p of table.values()) children.set(p.ppid, [...(children.get(p.ppid) ?? []), p.pid]);
+  const out = [];
+  const seen = new Set();
+  const walk = (pid) => {
+    if (seen.has(pid) || protect.has(pid)) return;
+    seen.add(pid);
+    out.push(table.get(pid));
+    for (const c of children.get(pid) ?? []) walk(c);
+  };
+  for (const r of roots) walk(r);
+  return out;
+}
+
+/** Este processo e seus ancestrais (o agente que chamou): nunca entram num kill. */
+export function selfAndAncestors(proc = "/proc") {
+  const out = new Set();
+  for (let pid = process.pid; pid > 1; ) {
+    out.add(pid);
+    try {
+      const stat = readFileSync(join(proc, String(pid), "stat"), "utf8");
+      pid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+    } catch {
+      break;
+    }
+  }
+  return out;
+}

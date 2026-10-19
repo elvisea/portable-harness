@@ -295,6 +295,10 @@ export function evaluate(toolName, input, ctx) {
       return { decision: "ask", reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
+    // Por nome, o padrão (`turbo run dev`, `next dev`, `node`) casa o dev de todos os worktrees.
+    if (bin === "pkill" || bin === "killall") {
+      return { decision: "ask", reason: `${bin} por nome derruba processos de outros worktrees e sessões: use \`wt stop\` ou o PID que você subiu` };
+    }
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {
       return { decision: "ask", reason: "remove volumes do Docker (dados persistidos)" };
     }
