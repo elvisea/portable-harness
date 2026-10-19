@@ -25,7 +25,9 @@ export function resolveRelease(cfg = {}, { repoName }) {
   } else if (cfg.deploy?.target) {
     throw new Error(`release.deploy.target sem suporte: ${cfg.deploy.target} (só "homelab"; VPS fica com o release.yml próprio)`);
   }
-  return { images, deploy };
+  // Volta da produção para a integração depois da release: padrão ligado quando há integração.
+  const sync = { enabled: cfg.sync ?? true, autoMerge: cfg.syncAutoMerge ?? false };
+  return { images, deploy, sync };
 }
 
 const setupPm = {
@@ -40,7 +42,8 @@ const stepEnv = (env) => (env && Object.keys(env).length ? ["        env:", ...O
 
 /**
  * @param {{
- *   pm: {name, version}, images: object[], deploy: object|null, production: string,
+ *   pm: {name, version}, images: object[], deploy: object|null, production: string, integration?: string|null,
+ *   sync?: { enabled: boolean, autoMerge: boolean },
  *   build?: string|null, buildEnv?: object, workdir?: string, nodeVersionFile?: string|null, bunVersionFile?: string|null,
  * }} o
  */
@@ -64,6 +67,12 @@ export function renderRelease(o) {
           "#      healthy e commita o bump; se não ficar healthy, volta a versão anterior e o job falha.",
         ]
       : ["#   (sem deploy: release.deploy não configurado)"]),
+    ...(o.integration && o.sync?.enabled
+      ? [
+          `#   Depois: abre o PR ${o.production} → ${o.integration}, que leva o commit de release de volta à integração.`,
+          ...(o.sync.autoMerge ? ["#      Se a integração não tem commits próprios, mescla sozinho (release.syncAutoMerge)."] : []),
+        ]
+      : []),
     "#",
     "# Só o GITHUB_TOKEN do próprio workflow (sem PAT). Sempre no runner hospedado: o build da imagem",
     "# precisa de Docker. Nunca crie tag ou release à mão: a versão nasce dos commits.",
@@ -187,8 +196,57 @@ export function renderRelease(o) {
       "    secrets: inherit",
     );
   }
+  if (o.integration && o.sync?.enabled) lines.push(...syncJob(o));
   lines.push("");
   return lines.join("\n");
+}
+
+/**
+ * Job `sync`: depois da release, a produção fica à frente da integração (commit `chore(release)` e o merge
+ * do PR de release). Abre o PR produção → integração; com `autoMerge` e a integração só atrás, mescla
+ * (merge commit, sem apagar branch). Integração com commits próprios: só o PR, com comentário do motivo.
+ * PR aberto pelo GITHUB_TOKEN não dispara CI, o que aqui é o desejado: o conteúdo é o que acabou de sair.
+ */
+function syncJob(o) {
+  const [prod, integ] = [o.production, o.integration];
+  return [
+    "",
+    "  sync:",
+    `    name: Sincroniza ${integ}`,
+    "    needs: release",
+    "    if: needs.release.outputs.published == 'true'",
+    "    runs-on: ubuntu-latest",
+    "    timeout-minutes: 10",
+    "    steps:",
+    `      - uses: ${uses("actions/checkout")}`,
+    "        with:",
+    "          fetch-depth: 0",
+    `      - name: PR ${prod} → ${integ}`,
+    "        env:",
+    "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+    "          VERSION: ${{ needs.release.outputs.version }}",
+    `          AUTO_MERGE: '${o.sync.autoMerge}'`,
+    "        run: |",
+    "          set -euo pipefail",
+    `          git fetch origin ${prod} ${integ}`,
+    `          read -r OWN BEHIND < <(git rev-list --left-right --count origin/${integ}...origin/${prod})`,
+    `          if [ "$BEHIND" = 0 ]; then echo "${integ} já tem tudo da ${prod}"; exit 0; fi`,
+    `          URL=$(gh pr list --base ${integ} --head ${prod} --state open --json url --jq '.[0].url // ""')`,
+    "          # A release já saiu: falha daqui vira aviso, não job vermelho.",
+    '          warn() { echo "::warning::$1"; exit 0; }',
+    '          if [ -z "$URL" ]; then',
+    `            URL=$(gh pr create --base ${integ} --head ${prod} \\`,
+    `              --title "chore(release): sincroniza ${integ} com a ${prod} após a v$VERSION" \\`,
+    `              --body "Volta o commit de release (CHANGELOG e versão) da ${prod} para a ${integ}. Aberto pelo job sync do release.yml.") \\`,
+    `              || warn "não consegui abrir o PR ${prod} → ${integ}: libere Settings → Actions → General → Allow GitHub Actions to create and approve pull requests, ou abra à mão (/flow:merge, passo de sincronização)"`,
+    "          fi",
+    '          if [ "$OWN" != 0 ]; then',
+    `            gh pr comment "$URL" --body "A ${integ} tem $OWN commit(s) que a ${prod} não tem: este PR leva um merge normal e precisa de CI e validação antes de mesclar."`,
+    '          elif [ "$AUTO_MERGE" = true ]; then',
+    '            gh pr merge "$URL" --merge || warn "PR aberto, mas não mesclado (branch protegida ou checks obrigatórios): mescle à mão $URL"',
+    "          fi",
+    '          echo "$URL"',
+  ];
 }
 
 /** .releaserc.json: uma config para todos os repos. */

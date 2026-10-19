@@ -22,7 +22,15 @@ harness release --yes    # escreve .github/workflows/release.yml e .releaserc.js
    `deploy-homelab.yml` do repo `elvisea/homelab` (ADR-013) com `serviço=X.Y.Z` e os secrets do
    repo, que viram o `.env` da app no host. O host troca a versão, espera `healthy` e commita o
    bump no repo dele; se não ficar healthy, volta a versão anterior e o job falha.
-5. O `/flow:merge` sincroniza a integração com a produção.
+5. Com `branches.integration`, o job `sync` abre o PR `production → integration`, que leva o commit de
+   release de volta à integração. Com `release.syncAutoMerge: true` e a integração só atrás, ele mescla
+   sozinho. Se a integração tem commits próprios, deixa o PR com um comentário (precisa de CI e
+   validação). O `/flow:merge` confere e conclui o que ficou aberto.
+
+   O PR aberto pelo `GITHUB_TOKEN` não dispara CI, o que aqui é o desejado (o conteúdo é o da release). O repo precisa
+   liberar **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**;
+   sem isso, ou com a integração protegida por checks obrigatórios, o job termina com aviso, e o PR é
+   aberto ou mesclado à mão.
 
 Ninguém cria tag à mão. `feat:` sobe minor, `fix:` sobe patch, `feat!:`/`BREAKING CHANGE` sobe major.
 
@@ -50,6 +58,8 @@ Tudo opcional. Sem nada, uma imagem com o nome do repo, Dockerfile na raiz e sem
 | `deploy.repo` | `elvisea/homelab` | repo do workflow reutilizável |
 | `deploy.services` | nome da imagem com `.` → `-` | imagem → serviço no homelab (`elvisea.dev` → `elvisea-dev`) |
 | `deploy.sendEnv` | `true` | os secrets deste repo viram o `.env` da app no host |
+| `sync` | `true` (com `branches.integration`) | job que abre o PR produção → integração depois da release |
+| `syncAutoMerge` | `false` | o job mescla o PR quando a integração só está atrás. Desligado por causa do `merge.approval`; o dono liga por repo |
 
 Com `release` na config, o bloco do `AGENTS.md` ganha a linha **Release** no próximo `harness sync`.
 

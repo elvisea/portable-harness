@@ -46,7 +46,9 @@
             },
             "sendEnv": { "type": "boolean", "default": true, "description": "Os secrets deste repo viram o .env da app no host." }
           }
-        }
+        },
+        "sync": { "type": "boolean", "default": true, "description": "Com branches.integration: job que abre o PR produção → integração depois de cada release (docs/release.md)." },
+        "syncAutoMerge": { "type": "boolean", "default": false, "description": "O job sync mescla o PR quando a integração só está atrás (sem commits próprios). Desligado por padrão por causa do merge.approval." }
       }
     },
     "ci": {
