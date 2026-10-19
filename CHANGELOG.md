@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.6.0] — 2026-10-19
+
+### Adicionado
+- `stack:nestjs`: builder Prisma com critério de obrigatoriedade (filtro opcional, busca, escopo de acesso, soft delete, intervalo de datas, input com `connect` ou normalização) e exemplo completo com spec em `references/architecture.md` §2 (#59). Padrões novos: `ACTIVE_X_WHERE` para soft delete em toda leitura, `buildXSoftDeleteInput`, escopo num ponto só e fail-closed (`buildXScopedWhere`, escopo vazio nunca vira "sem filtro"), datas `YYYY-MM-DD` como intervalo inclusivo e SQL cru em `<entidade>.sql.ts` com `Prisma.sql`. Equivalentes no Drizzle na §11 e greps novos na §10.
+- `templates/nest/route-order.ts` (com spec): `shadowedRoutes(moduleControllers(XModule))` trava a ordem das rotas no `<domínio>.module.spec.ts` (#60).
+
+### Alterado
+- Regra `nest-repositories`: builder obrigatório pelo critério acima, soft delete, escopo fail-closed e `*.sql.ts` (#59).
+- Regra `nest-controllers`: com nestjs-zod, o `@ZodResponse` fica no controller e o docs leva a operação e os erros; ordem das rotas pelo `shadowedRoutes` (#60).
+- `stack:scaffold` gera o builder com spec quando o caso de uso tem filtro, escopo, soft delete ou `connect`, e copia o `route-order.ts` quando o módulo precisa travar a ordem.
+
+## [flow 0.17.1] — 2026-10-19
+
+### Alterado
+- `/flow:merge`: na branch padrão, o forge só fecha as issues do `Closes #N` do corpo; a issue que vem só do número da branch e segue aberta é fechada no passo 6.
+- Checklist do `/flow:review` (camadas de dados): `where`/`data` com regra montado no repository em vez do builder, soft delete faltando numa leitura, escopo que vazio vira "sem filtro", SQL cru com `$queryRawUnsafe` ou fora do `*.sql.ts`; módulo com rota fixa e `/:id` sem `module.spec` (#59, #60).
+
 ## [flow 0.17.0] — 2026-10-19
 
 ### Adicionado
