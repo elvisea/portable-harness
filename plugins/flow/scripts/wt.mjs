@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
 import { cpSync, existsSync, globSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, hasCompose, isWtOnlyEnv, listWorktrees, processesIn, readEnv, readState, readWorktreeInclude, slugify, upsertEnv, withDbName, writeState,
+  allocatePort, devTrees, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, missingPorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
+  selfAndAncestors, slugify, upsertEnv, withDbName, writeState,
 } from "./lib/wt.mjs";
 
 const HELP = `wt — git worktrees para trabalho em paralelo
@@ -15,7 +16,9 @@ const HELP = `wt — git worktrees para trabalho em paralelo
                                 cria ../<repo>-<issue> a partir de origin/*, copia .worktreeinclude,
                                 instala deps, aloca portas, COMPOSE_PROJECT_NAME e banco (se configurado)
   wt ls                         worktrees com branch, portas, banco e estado
-  wt env                        recursos do worktree atual (para hooks e agentes)
+  wt env                        recursos do worktree atual (para hooks e agentes); avisa porta da config que falta
+  wt sync                       aloca no worktree atual as portas de worktree.ports que faltam e grava no env dele
+  wt stop [--dry-run]           encerra o dev do worktree atual: só os processos nas portas dele (e os filhos)
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
                                 para (com --kill), remove o banco criado pelo wt, a pasta e a branch local mesclada
   wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
@@ -95,15 +98,8 @@ async function cmdNew() {
   const values = {};
   const state = { branch, createdAt: new Date().toISOString(), ports: {}, db: null, composeProject: null, envFile: relative(path, envFile) };
 
-  const reserved = new Set(
-    listWorktrees(ctx.mainRoot).flatMap((w) => Object.values(readState(w.path)?.ports ?? {})),
-  );
-  for (const [key, base] of Object.entries(cfg.worktree.ports ?? {})) {
-    const port = await allocatePort(Number(base), `${ctx.repoDirName}:${branch}:${key}`, reserved);
-    reserved.add(port);
-    values[key] = port;
-    state.ports[key] = port;
-  }
+  Object.assign(values, await allocatePorts(branch, Object.keys(cfg.worktree.ports ?? {})));
+  Object.assign(state.ports, values);
   // COMPOSE_PROJECT_NAME só serve com docker compose.
   if (cfg.worktree.composeProject && (hasCompose(pkgDir) || hasCompose(path))) {
     state.composeProject = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
@@ -152,6 +148,18 @@ async function cmdNew() {
   print({ path, branch, from, copied, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);
 }
 
+/** Portas novas para `keys`, sem repetir as de nenhum worktree. */
+async function allocatePorts(branch, keys) {
+  const reserved = new Set(listWorktrees(ctx.mainRoot).flatMap((w) => Object.values(readState(w.path)?.ports ?? {})));
+  const out = {};
+  for (const key of keys) {
+    const port = await allocatePort(Number(cfg.worktree.ports[key]), `${ctx.repoDirName}:${branch}:${key}`, reserved);
+    reserved.add(port);
+    out[key] = port;
+  }
+  return out;
+}
+
 function cmdLs() {
   const rows = listWorktrees(ctx.mainRoot).map((w) => {
     const s = existsSync(w.path) ? readState(w.path) : null;
@@ -164,7 +172,58 @@ function cmdLs() {
 
 function cmdEnv() {
   const s = readState(ctx.root);
-  print({ root: ctx.root, isWorktree: ctx.isWorktree, branch: ctx.branch, ...(s ?? {}) }, true);
+  const missing = ctx.isWorktree ? missingPorts(cfg.worktree.ports, s?.ports) : [];
+  if (missing.length) process.stderr.write(`aviso: portas da config sem valor neste worktree: ${missing.join(", ")}. Rode \`wt sync\` (não edite o env à mão)\n`);
+  print({ root: ctx.root, isWorktree: ctx.isWorktree, branch: ctx.branch, ...(s ?? {}), ...(missing.length && { missingPorts: missing }) }, true);
+}
+
+async function cmdSync() {
+  if (!ctx.isWorktree) fail("o checkout principal usa as portas base da config; `wt sync` é para worktree");
+  const s = readState(ctx.root) ?? { branch: ctx.branch ?? basename(ctx.root), createdAt: new Date().toISOString(), ports: {}, db: null, composeProject: null };
+  s.ports ??= {};
+  const envFile = s.envFile ? join(ctx.root, s.envFile) : join(ctx.root, relative(ctx.root, ctx.pkgDir), cfg.worktree.envFile);
+  // Porta que o env do worktree já define (worktree sem estado do wt, ou definida à mão) é adotada, não sobrescrita.
+  const current = readEnv(envFile);
+  const adopted = {};
+  for (const k of missingPorts(cfg.worktree.ports, s.ports)) if (current[k]) adopted[k] = Number(current[k]);
+  Object.assign(s.ports, adopted);
+  const missing = missingPorts(cfg.worktree.ports, s.ports);
+  if (!missing.length) {
+    if (Object.keys(adopted).length) writeState(ctx.root, s);
+    return print({ synced: [], adopted: Object.keys(adopted), ports: s.ports }, true);
+  }
+  const values = await allocatePorts(s.branch ?? basename(ctx.root), missing);
+  s.envFile ??= relative(ctx.root, envFile);
+  s.envCreatedByWt ??= !existsSync(envFile);
+  s.envKeys = [...new Set([...(s.envKeys ?? []), ...Object.keys(values)])];
+  upsertEnv(envFile, values);
+  Object.assign(s.ports, values);
+  writeState(ctx.root, s);
+  print({ synced: Object.keys(values), adopted: Object.keys(adopted), ports: s.ports, envFile: s.envFile, next: "reinicie o dev para ler as portas novas" }, true);
+}
+
+function cmdStop() {
+  // No checkout principal, o dev roda nas portas base da config.
+  const ports = ctx.isWorktree ? Object.values(readState(ctx.root)?.ports ?? {}) : Object.values(cfg.worktree.ports ?? {}).map(Number);
+  if (!ports.length) fail("nenhuma porta conhecida neste worktree (worktree.ports na config, `wt sync`)");
+  // No checkout principal, os worktrees aninhados (ex.: .claude/worktrees/*) não são dele.
+  const nested = listWorktrees(ctx.mainRoot).map((w) => resolve(w.path)).filter((p) => p !== resolve(ctx.root));
+  const procs = devTrees(processTable(), listeningInodes(ports), ctx.root, selfAndAncestors(), nested);
+  const list = procs.map((p) => ({ pid: p.pid, cmd: p.cmd }));
+  if (a["dry-run"] || !procs.length) return print({ ports, dryRun: Boolean(a["dry-run"]), processes: list }, true);
+  const stopped = [];
+  const failed = [];
+  for (const p of list) {
+    try {
+      process.kill(p.pid, "SIGTERM");
+      stopped.push(p);
+    } catch (e) {
+      // ESRCH: já tinha saído (filho que morreu com o pai), conta como parado.
+      (e.code === "ESRCH" ? stopped : failed).push({ ...p, ...(e.code !== "ESRCH" && { error: e.code }) });
+    }
+  }
+  print({ ports, stopped, ...(failed.length && { failed }) }, true);
+  if (failed.length) process.exit(1);
 }
 
 function cmdRm() {
@@ -245,6 +304,6 @@ function cmdClean() {
   print({ applied: true, ...plan }, true);
 }
 
-const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, rm: cmdRm, remove: cmdRm, clean: cmdClean };
+const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, sync: cmdSync, stop: cmdStop, rm: cmdRm, remove: cmdRm, clean: cmdClean };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 Promise.resolve(cmds[verb]()).catch((e) => fail(e.message));

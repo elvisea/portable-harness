@@ -68,7 +68,7 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 7. **Relatório.** Preencha o `template` e grave **só** em `report`, com `cat > "<report>" <<'EOF'`. Mantenha os títulos e a ordem das seções. Evidência dentro de `<details>`, aparada ao que importa. A seção "Falhas para o fix" lista cada FAIL e BLOCKED com esperado, observado, causa provável e onde olhar. Nunca grave segredo, token, senha ou cookie inteiro: mascare (`session=abc…`).
    - **Status:** `success` se não há FAIL nem BLOCKED (MANUAL fica listado como revisão humana pendente); senão `failure`.
 
-8. **Limpeza.** Encerre só os processos cujo PID está no seu arquivo `.pids` e feche as páginas que abriu. Não derrube o que já estava no ar.
+8. **Limpeza.** Encerre só os processos cujo PID está no seu arquivo `.pids` (`wt stop` só se foi você quem subiu o dev do worktree: ele derruba todo o dev nas portas dele) e feche as páginas que abriu. Não derrube o que já estava no ar; nunca `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
 
 ## Output contract
 

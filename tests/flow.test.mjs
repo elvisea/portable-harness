@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/fo
 import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
-import { isWtOnlyEnv, portOffset, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { devTrees, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -377,6 +377,11 @@ test("guard: banco, docker e flags perigosas", () => {
   assert.equal(bash("npx prisma migrate reset").decision, "ask");
   assert.equal(bash("psql -c 'DROP DATABASE x'").decision, "ask");
   assert.equal(bash("docker compose down -v").decision, "ask");
+  assert.equal(bash("pkill -f 'turbo run dev'").decision, "ask");
+  assert.equal(bash("killall node").decision, "ask");
+  assert.equal(bash("kill 4242"), null);
+  assert.equal(bash("pgrep -f next | xargs kill").decision, "ask");
+  assert.equal(bash("kill $(pgrep -f 'turbo run dev')").decision, "ask");
   assert.equal(bash("docker compose down"), null);
   assert.equal(bash("claude --dangerously-skip-permissions").decision, "deny");
   assert.equal(bash("gh pr merge 3 --merge --admin").decision, "deny");
@@ -520,6 +525,105 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   assert.equal(wt("new", "10", "--no-install").status, 0);
   assert.match(readFileSync(join(wtDir(10), ".env"), "utf8"), /^COMPOSE_PROJECT_NAME=app_10$/m);
   assert.equal(wt("rm", "10").status, 0);
+});
+
+test("wt sync/env: porta acrescentada à config depois do wt new chega ao worktree", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-sync-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main });
+  writeFileSync(join(main, "README.md"), "x\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  const wt = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd, encoding: "utf8" });
+  assert.equal(wt(main, "new", "7", "--no-install").status, 0);
+  const w = join(base, "app-7");
+  // A feature acrescenta MOCK_PORT na config (no worktree, como num commit da branch).
+  mkdirSync(join(w, ".harness"));
+  writeFileSync(join(w, ".harness/config.json"), JSON.stringify({ worktree: { ports: { PORT: 3000, MOCK_PORT: 8091 } } }));
+  const before = wt(w, "env");
+  assert.match(before.stderr, /portas da config sem valor neste worktree: MOCK_PORT\. Rode `wt sync`/);
+  assert.deepEqual(JSON.parse(before.stdout).missingPorts, ["MOCK_PORT"]);
+  const sync = wt(w, "sync");
+  assert.equal(sync.status, 0, sync.stderr);
+  assert.deepEqual(JSON.parse(sync.stdout).synced, ["MOCK_PORT"]);
+  const env = readEnv(join(w, ".env"));
+  assert.ok(Number(env.MOCK_PORT) > 8091 && env.PORT, JSON.stringify(env));
+  assert.doesNotMatch(wt(w, "env").stderr, /sem valor/);
+  assert.deepEqual(JSON.parse(wt(w, "sync").stdout).synced, []);
+  // O checkout principal usa as portas base.
+  assert.notEqual(wt(main, "sync").status, 0);
+  // Só com as chaves do wt (inclusive a do sync), o .env continua removível pelo wt rm.
+  assert.deepEqual(JSON.parse(readFileSync(join(main, ".git/worktrees/app-7/harness-wt.json"), "utf8")).envKeys.sort(), ["MOCK_PORT", "PORT"]);
+  // Porta já definida no env (à mão, ou worktree sem estado): adotada, não sobrescrita.
+  writeFileSync(join(w, ".harness/config.json"), JSON.stringify({ worktree: { ports: { PORT: 3000, MOCK_PORT: 8091, S3_PORT: 9000 } } }));
+  upsertEnv(join(w, ".env"), { S3_PORT: 9555 });
+  const adopt = JSON.parse(wt(w, "sync").stdout);
+  assert.deepEqual([adopt.synced, adopt.adopted, adopt.ports.S3_PORT], [[], ["S3_PORT"], 9555]);
+  assert.equal(readEnv(join(w, ".env")).S3_PORT, "9555");
+  // A porta adotada é da pessoa (não entra em envKeys): o .env deixa de ser só do wt e o rm bloqueia.
+  rmSync(join(w, ".harness"), { recursive: true });
+  assert.match(wt(main, "rm", "7").stderr, /mudanças não commitadas:\n\?\? \.env/);
+});
+
+test("wt stop: só a árvore do dev que escuta nas portas do worktree, sem shell nem o agente", () => {
+  assert.deepEqual(missingPorts({ PORT: 3000, MOCK: 8091 }, { PORT: 3412 }), ["MOCK"]);
+  assert.deepEqual(missingPorts({ PORT: 3000 }, undefined), ["PORT"]);
+  // /proc/net/tcp falso: 3412 (0x0D54) em LISTEN, 5555 (0x15B3) em LISTEN, 3412 estabelecida (01).
+  const net = mkdtempSync(join(tmpdir(), "procnet-"));
+  const row = (port, st, inode) => `   0: 00000000:${port.toString(16).toUpperCase().padStart(4, "0")} 00000000:0000 ${st} 00000000:00000000 00:00000000 00000000  1000        0 ${inode} 1`;
+  writeFileSync(join(net, "tcp"), ["  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode", row(3412, "0A", "111"), row(5555, "0A", "222"), row(3412, "01", "333")].join("\n"));
+  assert.deepEqual([...listeningInodes([3412], net)], ["111"]);
+  writeFileSync(join(net, "tcp6"), ["  sl  local_address remote_address st", `   0: 00000000000000000000000000000000:0D54 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 444 1`].join("\n"));
+  assert.deepEqual([...listeningInodes([3412], net)].sort(), ["111", "444"]);
+  // /proc falso: comm com espaço e parênteses, cwd apagado, socket no fd.
+  const proc = mkdtempSync(join(tmpdir(), "proc-"));
+  mkdirSync(join(proc, "77/fd"), { recursive: true });
+  writeFileSync(join(proc, "77/stat"), "77 (a) b) S 66 77 77 0 -1");
+  writeFileSync(join(proc, "77/cmdline"), "node\0server.js\0");
+  symlinkSync("/w/app-7 (deleted)", join(proc, "77/cwd"));
+  symlinkSync("socket:[111]", join(proc, "77/fd/3"));
+  symlinkSync("/dev/null", join(proc, "77/fd/1"));
+  assert.deepEqual(processTable(proc).get(77), { pid: 77, ppid: 66, comm: "a) b", cwd: "/w/app-7", cmd: "node server.js", sockets: ["111"] });
+  const W = "/w/app-7";
+  const p = (pid, ppid, comm, cwd, sockets = []) => [pid, { pid, ppid, comm, cwd, cmd: comm, sockets }];
+  const table = new Map([
+    p(1, 0, "systemd", "/"),
+    p(10, 1, "claude", W), // o agente: protegido
+    p(11, 10, "bash", W), // shell do agente: a subida para aqui
+    p(12, 11, "node", W), // pnpm dev
+    p(13, 12, "turbo", W),
+    p(14, 13, "next-server", `${W}/apps/web`, ["111"]),
+    p(15, 13, "node", `${W}/apps/api`), // outro filho do mesmo turbo
+    p(20, 1, "bash", "/w/app-8"),
+    p(21, 20, "next-server", "/w/app-8/apps/web", ["222"]), // outro worktree, outra porta
+  ]);
+  const pids = devTrees(table, new Set(["111"]), W, new Set([10])).map((x) => x.pid).sort();
+  assert.deepEqual(pids, [12, 13, 14, 15]);
+  // Sem shell no meio, a subida para no protegido e no que sai do worktree.
+  table.set(11, { ...table.get(11), comm: "node" });
+  assert.deepEqual(devTrees(table, new Set(["111"]), W, new Set([10])).map((x) => x.pid).sort(), [11, 12, 13, 14, 15]);
+  assert.deepEqual(devTrees(table, new Set(["999"]), W, new Set([10])), []);
+  // Mesma porta, processo de outro projeto: não é do worktree.
+  assert.deepEqual(devTrees(table, new Set(["222"]), W, new Set([10])), []);
+  // Script de pacote (`sh -c "next dev"`) faz parte do dev; shell interativo e outra sessão do claude, não.
+  const t2 = new Map([
+    p(30, 1, "claude", W), // outra sessão, não é ancestral de quem chamou
+    p(31, 30, "zsh", W),
+    p(32, 31, "node", W), // pnpm dev
+    p(33, 32, "sh", W, []),
+    p(34, 33, "node", `${W}/apps/web`, ["111"]),
+  ]);
+  t2.get(31).cmd = "zsh -i";
+  t2.get(33).cmd = "sh -c next dev";
+  assert.deepEqual(devTrees(t2, new Set(["111"]), W).map((x) => x.pid).sort(), [32, 33, 34]);
+  t2.get(31).cmd = "/bin/zsh -c -l source snapshot && pnpm dev"; // shell do Bash do agente: entra
+  assert.deepEqual(devTrees(t2, new Set(["111"]), W).map((x) => x.pid).sort(), [31, 32, 33, 34]);
+  // Checkout principal: worktree aninhado não é dele.
+  const t3 = new Map([p(40, 1, "node", "/w/app/.claude/worktrees/x", ["111"])]);
+  assert.deepEqual(devTrees(t3, new Set(["111"]), "/w/app", new Set(), ["/w/app/.claude/worktrees/x"]), []);
+  assert.equal(devTrees(t3, new Set(["111"]), "/w/app").length, 1);
 });
 
 test("wt: mesmo nome de branch em repos diferentes não colide na porta", () => {

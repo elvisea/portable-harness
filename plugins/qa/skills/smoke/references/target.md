@@ -17,7 +17,7 @@ Em ordem:
 4. `PORT` no env file do projeto (`.env.local` em Next.js, `.env` nos demais).
 5. Nenhuma das anteriores: **pergunte** ao usuário. Não chute `3000`.
 
-Antes do loop, faça um `curl -s -o /dev/null -w '%{http_code}' <url>`. Sem resposta, avise que o dev server precisa estar de pé (`pm run dev`) e pare. **Nunca** reinicie nem mate o dev server do usuário.
+Antes do loop, faça um `curl -s -o /dev/null -w '%{http_code}' <url>`. Sem resposta, avise que o dev server precisa estar de pé (`pm run dev`) e pare. **Nunca** reinicie nem mate o dev server do usuário. O servidor que a skill subir (§ 2) se encerra pelo PID guardado, nunca com `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
 
 ## 2. Build de produção (para medir de verdade)
 

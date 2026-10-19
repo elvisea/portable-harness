@@ -15,6 +15,7 @@ Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma
 - `migrate dev` pode pedir para **resetar** o banco quando detecta drift: em banco compartilhado, nunca aceite.
 - `migrate reset` e `db push --accept-data-loss`: só em banco local descartável.
 - Worktree com banco próprio (`db.perWorktree` no `.harness/config.json`): o `wt new` já roda `generate` e `migrate deploy`.
+- Scripts: um `db:generate` (`prisma generate`) separado. Em repo único, `build`, `typecheck` e `test` podem chamá-lo antes (`pm run db:generate && …`). Em monorepo com Turborepo, o `generate` vira tarefa própria da qual as outras dependem, nunca embutido em cada script: em paralelo, três `generate` na mesma pasta quebram com `ENOTEMPTY` (`monorepo:workspace` → `references/turbo.md`).
 
 ## Migrations
 

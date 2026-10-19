@@ -2,6 +2,36 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.18.0] — 2026-10-19
+
+### Adicionado
+- `wt sync`: aloca no worktree atual as portas de `worktree.ports` que faltam (serviço acrescentado à config depois do `wt new`) e grava no env dele, sem repetir porta de outro worktree. O `wt env` avisa a porta da config que falta (`missingPorts`) (#50).
+- `wt stop [--dry-run]`: encerra o dev do worktree atual, só os processos que escutam nas portas dele e rodam dentro da pasta, com os filhos (o `turbo run dev` inteiro), sem tocar no shell, no agente nem no dev de outros worktrees (#55).
+
+### Alterado
+- Guard: `pkill` e `killall` pedem confirmação. Por nome, o padrão casa o dev de todos os worktrees (#55). Script ou fluxo de agente que chamava `pkill` passa a parar para confirmação: troque por `wt stop` ou pelo PID.
+- `/flow:worktree` e o bloco do `AGENTS.md` (template do `harness init`/`sync`): `wt sync` para porta nova, `wt stop` ou o PID para parar o dev.
+
+## [sdd 0.1.2] — 2026-10-19
+
+### Alterado
+- `sdd:implement` e agente `evaluator`: encerram só o que subiram (PID ou `wt stop`), nunca `pkill`/`killall` por nome; porta faltando no worktree é `wt sync`, não edição do env (#50, #55).
+
+## [qa 0.1.9] — 2026-10-19
+
+### Alterado
+- Servidor que as skills de browser sobem se encerra pelo PID guardado, nunca por nome (#55).
+
+## [stack 0.6.1] — 2026-10-19
+
+### Alterado
+- `stack:nestjs` (`references/prisma.md`, regra `prisma`): `prisma generate` num script `db:generate`; em monorepo com Turborepo, tarefa própria da qual build, typecheck e test dependem, nunca embutida em cada script (#54).
+
+## [monorepo 0.1.3] — 2026-10-19
+
+### Alterado
+- `monorepo:workspace` (`references/turbo.md`): tarefa `db:generate` no `turbo.json` de referência (inputs `prisma/**`, outputs do client gerado), dependência de build, typecheck, test e dev. Evita o `ENOTEMPTY` de três `prisma generate` em paralelo (#54).
+
 ## [stack 0.6.0] — 2026-10-19
 
 ### Adicionado

@@ -32,7 +32,10 @@ Uma **git worktree** é uma segunda pasta de trabalho do mesmo repositório, com
 ```bash
 wt new 42 --type fix          # ../<repo>-42 a partir de origin/<integration>; --hotfix parte da production
 wt ls                         # worktrees, branch, mudanças, portas e banco
-wt env                        # recursos do worktree atual
+wt env                        # recursos do worktree atual; avisa porta da config que falta
+wt sync                       # aloca as portas de worktree.ports que faltam e grava no env do worktree
+wt stop                       # encerra o dev do worktree atual (processos nas portas dele e os filhos); --dry-run lista;
+                              # no checkout principal, usa as portas base da config
 wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
 ```
@@ -61,6 +64,8 @@ O que o `wt new` faz:
 - `container_name` fixo no compose impede dois stacks ao mesmo tempo. Prefira não fixar o nome, ou suba só o app no worktree.
 - O gitleaks (e outras ferramentas que leem `.git`) não funciona dentro do worktree, porque lá o `.git` é um arquivo. Rode na pasta principal.
 - Worktree `locked` está em uso por uma sessão do Claude Code. Espere ela terminar. `git worktree unlock` só se a sessão já morreu.
+- Porta nova em `worktree.ports` depois do `wt new` (um serviço que a feature acrescentou): `wt sync`. Nunca edite o env do worktree à mão.
+- Para parar o dev: `wt stop` ou o PID que você subiu. Nunca `pkill`/`killall` por nome: o padrão (`turbo run dev`, `next dev`) casa o dev de todos os worktrees, e o guard pede confirmação.
 - Nunca use `--force` no `wt rm` ou no `git worktree remove` sem o OK do usuário de que o trabalho pode ser descartado.
 
 ## Regras
