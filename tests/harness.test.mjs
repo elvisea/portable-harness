@@ -292,7 +292,7 @@ test("deps: renovate opcional", () => {
   assert.match(r.schedule[0], / 2$/);
 });
 
-import { classify, cmpVersion, fixCommands } from "../cli/lib/plugins.mjs";
+import { classify, cmpVersion, fixCommands, pruneCandidates } from "../cli/lib/plugins.mjs";
 test("plugins: declarado × instalado × publicado", () => {
   assert.ok(cmpVersion("0.2.1", "0.2.0") > 0);
   assert.equal(cmpVersion("1.0.0", "1.0.0"), 0);
@@ -467,4 +467,19 @@ test("release: comando escreve os arquivos, exige Dockerfile e respeita workflow
   writeFileSync(cfgFile, JSON.stringify({ ...cfg, ci: { qualityEnv: { API_URL: "http://localhost:3333" } } }));
   assert.equal(harness(d, "release", "--yes").status, 0);
   assert.match(readFileSync(join(d, ".github/workflows/release.yml"), "utf8"), /- name: Build\n {8}run: pnpm run build\n {8}env:\n {10}API_URL: 'http:\/\/localhost:3333'\n/);
+});
+
+test("plugins --prune: só versões sem instalação que as use, nunca a mais nova, só nos marketplaces pedidos", () => {
+  const root = "/c";
+  const cache = {
+    "agent-harness": { flow: ["0.9.0", "0.10.1", "0.2.0", "0.19.0", "0.15.1"], sdd: ["0.1.3"] },
+    outro: { x: ["1.0.0", "2.0.0"] },
+  };
+  const installed = ["/c/agent-harness/flow/0.15.1", "/c/agent-harness/flow/0.10.1/"];
+  const out = pruneCandidates(cache, installed, ["agent-harness"], root);
+  // Ordem por versão (0.2.0 antes de 0.9.0), não alfabética.
+  assert.deepEqual(out.map((c) => `${c.plugin} ${c.version}`), ["flow 0.2.0", "flow 0.9.0"]);
+  assert.equal(out[0].path, "/c/agent-harness/flow/0.2.0");
+  assert.deepEqual(pruneCandidates(cache, [], ["outro"], root).map((c) => c.version), ["1.0.0"]);
+  assert.deepEqual(pruneCandidates(cache, [], [], root), []);
 });

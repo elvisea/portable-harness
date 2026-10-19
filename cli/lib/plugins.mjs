@@ -1,7 +1,7 @@
 // Estado dos plugins declarados no .claude/settings.json do projeto × instalados no Claude Code.
 // O Claude Code só oferece instalar quando o marketplace é desconhecido na máquina; se ele já é
 // conhecido (outro projeto o registrou), os plugins declarados podem ficar sem instalar, em silêncio.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { run } from "../../plugins/flow/scripts/lib/sh.mjs";
@@ -106,3 +106,34 @@ export function describe(i) {
 }
 
 export const pluginsDirExists = () => existsSync(PLUGINS_DIR);
+
+/**
+ * Versões no cache que nenhuma instalação usa: `cache/<marketplace>/<plugin>/<versão>`, exceto as que
+ * algum projeto ou o escopo user referencia em installed_plugins.json e a mais nova de cada plugin.
+ * Só nos marketplaces pedidos (os declarados no projeto). Função pura sobre a listagem.
+ */
+export function pruneCandidates(cache, installedPaths, markets, cacheRoot = join(PLUGINS_DIR, "cache")) {
+  const keep = new Set([...installedPaths].map((p) => resolve(p)));
+  const out = [];
+  for (const market of markets) {
+    for (const [plugin, versions] of Object.entries(cache[market] ?? {})) {
+      const sorted = [...versions].sort(cmpVersion);
+      const newest = sorted.at(-1);
+      for (const v of sorted) {
+        const path = resolve(cacheRoot, market, plugin, v);
+        if (v !== newest && !keep.has(path)) out.push({ market, plugin, version: v, path });
+      }
+    }
+  }
+  return out;
+}
+
+/** Lê o cache e o installed_plugins.json reais para o `pruneCandidates`. */
+export function pruneScan(markets) {
+  const cacheDir = join(PLUGINS_DIR, "cache");
+  const ls = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []);
+  const cache = Object.fromEntries(markets.map((m) => [m, Object.fromEntries(ls(join(cacheDir, m)).map((p) => [p, ls(join(cacheDir, m, p))]))]));
+  const installed = readJson(join(PLUGINS_DIR, "installed_plugins.json"))?.plugins ?? {};
+  const paths = Object.values(installed).flat().map((i) => i.installPath).filter(Boolean);
+  return pruneCandidates(cache, paths, markets);
+}
