@@ -12,7 +12,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { branchReport, decideIntegration } from "./lib/branches.mjs";
+import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -169,9 +169,10 @@ function detectConfig(ctx, profile, existing) {
   };
   const production = existing.branches?.production ?? profile.config.branches?.production ?? (hasRemoteBranch("main") ? "main" : hasRemoteBranch("master") ? "master" : "main");
   const d = decideIntegration({ existing, profileBranches: profile.config.branches ?? {}, hasRemote: hasRemoteBranch, create: Boolean(a["create-develop"]) });
-  cfg.branches = existing.branches ? { ...existing.branches, integration: d.integration } : { ...(profile.config.branches ?? {}), production, integration: d.integration };
+  if (!d.keep) cfg.branches = { ...(profile.config.branches ?? {}), ...(existing.branches ?? {}), production, integration: d.integration };
+  // A branch nasce do remoto (a local pode estar atrasada) e só depois de o plano ser aplicado.
+  cfg.createBranch = d.create ? { remote: ctx.config.remote, from: production, name: d.create } : null;
   if (d.note) process.stderr.write(`aviso: ${d.note}\n`);
-  if (d.create && a.yes && run("git", ["push", ctx.config.remote, `${production}:refs/heads/${d.create}`], { cwd: ctx.root }).code !== 0) fail(`não consegui criar origin/${d.create}`);
   if (!existing.app && !profile.config.app) cfg.app = { url: null };
   return cfg;
 }
@@ -192,6 +193,8 @@ function cmdInit({ managedOnly = false } = {}) {
   const existing = readJson(existingCfgFile, {});
   const profile = loadProfile(a.profile ?? existing.profile);
   const cfg = detectConfig(ctx, profile, existing);
+  const { createBranch } = cfg;
+  delete cfg.createBranch;
   if (a.profile) cfg.profile = a.profile;
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
@@ -225,6 +228,7 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put(".claude/settings.json", fmtJson(mergeSettings(readJson(settingsPath, {}), profile)));
 
   plan.apply(Boolean(a.yes));
+  if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 

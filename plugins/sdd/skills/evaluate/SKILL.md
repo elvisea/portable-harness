@@ -48,7 +48,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 
 ## 4. Conferir e registrar
 
-1. **Processos que o agente deixou:** se `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids` existe, encerre os PIDs vivos dele (`kill <pid>`; `wt stop` se o dev do worktree foi subido pelo agente) e apague o arquivo. Diga no resumo que a limpeza foi feita por fora.
+1. **Processos que o agente deixou:** se `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids` existe, encerre os PIDs dele que ainda estão vivos e são mesmo o que o agente subiu (`ps -o pid,cmd -p <pid>`: comando de dev ou servidor; PID reaproveitado por outro processo fica), com os filhos (`ps -o pid= --ppid <pid>`), e apague o arquivo. Só esses: `wt stop` derrubaria também o dev que o usuário já tinha no ar. Diga no resumo que a limpeza foi feita por fora.
 2. Confira que o arquivo do relatório existe e tem a linha `**Status:**`. O agente devolveu `aborted` ou não gravou: informe o motivo e não mexa no `progress.json`.
 3. Atualize **só a entrada desta feature** no `progress.json`:
 

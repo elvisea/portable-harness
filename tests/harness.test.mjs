@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
+import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 
@@ -532,7 +533,6 @@ test("plugins --prune ponta a ponta: dry-run não apaga; --yes só o sem uso; tr
   assert.match(run("--yes").stderr, /sem installPath/);
 });
 
-import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
 test("branches: init não grava branch única em silêncio; reavalia o null herdado; doctor acusa divergência", () => {
   const remote = (...bs) => (b) => bs.includes(b);
   // Repo só com main, sem config: branch única com aviso; --create-develop cria.
@@ -542,13 +542,18 @@ test("branches: init não grava branch única em silêncio; reavalia o null herd
   assert.deepEqual(decideIntegration({ hasRemote: remote("main"), create: true }).create, "develop");
   // develop existe: git flow sem aviso.
   assert.deepEqual(decideIntegration({ hasRemote: remote("main", "develop") }), { integration: "develop", note: null });
-  // Config herdado do template com null, num repo que tem develop: reavalia.
+  // Config com integration: null e origin/develop existente: só avisa (pode ser deliberado); --create-develop é a escolha.
   const inherited = decideIntegration({ existing: { branches: { integration: null, production: "main" } }, hasRemote: remote("main", "develop") });
-  assert.equal(inherited.integration, "develop");
-  assert.match(inherited.note, /dizia branch única/);
-  // Escolha explícita de branch única (perfil ou config) é respeitada.
+  assert.equal(inherited.keep, true);
+  assert.match(inherited.note, /diz branch única.*--create-develop/);
+  assert.deepEqual(decideIntegration({ existing: { branches: { integration: null } }, hasRemote: remote("main", "develop"), create: true }), { integration: "develop", note: null });
+  assert.equal(decideIntegration({ existing: { branches: { integration: null } }, hasRemote: remote("main"), create: true }).create, "develop");
+  // branches sem a chave integration, ou com valor: intocado (o runtime completa com o padrão).
+  assert.deepEqual(decideIntegration({ existing: { branches: { production: "main" } }, hasRemote: remote("main") }), { keep: true, note: null });
+  assert.deepEqual(decideIntegration({ existing: { branches: { integration: "develop" } }, hasRemote: remote("main") }), { keep: true, note: null });
+  // Perfil com branch única explícita (ex.: infra) é respeitado, mesmo com develop no remoto.
   assert.deepEqual(decideIntegration({ profileBranches: { integration: null }, hasRemote: remote("main", "develop") }), { integration: null, note: null });
-  assert.equal(decideIntegration({ existing: { branches: { integration: null } }, hasRemote: remote("main") }).integration, null);
+  assert.equal(decideIntegration({ existing: { branches: { integration: null } }, hasRemote: remote("main") }).note, null);
 
   assert.deepEqual(branchReport({ integration: "develop", production: "main" }, remote("main", "develop")).map((r) => [r.pass, r.detail]), [[true, "git flow: develop → main"]]);
   assert.match(branchReport({ integration: "develop", production: "main" }, remote("main"))[0].detail, /não existe no remoto: crie/);

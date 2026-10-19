@@ -5,7 +5,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [flow 0.19.1] — 2026-10-19
 
 ### Corrigido
-- `wt stop` acha também o dev que não abriu porta (o app não subiu, ou subiu numa porta fora de `worktree.ports`): processos com cwd no worktree cujo comando é de dev (`turbo run dev`, inclusive com `--filter`; `next dev`; `nest start`; `vite`; `tsx watch`; `nodemon`; `<pm> run dev`), com a mesma subida e as mesmas fronteiras de antes (#65).
+- `wt stop` acha também o dev que não abriu porta (o app não subiu, ou subiu numa porta fora de `worktree.ports`) (#65).
+  - Pega processos de runtime JS com cwd no worktree cujo comando é de dev: `turbo run dev` (inclusive com `--filter`), `next dev`, `nest start`, `vite`, `tsx watch`, `nodemon`, `<pm> [--filter x] run dev`.
+  - `vite build`, `pnpm dev:seed` e texto solto em outro programa não contam.
+  - Mantém a mesma subida e as mesmas fronteiras de antes. Sem nada a parar, diz por quê.
 
 ## [sdd 0.1.4] — 2026-10-19
 
@@ -15,7 +18,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [CLI] — 2026-10-19 (modelo de branches)
 
 ### Alterado
-- `harness init`: sem `origin/develop`, não grava `integration: null` em silêncio. Avisa que o repo fica de branch única, e `--create-develop` cria a develop a partir da produção. Config com `integration: null` herdado de template, num repo que tem `origin/develop`, é reavaliado para develop (#44).
+- `harness init`: sem `origin/develop`, não grava `integration: null` em silêncio (#44).
+  - Avisa que o repo fica de branch única. `--create-develop --yes` cria a develop a partir da produção do remoto, depois de aplicar o plano, e grava git flow no config.
+  - Config com `integration: null` num repo que tem `origin/develop` (ex.: herdado de template) só gera aviso, porque pode ser escolha deliberada, como no perfil `infra`.
+  - `branches` existente no config não é tocado.
 - `harness doctor`: mostra o modelo de branches (git flow ou branch única) e acusa a divergência entre o config e o remoto (#44).
 
 ## [CLI] — 2026-10-19

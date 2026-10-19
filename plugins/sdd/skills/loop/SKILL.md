@@ -45,7 +45,7 @@ ${CLAUDE_PLUGIN_ROOT}/skills/fix/SKILL.md). O commit já está autorizado. Ao te
  "files":["…"],"pending":["…"],"reason":null}
 ```
 
-**Depois de cada evaluate**, faça o que o `/sdd:evaluate` § 4 faz: encerre os processos que o agente deixou no `.pids`, confira o relatório e atualize a entrada da feature no `progress.json` (`done` ou `eval-failed`, `last_report`, `updated_at`).
+**Depois de cada evaluate**, faça o que o `/sdd:evaluate` § 4 faz: encerre os processos que o agente deixou no `.pids` (o `.pids` do `run_id` desta avaliação), confira o relatório e atualize a entrada da feature no `progress.json` (`done` ou `eval-failed`, `last_report`, `updated_at`).
 
 ## 3. Decisão
 

@@ -210,7 +210,8 @@ function cmdStop() {
   const nested = listWorktrees(ctx.mainRoot).map((w) => resolve(w.path)).filter((p) => p !== resolve(ctx.root));
   const procs = devTrees(processTable(), listeningInodes(ports), ctx.root, selfAndAncestors(), nested);
   const list = procs.map((p) => ({ pid: p.pid, cmd: p.cmd }));
-  if (a["dry-run"] || !procs.length) return print({ ports, dryRun: Boolean(a["dry-run"]), processes: list }, true);
+  if (!procs.length) return print({ ports, processes: [], hint: "nada encontrado: nenhum processo nas portas do worktree nem com comando de dev rodando dentro dele" }, true);
+  if (a["dry-run"]) return print({ ports, dryRun: true, processes: list }, true);
   const stopped = [];
   const failed = [];
   for (const p of list) {

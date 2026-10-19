@@ -13,7 +13,7 @@ import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/fo
 import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
-import { DEV_COMMAND, devTrees, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -730,8 +730,15 @@ test("wt stop: só a árvore do dev que escuta nas portas do worktree, sem shell
   t4.get(53).cmd = "/w/app-7/node_modules/turbo/bin/turbo run dev --filter=api...";
   t4.get(54).cmd = "node next dev";
   assert.deepEqual(devTrees(t4, new Set(), W).map((x) => x.pid).sort(), [52, 53]);
-  for (const cmd of ["next dev -p 3001", "nest start --watch", "vite", "pnpm run dev", "npm run start:dev", "tsx watch src/main.ts"]) assert.match(cmd, DEV_COMMAND, cmd);
-  for (const cmd of ["node dist/main.js", "vitest run", "next build", "claude", "turbo run build"]) assert.doesNotMatch(cmd, DEV_COMMAND, cmd);
+  const dev = ["next dev -p 3001", "nest start --watch", "vite", "vite --port 5173", "vite dev", "pnpm run dev", "npm run start:dev", "tsx watch src/main.ts",
+    "pnpm --filter api dev", "pnpm -F web dev", "pnpm -r --parallel dev", "yarn workspace web dev", "/repo/node_modules/.bin/next dev"];
+  for (const cmd of dev) assert.match(cmd, DEV_COMMAND, cmd);
+  const notDev = ["node dist/main.js", "vitest run", "vitest --watch", "vite build", "vite preview", "next build", "next devtools", "claude", "turbo run build",
+    "turbo run dev-check", "pnpm dev:seed", "pnpm dev-tools", "nest build"];
+  for (const cmd of notDev) assert.doesNotMatch(cmd, DEV_COMMAND, cmd);
+  // Texto solto em outro programa não conta: só processo de runtime JS.
+  assert.equal(isDevCommand({ comm: "git", cmd: 'git commit -m "fix next dev"' }), false);
+  assert.equal(isDevCommand({ comm: "node", cmd: "node /x/next/dist/bin/next dev" }), true);
   // Checkout principal: worktree aninhado não é dele.
   const t3 = new Map([p(40, 1, "node", "/w/app/.claude/worktrees/x", ["111"])]);
   assert.deepEqual(devTrees(t3, new Set(["111"]), "/w/app", new Set(), ["/w/app/.claude/worktrees/x"]), []);
