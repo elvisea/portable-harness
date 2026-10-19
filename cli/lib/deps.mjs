@@ -1,5 +1,6 @@
 // Gera a configuração do bot de dependências (Dependabot por padrão, Renovate opcional) a partir da
 // política central do harness (plugins/qa/skills/deps-update/references/policy.md) e do .harness/config.json.
+import { formatJson } from "./json.mjs";
 
 export const DEPS_DEFAULTS = {
   bot: null, // null = dependabot; "renovate" se o repo usar o app do Renovate
@@ -92,7 +93,7 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
 }
 
 /** renovate.json (com deps.bot = "renovate") */
-export function renderRenovate({ deps, target }) {
+export function renderRenovate({ deps, target, width = 80 }) {
   const d = resolveDeps(deps);
   const rules = [
     {
@@ -139,7 +140,7 @@ export function renderRenovate({ deps, target }) {
     vulnerabilityAlerts: { enabled: true, labels: ["security"], minimumReleaseAge: null },
     packageRules: rules,
   };
-  return JSON.stringify(config, null, 2) + "\n";
+  return formatJson(config, width);
 }
 
 export function depsPath(bot) {

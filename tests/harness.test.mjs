@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
 import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
+import { formatJson, lineWidth } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 
@@ -626,4 +627,23 @@ test("release: job sync abre o PR produção → integração e só mescla com a
   r = run();
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /::warning::não consegui abrir o PR main → develop/);
+});
+
+test("json: formata como Biome/Prettier, com arrays que cabem numa linha e a largura do projeto", () => {
+  const cfg = { deps: { ownPr: ["@biomejs/biome"], groups: [] }, branches: { integration: null }, x: undefined, release: { images: [{ name: "a" }] } };
+  assert.equal(
+    formatJson(cfg),
+    '{\n  "deps": {\n    "ownPr": ["@biomejs/biome"],\n    "groups": []\n  },\n  "branches": {\n    "integration": null\n  },\n  "release": {\n    "images": [\n      {\n        "name": "a"\n      }\n    ]\n  }\n}\n',
+  );
+  // Array que passa da largura (contando a chave e a vírgula) quebra; com largura maior, cabe.
+  const long = { k: Array.from({ length: 8 }, (_, i) => `pacote-${i}`) };
+  assert.match(formatJson(long, 80), /"k": \[\n {4}"pacote-0",/);
+  assert.match(formatJson(long, 120), /"k": \["pacote-0", .*"pacote-7"\]/);
+  assert.deepEqual(JSON.parse(formatJson(cfg)), JSON.parse(JSON.stringify(cfg)));
+  const d = mkdtempSync(join(tmpdir(), "width-"));
+  assert.equal(lineWidth(d), 80);
+  writeFileSync(join(d, "biome.json"), JSON.stringify({ formatter: { lineWidth: 100 } }));
+  assert.equal(lineWidth(d), 100);
+  writeFileSync(join(d, "biome.json"), JSON.stringify({ formatter: { lineWidth: 100 }, json: { formatter: { lineWidth: 120 } } }));
+  assert.equal(lineWidth(d), 120);
 });

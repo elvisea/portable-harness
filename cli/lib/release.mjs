@@ -4,6 +4,7 @@
 import { installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 import { RELEASE_PACKAGES, uses } from "./actions.mjs";
 import { q } from "./ci.mjs";
+import { formatJson } from "./json.mjs";
 
 /**
  * Normaliza `release` da config. Sem `images`, uma imagem com o nome do repo e Dockerfile na raiz.
@@ -253,7 +254,7 @@ function syncJob(o) {
 }
 
 /** .releaserc.json: uma config para todos os repos. */
-export function renderReleaserc({ production }) {
+export function renderReleaserc({ production, width = 80 }) {
   const cfg = {
     branches: [production],
     plugins: [
@@ -271,7 +272,7 @@ export function renderReleaserc({ production }) {
       "@semantic-release/github",
     ],
   };
-  return JSON.stringify(cfg, null, 2) + "\n";
+  return formatJson(cfg, width);
 }
 
 export function releasePath() {
