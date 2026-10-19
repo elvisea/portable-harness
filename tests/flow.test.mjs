@@ -137,6 +137,21 @@ test("forge: escrita não se repete em erro de rede", () => {
   assert.equal(g.calls().length, 1);
 });
 
+test("forge: pipe fechado cedo (| head -1) sai sem stack trace; issue comment", () => {
+  const g = fakeGh();
+  g.reply(Array.from({ length: 5000 }, (_, i) => ({ number: i, title: `issue ${i} ${"x".repeat(80)}`, state: "OPEN", labels: [], author: { login: "ana" }, url: "u" })));
+  const err = join(g.bin, "err.txt");
+  const forgeBin = join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs");
+  const r = spawnSync("sh", ["-c", `"${process.execPath}" "${forgeBin}" issue list --limit 5000 2>"${err}" | head -1`], { cwd: g.dir, encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "0" } });
+  assert.match(r.stdout, /^#0 issue 0/);
+  assert.equal(readFileSync(err, "utf8"), "");
+  g.reply("");
+  const c = g.forge("issue", "comment", "7", "--body", "sub-issues: #8, #9");
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(g.calls().at(-1), /^issue comment 7 --repo acme\/app --body-file -$/);
+  assert.equal(g.forge("issue", "comment", "7").status, 2);
+});
+
 test("forge issue list e issue close --reason", () => {
   const g = fakeGh();
   g.reply([{ number: 3, title: "Bug", state: "OPEN", labels: [{ name: "bug" }], author: { login: "ana" }, url: "u3" }]);

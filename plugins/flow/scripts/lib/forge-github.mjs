@@ -154,6 +154,10 @@ export function githubDriver(ctx) {
       gh(args);
     },
 
+    issueComment(n, body) {
+      gh(["issue", "comment", String(n), ...R, "--body-file", "-"], { input: body });
+    },
+
     prComment(n, body) {
       gh(["pr", "comment", String(n), ...R, "--body-file", "-"], { input: body });
     },
