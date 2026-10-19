@@ -196,7 +196,11 @@ export function evaluate(toolName, input, ctx) {
   }
   const vars = lineVars(line);
   let dir = ctx.cwd ?? root; // pasta efetiva, acompanhando os `cd` da linha
-  for (const t of splitCommands(line)) {
+  const segments = splitCommands(line);
+  // `kill $(pgrep …)` e `pgrep … | xargs kill`: o PID vem de uma busca por nome, em outro segmento.
+  const bins = new Set(segments.map((t) => t[0].split("/").pop()));
+  const lookupByName = bins.has("pgrep") || bins.has("pidof");
+  for (const t of segments) {
     const bin = t[0].split("/").pop();
 
     if (bin === "cd" || bin === "pushd") {
@@ -296,8 +300,9 @@ export function evaluate(toolName, input, ctx) {
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     // Por nome, o padrão (`turbo run dev`, `next dev`, `node`) casa o dev de todos os worktrees.
-    if (bin === "pkill" || bin === "killall") {
-      return { decision: "ask", reason: `${bin} por nome derruba processos de outros worktrees e sessões: use \`wt stop\` ou o PID que você subiu` };
+    const killByName = bin === "pkill" || bin === "killall" || (lookupByName && (bin === "kill" || (bin === "xargs" && t.slice(1).some((x) => /^(kill|pkill)$/.test(x)))));
+    if (killByName) {
+      return { decision: "ask", reason: `matar processo por nome ou em lote (${bin}) derruba o dev de outros worktrees e sessões: use \`wt stop\` ou o PID que você subiu` };
     }
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {
       return { decision: "ask", reason: "remove volumes do Docker (dados persistidos)" };

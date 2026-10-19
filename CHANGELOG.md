@@ -9,7 +9,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 - `wt stop [--dry-run]`: encerra o dev do worktree atual, só os processos que escutam nas portas dele e rodam dentro da pasta, com os filhos (o `turbo run dev` inteiro), sem tocar no shell, no agente nem no dev de outros worktrees (#55).
 
 ### Alterado
-- Guard: `pkill` e `killall` pedem confirmação. Por nome, o padrão casa o dev de todos os worktrees (#55).
+- Guard: `pkill` e `killall` pedem confirmação. Por nome, o padrão casa o dev de todos os worktrees (#55). Script ou fluxo de agente que chamava `pkill` passa a parar para confirmação: troque por `wt stop` ou pelo PID.
 - `/flow:worktree` e o bloco do `AGENTS.md` (template do `harness init`/`sync`): `wt sync` para porta nova, `wt stop` ou o PID para parar o dev.
 
 ## [sdd 0.1.2] — 2026-10-19

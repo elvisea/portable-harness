@@ -176,6 +176,9 @@ export function listeningInodes(ports, procNet = "/proc/net") {
 }
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh"]);
+// A subida para nestes: sessão de agente, multiplexador, editor ou login, nunca parte do dev.
+const BOUNDARIES = new Set(["claude", "tmux", "tmux: server", "screen", "SCREEN", "code", "cursor", "nvim", "vim", "sshd", "login", "systemd", "init"]);
+const isBoundary = (p) => BOUNDARIES.has(p.comm) || /(^|\/)claude(\s|$)/.test(p.cmd) || (SHELLS.has(p.comm) && !/\s-[a-z]*c(\s|$)/.test(p.cmd));
 
 /** Tabela de processos (Linux): pid → { ppid, comm, cwd, cmd, sockets }. */
 export function processTable(proc = "/proc") {
@@ -191,7 +194,7 @@ export function processTable(proc = "/proc") {
       let cwd = null;
       const sockets = [];
       try {
-        cwd = readlinkSync(join(proc, name, "cwd"));
+        cwd = readlinkSync(join(proc, name, "cwd")).replace(/ \(deleted\)$/, "");
         for (const fd of readdirSync(join(proc, name, "fd"))) {
           const m = readlinkSync(join(proc, name, "fd", fd)).match(/^socket:\[(\d+)\]$/);
           if (m) sockets.push(m[1]);
@@ -209,18 +212,20 @@ export function processTable(proc = "/proc") {
 
 /**
  * Árvores de processo que servem as portas do worktree: a partir de cada processo em LISTEN numa das
- * portas e com o cwd dentro de `dir`, sobe enquanto o pai roda dentro de `dir` e não é shell nem `protect` (o agente e seus
- * ancestrais), e devolve a raiz e todos os descendentes. Assim `turbo run dev` sai inteiro e o
- * dev de outro worktree, em outra porta, fica de pé.
+ * portas e com o cwd dentro de `dir` (fora de `exclude`, os worktrees aninhados), sobe enquanto o pai
+ * roda ali e não é fronteira (shell interativo, sessão de agente, tmux, editor) nem `protect` (o agente
+ * e seus ancestrais). `sh -c` de script de pacote faz parte do dev. Devolve a raiz e os descendentes:
+ * o `turbo run dev` sai inteiro e o dev de outro worktree, em outra porta, fica de pé.
  */
-export function devTrees(table, inodes, dir, protect = new Set()) {
-  const inside = (p) => p?.cwd && (p.cwd === dir || p.cwd.startsWith(dir + "/"));
+export function devTrees(table, inodes, dir, protect = new Set(), exclude = []) {
+  const under = (cwd, d) => cwd === d || cwd.startsWith(d + "/");
+  const inside = (p) => Boolean(p?.cwd) && under(p.cwd, dir) && !exclude.some((d) => under(p.cwd, d));
   const roots = new Set();
   for (const p of table.values()) {
     // Só processo rodando dentro do worktree: a mesma porta pode ser de outro projeto (ou do docker-proxy).
     if (protect.has(p.pid) || !inside(p) || !p.sockets.some((s) => inodes.has(s))) continue;
     let top = p;
-    for (let up = table.get(top.ppid); up && inside(up) && !SHELLS.has(up.comm) && !protect.has(up.pid); up = table.get(up.ppid)) top = up;
+    for (let up = table.get(top.ppid); up && inside(up) && !isBoundary(up) && !protect.has(up.pid); up = table.get(up.ppid)) top = up;
     roots.add(top.pid);
   }
   const children = new Map();
@@ -228,7 +233,7 @@ export function devTrees(table, inodes, dir, protect = new Set()) {
   const out = [];
   const seen = new Set();
   const walk = (pid) => {
-    if (seen.has(pid) || protect.has(pid)) return;
+    if (seen.has(pid) || protect.has(pid) || !table.has(pid)) return;
     seen.add(pid);
     out.push(table.get(pid));
     for (const c of children.get(pid) ?? []) walk(c);
