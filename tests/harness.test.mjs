@@ -561,3 +561,69 @@ test("branches: init não grava branch única em silêncio; reavalia o null herd
   assert.deepEqual(branchReport({ integration: null, production: "main" }, remote("main")).map((r) => r.detail), ["branch única: main"]);
   assert.equal(branchReport({ integration: null, production: "main" }, remote()).length, 2);
 });
+
+test("release: job sync abre o PR produção → integração e só mescla com a integração atrás", () => {
+  const rel = (cfg, integration = "develop") => renderRelease({ pm: { name: "npm" }, ...resolveRelease(cfg, { repoName: "app" }), production: "main", integration });
+  assert.match(rel({}), /^ {2}sync:$/m);
+  assert.doesNotMatch(rel({}, null), /^ {2}sync:$/m);
+  assert.doesNotMatch(rel({ sync: false }), /^ {2}sync:$/m);
+  assert.match(rel({}), /AUTO_MERGE: 'false'/);
+  // O script de verdade, contra um remoto local e um gh falso.
+  const yml = rel({ syncAutoMerge: true });
+  const script = yml.slice(yml.indexOf("        run: |", yml.indexOf("  sync:")) + "        run: |\n".length).split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n");
+  const base = mkdtempSync(join(tmpdir(), "sync-"));
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, encoding: "utf8" });
+  git(base, "init", "-q", "-b", "main", "src");
+  const src = join(base, "src");
+  git(src, "commit", "-q", "--allow-empty", "-m", "init");
+  git(src, "branch", "develop");
+  git(src, "commit", "-q", "--allow-empty", "-m", "chore(release): 1.0.0 [skip ci]");
+  git(base, "clone", "-q", "--bare", src, "o.git");
+  git(base, "clone", "-q", join(base, "o.git"), "w");
+  const w = join(base, "w");
+  const bin = mkdtempSync(join(tmpdir(), "sync-gh-"));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bin}/calls"\ncase "$1 $2" in "pr list") echo "";; "pr create") echo https://x/pull/7;; esac\n`, { mode: 0o755 });
+  const run = () => spawnSync("bash", ["-c", script], { cwd: w, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VERSION: "1.0.0", AUTO_MERGE: "true", GH_TOKEN: "x" } });
+  const calls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8") : "");
+  // develop só atrás: abre e mescla.
+  let r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(calls(), /^pr create --base develop --head main --title chore\(release\): sincroniza develop com a main após a v1\.0\.0/m);
+  assert.match(calls(), /^pr merge https:\/\/x\/pull\/7 --merge$/m);
+  // develop com commit próprio: abre, comenta e não mescla.
+  git(src, "checkout", "-q", "develop");
+  git(src, "commit", "-q", "--allow-empty", "-m", "feat: x");
+  git(base, "--git-dir", join(base, "o.git"), "fetch", "-q", src, "develop:develop");
+  writeFileSync(join(bin, "calls"), "");
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(calls(), /^pr comment https:\/\/x\/pull\/7 --body A develop tem 1 commit/m);
+  assert.doesNotMatch(calls(), /pr merge/);
+  // PR já aberto (release anterior não mesclada): não cria outro nem repete o comentário.
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${bin}/calls"\ncase "$1 $2" in "pr list") echo https://x/pull/7;; esac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "calls"), "");
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(calls(), /pr create|pr comment/);
+  // gh pr merge falha (branch protegida): aviso, job verde.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(src, "rev-parse", "main").trim());
+  git(src, "checkout", "-q", "main");
+  git(src, "commit", "-q", "--allow-empty", "-m", "chore(release): 1.1.0 [skip ci]");
+  git(base, "--git-dir", join(base, "o.git"), "fetch", "-q", src, "main:main");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$1 $2" in "pr list") echo https://x/pull/8;; "pr merge") echo "base branch policy prohibits the merge" >&2; exit 1;; esac\n`, { mode: 0o755 });
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::warning::PR aberto, mas não mesclado: https:\/\/x\/pull\/8/);
+  // Integração já tem tudo: sai sem chamar o gh.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(base, "--git-dir", join(base, "o.git"), "rev-parse", "main").trim());
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho chamado >&2; exit 1\n`, { mode: 0o755 });
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /develop já tem tudo da main/);
+  // gh sem permissão para abrir PR: aviso, job verde.
+  git(base, "--git-dir", join(base, "o.git"), "update-ref", "refs/heads/develop", git(base, "--git-dir", join(base, "o.git"), "rev-parse", "main~1").trim());
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$1 $2" in "pr list") echo "";; *) echo "GitHub Actions is not permitted to create or approve pull requests" >&2; exit 1;; esac\n`, { mode: 0o755 });
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::warning::não consegui abrir o PR main → develop/);
+});

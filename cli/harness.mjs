@@ -285,9 +285,9 @@ function cmdRelease() {
   const build = gates.find((g) => g.name === "build");
   const production = ctx.config.branches.production;
   const yml = renderRelease({
-    pm: ctx.pm,
-    ...rel,
+    pm: ctx.pm, ...rel,
     production,
+    integration: ctx.config.branches.integration,
     build: build ? build.display ?? build.cmd.join(" ") : null,
     buildEnv: ctx.config.ci?.qualityEnv,
     workdir: relative(ctx.root, ctx.pkgDir) || ".",
