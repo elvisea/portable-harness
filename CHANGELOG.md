@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-19
+
+### Adicionado
+- `harness plugins --prune [--yes]`: lista (e com `--yes` apaga) as versões do cache de plugins (`~/.claude/plugins/cache/<marketplace>/<plugin>/<versão>`) dos marketplaces do projeto que nenhuma instalação usa. Mantém as versões que algum projeto ou o escopo user referencia em `installed_plugins.json` e a mais nova de cada plugin. Sem `--yes`, só lista e avisa para reiniciar as sessões abertas antes de uma atualização (#57). Por segurança: `installed_plugins.json` ilegível aborta sem apagar, plugin com pasta fora de x.y.z (hash do git) fica inteiro, nome de marketplace com `..` ou `/` é ignorado e os caminhos são comparados pelo `realpath`.
+
+## [stack 0.6.2] — 2026-10-19
+
+### Alterado
+- `stack:nextjs` §5: link com cara de botão é `Link` com `className={buttonVariants(...)}`. O `Button` com `asChild` (Radix) ou `render` (Base UI, base-nova) pode trocar o papel do elemento para botão (#56).
+
 ## [flow 0.19.0] — 2026-10-19
 
 ### Adicionado

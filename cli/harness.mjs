@@ -12,7 +12,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { describe as describePlugin, fixCommands, pluginStatus } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,9 +34,9 @@ const HELP = `harness — agent-harness no projeto atual
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (padrão) ou renovate.json com a política
                              central de dependências; ajustes em .harness/config.json → deps
-  harness plugins [--install] [--offline]
+  harness plugins [--install] [--offline] | --prune [--yes]
                              estado dos plugins declarados × instalados × publicados; --install instala, atualiza
-                             e habilita o que faltar (escopo project)
+                             e habilita o que faltar (escopo project); --prune lista as versões do cache sem uso (--yes apaga)
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
 
@@ -343,6 +343,7 @@ function refreshMarketplaces(root) {
 
 function cmdPlugins() {
   const ctx = loadContext();
+  if (a.prune) return cmdPrune(ctx);
   if (!a.offline) refreshMarketplaces(ctx.root);
   const st = pluginStatus(ctx.root, ctx.mainRoot);
   if (!st.available) fail(st.reason);
@@ -367,6 +368,19 @@ function cmdPlugins() {
     else process.stdout.write("aviso: .claude/settings.json mudou de conteúdo; revise com git diff\n");
   }
   print("\nfeito. Reinicie a sessão do Claude Code para carregar os plugins.");
+}
+
+/** Versões antigas no cache dos marketplaces do projeto; dry-run sem --yes. */
+function cmdPrune(ctx) {
+  const markets = Object.keys(readJson(join(ctx.root, ".claude/settings.json"), {}).extraKnownMarketplaces ?? {});
+  let r;
+  try {
+    r = prune(markets, { yes: Boolean(a.yes), log: (l) => process.stdout.write(`${l}\n`) });
+  } catch (e) {
+    fail(e.message);
+  }
+  print(r.summary);
+  if (r.failed) process.exit(1);
 }
 
 const GLOBAL_ADD = { npm: "npm i -g", pnpm: "pnpm add -g", yarn: "yarn global add", bun: "bun add -g" };
