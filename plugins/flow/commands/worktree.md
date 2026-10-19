@@ -34,7 +34,7 @@ wt new 42 --type fix          # ../<repo>-42 a partir de origin/<integration>; -
 wt ls                         # worktrees, branch, mudanças, portas e banco
 wt env                        # recursos do worktree atual; avisa porta da config que falta
 wt sync                       # aloca as portas de worktree.ports que faltam e grava no env do worktree
-wt stop                       # encerra o dev do worktree atual (processos nas portas dele e os filhos); --dry-run lista;
+wt stop                       # encerra o dev do worktree atual (nas portas dele ou com comando de dev, e os filhos); --dry-run lista;
                               # no checkout principal, usa as portas base da config
 wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica

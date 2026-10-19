@@ -12,6 +12,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
+import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -20,10 +21,11 @@ const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
 
 const HELP = `harness — agent-harness no projeto atual
 
-  harness init [--profile <nome|caminho.json>] [--yes]
+  harness init [--profile <nome|caminho.json>] [--create-develop] [--yes]
         cria/atualiza: .harness/{config.json,review.md,scopes.md}, bloco do AGENTS.md, CLAUDE.md (@AGENTS.md),
         .cursor/rules/agents-canonical.mdc, .claude/settings.json (marketplace, plugins, worktree, permissões),
-        .worktreeinclude e .gitignore. Sem --yes, só mostra o plano.
+        .worktreeinclude e .gitignore. Sem --yes, só mostra o plano. Sem origin/develop, avisa que fica de
+        branch única; --create-develop cria a develop a partir da produção (git flow).
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
@@ -165,15 +167,12 @@ function detectConfig(ctx, profile, existing) {
     ...profile.config,
     ...existing,
   };
-  if (!existing.branches) {
-    cfg.branches = {
-      integration: hasRemoteBranch("develop") ? "develop" : null,
-      production: hasRemoteBranch("main") ? "main" : hasRemoteBranch("master") ? "master" : "main",
-      ...(profile.config.branches ?? {}),
-    };
-    // O perfil pode assumir develop; se ela não existe no remoto, o repo é de branch única.
-    if (cfg.branches.integration && !hasRemoteBranch(cfg.branches.integration)) cfg.branches.integration = null;
-  }
+  const production = existing.branches?.production ?? profile.config.branches?.production ?? (hasRemoteBranch("main") ? "main" : hasRemoteBranch("master") ? "master" : "main");
+  const d = decideIntegration({ existing, profileBranches: profile.config.branches ?? {}, hasRemote: hasRemoteBranch, create: Boolean(a["create-develop"]) });
+  if (!d.keep) cfg.branches = { ...(profile.config.branches ?? {}), ...(existing.branches ?? {}), production, integration: d.integration };
+  // A branch nasce do remoto (a local pode estar atrasada) e só depois de o plano ser aplicado.
+  cfg.createBranch = d.create ? { remote: ctx.config.remote, from: production, name: d.create } : null;
+  if (d.note) process.stderr.write(`aviso: ${d.note}\n`);
   if (!existing.app && !profile.config.app) cfg.app = { url: null };
   return cfg;
 }
@@ -194,6 +193,8 @@ function cmdInit({ managedOnly = false } = {}) {
   const existing = readJson(existingCfgFile, {});
   const profile = loadProfile(a.profile ?? existing.profile);
   const cfg = detectConfig(ctx, profile, existing);
+  const { createBranch } = cfg;
+  delete cfg.createBranch;
   if (a.profile) cfg.profile = a.profile;
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
@@ -227,6 +228,7 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put(".claude/settings.json", fmtJson(mergeSettings(readJson(settingsPath, {}), profile)));
 
   plan.apply(Boolean(a.yes));
+  if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
@@ -406,6 +408,8 @@ function cmdDoctor() {
     ok("gh autenticado", auth.code === 0, auth.code === 0 ? "" : "gh auth login");
   }
   ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
+  const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
+  if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {
     const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");

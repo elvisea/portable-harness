@@ -1,0 +1,60 @@
+// Modelo de branches do projeto: git flow (integração → produção) ou branch única, conferido contra o remoto.
+import { run } from "../../plugins/flow/scripts/lib/sh.mjs";
+
+/**
+ * `branches.integration` para o `harness init`. Devolve { integration, create?, note? }; `keep: true` quando o
+ * config já tem `branches` e nada muda (o chamador não mexe no objeto).
+ * - Config com `branches`: vale o que está lá. `integration: null` com origin/develop existente só gera aviso
+ *   (pode ser escolha deliberada); `create` (`--create-develop`) é a escolha explícita pelo git flow.
+ * - Sem `branches`: a integração do perfil (padrão develop) se existe no remoto. Perfil com `integration: null`
+ *   explícito é branch única sem aviso. Senão, branch única com aviso, ou criada com `create`.
+ */
+export function decideIntegration({ existing = {}, profileBranches = {}, hasRemote, create = false }) {
+  const eb = existing.branches;
+  const wanted = (eb ? null : profileBranches.integration) || "develop";
+  const make = () => (hasRemote(wanted) ? { integration: wanted, note: null } : { integration: wanted, create: wanted, note: `cria origin/${wanted} a partir da produção (git flow)` });
+  if (eb) {
+    if (eb.integration !== null) return { keep: true, note: null };
+    if (create) return make();
+    return {
+      keep: true,
+      note: hasRemote("develop") ? "o config diz branch única (integration: null), mas origin/develop existe: para git flow, rode harness init --create-develop --yes" : null,
+    };
+  }
+  if (create) return make();
+  if ("integration" in profileBranches && profileBranches.integration === null) return { integration: null, note: null };
+  if (hasRemote(wanted)) return { integration: wanted, note: null };
+  return {
+    integration: null,
+    note: `origin/${wanted} não existe: branch única (integration: null). Para git flow, rode harness init --create-develop --yes`,
+  };
+}
+
+/** Linhas do `harness doctor`: { name, pass, detail }. */
+export function branchReport({ integration, production }, hasRemote) {
+  const out = [];
+  if (!hasRemote(production)) out.push({ name: "branch de produção", pass: false, detail: `${production} não existe no remoto` });
+  if (integration) {
+    const exists = hasRemote(integration);
+    out.push({
+      name: "modelo de branches",
+      pass: exists,
+      detail: exists
+        ? `git flow: ${integration} → ${production}`
+        : `o config pede a integração ${integration}, que não existe no remoto: crie (harness init --create-develop --yes) ou use integration: null`,
+    });
+  } else {
+    const develop = hasRemote("develop");
+    out.push({
+      name: "modelo de branches",
+      pass: !develop,
+      detail: develop ? "o config é de branch única (integration: null), mas origin/develop existe: ajuste branches.integration" : `branch única: ${production}`,
+    });
+  }
+  return out;
+}
+
+/** Cria `name` no remoto a partir de `<remote>/<from>` (a branch local pode estar atrasada). */
+export function createRemoteBranch(root, { remote, from, name }) {
+  return run("git", ["push", remote, `refs/remotes/${remote}/${from}:refs/heads/${name}`], { cwd: root }).code === 0;
+}

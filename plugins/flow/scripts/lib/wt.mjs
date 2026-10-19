@@ -190,7 +190,7 @@ export function processTable(proc = "/proc") {
       const stat = readFileSync(join(proc, name, "stat"), "utf8");
       const comm = stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")"));
       const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
-      const cmd = readFileSync(join(proc, name, "cmdline"), "utf8").replaceAll("\0", " ").trim().slice(0, 120);
+      const cmd = readFileSync(join(proc, name, "cmdline"), "utf8").replaceAll("\0", " ").trim().slice(0, 400);
       let cwd = null;
       const sockets = [];
       try {
@@ -210,9 +210,19 @@ export function processTable(proc = "/proc") {
   return table;
 }
 
+// Comando de servidor de desenvolvimento: acha o dev que ainda não abriu porta (ou abriu numa fora da config).
+// Só no começo de um token e com fim de palavra: `vite build`, `pnpm dev:seed` e `turbo run dev-check` não casam.
+const PM_FLAG = String.raw`(\s+(-{1,2}[\w=.:@/-]+(\s+[^\s-]\S*)?|workspace\s+\S+))*`;
+export const DEV_COMMAND = new RegExp(
+  String.raw`(^|[\s/])(turbo(\s+run)?\s+dev|next\s+dev|nest\s+start|vite(\s+(dev|serve))?(?=\s+-|$)|vite\s+(dev|serve)|tsx\s+watch|nodemon|astro\s+dev|nuxt\s+dev|(npm|pnpm|yarn|bun)${PM_FLAG}\s+(run\s+)?(dev|start:dev))(?=\s|$)`,
+);
+// O comando só conta em processo de runtime JS; `git commit -m "next dev"` e `rg "pnpm dev"` ficam de fora.
+const JS_RUNTIME = /^(node|npm|pnpm|yarn|bun|deno|turbo|nodemon|tsx|vite|next-server.*|MainThread)$/;
+export const isDevCommand = (p) => JS_RUNTIME.test(p.comm) && DEV_COMMAND.test(p.cmd);
+
 /**
- * Árvores de processo que servem as portas do worktree: a partir de cada processo em LISTEN numa das
- * portas e com o cwd dentro de `dir` (fora de `exclude`, os worktrees aninhados), sobe enquanto o pai
+ * Árvores de processo do dev do worktree: a partir de cada processo em LISTEN numa das portas, ou cujo
+ * comando é de dev (`DEV_COMMAND`), com o cwd dentro de `dir` (fora de `exclude`, os worktrees aninhados), sobe enquanto o pai
  * roda ali e não é fronteira (shell interativo, sessão de agente, tmux, editor) nem `protect` (o agente
  * e seus ancestrais). `sh -c` de script de pacote faz parte do dev. Devolve a raiz e os descendentes:
  * o `turbo run dev` sai inteiro e o dev de outro worktree, em outra porta, fica de pé.
@@ -223,7 +233,7 @@ export function devTrees(table, inodes, dir, protect = new Set(), exclude = []) 
   const roots = new Set();
   for (const p of table.values()) {
     // Só processo rodando dentro do worktree: a mesma porta pode ser de outro projeto (ou do docker-proxy).
-    if (protect.has(p.pid) || !inside(p) || !p.sockets.some((s) => inodes.has(s))) continue;
+    if (protect.has(p.pid) || isBoundary(p) || !inside(p) || !(p.sockets.some((s) => inodes.has(s)) || isDevCommand(p))) continue;
     let top = p;
     for (let up = table.get(top.ppid); up && inside(up) && !isBoundary(up) && !protect.has(up.pid); up = table.get(up.ppid)) top = up;
     roots.add(top.pid);
