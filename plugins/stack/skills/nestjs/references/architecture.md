@@ -1,6 +1,6 @@
-# Arquitetura de módulo NestJS (camada de dados)
+# Arquitetura de módulo NestJS
 
-Padrão do harness para acesso a dados. As camadas e as regras valem para todo projeto Nest, com qualquer ORM; os exemplos usam Prisma e a §11 traz os equivalentes no Drizzle. Vale salvo ADR do projeto (`docs/adr/`, via `/sdd:adr`) que registre outra decisão. Onde o projeto já tem módulo de referência (`stack.reference` em `.harness/config.json`), ele mostra a forma concreta; esta página diz as regras.
+Padrão do harness para a estrutura do módulo (um controller, um service e um docs por caso de uso) e para o acesso a dados. As camadas e as regras valem para todo projeto Nest, com qualquer ORM; os exemplos usam Prisma e a §11 traz os equivalentes no Drizzle. Vale salvo ADR do projeto (`docs/adr/`, via `/sdd:adr`) que registre outra decisão. Onde o projeto já tem módulo de referência (`stack.reference` em `.harness/config.json`), ele mostra a forma concreta; esta página diz as regras.
 
 ## 1. Camadas e direção
 
@@ -10,8 +10,8 @@ controller → service → repository → ORM (Prisma, Drizzle…)
              mappers/ (Row → DTO de resposta)
 ```
 
-- **Controller:** recebe, valida pelo DTO, chama um service e devolve o DTO de resposta.
-- **Service:** regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
+- **Controller:** **uma rota**. Recebe, valida pelo DTO, chama o service do caso de uso e devolve o DTO de resposta.
+- **Service:** **um caso de uso**. Regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
 - **Repository:** único lugar que fala com o ORM. Sem regra de negócio, sem HTTP.
 - **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md`. Guard, checker, listener e job também passam pelo repository.
 
@@ -19,15 +19,72 @@ controller → service → repository → ORM (Prisma, Drizzle…)
 
 ```
 src/modules/<domínio>/
-  controllers/   services/   dtos/   mappers/   testing/
+  controllers/
+    <acao>-<recurso>.controller.ts       # uma rota, método handle()
+    <acao>-<recurso>.controller.spec.ts
+  services/
+    <acao>-<recurso>.service.ts          # um caso de uso, método execute()
+    <acao>-<recurso>.service.spec.ts
+  docs/
+    <acao>-<recurso>.docs.ts             # applyDecorators(ApiOperation, respostas, erros)
+    index.ts                             # reexporta os docs
+  dtos/   mappers/   testing/   utils/
   repositories/
     <entidade>.repository.interface.ts   # IXRepository + tipos Row, params, data e result
     <entidade>.repository.ts             # @Injectable() XRepository implements IXRepository
     <entidade>.select.ts                 # select e orderBy fixos
     <entidade>-prisma.builder.ts         # opcional: where e data (funções puras, com spec)
+  <domínio>.module.ts                    # + <domínio>.module.spec.ts quando a ordem das rotas importa
 ```
 
+`<acao>-<recurso>` em kebab-case, verbo primeiro: `create-order`, `list-orders`, `get-order`, `update-order-status`. As classes seguem o nome do arquivo: `CreateOrderController`, `CreateOrderService`, `CreateOrderDocs`. Um módulo com sete rotas tem sete controllers e sete services; nada de `OrdersController` com todas as rotas nem `OrdersService` com um método por operação. Pode haver service sem rota (uma consulta que outro módulo usa, exportada); controller sem service, não. Um `README.md` por pasta (`controllers/`, `services/`, `docs/`, `dtos/`, `repositories/`, `mappers/`, `utils/`) lista os arquivos e a regra da pasta; a lista acompanha cada rota nova.
+
 Um repository por agregado/entidade que o módulo persiste. Entidade filha manipulada só junto com a mãe (linhas de um pedido) fica no repository da mãe.
+
+### Caso de uso: controller, service e docs
+
+```ts
+// docs/create-order.docs.ts
+export function CreateOrderDocs() {
+  return applyDecorators(
+    ApiOperation({ summary: 'Cria um pedido' }),
+    ApiCreatedResponse({ type: OrderResponseDto }),
+    ApiBadRequestResponse({ description: 'Corpo inválido' }),
+    ApiConflictResponse({ description: 'Número de pedido já usado' }),
+  );
+}
+
+// controllers/create-order.controller.ts
+@ApiTags('orders')
+@Controller('orders')
+export class CreateOrderController {
+  constructor(private readonly service: CreateOrderService) {}
+
+  @Post()
+  @CreateOrderDocs()
+  handle(@CurrentTenant() tenantId: string, @Body() dto: CreateOrderDto): Promise<OrderResponseDto> {
+    return this.service.execute(tenantId, dto);
+  }
+}
+
+// services/create-order.service.ts
+@Injectable()
+export class CreateOrderService {
+  constructor(private readonly orders: OrderRepository) {}
+
+  async execute(tenantId: string, dto: CreateOrderDto): Promise<OrderResponseDto> {
+    const row = await this.orders.runInTransaction((tx) => this.orders.create(tenantId, toCreateOrderData(dto), tx));
+    return toOrderResponse(row);
+  }
+}
+```
+
+- **Controller:** um método `handle()`, uma rota, um service injetado no campo `service` (ou com o nome do caso de uso, `createOrderService`, se o projeto já usa assim). Guards e `@ApiTags`/`@ApiBearerAuth` na classe; nenhum outro decorator de Swagger: a documentação da rota é o `@<Acao><Recurso>Docs()`. Sem lógica: transformação de dado vai para o service ou o mapper.
+- **Service:** um método público `execute(input): Promise<output>`; métodos privados de apoio são permitidos. Pode injetar service de outro módulo (auditoria, resumo exportado). Lógica que vários casos de uso do módulo repetem vai para função pura em `utils/`, para o mapper ou para o repository. Service de apoio sem `execute()` (emissão de token, cliente de gateway) é aceito quando tem estado ou dependência injetada e nenhuma rota; um service "genérico" com um método por operação, não.
+- **Docs:** um arquivo por rota, função que devolve `applyDecorators(...)` com a operação, a resposta de sucesso e **os erros que o service lança** (404, 409, 422…). `docs/index.ts` reexporta.
+- **Módulo:** todos os controllers em `controllers` e todos os services em `providers`; `exports` só do que outro domínio usa.
+- **Ordem das rotas:** com um controller por rota, a precedência entre rotas do mesmo prefixo vem da ordem do array `controllers`. Rota fixa (`GET /orders/export`) vem **antes** da rota com parâmetro (`GET /orders/:id`); senão, `export` cai no handler do `:id`. Trave com `<domínio>.module.spec.ts`, que lê `Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, XModule)` e compara os índices.
+- Com contratos Zod (`monorepo:contracts`), o `@ZodResponse` fica no controller, porque também serializa a resposta; o docs leva a operação e os erros.
 
 ### `<entidade>.select.ts`
 
@@ -140,6 +197,7 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
 
 ## 8. Testes
 
+- **Spec por controller e por service**, ao lado do arquivo (`<acao>-<recurso>.controller.spec.ts`, `<acao>-<recurso>.service.spec.ts`). A do controller instancia a classe direto, sem `TestingModule`, com o service como objeto (`new CreateOrderController({ execute } as unknown as CreateOrderService)`), e confere que `handle()` repassa a entrada ao `execute()` e devolve o resultado. A do service cobre a regra e os erros do caso de uso.
 - **Service:** repository mockado como objeto, sem imitar o client do Prisma:
   ```ts
   const orders = { findById: vi.fn(), runInTransaction: runInTx() } as unknown as OrderRepository;
@@ -164,9 +222,12 @@ Builder, select e mapper não ganham interface em nenhum dos níveis: são funç
 
 ## 10. Conferência no review
 
-O gate `architecture` do `gates` (plugin `flow`) faz a primeira checagem de forma determinística: client do banco fora da camada de dados (erro em `mode: "error"`) e imports de select/builder na direção errada (aviso). Ligue em `.harness/config.json` → `architecture.dataLayer`, com a infra autorizada em `allow`; `warn` durante a migração. Os greps abaixo cobrem o resto:
+A estrutura por caso de uso (§2) se confere pelos três primeiros greps abaixo. Para a camada de dados, o gate `architecture` do `gates` (plugin `flow`) faz a primeira checagem de forma determinística: client do banco fora da camada de dados (erro em `mode: "error"`) e imports de select/builder na direção errada (aviso). Ligue em `.harness/config.json` → `architecture.dataLayer`, com a infra autorizada em `allow`; `warn` durante a migração. Os greps abaixo cobrem o resto:
 
 ```bash
+grep -cE "@(Get|Post|Put|Patch|Delete)\(" src/modules/*/controllers/*.controller.ts | grep -v ":1$"          # vazio: uma rota por controller
+grep -rLE "^\s+(async )?execute\(" src/modules/*/services/*.service.ts                                         # só services de apoio (token, gateway)
+grep -rnE "@Api(Operation|(Ok|Created|NotFound|Conflict|BadRequest)Response)\(" src/modules/*/controllers       # vazio: docs em docs/
 grep -rln "PrismaService" src/modules | grep -v /repositories/      # deve listar só a infra nomeada no AGENTS.md
 grep -rlnE "\.select'|-prisma\.builder'" src/modules/*/services src/modules/*/mappers   # vazio
 grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories            # vazio
@@ -174,7 +235,7 @@ grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories   
 
 Com Drizzle, troque `PrismaService` por `@Inject(DB)` no primeiro grep.
 
-Migração de projeto que ainda injeta o client do banco nos services: registre a decisão em ADR, migre um módulo de referência primeiro e depois um domínio por PR. Durante a migração, módulo ainda não migrado não é achado de review.
+Migração de projeto que ainda injeta o client do banco nos services, ou que tem um controller e um service por módulo: registre a decisão em ADR, migre um módulo de referência primeiro e depois um domínio por PR. Durante a migração, módulo ainda não migrado não é achado de review.
 
 ## 11. Outros ORMs (Drizzle)
 

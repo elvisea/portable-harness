@@ -41,6 +41,7 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
    - onde a referência é **registrada** fora da própria pasta: módulo raiz (`app.module.ts`), rotas (`app/<rota>/page.tsx`, `routes.ts`), sitemap, menu, barrel `index.ts`, Swagger, permissões, DI tokens.
 4. **Gere** na mesma estrutura, trocando só os nomes:
    - estrutura idêntica; o conteúdo de domínio vira `// TODO: <o que falta>`. **Nunca** infira campos de DTO, response ou formulário;
+   - NestJS: um trio controller/service/docs **por caso de uso** pedido (um CRUD vira `create-`, `list-`, `get-`, `update-` e `delete-<recurso>`), cada um com `handle()`/`execute()`/`applyDecorators` e spec de controller e de service, como em `stack:nestjs` → `references/architecture.md` §2;
    - teste para cada arquivo que a referência testa, com o mínimo que compila e falha de forma útil, ou o mesmo esqueleto da referência;
    - registre nos mesmos pontos em que a referência é registrada, mantendo a ordem usada no arquivo (ex.: alfabética);
    - não adicione dependência nova.
@@ -53,9 +54,10 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
 - Não toque em `prisma/schema.prisma`, migrations, nem em conteúdo publicado.
 - Não preencha com texto de exemplo que possa ir para produção: dado real ou `TODO` explícito.
 - Se a referência tiver um padrão que parece errado, siga-o e aponte no resumo; não "melhore" no scaffold.
+- Exceção: referência Nest com um controller e um service por módulo (fora do padrão do `stack:nestjs`) e sem ADR do projeto que a autorize. Pare e pergunte se gera por caso de uso (o padrão) ou como a referência; se ficar a referência, sugira registrar o ADR (`sdd:adr`).
 - Pasta destino já existe: pare e pergunte.
 
 ## Exemplos de referência
 
-- **NestJS:** módulo com `controllers/`, `services/`, `dtos/`, `repositories/` (`<entidade>.repository.interface.ts`, `<entidade>.repository.ts`, `<entidade>.select.ts` e, se a referência tiver, `<entidade>-prisma.builder.ts`), `mappers/`, `testing/`, `docs/` (Swagger) e specs por operação; registro no `app.module.ts`. Projeto sem nenhum módulo nesse padrão (o primeiro): a forma vem de `stack:nestjs` → `references/architecture.md`, e o módulo gerado vira a referência.
+- **NestJS:** módulo com `controllers/<acao>-<recurso>.controller.ts` (`handle()`), `services/<acao>-<recurso>.service.ts` (`execute()`), `docs/<acao>-<recurso>.docs.ts` (`applyDecorators`) + `docs/index.ts`, uma spec por controller e por service, `dtos/`, `repositories/` (`<entidade>.repository.interface.ts`, `<entidade>.repository.ts`, `<entidade>.select.ts` e, se a referência tiver, `<entidade>-prisma.builder.ts`), `mappers/`, `testing/`, `utils/`, `README.md` por pasta (lista dos arquivos) e, quando há rota fixa e rota `/:id` no mesmo prefixo, `<domínio>.module.spec.ts` travando a ordem; registro no `app.module.ts`. Projeto sem nenhum módulo nesse padrão (o primeiro): a forma vem de `stack:nestjs` → `references/architecture.md`, e o módulo gerado vira a referência.
 - **Next.js:** feature com `repository/`, `domain/` (se a referência tiver), `components/`, `routes.ts` e, por fluxo, `validations.ts`, `view-model/get-*-view-model.ts` (ou `use-*`) e `view/`, com testes ao lado; rota fina em `app/<rota>/page.tsx`, entrada no `app/sitemap.ts`. Projeto sem feature nesse padrão (o primeiro): a forma vem de `stack:nextjs` → `references/architecture.md`, e a feature gerada vira a referência.

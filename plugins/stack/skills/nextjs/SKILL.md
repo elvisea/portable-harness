@@ -1,12 +1,14 @@
 ---
 name: nextjs
-description: Regras e pegadinhas do Next.js App Router para escrever ou revisar código — arquitetura de feature em MVVM (repository, view-model, view, rota fina, fronteiras por ESLint), conferir a doc da versão instalada antes de usar uma API, server vs client components, params/searchParams como Promise, cache e revalidação, next/image, metadata e SEO, Turbopack e symlinks, output standalone em Docker e healthcheck. Use ao criar ou alterar páginas, layouts, features (repository, view-model, view, componentes), rotas de API, Server Actions, middleware/proxy ou next.config, ao migrar de versão do Next, ou quando um erro vier do Next/React. NÃO use para NestJS (use stack:nestjs), para gerar estrutura de feature (use stack:scaffold) nem para diagnosticar erro no navegador (use qa:errors).
+description: Regras e pegadinhas do Next.js App Router para escrever ou revisar código — arquitetura de feature em MVVM (repository, view-model, view, rota fina, fronteiras por ESLint), conferir a doc da versão instalada antes de usar uma API, UI 100% shadcn/ui (componente pelo CLI, sem elemento nativo cru, override de lint só em components/ui), server vs client components, params/searchParams como Promise, cache e revalidação, next/image, metadata e SEO, Turbopack e symlinks, output standalone em Docker e healthcheck. Use ao criar ou alterar páginas, layouts, formulários, features (repository, view-model, view, componentes), rotas de API, Server Actions, middleware/proxy ou next.config, ao migrar de versão do Next, ou quando um erro vier do Next/React. NÃO use para NestJS (use stack:nestjs), para gerar estrutura de feature (use stack:scaffold) nem para diagnosticar erro no navegador (use qa:errors).
 argument-hint: "[tópico, ex.: architecture | cache | image | metadata | docker]"
 ---
 
 # Next.js (App Router)
 
 **Arquitetura de feature:** o padrão do harness está em [references/architecture.md](references/architecture.md): MVVM por feature (`repository/` → `view-model/` → `view/`), rota fina, dados no servidor, fronteiras cobradas por ESLint ([template](../../templates/eslint/next-layers.mjs)). Leia antes de criar ou alterar feature, página ou Server Action. Divergência só com ADR do projeto.
+
+**UI:** em projeto com `components.json`, a interface é **100% shadcn/ui**. Componente que falta entra pelo CLI do shadcn; elemento nativo (`<select>`, `<input type="date">`, `<button>`) ou componente próprio só quando o shadcn não tem equivalente. Código gerado que viola o lint ganha override **só** em `components/ui/**`, nunca edição à mão nem regra desligada no projeto todo. Regras e tabela de equivalências em [references/architecture.md](references/architecture.md) §5. Divergência só com ADR do projeto.
 
 ## 1. Doc da versão instalada primeiro
 

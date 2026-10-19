@@ -1,12 +1,14 @@
 ---
 name: nestjs
-description: Regras para escrever ou revisar código NestJS — arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, controller, service, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs) nem para gerar a estrutura de um módulo novo (use stack:scaffold).
+description: Regras para escrever ou revisar código NestJS — estrutura por caso de uso (um controller com handle(), um service com execute() e um docs com applyDecorators por rota, spec por controller e por service), arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, rota, caso de uso, controller, service, docs do Swagger, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs) nem para gerar a estrutura de um módulo novo (use stack:scaffold).
 argument-hint: "[tópico, ex.: architecture | dto | errors | config | prisma | tests]"
 ---
 
 # NestJS
 
 Regras do projeto (`AGENTS.md`, `.harness/review.md`) e o módulo de referência (`stack.reference` no `.harness/config.json`) vencem as gerais abaixo. Confira a API na versão instalada (`node -p "require('@nestjs/core/package.json').version"`; doc via Context7) antes de usar algo novo.
+
+**Estrutura por caso de uso:** cada rota tem o seu `controllers/<acao>-<recurso>.controller.ts` (método `handle()`), o seu `services/<acao>-<recurso>.service.ts` (método `execute()`) e o seu `docs/<acao>-<recurso>.docs.ts` (`applyDecorators`), cada um com spec. Nada de um controller e um service por módulo. Forma e exemplo em [references/architecture.md](references/architecture.md) §2. Divergência só com ADR do projeto.
 
 **Arquitetura de acesso a dados:** o padrão do harness está em [references/architecture.md](references/architecture.md), para qualquer ORM (Prisma detalhado, equivalentes no Drizzle): só o repository injeta o client do banco; `select` e builder ficam em `repositories/`; mapper em `mappers/`, no service. Leia antes de criar ou alterar repository, select, builder, mapper ou service que toca banco. Divergência só com ADR do projeto.
 
@@ -23,7 +25,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 
 - Dependência pelo **construtor**, `private readonly`. Nada de `new Service()` dentro de outro service.
 - Repository: a **classe concreta** em `providers` (a interface `IXRepository` documenta o contrato; o teste mocka a classe). Token (`{ provide: X_REPOSITORY, useClass: … }` + `@Inject`) só quando houver mais de uma implementação real, como gateway externo com fake. Detalhes em [references/architecture.md](references/architecture.md).
-- Controller fino: recebe, valida (DTO), chama um service e devolve. Regra de negócio no service; acesso ao banco no repository.
+- Controller fino, uma rota: recebe, valida (DTO), chama o `execute()` do service do caso de uso e devolve. Regra de negócio no service; acesso ao banco no repository.
 
 ## 3. DTO e validação
 
@@ -65,13 +67,14 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 
 ## 8. Testes
 
-- **Unitário** (`*.spec.ts`) para service e regra de negócio, com o repository mockado como objeto (`{ findById: vi.fn() } as unknown as XRepository`) ou por `overrideProvider`; nunca imitando o client do Prisma. Builder e mapper com spec sem mock.
+- **Unitário** (`*.spec.ts`): uma spec por controller e uma por service. A do service cobre regra e erros, com o repository mockado como objeto (`{ findById: vi.fn() } as unknown as XRepository`) ou por `overrideProvider`; nunca imitando o client do Prisma. Builder e mapper com spec sem mock.
 - **e2e** (`test/*.e2e-spec.ts`) com `supertest` sobre o app real e banco de teste isolado (schema ou banco por execução; `migrate deploy` antes).
 - Bug corrigido vem com teste de regressão. Nenhum teste enfraquecido para passar.
 
 ## 9. Swagger
 
-- `@ApiTags` por controller, `@ApiOperation` e respostas (`@ApiOkResponse({ type })`, erros) por rota, DTOs com `@ApiProperty`.
+- `@ApiTags` no controller. Operação e respostas (`@ApiOperation`, `@ApiOkResponse({ type })`, os erros que o service lança) num decorator composto por rota: `docs/<acao>-<recurso>.docs.ts` com `applyDecorators(...)`, reexportado em `docs/index.ts`. O controller usa `@<Acao><Recurso>Docs()`, sem `@ApiOperation` solto.
+- DTOs com `@ApiProperty`.
 - Documento gerado no bootstrap; desligado ou protegido em produção conforme o projeto.
 
 ## 10. Gates

@@ -78,6 +78,40 @@ lib/api/                            # client HTTP do servidor
 - `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
 - Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view nem view-model.
 
+### UI: 100% shadcn/ui
+
+Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
+
+- **Base única.** Toda view e todo componente novo ou alterado compõe os componentes de `components/ui`. Não traga outra biblioteca de UI nem reimplemente um átomo que o shadcn já tem.
+- **Faltou um componente:** adicione pelo CLI (`shadcn add <componente>`, por `pm exec` ou pelo dlx do gerenciador) com a configuração do `components.json`. Confira o catálogo na doc do shadcn (Context7) antes de concluir que não existe.
+- **Nada de elemento nativo cru** quando há equivalente:
+
+  | Em vez de                                     | Use                                                      |
+  | --------------------------------------------- | -------------------------------------------------------- |
+  | `<button>`, `<a>` com cara de botão            | `Button` (`asChild` com `Link`)                          |
+  | `<input>`, `<textarea>`                        | `Input`, `Textarea`                                      |
+  | `<label>` e mensagem de erro soltas            | `Label`, ou `Field` / `Form` conforme a versão instalada |
+  | `<select>`                                     | `Select` (lista longa ou com busca: `Combobox`/`Command`)|
+  | `<input type="date">`                          | `Calendar` dentro de `Popover` (date picker)             |
+  | `<input type="time">`                          | `Select` com os horários permitidos                      |
+  | `<input type="checkbox">`, `type="radio"`      | `Checkbox`, `Switch`, `RadioGroup`                       |
+  | código de verificação em vários `<input>`      | `InputOTP`                                               |
+  | `<table>`                                      | `Table`                                                  |
+  | modal, gaveta, toast, tooltip próprios         | `Dialog`/`AlertDialog`, `Sheet`/`Drawer`, `Sonner`, `Tooltip` |
+
+  Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md`.
+- **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables, config do Tailwind) ou de um wrapper em `components/` que compõe o átomo. Cor só por token do tema, sem paleta inventada na view.
+- **Lint contra código gerado.** Quando o código do shadcn viola uma regra do projeto, não reescreva o arquivo (o próximo `shadcn add --overwrite` desfaz) nem desligue a regra no projeto todo. Liste o que dispara (`pm exec biome lint components/ui` ou `pm exec eslint components/ui`) e desligue **só essas regras, só em `components/ui/**`**, com o motivo no ADR ou no `AGENTS.md`. A formatação continua ligada.
+
+  Biome (num monorepo, prefixe o caminho do app, ex.: `apps/web/components/ui/**`; o override vem depois dos que casam os mesmos arquivos, veja `monorepo:biome`):
+  ```json
+  { "includes": ["components/ui/**"], "linter": { "rules": { "<grupo>": { "<regra que dispara>": "off" } } } }
+  ```
+  ESLint (flat config, bloco no fim):
+  ```js
+  { files: ["components/ui/**"], rules: { "<regra que dispara>": "off" } }
+  ```
+
 ## 6. Entre features
 
 Uma feature importa de outra só `repository/`, `domain/`, `routes.ts` e `components/`. Nunca `view/` nem `view-model/` de outra feature.
@@ -109,11 +143,12 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 ## 10. Cobrança
 
 - **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Como o lint já é gate, a fronteira passa a ser determinística.
-- **Review:** o `/flow:review` tem o checklist "Next.js, camadas".
+- **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)".
 - Conferência rápida:
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
+  grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include=*.tsx | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
   ```
 
 ## 11. Variantes por ADR
