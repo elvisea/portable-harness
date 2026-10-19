@@ -373,6 +373,15 @@ test("gates: tsc quando falta script de typecheck, extras e seleção", () => {
   assert.deepEqual(selectGates(gates, { skip: ["knip"] }).map((g) => g.name), ["lint", "typecheck"]);
 });
 
+test("gates: lint:check com biome lint avisa que a CI (biome ci) confere mais", () => {
+  const lintOnly = dir({ "package.json": pkg({ scripts: { "format:check": "biome format .", "lint:check": "biome lint ." } }) });
+  const r = resolveGates(lintOnly, { name: "npm" }, {});
+  assert.deepEqual(r.gates.map((g) => g.name), ["format", "lint"]);
+  assert.match(r.warnings.join(), /biome lint.*biome check \./);
+  const check = dir({ "package.json": pkg({ scripts: { "lint:check": "biome check ." } }) });
+  assert.deepEqual(resolveGates(check, { name: "npm" }, {}).warnings, []);
+});
+
 test("wt: nomes, portas e env", () => {
   assert.equal(slugify("Feat/42-Nova Tela"), "feat_42_nova_tela");
   assert.equal(portOffset("feat/42"), portOffset("feat/42"));

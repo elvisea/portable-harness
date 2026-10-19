@@ -21,9 +21,12 @@ const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs")
 
 const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
+// `biome lint` não confere a ordem dos imports (assist); o `biome ci` da CI confere.
+const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
 
 /**
- * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`.
+ * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
+ * gate que pode passar onde a CI falha entra com aviso em `warnings`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
  * architecture (opcional): `.harness/config.json → architecture`; com dataLayer.mode error|warn, entra o gate
  * `architecture` (camadas de dados). Sem a chave, o gate não aparece nem como pulado.
@@ -33,6 +36,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const scripts = pkg.scripts ?? {};
   const gates = [];
   const skipped = [];
+  const warnings = [];
 
   const fromScript = (name, script) => ({ name, cmd: runCmd(pm, script), source: `script ${script}` });
 
@@ -46,7 +50,12 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     // Gate nunca altera arquivos: script com --fix/--write (ex.: "lint" padrão do NestJS) não serve.
     const mutating = names.filter((s) => usable(s) && MUTATING.test(scripts[s]));
     const script = names.find((s) => usable(s) && !MUTATING.test(scripts[s]));
-    if (script) return fromScript(name, script);
+    if (script) {
+      if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
+        warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
+      }
+      return fromScript(name, script);
+    }
     if (mutating.length) {
       skipped.push({ name, reason: `"${mutating[0]}" altera arquivos (${scripts[mutating[0]].match(MUTATING)[0]}); crie um ${names[0]} sem ele` });
       return null;
@@ -80,7 +89,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     const [bin, ...args] = Array.isArray(extra) ? extra : extra.split(/\s+/);
     gates.push({ name: bin, cmd: execCmd(pm, bin, args), source: ".harness/config.json extra" });
   }
-  return { gates, skipped };
+  return { gates, skipped, warnings };
 }
 
 /** Filtra por --fast / --only / --skip. */

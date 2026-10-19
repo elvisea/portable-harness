@@ -413,8 +413,9 @@ function cmdDoctor() {
     if (ps.items.some((i) => i.state !== "ok")) ok("como resolver", false, "harness plugins --install (ou os comandos de `harness plugins`)");
   }
   if (ctx.pm.name) {
-    const { gates, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
+    const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
+    for (const w of warnings) ok("aviso: gates", false, w);
   }
   // Camadas de dados: projeto Nest sem o gate `architecture` recebe a sugestão com o client detectado.
   const deps = (() => {

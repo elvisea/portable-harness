@@ -31,14 +31,15 @@ try {
 if (!ctx.pm.name && !ctx.config.gates.steps) fail(`nenhum package.json em ${ctx.pkgDir} e nenhum gates.steps no .harness/config.json`, 2);
 
 const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : undefined);
-const { gates: all, skipped } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
+const { gates: all, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
 const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: ctx.config.gates.fast });
 
 if (a.list) {
-  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source })), skipped }, true);
+  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source })), skipped, warnings }, true);
   process.exit(0);
 }
 if (!gates.length) fail("nenhum gate selecionado", 2);
+if (!a.json) for (const w of warnings) process.stderr.write(`aviso: ${w}\n`);
 
 const results = [];
 let failed = false;
@@ -67,7 +68,7 @@ for (const g of gates) {
   }
 }
 
-if (a.json) print({ ok: !failed, results, skipped }, true);
+if (a.json) print({ ok: !failed, results, skipped, warnings }, true);
 else {
   const ran = results.map((r) => `${r.ok ? "✓" : "✗"} ${r.name}`).join("  ");
   print(`${failed ? "GATES FALHARAM" : "GATES OK"}: ${ran}${skipped.length ? `  (sem: ${skipped.map((s) => s.name).join(", ")})` : ""}`);
