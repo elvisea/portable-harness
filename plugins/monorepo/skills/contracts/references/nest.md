@@ -66,7 +66,7 @@ export class CreateUserController {
 
 `list-users.controller.ts` segue igual, com `@Query() query: ListUsersQueryDto` e `@ZodResponse({ status: 200, type: [UserResponseDto] })`.
 
-O `@ZodResponse` aplica de uma vez a serialização (`@ZodSerializerDto`), a documentação da resposta de sucesso (`@ApiResponse`) e o status (`@HttpCode`). Por serializar, ele fica no controller; o `docs/` leva a operação e os erros. Ele exige `@nestjs/swagger` instalado; sem Swagger no projeto, use `@ZodSerializerDto(UserResponseDto)`.
+O `@ZodResponse` aplica de uma vez a serialização (`@ZodSerializerDto`), a documentação da resposta de sucesso (`@ApiResponse`) e o status (`@HttpCode`). Por serializar, ele fica no controller; o `docs/` (o mesmo do `stack:nestjs`) leva a operação e os erros, inclusive sem Swagger de resposta. Ele exige `@nestjs/swagger` instalado; sem Swagger no projeto, use `@ZodSerializerDto(UserResponseDto)`.
 
 ## Swagger
 
