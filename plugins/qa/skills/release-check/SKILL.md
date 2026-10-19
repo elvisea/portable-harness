@@ -54,15 +54,7 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
    - Confira o status HTTP das rotas críticas em `http://127.0.0.1:$P`: lista do projeto (`.harness/qa.md`, `AGENTS.md`) ou, sem lista, `/`, `/robots.txt`, `/sitemap.xml` se existirem e uma rota inexistente (404).
    - Com `docker-compose.yml` de produção, rode também `docker compose config --quiet`.
 
-6. **Segredos no histórico**, na **pasta principal** (num worktree o `.git` é um arquivo que aponta para fora do volume montado e o gitleaks não lê nada):
-
-   ```bash
-   cd "$MAIN"
-   gitleaks detect --source . --no-banner \
-     || docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --no-banner
-   ```
-
-   Use o binário local se existir; senão, o container.
+6. **Segredos no histórico**, na **pasta principal** (num worktree o `.git` é um arquivo que aponta para fora do volume montado e o gitleaks não lê nada). Rode, liste e faça a triagem como em [references/gitleaks.md](references/gitleaks.md): binário local ou imagem fixa, `--redact` com relatório em JSON fora do repo, e cada achado classificado como falso positivo (exemplo de documentação, fixture, boilerplate → `.gitleaksignore` com fingerprint, num PR próprio) ou vazamento (FALHA, rotacionar). Achados todos falsos positivos são `OK com ressalva`, não FALHA.
 
 7. **Release simulada** (só se o projeto usa semantic-release: `.releaserc*`, `release.config.*` ou chave `release` no `package.json`):
 
@@ -97,6 +89,6 @@ Rode cada etapa mesmo que uma anterior falhe, quando fizer sentido (ex.: gitleak
 
 ## Relatório
 
-Uma linha por etapa (OK / FALHA / PULADO com motivo), com números reais: commit verificado, total de testes, vulnerabilidades por severidade, status do healthcheck, rotas por status HTTP, resultado do gitleaks e versão anunciada. Esse bloco vai para a seção "Verificação" do PR de release.
+Uma linha por etapa (OK / OK com ressalva / FALHA / PULADO com motivo), com números reais: commit verificado, total de testes, vulnerabilidades por severidade, status do healthcheck, rotas por status HTTP, resultado do gitleaks e versão anunciada. Esse bloco vai para a seção "Verificação" do PR de release.
 
-Com qualquer FALHA, **não** peça o OK da release: reporte a falha com o trecho de log.
+Com qualquer FALHA, **não** peça o OK da release: reporte a falha com o trecho de log. `OK com ressalva` (ex.: achados do gitleaks todos falsos positivos) não é FALHA: peça o OK citando a ressalva.

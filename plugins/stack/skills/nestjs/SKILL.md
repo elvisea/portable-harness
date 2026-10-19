@@ -52,6 +52,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 
 Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 
+- **NestJS 12:** os pacotes `@nestjs/*` são só ESM. O Jest exige Node 24.9+ para carregá-los (ou migre os testes para Vitest), e o `@nestjs/cli`/`schematics` 12 pedem TypeScript 6. Subir do 11 é migração de plataforma: runtime, CI, Docker e lockfile juntos (`qa:deps-update` → `references/major-migration.md`).
 - `prisma generate` depois de mudar o schema e no build/CI (o client gerado não é versionado, salvo regra do projeto), por um script `db:generate`; em monorepo com Turborepo, tarefa `db:generate` da qual build, typecheck e test dependem ([references/prisma.md](references/prisma.md)).
 - **`migrate dev`** só em desenvolvimento (cria migration e pode resetar o banco local). **`migrate deploy`** em CI, staging e produção.
 - Nunca `migrate reset` nem `db push --accept-data-loss` em banco compartilhado.
