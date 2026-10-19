@@ -66,7 +66,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** controller com mais de uma rota, ou service com mais de um caso de uso público (`OrdersController`/`OrdersService` por módulo); o esperado é `controllers/<acao>-<recurso>.controller.ts` com `handle()` e `services/<acao>-<recurso>.service.ts` com `execute()`;
   - **Aviso:** `@ApiOperation` ou `@Api*Response` solto no controller, em vez de `docs/<acao>-<recurso>.docs.ts` com `applyDecorators`; docs sem os erros que o service lança;
   - **Aviso:** controller ou service novo sem spec ao lado;
-  - **Aviso:** rota fixa (`/export`) registrada depois da rota `/:id` do mesmo prefixo no array `controllers`.
+  - **Aviso:** rota fixa (`/export`) registrada depois da rota `/:id` do mesmo prefixo no array `controllers`, ou módulo com as duas sem `<domínio>.module.spec.ts` (`shadowedRoutes`).
   - Conferência rápida: os greps de `references/architecture.md` §10.
 - **NestJS, camadas de dados** (qualquer ORM) (padrão em `stack:nestjs` → `references/architecture.md`; ADR do projeto pode mudar; módulo ainda não migrado, numa migração declarada em ADR, não é achado):
   - **Crítico:** service, guard, checker, listener ou job injetando o client do banco (`PrismaService`, `@Inject(DB)` do Drizzle); só `repositories/` e a infra nomeada no `AGENTS.md`;
@@ -75,7 +75,9 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** service ou mapper que importa `*.select.ts`, builder, tabela do schema ou monta `where` do ORM;
   - **Aviso:** ciclo de import entre select, interface, builder e repository; builder que importa de `services/`;
   - **Aviso:** método chamado dentro de transação sem `tx`, ou `tx` acrescentado onde nada roda em transação;
-  - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec.
+  - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec;
+  - **Aviso:** `where` ou `data` com regra montado no repository (spread condicional, `if` acrescentando chave), em vez de `<entidade>-prisma.builder.ts`; soft delete sem `ACTIVE_X_WHERE` em alguma leitura; escopo de acesso que, vazio, vira "sem filtro" em vez de não casar nada;
+  - **Aviso:** SQL cru com `$queryRawUnsafe`/string interpolada, ou fora de um `<entidade>.sql.ts`.
   - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
 - **Next.js, camadas** (padrão em `stack:nextjs` → `references/architecture.md`; ADR do projeto pode mudar; feature ainda não migrada, numa migração declarada em ADR, não é achado):
   - **Crítico:** página ou Server Action protegida sem conferir sessão e papel no servidor (o proxy/middleware não basta);
