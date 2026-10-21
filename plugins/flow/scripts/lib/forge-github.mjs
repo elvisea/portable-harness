@@ -10,6 +10,9 @@ export function checkRunStatus(status, conclusion) {
   return "failure"; // FAILURE, TIMED_OUT, ACTION_REQUIRED, STARTUP_FAILURE, STALE
 }
 
+/** Anotação do job que o GitHub não iniciou por cota esgotada ou cobrança pendente. */
+export const BILLING = /recent account payments have failed|spending limit needs to be increased/i;
+
 export function contextStatus(state) {
   return { SUCCESS: "success", PENDING: "pending", EXPECTED: "pending" }[state] ?? "failure";
 }
@@ -225,6 +228,7 @@ export function githubDriver(ctx) {
           status: c.__typename === "StatusContext" ? contextStatus(c.state) : checkRunStatus(c.status, c.conclusion),
           url,
           runId: url?.match(/\/runs\/(\d+)/)?.[1] ?? null,
+          ...(String(c.conclusion ?? "").toUpperCase() === "STARTUP_FAILURE" ? { cause: "startup_failure" } : {}),
         };
       });
       // Job que segue queued/in_progress num run já concluído (cancelado, runner que nunca veio)
@@ -244,6 +248,38 @@ export function githubDriver(ctx) {
         if (!runs.has(c.runId)) runs.set(c.runId, runOf(c.runId));
         const r = runs.get(c.runId);
         if (String(r?.status).toUpperCase() === "COMPLETED") c.status = checkRunStatus("COMPLETED", String(r.conclusion).toUpperCase());
+      }
+      return checks;
+    },
+
+    /**
+     * Marca em `checks` as falhas que não são da branch (`cause`): job recusado por cota ou cobrança
+     * (`billing`, pela anotação do job) e workflow que nem começou (`startup_failure`, sem job, por
+     * isso fora dos checks do PR: entra como check novo). Consulta só com falha ou sem CI; erro na
+     * consulta vira aviso, sem mudar o estado.
+     */
+    ciDiagnose(n, checks) {
+      const warn = (e) => process.stderr.write(`aviso: diagnóstico da CI: ${e.message.split("\n")[0].slice(0, 160)}\n`);
+      for (const c of checks) {
+        const job = c.status === "failure" && !c.cause && c.url?.match(/\/job\/(\d+)/)?.[1];
+        if (!job) continue;
+        try {
+          const notes = ghRead(["api", `repos/${ctx.repo}/check-runs/${job}/annotations`]);
+          if (Array.isArray(notes) && notes.some((x) => BILLING.test(x?.message ?? ""))) c.cause = "billing";
+        } catch (e) {
+          warn(e);
+        }
+      }
+      try {
+        const sha = ghRead(["pr", "view", String(n), ...R, "--json", "headRefOid"])?.headRefOid;
+        const runs = sha ? ghRead(["run", "list", ...R, "--commit", sha, "--json", "databaseId,workflowName,conclusion,url"]) : [];
+        for (const r of Array.isArray(runs) ? runs : []) {
+          const runId = String(r.databaseId);
+          if (r.conclusion !== "startup_failure" || checks.some((c) => c.runId === runId)) continue;
+          checks.push({ name: r.workflowName, status: "failure", url: r.url ?? null, runId, cause: "startup_failure" });
+        }
+      } catch (e) {
+        warn(e);
       }
       return checks;
     },

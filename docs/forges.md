@@ -24,7 +24,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Reexecutar | `forge ci rerun RUN` | `gh run rerun --failed` |
 | Board | `forge board add URL` | `gh project item-add` |
 
-Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou) ou 3 (nenhuma CI disparada).
+Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece.
 
 Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `merge`, `close`) **não** se repetem, para não duplicar o efeito.
 
