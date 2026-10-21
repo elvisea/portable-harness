@@ -23,7 +23,7 @@ O modelo completo está em [`templates/biome/biome.json`](../../../templates/bio
 
 ## Comentários
 
-`biome.json` não aceita comentário (verificado). Para explicar uma regra desligada no próprio arquivo, use `biome.jsonc`; senão, registre no ADR ou no `AGENTS.md`.
+`biome.json` não aceita comentário (verificado). Para explicar uma regra desligada no próprio arquivo, use `biome.jsonc`; senão, registre no ADR ou no `AGENTS.md` da pasta que o override cobre (o da raiz só quando o override vale para o repo todo).
 
 ## Editor
 

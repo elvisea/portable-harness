@@ -29,7 +29,7 @@ Equivalente, em Biome, ao template de ESLint `stack/templates/eslint/next-layers
 | --- | --- |
 | `apps/api/src/**` menos `repositories/` e a pasta do módulo de banco | `**/prisma.service` |
 
-- A infraestrutura que pode falar com o banco além dos repositories (health check, auditoria) entra como exclusão no `includes` do override (`"!apps/api/src/health/**"`), com o motivo no `AGENTS.md`, como pede o `stack:nestjs`.
+- A infraestrutura que pode falar com o banco além dos repositories (health check, auditoria) entra como exclusão no `includes` do override (`"!apps/api/src/health/**"`), com o motivo no `AGENTS.md` da API, como pede o `stack:nestjs`.
 - Tipos do ORM (`Prisma.TransactionClient`, tipos `Row`) continuam permitidos no service: o padrão bloqueia o **client**, não os tipos.
 - Com Drizzle, troque o grupo pelo módulo que exporta o `db` (ex.: `**/database/db`).
 - Quando o projeto configura `architecture.dataLayer` no `.harness/config.json`, o gate `architecture` do `gates` é a checagem de referência e o Biome só antecipa o erro no editor. Sem essa chave, o Biome é a única barreira automática.

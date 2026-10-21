@@ -84,7 +84,7 @@ Pacote compilado (CommonJS, que o Nest e o Next consomem sem configuração extr
 
 - `tsconfig.base.json` na raiz com o comum (`strict`, `target`, `skipLibCheck`). Cada workspace estende e define `module`, `moduleResolution`, `lib`, `jsx` e `types` próprios.
 - `typecheck` por workspace (`tsc --noEmit`); no Next, `next typegen && tsc --noEmit` (tipos de rota gerados).
-- Versão do TypeScript igual em todos (catálogo). Ferramenta que exige API do compilador (Nest CLI, ts-jest) pode travar a major: registre o motivo no `AGENTS.md`.
+- Versão do TypeScript igual em todos (catálogo). Ferramenta que exige API do compilador (Nest CLI, ts-jest) pode travar a major: registre o motivo no `AGENTS.md` do workspace que trava.
 
 ## Erros comuns
 

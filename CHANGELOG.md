@@ -2,6 +2,38 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-21 (AGENTS.md por pasta)
+
+### Adicionado
+- `templates/AGENTS.project.md`: seção "Instruções por pasta" (uma linha por pasta com `AGENTS.md` próprio), regra no topo de que a raiz guarda só o transversal, e gotchas só os que valem em mais de uma pasta (#73).
+- `templates/AGENTS.module.md` e `templates/CLAUDE.module.md`: o par de arquivos de uma pasta.
+- Bloco gerenciado (`templates/AGENTS.block.md`): regra "Onde registrar conhecimento". Chega aos projetos pelo `harness sync`.
+- `harness doctor`:
+  - avisa quando o `AGENTS.md` da raiz passa de ~200 linhas ou ~15 KB;
+  - dá erro para um `AGENTS.md` aninhado sem um `CLAUDE.md` irmão que importe um `AGENTS.md` (o dele, com `@AGENTS.md`, ou o de outra pasta para a qual ele aponta), porque sem isso o Claude Code não lê as regras da pasta;
+  - avisa quando uma pasta com `AGENTS.md` falta na tabela da raiz.
+- `harness agents-split <plano.json> [--yes]`: move itens do `AGENTS.md` da raiz para o `AGENTS.md` de cada pasta, sem reescrever. Cria o `CLAUDE.md` irmão e a linha no índice, e só grava se nenhuma linha se perder ou duplicar. `--verify <original>` faz só a conferência de uma divisão feita à mão.
+
+### Migração
+- Projeto com `AGENTS.md` grande segue `docs/adoption.md` → "AGENTS.md grande". Projeto com `AGENTS.md` aninhado sem `CLAUDE.md` irmão passa a ter erro no `doctor`: crie o `CLAUDE.md` com `@AGENTS.md`.
+
+## [stack 0.8.0] — 2026-10-21
+
+### Alterado
+- `stack:scaffold`: todo módulo ou feature nova nasce com `AGENTS.md` (de `templates/instructions/AGENTS.module.md`) e `CLAUDE.md` (`@AGENTS.md`), e com a linha da pasta em "Instruções por pasta" na raiz (#73).
+- `stack:nestjs` e `stack:nextjs` (`references/architecture.md`): exceções e decisões vão no `AGENTS.md` da API ou do app do front, não no da raiz.
+
+## [monorepo 0.2.0] — 2026-10-21
+
+### Alterado
+- `monorepo:scaffold`: o módulo da API ganha o par `AGENTS.md` + `CLAUDE.md`. A feature do front ganha um `CLAUDE.md` que importa o `AGENTS.md` do módulo da API, e a raiz ganha uma linha no índice (#73).
+- `monorepo:workspace`, `monorepo:biome` e `monorepo:contracts` dizem em qual `AGENTS.md` registrar: a raiz fica com o que é transversal (escopo dos pacotes, estrutura, contrato que vale para os dois apps), e o resto vai para o do app, do pacote ou da pasta que o override cobre.
+
+## [flow 0.19.3] — 2026-10-21
+
+### Alterado
+- `/flow:review` e o agente `code-reviewer` leem também o `AGENTS.md` de cada pasta que o diff toca (#73).
+
 ## [CLI] — 2026-10-19 (JSON no formato do projeto)
 
 ### Corrigido

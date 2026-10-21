@@ -9,7 +9,8 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
-import { BEGIN, END, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
+import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
+import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
@@ -40,6 +41,7 @@ const HELP = `harness — agent-harness no projeto atual
   harness plugins [--install] [--offline] | --prune [--yes]
                              estado dos plugins declarados × instalados × publicados; --install instala, atualiza
                              e habilita o que faltar (escopo project); --prune lista as versões do cache sem uso (--yes apaga)
+  harness agents-split <plano.json> [--yes] | --verify <original>  divide o AGENTS.md da raiz por pasta (docs/adoption.md)
   harness install-bin [--dir ~/.local/bin]
                              expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
 
@@ -93,8 +95,8 @@ class Plan {
     this.items = [];
     this.format = formatter(root);
   }
-  put(rel, content, { onlyIfMissing = false } = {}) {
-    content = this.format(rel, content);
+  put(rel, content, { onlyIfMissing = false, raw = false } = {}) {
+    if (!raw) content = this.format(rel, content);
     const abs = join(this.root, rel);
     const exists = existsSync(abs);
     if (onlyIfMissing && exists) return;
@@ -416,10 +418,7 @@ function cmdDoctor() {
     ok(`${ctx.pm.name} disponível`, has(ctx.pm.name) || viaCorepack, viaCorepack ? "via corepack (sem binário no PATH; ok)" : "");
   }
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
-  const agents = existsSync(join(ctx.root, "AGENTS.md")) ? readFileSync(join(ctx.root, "AGENTS.md"), "utf8") : "";
-  ok("AGENTS.md com bloco do harness", agents.includes(BEGIN), agents ? "" : "AGENTS.md ausente");
-  const claude = existsSync(join(ctx.root, "CLAUDE.md")) ? readFileSync(join(ctx.root, "CLAUDE.md"), "utf8") : "";
-  ok("CLAUDE.md importa @AGENTS.md", claudeIsAgents(ctx.root) || /^@AGENTS\.md\s*$/m.test(claude), "");
+  for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
@@ -490,7 +489,7 @@ function cmdInstallBin() {
   if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

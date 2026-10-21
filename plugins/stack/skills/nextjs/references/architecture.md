@@ -102,9 +102,9 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
 
   ¹ Link continua link (navegação, `href`, abrir em nova aba). O `Button` com `asChild` (Radix) ou `render` (Base UI, estilo base-nova) pode deixar o `Link` com papel de botão; o `buttonVariants()` só empresta o estilo. Importe o `buttonVariants` do `components/ui/button.tsx` do projeto e confira a assinatura lá.
 
-  Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md`.
+  Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md` do app do front.
 - **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables, config do Tailwind) ou de um wrapper em `components/` que compõe o átomo. Cor só por token do tema, sem paleta inventada na view.
-- **Lint contra código gerado.** Quando o código do shadcn viola uma regra do projeto, não reescreva o arquivo (o próximo `shadcn add --overwrite` desfaz) nem desligue a regra no projeto todo. Liste o que dispara (`pm exec biome lint components/ui` ou `pm exec eslint components/ui`) e desligue **só essas regras, só em `components/ui/**`**, com o motivo no ADR ou no `AGENTS.md`. A formatação continua ligada.
+- **Lint contra código gerado.** Quando o código do shadcn viola uma regra do projeto, não reescreva o arquivo (o próximo `shadcn add --overwrite` desfaz) nem desligue a regra no projeto todo. Liste o que dispara (`pm exec biome lint components/ui` ou `pm exec eslint components/ui`) e desligue **só essas regras, só em `components/ui/**`**, com o motivo no ADR ou no `AGENTS.md` do app do front. A formatação continua ligada.
 
   Biome (num monorepo, prefixe o caminho do app, ex.: `apps/web/components/ui/**`; o override vem depois dos que casam os mesmos arquivos, veja `monorepo:biome`):
   ```json

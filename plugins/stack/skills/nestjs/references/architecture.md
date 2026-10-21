@@ -13,7 +13,7 @@ controller → service → repository → ORM (Prisma, Drizzle…)
 - **Controller:** **uma rota**. Recebe, valida pelo DTO, chama o service do caso de uso e devolve o DTO de resposta.
 - **Service:** **um caso de uso**. Regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
 - **Repository:** único lugar que fala com o ORM. Sem regra de negócio, sem HTTP.
-- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md`. Guard, checker, listener e job também passam pelo repository.
+- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md` da API: num monorepo, o do app; num repo só da API, o da raiz ou o da pasta da infraestrutura. Guard, checker, listener e job também passam pelo repository.
 
 ## 2. Layout
 
@@ -246,7 +246,7 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
 
 - Devolve `Row`, `null`, `boolean` ou `{ rows, total }`. **Nunca** DTO de resposta nem exceção HTTP.
 - Não encontrado → `null`; o service decide o 404 (um helper `findXOrThrow` no service evita repetição).
-- **Não traduz erro do Prisma.** `P2002`/`P2025`/`P2003` sobem; a tradução fica num lugar só: no filtro de exceção global ou num util chamado pelo service. O projeto escolhe um e registra no `AGENTS.md`.
+- **Não traduz erro do Prisma.** `P2002`/`P2025`/`P2003` sobem; a tradução fica num lugar só: no filtro de exceção global ou num util chamado pelo service. O projeto escolhe um e registra no `AGENTS.md` da API ou num ADR.
 - **Tenant:** em projeto multi-tenant, todo método recebe o tenant como **primeiro parâmetro** e filtra por ele, inclusive no `where` de `update` e `delete` (`where: { id, tenantId }`). Exceção só para busca por segredo em rota anônima (token de convite, link público), nomeada na interface.
 - **Soft delete e escopo:** filtrados aqui, pelo builder (`ACTIVE_X_WHERE`, `buildXScopedWhere`). O service não monta nem completa `where`.
 - **Paginação:** `findManyPaginated({ skip, take, ...filtros }): Promise<{ rows, total }>` com `$transaction([findMany, count])` e o mesmo `where`. O service calcula `skip`/`take` e monta o meta da resposta.

@@ -1,6 +1,6 @@
 {
   "name": "monorepo",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Monorepo JS/TS com pnpm workspaces e Turborepo (Next.js + NestJS): workspaces e fronteiras, contratos Zod compartilhados, scaffold de ponta a ponta, Biome e deploy por app. Opcional: só para projetos que o ativam.",
   "author": {
     "name": "Elvis Amancio",

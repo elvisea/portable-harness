@@ -61,4 +61,4 @@ Passo a passo, o que não tem equivalente e como validar: [references/migrate.md
 ## 7. Pronto
 
 - `pm run ci:quality` (ou `gates`) verde.
-- Regra desligada tem motivo registrado: no ADR, no `AGENTS.md` ou em comentário, se o arquivo for `biome.jsonc` (o `biome.json` não aceita comentário). Nunca desligar para "ficar verde" (regra do `AGENTS.md`).
+- Regra desligada tem motivo registrado: no ADR, no `AGENTS.md` da pasta que o override cobre (o da raiz só quando o override vale para o repo todo) ou em comentário, se o arquivo for `biome.jsonc` (o `biome.json` não aceita comentário). Nunca desligar para "ficar verde" (regra do `AGENTS.md`).

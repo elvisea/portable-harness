@@ -12,7 +12,7 @@ Copie a forma de um workspace existente do mesmo tipo (um app Nest para outro se
 6. `biome.json`: override só se o pacote tiver regra própria (ex.: proibir import de Node num pacote que roda no navegador).
 7. CI: o pacote entra nos `paths` de cada workflow de app que o consome.
 8. `.harness/scopes.md`: escopo de commit novo, se o pacote for uma área de trabalho própria.
-9. `AGENTS.md`: uma linha na seção de estrutura dizendo para que serve e quem pode depender dele.
+9. `AGENTS.md` da raiz: uma linha na seção de estrutura dizendo para que serve e quem pode depender dele. Regra que só vale dentro do pacote vai num `AGENTS.md` dele, com o `CLAUDE.md` irmão (`@AGENTS.md`) e a linha em "Instruções por pasta" na raiz.
 
 ## App (`apps/<nome>`)
 
@@ -22,7 +22,7 @@ Copie a forma de um workspace existente do mesmo tipo (um app Nest para outro se
 4. `Dockerfile` em `apps/<nome>/`, com build a partir da raiz; serviço no compose de deploy; healthcheck. Veja `monorepo:deploy`.
 5. Workflow `.github/workflows/<nome>.yml` com `paths` do app, dos pacotes que ele usa, do lockfile e do próprio workflow.
 6. `.harness/config.json`: se o app virar referência de scaffold, `stack.reference` com o caminho completo (`apps/<nome>/src/modules/<exemplar>`).
-7. `.harness/scopes.md`, `AGENTS.md` (seção do app: stack, comandos, porta, variáveis) e `.env.example` do app.
+7. `.harness/scopes.md`, `.env.example` do app e `apps/<nome>/AGENTS.md` (stack, comandos, porta, variáveis), com o `apps/<nome>/CLAUDE.md` contendo `@AGENTS.md` e a linha do app em "Instruções por pasta" no `AGENTS.md` da raiz.
 8. Regras por caminho em `.claude/rules/` com `paths:` apontando para `apps/<nome>/…`.
 
 ## Conferir

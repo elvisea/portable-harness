@@ -18,7 +18,7 @@ packages/<pkg>/    # código compartilhado (contratos, ui, config): nunca depend
 - **Direção:** app → pacote, pacote → pacote. Nunca pacote → app, nunca app → app. Código que dois apps precisam vira pacote.
 - **Import só pelo nome do pacote** (`@escopo/shared`), pelo que o `exports` dele expõe. Nada de `../../packages/…` nem de `@escopo/x/src/…`.
 - **Toda dependência que o código importa está no `package.json` do próprio workspace.** O pnpm isola o `node_modules`; o que funciona por acaso na máquina (hoisting) quebra no Docker e no CI.
-- **Um escopo** para os pacotes internos (`@<projeto>/…`), registrado no `AGENTS.md`.
+- **Um escopo** para os pacotes internos (`@<projeto>/…`), registrado no `AGENTS.md` da raiz (vale para o monorepo todo).
 - Sem ciclo entre pacotes. Ciclo é sinal de fronteira errada: extraia a parte comum.
 
 Detalhes, formatos de `package.json` e a escolha entre pacote compilado e pacote-fonte: [references/layout.md](references/layout.md).
@@ -77,4 +77,4 @@ Siga o checklist de [references/new-workspace.md](references/new-workspace.md). 
 
 - `workspace-check` sem erro e `gates` verde.
 - `pm install` (frozen) sem alterar o lockfile.
-- Mudança de estrutura (app ou pacote novo, catálogo, tarefa nova no turbo) refletida no `AGENTS.md`; decisão que diverge do padrão vira ADR (`/sdd:adr`).
+- Mudança de estrutura (app ou pacote novo, catálogo, tarefa nova no turbo) refletida no `AGENTS.md` da raiz. O que vale só dentro de um app ou pacote vai no `AGENTS.md` dele, com o `CLAUDE.md` irmão (`@AGENTS.md`) e a linha em "Instruções por pasta" na raiz. Decisão que diverge do padrão vira ADR (`/sdd:adr`).
