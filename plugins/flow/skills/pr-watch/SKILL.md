@@ -20,9 +20,7 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
    ```
    - exit 0: verde. Informe. O merge é outra etapa (`/flow:merge`), que por padrão **espera o OK do usuário** (`merge.approval`).
    - exit 1: falhou. A saída lista os checks com `run=<id>`. Vá ao passo 3.
-   - exit 4: só falhas de **infraestrutura**, marcadas com `[...]` ao lado do check. Não há o que corrigir na branch: não mude código, não faça commit nem `rerun`. Reporte ao usuário a causa e a ação, e pare:
-     - **cota ou limite de gasto do Actions** (o job terminou em segundos, sem runner): liberar a cobrança ou rodar no runner self-hosted (variável de repo `CI_RUNNER`).
-     - **workflow não iniciou** (`startup_failure`): YAML inválido ou reusable workflow de repo privado chamado por repo público.
+   - exit 4: só falhas de **infraestrutura** (o `forge` marca o check com `[causa]`, ex.: cota do Actions, workflow que não iniciou). Não há o que corrigir na branch: não mude código, não faça commit nem `rerun`. Repasse ao usuário a causa impressa na marca, com o link do run, e pare.
    - exit 3: nenhuma CI foi disparada. Checks de apps externos (ex.: GitGuardian), que rodam mesmo assim, não contam como CI: o `wait` espera os workflows aparecerem e lista os externos na saída. Os motivos comuns são o PR tocar só `.claude/**`, `AGENTS.md` ou `*.md` (`paths-ignore`), o topo ter `[skip ci]` ou o workflow não existir. Se o diff toca código, rode `gates` localmente e registre o resultado num comentário (`forge pr comment`).
 
 3. **Leia o log do que falhou:**
@@ -30,7 +28,7 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
    forge ci logs <run-id> --tail 150
    ```
 
-4. **Classifique a falha:**
+4. **Classifique a falha.** Check marcado com `[causa]` pelo `forge` é sempre infraestrutura, mesmo que pareça externa ou do runner: não conta como ciclo, não leva `rerun` e vai no relato ao usuário. Classifique só os checks sem marca:
    - **Da branch**: lint, formato, tipos, teste ou build em arquivo tocado, auditoria por dependência adicionada no PR.
      1. Reproduza localmente com `gates --only <gate>`.
      2. Corrija a causa.
@@ -43,7 +41,6 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
      - No máximo **um** `forge ci rerun <run-id>`, e **só com o OK do usuário** (mostre o trecho do log que indica instabilidade).
      - Se persistir, reporte o trecho do log ao usuário.
    - **Ambiente do runner**: segredo ausente, permissão, registry. Pare e peça ação humana.
-   - **Infraestrutura** (exit 1 com algum check marcado `[...]`): corrija só as falhas sem marca; as marcadas seguem a regra do exit 4.
 
 5. **Review humano:** um comentário acionável e correto vem antes de qualquer rerun. Não responda comentário de pessoa sem confirmação do usuário.
 
@@ -53,6 +50,7 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
    - a CI ficar verde (siga para `/flow:merge`: resumo e "posso mesclar o #N?" no chat);
    - o PR for mesclado ou fechado;
    - houver um bloqueio humano;
+   - só restarem falhas de infraestrutura (exit 4);
    - o usuário interromper.
 
 ## Proibido

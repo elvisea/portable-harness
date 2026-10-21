@@ -8,7 +8,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 - `forge ci wait`/`status`: quando a CI falha ou não aparece, diagnostica falhas de infraestrutura e marca o check com `cause` (#77):
   - `billing`: job recusado por cota ou limite de gasto do Actions (anotação "recent account payments have failed or your spending limit needs to be increased");
   - `startup_failure`: workflow que nem começou (YAML inválido, reusable workflow de repo privado chamado por repo público). Sem job, ele não aparece nos checks do PR: entra pelos runs do commit.
-- `forge ci wait` sai com **4** quando todas as falhas são de infraestrutura.
+- `forge ci wait` sai com **4** quando todas as falhas são de infraestrutura (job irmão `cancelled` não impede).
 - `flow:pr-watch`: no exit 4, reporta causa e ação ao usuário e para, sem commit nem `rerun`.
 
 ## [CLI] — 2026-10-21 (Docker no runner self-hosted)

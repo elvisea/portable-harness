@@ -15,7 +15,7 @@ export function getForge(ctx) {
 
 /** Falhas que não são da branch (`cause` de um check): o que dizer ao usuário. */
 export const CAUSES = {
-  billing: "cota ou limite de gasto do Actions: o job nem começou (runner self-hosted via CI_RUNNER, ou libere a cobrança)",
+  billing: "cota ou limite de gasto do Actions: o job nem começou (libere a cobrança ou use um runner self-hosted)",
   startup_failure: "workflow não iniciou (startup_failure): YAML inválido ou reusable workflow inacessível (repo privado chamado de repo público)",
 };
 
@@ -41,8 +41,9 @@ export function waitOutcome(checks, { appearExpired }) {
   if (s.state === "pending") return null;
   if (s.state === "failure") {
     // Todas as falhas são de infraestrutura (cota, workflow que não iniciou): exit 4, nada a corrigir na branch.
-    const failed = checks.filter((c) => c.status === "failure" || c.status === "cancelled");
-    return failed.every((c) => c.cause) ? { exit: 4, state: "failure", infra: true } : { exit: 1, state: "failure" };
+    // Cancelado não decide (job irmão derrubado pela falha); só cancelado, sem falha, segue exit 1.
+    const failed = checks.filter((c) => c.status === "failure");
+    return failed.length && failed.every((c) => c.cause) ? { exit: 4, state: "failure", infra: true } : { exit: 1, state: "failure" };
   }
   if (!checks.some((c) => c.runId)) {
     if (!appearExpired) return null;

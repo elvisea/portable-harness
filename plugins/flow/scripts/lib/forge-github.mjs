@@ -260,15 +260,21 @@ export function githubDriver(ctx) {
      */
     ciDiagnose(n, checks) {
       const warn = (e) => process.stderr.write(`aviso: diagnóstico da CI: ${e.message.split("\n")[0].slice(0, 160)}\n`);
+      // Cota recusa o run inteiro: basta a anotação do primeiro job com falha de cada run.
+      const billed = new Map();
       for (const c of checks) {
         const job = c.status === "failure" && !c.cause && c.url?.match(/\/job\/(\d+)/)?.[1];
         if (!job) continue;
-        try {
-          const notes = ghRead(["api", `repos/${ctx.repo}/check-runs/${job}/annotations`]);
-          if (Array.isArray(notes) && notes.some((x) => BILLING.test(x?.message ?? ""))) c.cause = "billing";
-        } catch (e) {
-          warn(e);
+        if (!billed.has(c.runId)) {
+          try {
+            const notes = ghRead(["api", `repos/${ctx.repo}/check-runs/${job}/annotations`]);
+            billed.set(c.runId, Array.isArray(notes) && notes.some((x) => BILLING.test(x?.message ?? "")));
+          } catch (e) {
+            warn(e);
+            billed.set(c.runId, false);
+          }
         }
+        if (billed.get(c.runId)) c.cause = "billing";
       }
       try {
         const sha = ghRead(["pr", "view", String(n), ...R, "--json", "headRefOid"])?.headRefOid;

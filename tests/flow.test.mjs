@@ -1026,11 +1026,27 @@ exit 1
   assert.equal(r.status, 4, r.stdout + r.stderr);
   assert.match(r.stdout, /CI: failure \(infraestrutura, não a branch\)/);
   assert.match(r.stdout, /failure CI \/ security .*\[cota ou limite de gasto do Actions/);
+  // Job irmão cancelado não impede o exit 4; ci status em texto mostra a causa.
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("quality", 2, "CANCELLED")] });
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.match(forge("ci", "status", "5").stdout, /failure +CI \/ security +\(run 9\) +\[cota ou limite de gasto/);
+  // Só cancelado, sem falha: exit 1, como antes.
+  write("checks.json", { statusCheckRollup: [job("quality", 2, "CANCELLED")] });
+  assert.equal(forge("ci", "wait", "5", "--interval", "0").status, 1);
   // Falha comum junto da cota: exit 1 (há o que corrigir na branch).
   write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("lint", 3, "FAILURE")] });
   write("notes-3.json", [{ message: "Process completed with exit code 1." }]);
+  const lint = (id) => ({ ...job("lint", id, "FAILURE"), detailsUrl: `https://github.com/acme/app/actions/runs/10/job/${id}` });
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), lint(3)] });
   r = forge("ci", "wait", "5", "--interval", "0");
   assert.equal(r.status, 1, r.stdout + r.stderr);
+  // Cota: uma consulta de anotação por run, não por job.
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("test", 5, "FAILURE")] });
+  writeFileSync(join(bin, "calls.log"), "");
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8").match(/annotations/g).length, 1);
   // Workflow que nem começou (startup_failure, sem job): sem checks no PR, aparece pelo run do commit.
   write("checks.json", { statusCheckRollup: [] });
   write("runs.json", [{ databaseId: 77, workflowName: "Deploy", conclusion: "startup_failure", url: "https://github.com/acme/app/actions/runs/77" }, { databaseId: 78, workflowName: "CI", conclusion: "success", url: "u" }]);
