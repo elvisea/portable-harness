@@ -31,7 +31,7 @@ env:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     concurrency: { group: api-quality-${{ github.ref }}, cancel-in-progress: true }
     steps:
       - uses: actions/checkout@<sha> # vX
@@ -39,13 +39,16 @@ jobs:
       - run: biome ci apps/api packages/shared
 
   gates:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     concurrency: { group: api-gates-${{ github.ref }}, cancel-in-progress: true }
     steps:
       - uses: actions/checkout@<sha> # vX
       - uses: pnpm/action-setup@<sha> # vX — versão do packageManager
       - uses: actions/setup-node@<sha> # vX
-        with: { node-version-file: .nvmrc, cache: pnpm }
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ vars.CI_RUNNER == '' && 'pnpm' || '' }}   # no self-hosted, sem cache do setup-node
+          package-manager-cache: ${{ vars.CI_RUNNER == '' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod --audit-level high
       - run: pnpm turbo run typecheck test build --filter=api...
@@ -53,7 +56,7 @@ jobs:
   deploy:
     needs: [quality, gates]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     environment: production
     concurrency: { group: api-deploy, cancel-in-progress: false }
     permissions: { contents: read, packages: write }
@@ -100,6 +103,7 @@ O `--filter=api...` usa o **nome** do pacote. Com nome em escopo (`@escopo/api`)
 | `paths` com a config da raiz | mudar `turbo.json`, `biome.json` ou o lockfile pode quebrar o app sem tocar nele |
 | âncora YAML (`&paths`/`*paths`) | push e PR com a mesma lista; o GitHub aceita âncoras. Se o editor ou ferramenta do projeto não aceitar, repita a lista |
 | `concurrency` por job | checagens cancelam a execução anterior; o deploy nunca é cancelado no meio |
+| `runs-on: ${{ vars.CI_RUNNER \|\| 'ubuntu-latest' }}` em todo job | com a variável de repo `CI_RUNNER` (label do runner self-hosted, que precisa de Docker para o build e as actions `appleboy/*`), nada gasta minutos do Actions; sem ela, o hospedado. Mesmo padrão do `harness ci`. No self-hosted o cache `type=gha` do build é best-effort: sem ele, o build só demora mais |
 | `environment: production` | secrets do servidor só neste job; aprovação manual opcional nas configurações do ambiente |
 | tag = SHA, `provenance: false` | imagem imutável e um manifesto só no GHCR |
 | `pnpm audit --prod` | só o que vai para a imagem; as dev ficam com o Dependabot |

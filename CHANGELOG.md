@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.2.1] — 2026-10-21
+
+### Alterado
+- `monorepo:deploy` (`references/ci.md`): todos os jobs do workflow por app (`quality`, `gates`, `deploy`) em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`, com o cache do `setup-node` desligado no self-hosted, como o `harness ci`. Antes, tudo no `ubuntu-latest` gastava a cota do Actions em repo privado (#76).
+
 ## [flow 0.20.0] — 2026-10-21
 
 ### Adicionado
