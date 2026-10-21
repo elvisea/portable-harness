@@ -103,7 +103,7 @@ O `--filter=api...` usa o **nome** do pacote. Com nome em escopo (`@escopo/api`)
 | `paths` com a config da raiz | mudar `turbo.json`, `biome.json` ou o lockfile pode quebrar o app sem tocar nele |
 | âncora YAML (`&paths`/`*paths`) | push e PR com a mesma lista; o GitHub aceita âncoras. Se o editor ou ferramenta do projeto não aceitar, repita a lista |
 | `concurrency` por job | checagens cancelam a execução anterior; o deploy nunca é cancelado no meio |
-| `runs-on: ${{ vars.CI_RUNNER \|\| 'ubuntu-latest' }}` em todo job | com a variável de repo `CI_RUNNER` (label do runner self-hosted, que precisa de Docker para o build e as actions `appleboy/*`), nada gasta minutos do Actions; sem ela, o hospedado. Mesmo padrão do `harness ci` |
+| `runs-on: ${{ vars.CI_RUNNER \|\| 'ubuntu-latest' }}` em todo job | com a variável de repo `CI_RUNNER` (label do runner self-hosted, que precisa de Docker para o build e as actions `appleboy/*`), nada gasta minutos do Actions; sem ela, o hospedado. Mesmo padrão do `harness ci`. No self-hosted o cache `type=gha` do build é best-effort: sem ele, o build só demora mais |
 | `environment: production` | secrets do servidor só neste job; aprovação manual opcional nas configurações do ambiente |
 | tag = SHA, `provenance: false` | imagem imutável e um manifesto só no GHCR |
 | `pnpm audit --prod` | só o que vai para a imagem; as dev ficam com o Dependabot |
