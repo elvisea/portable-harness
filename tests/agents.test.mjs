@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { agentsFiles, rootSize } from "../cli/lib/agents-md.mjs";
+import { agentsFiles, nestedAgents, rootSize } from "../cli/lib/agents-md.mjs";
 import { addIndexRows, addToModule, compareLines, contentLines, indexSection, listItems, splitAgents } from "../cli/lib/agents-split.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -263,4 +263,13 @@ test("agents-split ponta a ponta: CLAUDE.md symlink intacto; CRLF, pasta fora do
   }
   writeFileSync(join(d, "AGENTS.md"), ROOT_MD.replaceAll("\n", "\r\n"));
   assert.match(harness(d, "agents-split", "plano.json").stderr, /CRLF/);
+});
+
+test("doctor: índice aceita `pasta/`, `pasta` e link para o AGENTS.md; pasta mais funda ou prosa não indexa", () => {
+  const indexed = (root) => nestedAgents(tmpdir(), ["apps/api/AGENTS.md"], root)[0].indexed;
+  assert.equal(indexed("| `apps/api/` | API |"), true);
+  assert.equal(indexed("| `apps/api` | API |"), true);
+  assert.equal(indexed("| [apps/api/AGENTS.md](apps/api/AGENTS.md) | API |"), true);
+  assert.equal(indexed("| `apps/api/src/wallet/` | Carteira |"), false);
+  assert.equal(indexed("Veja `apps/api/` na prosa."), false);
 });

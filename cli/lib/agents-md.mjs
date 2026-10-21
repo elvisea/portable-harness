@@ -46,6 +46,7 @@ export function rootSize(text) {
   return { lines, bytes, over: lines > ROOT_LIMIT.lines || bytes > ROOT_LIMIT.bytes };
 }
 
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const importsAgents = (text) => /^@(\.\/)?AGENTS\.md\s*$/m.test(text);
 
 /**
@@ -66,7 +67,8 @@ export function nestedAgents(root, files, rootAgents = "") {
         // Importar o AGENTS.md de outra pasta também conta: a pasta pode só apontar para as regras de outra.
         claude: linked || /^@(\S*\/)?AGENTS\.md\s*$/m.test(text ?? ""),
         claudeMissing: !linked && text === null,
-        indexed: rows.some((l) => l.includes(`\`${dir}/\``) || l.includes(`\`${dir}\``)),
+        // `apps/api/`, `apps/api` ou um link [apps/api/AGENTS.md](…); `apps/api/src/x/` não indexa `apps/api/`.
+        indexed: rows.some((l) => new RegExp(`(^|[\\s\`\\[(|])${escape(dir)}(/AGENTS\\.md|/?[\\s\`\\])|])`).test(l)),
       };
     });
 }
