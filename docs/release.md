@@ -75,6 +75,7 @@ Com `release` na config, o bloco do `AGENTS.md` ganha a linha **Release** no pr�
 | semantic-release e plugins via `npx -p …@major` | não arrastam o `npm` e deps vulneráveis para a árvore do CI; majors em `cli/lib/actions.mjs` |
 | actions pinadas por SHA | tabela única em `cli/lib/actions.mjs`, usada também pelo `harness ci` |
 | runner de `vars.CI_RUNNER`, senão `ubuntu-latest` | o mesmo do `harness ci`; o self-hosted precisa de Docker (build da imagem) e do `gh` (job `sync`, que sem ele só avisa) |
+| cache do build `type=gha` | best-effort: no self-hosted funciona pelo runtime do Actions, mas pode ser lento; sem cache, o build só demora mais |
 | `provenance: false` | imagem de um manifesto só, sem entradas `unknown/unknown` no GHCR |
 | crash do semantic-release = job vermelho | o `| tee` sozinho engolia o erro e o job ficava verde como "sem release" |
 
