@@ -50,3 +50,42 @@ Antes de apagar, compare. Regra específica do projeto que estiver num desses ar
 
 - `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings quando o harness muda.
 - Os plugins atualizam pelo marketplace (`/plugin` → Marketplaces → update, ou auto-update).
+
+## 4. AGENTS.md grande
+
+O `AGENTS.md` da raiz entra inteiro no contexto de toda sessão, e o `@import` não economiza nada, porque o arquivo importado também entra no início. A doc do Claude Code recomenda menos de 200 linhas por arquivo de memória. O `harness doctor` avisa acima de ~200 linhas ou ~15 KB.
+
+A saída é mover o que vale para uma pasta só para um `AGENTS.md` dentro dela:
+
+- **Claude Code:** o `CLAUDE.md` de uma subpasta é carregado quando o agente lê ou edita um arquivo daquela pasta. Como a raiz já tem `CLAUDE.md`, um `AGENTS.md` aninhado só é lido por um `CLAUDE.md` irmão com `@AGENTS.md`. O `doctor` dá erro para `AGENTS.md` aninhado sem esse par.
+- **Codex e Cursor:** chegam ao arquivo da pasta pela tabela "Instruções por pasta" da raiz. O `doctor` avisa quando falta uma pasta na tabela.
+
+Na raiz ficam produto, stack, comandos, arquitetura geral, gotchas transversais e o índice.
+
+### Passo a passo
+
+1. Guarde o original: `cp AGENTS.md ../AGENTS.original.md`.
+2. Escolha as pastas: um app (`apps/api/`), um módulo com regras próprias (`apps/api/src/wallet/`), `deploy/`. Gotcha de ferramenta, gerenciador, CI ou ambiente fica na raiz.
+3. Escreva o plano. Cada item de lista da raiz (com as linhas indentadas abaixo dele) que contém um dos textos de `match` vai para a pasta, na seção de mesmo título:
+
+   ```json
+   {
+     "folders": [
+       { "path": "apps/api", "title": "API (`apps/api`)", "summary": "Estrutura por caso de uso, dados e gotchas da API", "match": ["**Dados:**", "**Health"] },
+       { "path": "apps/api/src/wallet", "title": "Carteira (F10)", "summary": "Gateway de pagamento e estornos", "match": ["(F10)"] }
+     ]
+   }
+   ```
+
+4. `harness agents-split plano.json` mostra os arquivos; com `--yes`, grava:
+   - os itens saem da raiz sem reescrita e entram no `AGENTS.md` da pasta, criado a partir de `templates/AGENTS.module.md` ou acrescentado ao que já existe;
+   - cria o `CLAUDE.md` irmão com `@AGENTS.md`;
+   - põe a linha da pasta em "Instruções por pasta" na raiz.
+
+   Antes de gravar, o comando confere que cada linha de conteúdo aparece uma vez só. Nada é gravado se uma linha sumir, duplicar ou casar com duas pastas, ou se um texto de `match` não achar nenhum item.
+5. Ajustes à mão:
+   - Uma tela do front que chama um módulo da API não carrega o arquivo da API. Crie um `CLAUDE.md` na feature do front que importe o `AGENTS.md` do módulo, por exemplo `@../../../api/src/wallet/AGENTS.md`.
+   - Uma regra que vale em várias pastas fica na raiz ou vai para `.claude/rules/` com `paths:`. Não duplique.
+   - Uma pendência ("falta fazer X") vira issue, e a raiz guarda uma linha com o número dela.
+6. `harness agents-split --verify ../AGENTS.original.md` confere o resultado final contra o original, somando a raiz e todos os `AGENTS.md` aninhados, e lista as linhas que sumiram ou duplicaram. As que sumiram de propósito (pendência que virou issue) precisam ser as únicas da lista.
+7. Rode `harness doctor`, que deve mostrar a raiz enxuta e os pares completos. Depois rode `gates` e abra o PR `docs(agents): dividir o AGENTS.md por pasta`.
