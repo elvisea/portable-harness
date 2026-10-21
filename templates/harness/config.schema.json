@@ -54,11 +54,11 @@
     "ci": {
       "type": "object",
       "additionalProperties": false,
-      "description": "CI em estágios gerado por `harness ci`: security → quality (no runner de vars.CI_RUNNER) → test (só com `services`, fixo no ubuntu-latest). Sem a chave, o CI é um job `Gates` só. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
+      "description": "CI em estágios gerado por `harness ci`: security → quality (no runner de vars.CI_RUNNER) → test (só com `services`); todos no runner de vars.CI_RUNNER, senão ubuntu-latest. Sem a chave, o CI é um job `Gates` só. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
       "properties": {
         "services": {
           "type": "object",
-          "description": "Serviços do job `test` (exigem Docker, por isso o job fica no hospedado). O gate `test` sai do `quality` e roda aqui.",
+          "description": "Serviços do job `test` (exigem Docker no runner). O gate `test` sai do `quality` e roda aqui.",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,

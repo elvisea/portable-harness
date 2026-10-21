@@ -67,8 +67,7 @@ repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
   auditar tudo, crie um script `audit:check` ou `security:check`. O bun não tem filtro e audita tudo.
 - **Com a chave `ci`** (até `{}`): três estágios, `security` (install e audit, ou o gate `security`
   do projeto, mais o Trivy opcional) → `quality` (os gates) → `test`. O `test` só existe com
-  `ci.services` e fica fixo no `ubuntu-latest`, porque `services:` exige Docker; o gate `test` sai
-  do `quality` e roda nele.
+  `ci.services` (o runner precisa de Docker); o gate `test` sai do `quality` e roda nele.
 
 ```json
 "ci": {
@@ -92,15 +91,19 @@ repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 `env` vale só no job `test`; `qualityEnv`, só no `quality` (precisa da chave `ci`: o job único `Gates` não lê nenhuma das duas), onde rodam os gates e o build (ex.: a
 `API_URL` que o `next build` valida). O passo `Build` do `release.yml` (`harness release`) usa a mesma
 `qualityEnv`, porque é o mesmo build. Segredo vai como expressão: `"${{ secrets.X }}"`.
-`preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job hospedado (ex.:
+`preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job `test` (ex.:
 `pm run db:migrate` antes dos testes no Drizzle). Os comandos aceitam `pm run <script>` e
 `pm exec <bin>`, traduzidos para o gerenciador do projeto (o `pm` não existe no runner). Os serviços
 ficam em `localhost`, nas portas publicadas.
 
-**Runner.** `security`, `quality` e o job `Gates` rodam em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`:
-sem configurar nada, usam o runner hospedado do GitHub. Para usar um runner self-hosted (repo privado,
-sem gastar minutos), crie a variável de repo com o label dele, `gh variable set CI_RUNNER --body <label>`,
-e apague-a para voltar ao hospedado, sem commit. Nesse modo o cache do `setup-node` fica desligado.
+**Runner.** Todos os jobs gerados (`Gates`, `security`, `quality`, `test` e os do `release.yml`) rodam
+em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`: sem configurar nada, usam o runner hospedado do GitHub.
+Para usar um runner self-hosted (repo privado, sem gastar minutos), crie a variável de repo com o label
+dele, `gh variable set CI_RUNNER --body <label>`, e apague-a para voltar ao hospedado, sem commit. Nesse
+modo o cache do `setup-node` fica desligado. O runner self-hosted precisa de **Docker** (`services:` do
+`test`, build da imagem no release) e, para o job `sync` do release, do `gh` (sem ele, o job só avisa e
+o PR de sincronização fica para o `/flow:merge`). Runner sem Docker não serve para repo com `ci.services`
+ou release com imagem.
 No runner self-hosted, o `pnpm/action-setup` pela tag (`@v6`) quebra por falta de `libatomic.so.1`;
 o gerado usa o SHA, que funciona.
 

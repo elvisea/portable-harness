@@ -8,19 +8,15 @@ const PATHS_IGNORE = "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.
 /** Escalar YAML entre aspas simples: env e portas nunca viram número, bool ou sexagesimal. */
 export const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-/**
- * Passos de setup do gerenciador. No self-hosted (CI_RUNNER) o cache do setup-node fica desligado;
- * no job hospedado (`hosted`) fica sempre ligado.
- */
-function setupSteps(o, { hosted = false } = {}) {
+/** Passos de setup do gerenciador. No self-hosted (CI_RUNNER) o cache do setup-node fica desligado. */
+function setupSteps(o) {
   const node = o.nodeVersionFile ? `          node-version-file: ${o.nodeVersionFile}` : `          node-version: ${o.node ?? 22}`;
   const setupNode = (pm) => [
     `      - uses: ${uses("actions/setup-node")}`,
     "        with:",
     node,
-    ...(hosted
-      ? [`          cache: ${pm}`]
-      : [`          cache: \${{ vars.CI_RUNNER == '' && '${pm}' || '' }}`, "          package-manager-cache: ${{ vars.CI_RUNNER == '' }}"]),
+    `          cache: \${{ vars.CI_RUNNER == '' && '${pm}' || '' }}`,
+    "          package-manager-cache: ${{ vars.CI_RUNNER == '' }}",
   ];
   switch (o.pm.name) {
     case "npm":
@@ -132,8 +128,8 @@ export function renderCi(o) {
     "  cancel-in-progress: true",
     "",
     "# Runner: com a variável de repo CI_RUNNER (ex.: o label de um runner self-hosted),",
-    "# o job roda nele; sem ela, no ubuntu-latest. Job que precisa de Docker (`services:`,",
-    "# `docker run`) fica no hospedado. No self-hosted o cache do setup-node fica desligado.",
+    "# todos os jobs rodam nele; sem ela, no ubuntu-latest. O self-hosted precisa de Docker",
+    "# para o job com `services:`. No self-hosted o cache do setup-node fica desligado.",
     "jobs:",
     ...(o.ci ? stages(o) : gatesJob(o)),
     "",
@@ -141,7 +137,8 @@ export function renderCi(o) {
   return lines.join("\n");
 }
 
-const RUNNER = "${{ vars.CI_RUNNER || 'ubuntu-latest' }}";
+/** Runner de todo job gerado (CI e release): o self-hosted de CI_RUNNER, se houver; senão o hospedado. */
+export const RUNNER = "${{ vars.CI_RUNNER || 'ubuntu-latest' }}";
 
 function gatesJob(o) {
   return job("gates", {
@@ -201,13 +198,13 @@ function stages(o) {
       ...job("test", {
         title: "Test",
         needs: "quality",
-        comment: ["Fixo no hospedado: `services:` exige Docker, que o runner self-hosted não tem.", "O job roda na VM (não em container): os serviços ficam em localhost, nas portas publicadas."],
-        runsOn: "ubuntu-latest",
+        comment: ["`services:` exige Docker no runner. O job roda fora de container: os serviços ficam em localhost, nas portas publicadas."],
+        runsOn: RUNNER,
         timeout: 20,
         workdir: o.workdir,
         services,
         env: ci.env,
-        steps: [...checkout(), ...setupSteps(o, { hosted: true }), ...install(o), ...testCmds.map((c) => cmdStep(o.pm, c))],
+        steps: [...checkout(), ...setupSteps(o), ...install(o), ...testCmds.map((c) => cmdStep(o.pm, c))],
       }),
     );
   }
