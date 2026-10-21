@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { rootSize } from "../cli/lib/agents-md.mjs";
+import { agentsFiles, rootSize } from "../cli/lib/agents-md.mjs";
 import { addIndexRows, addToModule, compareLines, contentLines, indexSection, listItems, splitAgents } from "../cli/lib/agents-split.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -225,4 +225,42 @@ test("agents-split ponta a ponta: plano sem --yes não grava; --yes grava; --ver
   writeFileSync(plan, JSON.stringify({ folders: [{ path: "nao/existe", title: "X", summary: "X", match: ["x"] }] }));
   assert.match(harness(d, "agents-split", "plano.json").stderr, /pasta inexistente: nao\/existe/);
   rmSync(d, { recursive: true, force: true });
+});
+
+test("agents-split: casos de borda do review", () => {
+  // item com 2º parágrafo e código indentado com linha em branco: vai inteiro; a cerca não esconde os seguintes
+  const md = "## A\n\n- **um**\n\n  segundo parágrafo\n\n  ```sh\n  # comentário\n\n  x\n  ```\n- **dois**\n\n```\n# título falso\n```\n";
+  const items = listItems(md);
+  assert.deepEqual(items.map((i) => [i.start, i.end]), [[2, 11], [11, 12]]);
+  assert.ok(contentLines(md).includes("# título falso"));
+  // caminho com acento e AGENTS.md apagado da working tree; fora de um repo git, lista vazia
+  const d = repo();
+  put(d, "módulos/AGENTS.md", "# M\n");
+  put(d, "velho/AGENTS.md", "# V\n");
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  rmSync(join(d, "velho/AGENTS.md"));
+  assert.deepEqual(agentsFiles(d).sort(), ["AGENTS.md", "módulos/AGENTS.md"]);
+  assert.deepEqual(agentsFiles(mkdtempSync(join(tmpdir(), "sem-git-"))), []);
+});
+
+test("agents-split ponta a ponta: CLAUDE.md symlink intacto; CRLF, pasta fora do repo e duplicada falham", () => {
+  const d = repo(ROOT_MD);
+  mkdirSync(join(d, "apps/api/src/wallet"), { recursive: true });
+  put(d, "apps/api/AGENTS.md", "# API\n");
+  symlinkSync("AGENTS.md", join(d, "apps/api/CLAUDE.md"));
+  writeFileSync(join(d, "plano.json"), JSON.stringify({ folders: FOLDERS }));
+  const r = harness(d, "agents-split", "plano.json", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /apps\/api\/CLAUDE\.md/);
+  assert.match(readFileSync(join(d, "apps/api/AGENTS.md"), "utf8"), /dinheiro em centavos/);
+  assert.match(harness(d, "agents-split", "--verify").stderr, /uso: harness agents-split --verify/);
+  for (const [folders, err] of [
+    [[{ ...FOLDERS[0], path: "../fora" }], /pasta fora do repositório/],
+    [[FOLDERS[0], { ...FOLDERS[0], path: "./apps/api/" }], /pasta duplicada no plano/],
+  ]) {
+    writeFileSync(join(d, "plano.json"), JSON.stringify({ folders }));
+    assert.match(harness(d, "agents-split", "plano.json").stderr, err);
+  }
+  writeFileSync(join(d, "AGENTS.md"), ROOT_MD.replaceAll("\n", "\r\n"));
+  assert.match(harness(d, "agents-split", "plano.json").stderr, /CRLF/);
 });

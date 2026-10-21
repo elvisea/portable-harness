@@ -1,6 +1,6 @@
 // AGENTS.md e CLAUDE.md do projeto: o bloco gerenciado entre marcadores e o vínculo CLAUDE.md → AGENTS.md.
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export const BEGIN = "<!-- BEGIN:agent-harness";
@@ -53,6 +53,7 @@ const importsAgents = (text) => /^@(\.\/)?AGENTS\.md\s*$/m.test(text);
  * `CLAUDE.md` irmão com `@AGENTS.md`; o Codex e o Cursor chegam a ele pela tabela "Instruções por pasta" da raiz.
  */
 export function nestedAgents(root, files, rootAgents = "") {
+  const rows = rootAgents.split("\n").filter((l) => l.startsWith("|"));
   return files
     .filter((f) => f.endsWith("/AGENTS.md"))
     .map((f) => {
@@ -63,9 +64,9 @@ export function nestedAgents(root, files, rootAgents = "") {
       return {
         dir,
         // Importar o AGENTS.md de outra pasta também conta: a pasta pode só apontar para as regras de outra.
-        claude: linked || /^@\S*AGENTS\.md\s*$/m.test(text ?? ""),
+        claude: linked || /^@(\S*\/)?AGENTS\.md\s*$/m.test(text ?? ""),
         claudeMissing: !linked && text === null,
-        indexed: rootAgents.includes(`\`${dir}/\``) || rootAgents.includes(`\`${dir}\``),
+        indexed: rows.some((l) => l.includes(`\`${dir}/\``) || l.includes(`\`${dir}\``)),
       };
     });
 }
@@ -80,8 +81,13 @@ function readText(p) {
 
 /** AGENTS.md do repo (versionados e novos, fora do .gitignore), com caminho relativo à raiz. */
 export function agentsFiles(root) {
-  const out = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "--", "AGENTS.md", "*/AGENTS.md"], { cwd: root, encoding: "utf8" });
-  return out.split("\n").filter(Boolean);
+  // -z: sem ele o git põe entre aspas e escapa caminho com acento. Fora de um repo git, nenhum.
+  try {
+    const out = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", "AGENTS.md", "*/AGENTS.md"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return [...new Set(out.split("\0").filter((f) => f && existsSync(join(root, f))))];
+  } catch {
+    return [];
+  }
 }
 
 /** Checagens do `harness doctor` sobre o AGENTS.md da raiz, o CLAUDE.md e os AGENTS.md por pasta. */
@@ -93,7 +99,7 @@ export function agentsChecks(root) {
   ok("CLAUDE.md importa @AGENTS.md", claudeIsAgents(root) || importsAgents(readText(join(root, "CLAUDE.md")) ?? ""));
   if (agents) {
     const size = rootSize(agents);
-    const detail = `${size.lines} linhas, ${(size.bytes / 1024).toFixed(1)} KB (limite: ~${ROOT_LIMIT.lines} linhas e ~${ROOT_LIMIT.bytes / 1024} KB)`;
+    const detail = `${size.lines} linhas, ${(size.bytes / 1024).toFixed(1)} KB (limite: até ~${ROOT_LIMIT.lines} linhas e ~${ROOT_LIMIT.bytes / 1024} KB)`;
     if (size.over) ok("aviso: AGENTS.md da raiz grande", false, `${detail}; ele entra inteiro em toda sessão. Mova o que é de uma pasta para o AGENTS.md dela (docs/adoption.md → AGENTS.md grande)`);
     else ok("AGENTS.md da raiz enxuto", true, detail);
   }

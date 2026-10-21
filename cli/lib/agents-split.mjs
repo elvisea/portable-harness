@@ -1,8 +1,8 @@
 // Divide o AGENTS.md da raiz em AGENTS.md por pasta: move itens de lista sem reescrever e confere que nenhuma
 // linha se perdeu ou duplicou. `agentsSplit` é o `harness agents-split`; as demais funções são puras.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { BEGIN, END, agentsFiles } from "./agents-md.mjs";
+import { isAbsolute, join, normalize, resolve } from "node:path";
+import { BEGIN, END, agentsFiles, isSymlink } from "./agents-md.mjs";
 
 export const INDEX_HEADING = "## Instruções por pasta";
 const PLACEHOLDER = "- …";
@@ -22,12 +22,16 @@ export function listItems(text) {
       if (l.includes(END)) block = false;
       continue;
     }
-    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    if (/^(```|~~~)/.test(l)) fence = !fence;
     if (fence) continue;
     if (/^#{2,6} /.test(l)) section = l;
-    else if (/^[-*] /.test(l) && l !== PLACEHOLDER && section !== INDEX_HEADING) {
+    else if (/^[-*+] /.test(l) && l !== PLACEHOLDER && section !== INDEX_HEADING) {
+      // Continuação: linhas indentadas, inclusive depois de linha em branco (2º parágrafo, código do item).
       let j = i + 1;
-      while (j < lines.length && /^\s+\S/.test(lines[j])) j++;
+      for (let k = j; k < lines.length; k++) {
+        if (/^\s+\S/.test(lines[k])) j = k + 1;
+        else if (lines[k].trim() !== "") break;
+      }
       out.push({ start: i, end: j, section, text: lines.slice(i, j).join("\n") });
       i = j - 1;
     }
@@ -69,9 +73,12 @@ export function removeItems(text, items) {
 
 /** Fim da seção que começa na linha `h`: o próximo título ou o bloco gerenciado. */
 const sectionEnd = (lines, h) => {
-  let e = h + 1;
-  while (e < lines.length && !HEADING.test(lines[e]) && !lines[e].startsWith(BEGIN)) e++;
-  return e;
+  let fence = false;
+  for (let e = h + 1; e < lines.length; e++) {
+    if (/^\s*(```|~~~)/.test(lines[e])) fence = !fence;
+    else if (!fence && (HEADING.test(lines[e]) || lines[e].startsWith(BEGIN))) return e;
+  }
+  return lines.length;
 };
 
 /** Acrescenta os itens ao AGENTS.md da pasta (novo, pelo template, ou existente), na seção de mesmo título. */
@@ -158,6 +165,7 @@ export function addIndexRows(text, rows, section) {
 export function contentLines(text) {
   const out = [];
   let block = false;
+  let fence = false;
   for (const raw of text.split("\n")) {
     const l = raw.trimEnd();
     if (l.startsWith(BEGIN)) block = true;
@@ -165,7 +173,8 @@ export function contentLines(text) {
       if (l.includes(END)) block = false;
       continue;
     }
-    if (!l.trim() || HEADING.test(l) || /^\s*(\||>|@|<!--)/.test(l) || l === PLACEHOLDER) continue;
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    if (!l.trim() || (!fence && HEADING.test(l)) || /^\s*(\||>|@|<!--)/.test(l) || l === PLACEHOLDER) continue;
     out.push(l);
   }
   return out;
@@ -192,7 +201,7 @@ export function compareLines(before, after) {
  * Divisão completa. `folders`: [{ path, title, summary, match: [texto, …] }]; `read(rel)` devolve o arquivo ou null.
  * Devolve os arquivos a gravar, o total de itens movidos e a conferência (que precisa sair vazia).
  */
-export function splitAgents({ rootText, folders, read, moduleTemplate, rootTemplate }) {
+export function splitAgents({ root = ".", rootText, folders, read, moduleTemplate, rootTemplate }) {
   const byPath = assignItems(rootText, folders);
   const moved = [...byPath.values()].flat();
   const section = indexSection(rootTemplate);
@@ -207,6 +216,8 @@ export function splitAgents({ rootText, folders, read, moduleTemplate, rootTempl
     files.push({ rel, content });
     before.push(...contentLines(cur ?? ""));
     after.push(...contentLines(content));
+    // CLAUDE.md symlink para o AGENTS.md já equivale ao @AGENTS.md; escrever nele sobrescreveria o AGENTS.md.
+    if (isSymlink(join(root, f.path, "CLAUDE.md"))) continue;
     const claude = read(`${f.path}/CLAUDE.md`);
     if (claude === null) files.push({ rel: `${f.path}/CLAUDE.md`, content: "@AGENTS.md\n" });
     else if (!/^@(\.\/)?AGENTS\.md\s*$/m.test(claude)) files.push({ rel: `${f.path}/CLAUDE.md`, content: `@AGENTS.md\n\n${claude}` });
@@ -231,7 +242,9 @@ export function agentsSplit(root, args, T, Plan) {
     throw new Error(msg);
   };
   const rootText = read("AGENTS.md") ?? fail("AGENTS.md ausente na raiz");
+  if (rootText.includes("\r")) fail("AGENTS.md com fim de linha CRLF: converta para LF antes de dividir");
   if (args.verify) {
+    if (typeof args.verify !== "string") fail("uso: harness agents-split --verify <AGENTS.md original>");
     const original = contentLines(readFileSync(resolve(String(args.verify)), "utf8"));
     const files = agentsFiles(root);
     const check = compareLines(original, files.flatMap((f) => contentLines(read(f) ?? "")));
@@ -243,11 +256,15 @@ export function agentsSplit(root, args, T, Plan) {
   const plan = JSON.parse(readFileSync(resolve(planFile), "utf8"));
   const folders = (Array.isArray(plan) ? plan : (plan.folders ?? [])).map((f) => ({ ...f, path: String(f.path ?? "").replace(/^\.\//, "").replace(/\/+$/, "") }));
   if (!folders.length) fail(`${planFile}: nenhuma pasta (formato: { "folders": [{ "path", "title", "summary", "match": [...] }] })`);
+  const seen = new Set();
   for (const f of folders) {
+    if (isAbsolute(f.path) || normalize(f.path).startsWith("..")) fail(`pasta fora do repositório: ${f.path}`);
+    if (seen.has(normalize(f.path))) fail(`pasta duplicada no plano: ${f.path}`);
+    seen.add(normalize(f.path));
     if (!f.path || !f.title || !f.summary || !Array.isArray(f.match) || !f.match.length) fail(`${planFile}: cada pasta precisa de path, title, summary e match (lista não vazia)`);
     if (!existsSync(join(root, f.path))) fail(`pasta inexistente: ${f.path}`);
   }
-  const r = splitAgents({ rootText, folders, read, moduleTemplate: T("AGENTS.module.md"), rootTemplate: T("AGENTS.project.md") });
+  const r = splitAgents({ root, rootText, folders, read, moduleTemplate: T("AGENTS.module.md"), rootTemplate: T("AGENTS.project.md") });
   out(listing("sumiram", r.check.missing) + listing("duplicadas", r.check.duplicated) + listing("novas", r.check.added));
   if (r.check.missing.length || r.check.duplicated.length || r.check.added.length) fail("conferência falhou: nada foi gravado");
   out(`${r.moved} item(ns) para ${folders.length} pasta(s); conferido: nenhuma linha perdida, duplicada ou reescrita\n\n`);
