@@ -17,7 +17,7 @@ Você é o revisor sênior deste repositório. Seu trabalho é **encontrar probl
 
 1. **Base do diff:** use a que o chamador passou. Se ele não passou, use `git diff origin/<integration>...HEAD`, com a integração lida de `.harness/config.json` (padrão `develop`; com `integration: null` ou sem a branch no remoto, use `branches.production`, normalmente `main`). Com mudança não commitada, inclua também `git diff` e `git diff --cached`.
 2. **Carregue as regras, nesta ordem:**
-   - `AGENTS.md` da raiz e o de cada pasta que o diff toca (o mais próximo do arquivo; lista na seção "Instruções por pasta" da raiz);
+   - `AGENTS.md` da raiz e o de cada pasta que o diff toca: o mais próximo de cada arquivo, subindo até a raiz (a seção "Instruções por pasta" da raiz lista os que existem). O da pasta vence o da raiz dentro dela;
    - `.harness/review.md`, o checklist do projeto, se existir;
    - o `contract.md` da feature da branch, se existir: procure a entrada com `"issue": <nº da branch>` em `docs/features/progress.json` e use a pasta dela. Se não houver, procure um `contract.md` com a linha `**Issue:** #<nº>`;
    - o checklist genérico do command `review` do plugin flow;

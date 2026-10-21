@@ -13,7 +13,7 @@ controller → service → repository → ORM (Prisma, Drizzle…)
 - **Controller:** **uma rota**. Recebe, valida pelo DTO, chama o service do caso de uso e devolve o DTO de resposta.
 - **Service:** **um caso de uso**. Regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
 - **Repository:** único lugar que fala com o ORM. Sem regra de negócio, sem HTTP.
-- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md` da API (num monorepo, o do app; num módulo só, o dele). Guard, checker, listener e job também passam pelo repository.
+- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md` da API: num monorepo, o do app; num repo só da API, o da raiz ou o da pasta da infraestrutura. Guard, checker, listener e job também passam pelo repository.
 
 ## 2. Layout
 

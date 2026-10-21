@@ -33,7 +33,7 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
 ## Workflow
 
 1. **Entradas.** Confirme com o usuário: tipo, nome (e variações: singular, plural, PascalCase, kebab-case), rota ou tag de API, fonte de dados (model Prisma, arquivo de conteúdo). Pré-condições do projeto (model já existe e `prisma generate` rodou, pasta destino não existe) vêm do `AGENTS.md` ou do README da referência.
-2. **Gerador do projeto primeiro.** Se houver `stack.scaffold.<tipo>`, ou um script óbvio (`scripts/scaffold*.{mjs,js,ts}`, `plop`, `hygen`, schematics do Nest próprios do projeto), use-o e pule para o passo 5, que vale também para o que o gerador criou. Leia o script antes para saber o que ele já faz.
+2. **Gerador do projeto primeiro.** Se houver `stack.scaffold.<tipo>`, ou um script óbvio (`scripts/scaffold*.{mjs,js,ts}`, `plop`, `hygen`, schematics do Nest próprios do projeto), use-o e pule para o passo 5: o par de instruções da pasta é feito mesmo quando o gerador criou o resto. Leia o script antes para saber o que ele já faz.
 3. **Leia a referência inteira:** árvore (`find <ref> -type f | sort`), cada arquivo e os READMEs das subpastas. Anote:
    - convenções de nome de arquivo e de classe;
    - o que é estrutural (decorators, DI, imports de base, exports) e o que é conteúdo do domínio (campos, regras, textos);
@@ -46,10 +46,10 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
    - teste para cada arquivo que a referência testa, com o mínimo que compila e falha de forma útil, ou o mesmo esqueleto da referência;
    - registre nos mesmos pontos em que a referência é registrada, mantendo a ordem usada no arquivo (ex.: alfabética);
    - não adicione dependência nova.
-5. **Instruções da pasta.** Todo módulo ou feature nova nasce com o par de arquivos, mesmo que a referência não tenha:
+5. **Instruções da pasta.** Todo módulo ou feature nova nasce com o par de arquivos, mesmo que a referência não tenha (no `monorepo:scaffold`, vale o passo 5 dele):
    - `<pasta>/AGENTS.md` copiado de [templates/instructions/AGENTS.module.md](../../templates/instructions/AGENTS.module.md). Troque `{{title}}` pelo nome do módulo e o `- …` de "Arquitetura" por uma linha com o que ele faz e a referência de onde veio. "Gotchas conhecidos" fica com `- …` até aparecer o primeiro;
    - `<pasta>/CLAUDE.md` com a linha `@AGENTS.md` ([template](../../templates/instructions/CLAUDE.module.md)). Sem ele, o Claude Code não lê o `AGENTS.md` da pasta, porque a raiz já tem `CLAUDE.md`;
-   - uma linha na tabela "Instruções por pasta" do `AGENTS.md` da raiz: ``| `<pasta>/` | <o que tem lá> |``. Se a raiz ainda não tiver a seção, crie-a antes de "Gotchas conhecidos", com uma frase dizendo que cada pasta da tabela tem o seu `AGENTS.md` e a tabela `| Pasta | Conteúdo |`.
+   - uma linha na tabela "Instruções por pasta" do `AGENTS.md` da raiz: ``| `<pasta>/` | <o que tem lá> |``. Se a raiz ainda não tiver a seção, crie-a antes de "Gotchas conhecidos" (ou antes do bloco do harness, sem esse título), com uma frase dizendo que cada pasta da tabela tem o seu `AGENTS.md` e a tabela `| Pasta | Conteúdo |`.
 6. **Valide** com `gates` (plugin `flow`). O esqueleto tem que compilar e passar no lint, incluindo regras de fronteira entre camadas. Teste pendente: marque como `todo`/`skip` só se a referência fizer o mesmo; senão, o teste tem que passar.
 7. **Resuma:** arquivos criados (com o `AGENTS.md` e o `CLAUDE.md` da pasta), pontos de registro alterados, a linha no índice da raiz e os TODOs deixados. Commit pelo fluxo do projeto (`/flow:commit`), por exemplo `chore(scaffold): módulo <nome>`.
 

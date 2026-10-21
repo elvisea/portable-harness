@@ -9,7 +9,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
 
 ## Fontes do checklist, em ordem de prioridade
 
-1. `AGENTS.md` do projeto e o `AGENTS.md` de cada pasta que o diff toca (o mais próximo do arquivo; lista na seção "Instruções por pasta" da raiz). Em conflito, eles vencem.
+1. `AGENTS.md` do projeto e o `AGENTS.md` de cada pasta que o diff toca: o mais próximo de cada arquivo, subindo até a raiz (a seção "Instruções por pasta" da raiz lista os que existem). Em conflito, eles vencem, e o da pasta vence o da raiz dentro dela.
 2. `.harness/review.md`, o checklist específico do projeto (stack, gotchas, áreas sensíveis).
 3. O `contract.md` da feature da issue, se existir (plugin `sdd`; localizado pelo campo `issue` em `docs/features/progress.json`). Cada item do contrato tocado pelo diff precisa ter implementação e teste.
 4. O checklist genérico abaixo.
