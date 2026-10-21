@@ -997,3 +997,72 @@ test("stack: template de ESLint do Next — um bloco por arquivo já soma camada
   assert.ok(idx("features/orders/*/view/**") > idx("features/orders/**"));
   assert.ok(nextLayers({ root: "src/" }).some((b) => b.files.includes("src/features/*/*/view/**")), "sem features/: regras genéricas com root");
 });
+
+test("forge ci: cota do Actions e startup_failure viram falha de infraestrutura (exit 4)", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-infra-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  const job = (name, id, conclusion) => ({ __typename: "CheckRun", name, workflowName: "CI", status: "COMPLETED", conclusion, detailsUrl: `https://github.com/acme/app/actions/runs/9/job/${id}` });
+  const billing = [{ message: "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section of your settings" }];
+  const write = (name, o) => writeFileSync(join(bin, name), JSON.stringify(o));
+  // gh falso: responde pelo tipo de chamada (checks do PR, sha do PR, anotações do job, runs do commit).
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${bin}/calls.log"
+case "$*" in
+  *statusCheckRollup*) exec cat "${bin}/checks.json";;
+  *headRefOid*) echo '{"headRefOid":"abc123"}'; exit 0;;
+  *annotations*) id=$(echo "$*" | sed -E 's#.*check-runs/([0-9]+)/.*#\\1#'); exec cat "${bin}/notes-$id.json";;
+  "run list"*) exec cat "${bin}/runs.json";;
+esac
+exit 1
+`, { mode: 0o755 });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "" } });
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("quality", 2, "SKIPPED")] });
+  write("notes-1.json", billing);
+  write("runs.json", []);
+  // Só falha por cota: exit 4, com a causa na saída.
+  let r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.match(r.stdout, /CI: failure \(infraestrutura, não a branch\)/);
+  assert.match(r.stdout, /failure CI \/ security .*\[cota ou limite de gasto do Actions/);
+  // Job irmão cancelado não impede o exit 4; ci status em texto mostra a causa.
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("quality", 2, "CANCELLED")] });
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.match(forge("ci", "status", "5").stdout, /failure +CI \/ security +\(run 9\) +\[cota ou limite de gasto/);
+  // Só cancelado, sem falha: exit 1, como antes.
+  write("checks.json", { statusCheckRollup: [job("quality", 2, "CANCELLED")] });
+  assert.equal(forge("ci", "wait", "5", "--interval", "0").status, 1);
+  // Falha comum junto da cota: exit 1 (há o que corrigir na branch).
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("lint", 3, "FAILURE")] });
+  write("notes-3.json", [{ message: "Process completed with exit code 1." }]);
+  const lint = (id) => ({ ...job("lint", id, "FAILURE"), detailsUrl: `https://github.com/acme/app/actions/runs/10/job/${id}` });
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), lint(3)] });
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  // Cota: uma consulta de anotação por run, não por job.
+  write("checks.json", { statusCheckRollup: [job("security", 1, "FAILURE"), job("test", 5, "FAILURE")] });
+  writeFileSync(join(bin, "calls.log"), "");
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8").match(/annotations/g).length, 1);
+  // Workflow que nem começou (startup_failure, sem job): sem checks no PR, aparece pelo run do commit.
+  write("checks.json", { statusCheckRollup: [] });
+  write("runs.json", [{ databaseId: 77, workflowName: "Deploy", conclusion: "startup_failure", url: "https://github.com/acme/app/actions/runs/77" }, { databaseId: 78, workflowName: "CI", conclusion: "success", url: "u" }]);
+  r = forge("ci", "wait", "5", "--interval", "0", "--appear", "0");
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.match(r.stdout, /failure Deploy run=77 .*\[workflow não iniciou \(startup_failure\)/);
+  const st = JSON.parse(forge("ci", "status", "5", "--json").stdout);
+  assert.deepEqual(st.checks.map((c) => [c.name, c.status, c.cause]), [["Deploy", "failure", "startup_failure"]]);
+  // Consulta do diagnóstico falhando: só aviso, o estado fica o mesmo.
+  write("checks.json", { statusCheckRollup: [job("lint", 4, "FAILURE")] });
+  r = forge("ci", "wait", "5", "--interval", "0");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /aviso: diagnóstico da CI/);
+  // CI verde: nenhuma consulta de diagnóstico.
+  write("checks.json", { statusCheckRollup: [job("lint", 4, "SUCCESS")] });
+  writeFileSync(join(bin, "calls.log"), "");
+  assert.equal(forge("ci", "wait", "5", "--interval", "0").status, 0);
+  assert.doesNotMatch(readFileSync(join(bin, "calls.log"), "utf8"), /annotations|run list|headRefOid/);
+});

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
-import { closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
+import { CAUSES, closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
 const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
@@ -29,7 +29,11 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge board add URL                          GitHub Projects
   forge branch-link ISSUE BRANCH BASE          gh issue develop
 
-Todas aceitam --json. Exit 0 = ok; 1 = falha; 2 = uso incorreto; em ci wait, 1 = CI falhou, 3 = sem CI.`;
+Todas aceitam --json. Exit 0 = ok; 1 = falha; 2 = uso incorreto; em ci wait, 1 = CI falhou, 3 = sem CI,
+4 = só falhas de infraestrutura (cota do Actions, workflow que não iniciou): nada a corrigir na branch.`;
+
+/** Sufixo de um check com falha de infraestrutura. */
+const causeNote = (c) => (c.cause ? `  [${CAUSES[c.cause] ?? c.cause}]` : "");
 
 async function body(a) {
   if (a.body !== undefined && a.body !== true) return String(a.body);
@@ -132,10 +136,12 @@ async function main() {
       f.prEditBody(prRef(rest[0]), (await body(a)) ?? fail("--body ou --body-file", 2));
       return print("descrição atualizada");
     case "ci status": {
-      const checks = f.ciStatus(prRef(rest[0]));
+      const n = prRef(rest[0]);
+      const checks = f.ciStatus(n);
+      if (["failure", "none"].includes(summarize(checks).state)) f.ciDiagnose(n, checks);
       const s = summarize(checks);
       if (json) return print({ ...s, checks }, true);
-      return print([`estado: ${s.state}`, ...checks.map((c) => `  ${c.status.padEnd(9)} ${c.name}${c.runId ? `  (run ${c.runId})` : ""}`)].join("\n"));
+      return print([`estado: ${s.state}`, ...checks.map((c) => `  ${c.status.padEnd(9)} ${c.name}${c.runId ? `  (run ${c.runId})` : ""}${causeNote(c)}`)].join("\n"));
     }
     case "ci wait": {
       const n = prRef(rest[0]);
@@ -150,14 +156,22 @@ async function main() {
         const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
         if (line.slice(9) !== last) process.stderr.write(line + "\n");
         last = line.slice(9);
-        const out = waitOutcome(checks, { appearExpired: Date.now() > appearBy });
+        const appearExpired = Date.now() > appearBy;
+        let out = waitOutcome(checks, { appearExpired });
+        // Fim com falha ou sem CI: procura causa de infraestrutura (cota, workflow que não iniciou).
+        if (out && out.exit !== 0) {
+          f.ciDiagnose(n, checks);
+          out = waitOutcome(checks, { appearExpired });
+        }
         if (out?.state === "none") {
           const ext = out.external.length ? `; só checks externos: ${out.external.join(", ")}` : "";
           print(json ? { state: "none", checks } : `nenhuma CI disparada (paths-ignore, [skip ci] ou workflow ausente)${ext}`, json);
           process.exit(3);
         }
         if (out) {
-          print(json ? { ...s, checks } : [`CI: ${s.state}`, ...checks.filter((c) => c.status !== "success").map((c) => `  ${c.status} ${c.name} run=${c.runId ?? "-"} ${c.url ?? ""}`)].join("\n"), json);
+          const fs = summarize(checks);
+          const head = out.infra ? `CI: ${fs.state} (infraestrutura, não a branch)` : `CI: ${fs.state}`;
+          print(json ? { ...fs, ...(out.infra ? { infra: true } : {}), checks } : [head, ...checks.filter((c) => c.status !== "success").map((c) => `  ${c.status} ${c.name} run=${c.runId ?? "-"} ${c.url ?? ""}${causeNote(c)}`)].join("\n"), json);
           process.exit(out.exit);
         }
         if (Date.now() > deadline) fail("timeout esperando a CI");
