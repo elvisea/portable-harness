@@ -10,7 +10,7 @@ argument-hint: "[domínio ou tópico: schema | nest | next | errors | evolve]"
 
 Em monorepo com API e front no mesmo repo, **o schema Zod do pacote compartilhado é a fonte única** do formato de entrada e de saída. Isso substitui, no projeto, a seção de DTO com `class-validator` do `stack:nestjs` (§3). As outras regras do `stack:nestjs` e do `stack:nextjs` (camadas, mapper, repository, view-model) continuam valendo.
 
-A decisão precisa estar registrada no projeto (ADR em `docs/adr/` e uma linha no `AGENTS.md` dizendo que esta skill prevalece sobre o §3 do `stack:nestjs`, porque as duas podem disparar ao editar um DTO). Sem ela, e com o projeto usando `class-validator`, siga o `stack:nestjs` e proponha o ADR em vez de misturar os dois.
+A decisão precisa estar registrada no projeto (ADR em `docs/adr/` e uma linha no `AGENTS.md` da raiz, porque vale para a API e o front, dizendo que esta skill prevalece sobre o §3 do `stack:nestjs`, porque as duas podem disparar ao editar um DTO). Sem ela, e com o projeto usando `class-validator`, siga o `stack:nestjs` e proponha o ADR em vez de misturar os dois.
 
 Confira as versões instaladas (`zod`, `nestjs-zod`, `@hookform/resolvers`) antes de usar uma API: o Zod 4 mudou nomes em relação ao 3 (`z.email()`, `z.iso.datetime()`, `z.flattenError()`).
 

@@ -36,14 +36,15 @@ Sem alguma das três: pergunte qual pasta serve de referência e sugira gravar. 
 2. **Contrato** (`monorepo:contracts`): leia a referência `contract` e o `SKILL.md` do `monorepo:contracts`, e crie `<domínio>.schema.ts` com os schemas de entrada, query e resposta e os tipos; exporte no `index.ts`. Compile o pacote: `pm exec turbo run build --filter=<pacote>`.
 3. **API** (`stack:scaffold`, tipo `nest-module`): abra o `SKILL.md` do `stack:scaffold` e siga-o com a referência `nest-module`, com uma diferença: **os DTOs são `createZodDto(<schema do contrato>)`**, não classes com `class-validator`. Respostas com `@ZodResponse`. Registro no módulo raiz como a referência faz.
 4. **Front** (`stack:scaffold`, tipo `next-feature`): siga o `stack:scaffold` com a referência `next-feature`. O `validations.ts` reexporta ou estende o schema do contrato; o repository valida a resposta com o schema de resposta; tipos vêm do contrato.
-5. **Dependências:** o `package.json` da API e do front declara o pacote (`workspace:*`) se ainda não declarava; `pm install` na raiz.
-6. **Validar:**
+5. **Instruções por pasta.** O módulo da API ganha o par `AGENTS.md` + `CLAUDE.md` do passo 5 do `stack:scaffold`. A feature do front ganha só um `CLAUDE.md` que importa o `AGENTS.md` do módulo da API pelo caminho relativo (ex.: `@../../../api/src/<módulo>/AGENTS.md`). Assim, quem mexe só na tela também carrega as regras do módulo. O front só ganha o par quando tiver regra própria. Uma linha no índice da raiz cobre as duas pastas: ``| `apps/api/src/<módulo>/` | <o que tem lá> (tela em `apps/web/features/<feature>/`) |``.
+6. **Dependências:** o `package.json` da API e do front declara o pacote (`workspace:*`) se ainda não declarava; `pm install` na raiz.
+7. **Validar:**
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/workspace-check.mjs"
    gates
    ```
    Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use `workspace-check` do PATH ou o caminho absoluto desta skill + `../../scripts/workspace-check.mjs`. O esqueleto compila nos dois apps, passa no lint (inclusive as fronteiras de camadas) e nos testes que a referência tem.
-7. **Resumo e commits:** arquivos por parte, pontos de registro alterados, TODOs. Commits pelo `/flow:commit`, que agrupa por escopo (contrato, API, front), ou um só se o projeto preferir feature inteira por commit (`.harness/scopes.md`).
+8. **Resumo e commits:** arquivos por parte (com os `AGENTS.md`/`CLAUDE.md` da pasta), pontos de registro alterados, a linha no índice da raiz, TODOs. Commits pelo `/flow:commit`, que agrupa por escopo (contrato, API, front), ou um só se o projeto preferir feature inteira por commit (`.harness/scopes.md`).
 
 ## Regras
 
