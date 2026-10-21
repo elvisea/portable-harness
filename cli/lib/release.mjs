@@ -3,7 +3,7 @@
 // vem de .harness/config.json → release; o resto é igual em todos.
 import { installCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 import { RELEASE_PACKAGES, uses } from "./actions.mjs";
-import { q } from "./ci.mjs";
+import { q, RUNNER } from "./ci.mjs";
 import { formatJson } from "./json.mjs";
 
 /**
@@ -75,8 +75,9 @@ export function renderRelease(o) {
         ]
       : []),
     "#",
-    "# Só o GITHUB_TOKEN do próprio workflow (sem PAT). Sempre no runner hospedado: o build da imagem",
-    "# precisa de Docker. Nunca crie tag ou release à mão: a versão nasce dos commits.",
+    "# Só o GITHUB_TOKEN do próprio workflow (sem PAT). Nunca crie tag ou release à mão: a versão nasce dos commits.",
+    "# Runner: o de CI_RUNNER (self-hosted, com Docker para o build da imagem), se a variável existir;",
+    "# senão o ubuntu-latest. O job sync usa o `gh`: sem ele no runner, só avisa.",
     "name: Release",
     "",
     "run-name: Release from ${{ github.ref_name }} by @${{ github.actor }}",
@@ -100,7 +101,7 @@ export function renderRelease(o) {
     "jobs:",
     "  release:",
     "    name: Semantic Release",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${RUNNER}`,
     "    timeout-minutes: 20",
     "    outputs:",
     "      published: ${{ steps.semantic.outputs.published }}",
@@ -144,7 +145,7 @@ export function renderRelease(o) {
     "    name: ${{ matrix.image }}",
     "    needs: release",
     "    if: needs.release.outputs.published == 'true'",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${RUNNER}`,
     "    timeout-minutes: 60",
     "    strategy:",
     "      fail-fast: true",
@@ -216,7 +217,7 @@ function syncJob(o) {
     `    name: Sincroniza ${integ}`,
     "    needs: release",
     "    if: needs.release.outputs.published == 'true'",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${RUNNER}`,
     "    timeout-minutes: 10",
     "    steps:",
     `      - uses: ${uses("actions/checkout")}`,
@@ -234,6 +235,7 @@ function syncJob(o) {
     `          git fetch origin ${prod} ${integ}`,
     `          read -r OWN BEHIND < <(git rev-list --left-right --count origin/${integ}...origin/${prod})`,
     `          if [ "$BEHIND" = 0 ]; then echo "${integ} já tem tudo da ${prod}"; exit 0; fi`,
+    `          command -v gh >/dev/null || warn "runner sem o gh: abra o PR ${prod} → ${integ} à mão (/flow:merge, passo de sincronização)"`,
     `          URL=$(gh pr list --base ${integ} --head ${prod} --state open --json url --jq '.[0].url // ""') || warn "não consegui listar os PRs; abra o ${prod} → ${integ} à mão (/flow:merge)"`,
     "          CREATED=0",
     '          if [ -z "$URL" ]; then',

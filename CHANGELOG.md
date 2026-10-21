@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-21 (Docker no runner self-hosted)
+
+### Alterado
+- `harness ci`: o job `test` (com `ci.services`) roda em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`, como `security` e `quality`, em vez de fixo no `ubuntu-latest`; o cache do `setup-node` segue a mesma regra do self-hosted (#75).
+- `harness release`: os jobs `release`, `image` e `sync` também rodam no runner de `vars.CI_RUNNER`. O `sync` avisa (job verde) quando o runner não tem o `gh`, em vez de falhar.
+- O runner self-hosted passa a precisar de Docker (`services:` e build da imagem). Docs, schema da config e comentários do YAML gerado trazem a regra nova.
+
+### Migração
+- Rode `harness ci --yes` e `harness release --yes` para regenerar. Sem a variável `CI_RUNNER`, nada muda. Com ela, o runner precisa de Docker se o repo tiver `ci.services` ou release com imagem; runner sem Docker: apague a variável ou troque de runner.
+
 ## [CLI] — 2026-10-21 (AGENTS.md por pasta)
 
 ### Adicionado

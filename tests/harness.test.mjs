@@ -170,7 +170,7 @@ test("ci: sem a chave ci, job Gates de hoje; push só na integração e workflow
   assert.match(single, /push:\n {4}branches: \[main\]/);
 });
 
-test("ci: com ci.services, security → quality no runner e test no hospedado com services", () => {
+test("ci: com ci.services, security → quality → test com services, todos no runner de CI_RUNNER", () => {
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" }, nodeVersionFile: ".nvmrc", ci: CI_SERVICES });
   const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
   assert.match(security, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
@@ -181,9 +181,9 @@ test("ci: com ci.services, security → quality no runner e test no hospedado co
   assert.doesNotMatch(quality, /name: Test/);
   assert.match(quality, /name: Build/);
   assert.match(test, /needs: quality\n/);
-  assert.match(test, /runs-on: ubuntu-latest\n/);
-  assert.doesNotMatch(test, /CI_RUNNER/);
-  assert.match(test, /cache: pnpm\n/);
+  assert.match(test, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(test, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'pnpm' \|\| '' \}\}/);
+  assert.doesNotMatch(yml, /runs-on: ubuntu-latest/);
   assert.match(test, /node-version-file: \.nvmrc/);
   assert.match(test, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
   assert.match(test, /PGTZ: 'America\/Sao_Paulo'/);
@@ -407,7 +407,9 @@ test("release: semantic-release, imagem no GHCR e deploy no homelab", () => {
   assert.match(yml, /bun-version-file: \.bun-version/);
   assert.match(yml, /npx -y -p semantic-release@\d+ .* semantic-release 2>&1/);
   assert.match(yml, /GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.doesNotMatch(yml, /GH_TOKEN|CI_RUNNER|value=latest/);
+  assert.doesNotMatch(yml, /GH_TOKEN|value=latest/);
+  for (const id of ["release", "image"]) assert.match(jobBlock(yml, id), /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.doesNotMatch(yml, /runs-on: ubuntu-latest/);
   assert.match(yml, /run: bun --bun run build/);
   assert.match(yml, /- image: elvisea\.dev\n\s+context: \.\n\s+dockerfile: \.\/Dockerfile\n\s+target: 'runner'/);
   assert.match(yml, /images: ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/\$\{\{ matrix\.image \}\}/);
@@ -627,6 +629,13 @@ test("release: job sync abre o PR produção → integração e só mescla com a
   r = run();
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /::warning::não consegui abrir o PR main → develop/);
+  // Runner sem o gh (imagem actions-runner): aviso, job verde.
+  const noGh = mkdtempSync(join(tmpdir(), "sync-nogh-"));
+  symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), join(noGh, "git"));
+  r = spawnSync("/bin/bash", ["-c", script], { cwd: w, encoding: "utf8", env: { ...process.env, PATH: noGh, VERSION: "1.0.0", AUTO_MERGE: "true" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /::warning::runner sem o gh: abra o PR main → develop à mão/);
+  assert.match(jobBlock(rel({}), "sync"), /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
 });
 
 test("json: formata como Biome/Prettier, com a largura e a indentação do projeto", () => {

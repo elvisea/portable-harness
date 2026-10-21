@@ -31,7 +31,7 @@ const HELP = `harness — agent-harness no projeto atual
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
   harness doctor             verifica ferramentas, autenticação, config e gates
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
-                             estágios security → quality → test (test no hospedado com services)
+                             estágios security → quality → test (test com services); runner: vars.CI_RUNNER
   harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
                              produção, imagem no GHCR por imagem declarada e deploy no homelab;
                              config em .harness/config.json → release (docs/release.md)
