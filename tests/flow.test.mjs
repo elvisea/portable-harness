@@ -998,6 +998,44 @@ test("stack: template de ESLint do Next — um bloco por arquivo já soma camada
   assert.ok(nextLayers({ root: "src/" }).some((b) => b.files.includes("src/features/*/*/view/**")), "sem features/: regras genéricas com root");
 });
 
+test("stack: template de ESLint do Next — níveis do design atômico só importam os de baixo", async () => {
+  const { nextLayers } = await import("../plugins/stack/templates/eslint/next-layers.mjs");
+  const d = tree({ "features/orders/list/view/a.tsx": "", "features/users/list/view/b.tsx": "" });
+  const cwd = process.cwd();
+  process.chdir(d);
+  let blocks;
+  try {
+    blocks = nextLayers();
+  } finally {
+    process.chdir(cwd);
+  }
+  const groups = (files) => blocks.find((b) => b.files.includes(files))?.rules["no-restricted-imports"][1].patterns.flatMap((p) => p.group) ?? null;
+  const idx = (files) => blocks.findIndex((b) => b.files.includes(files));
+  // Compartilhados: cada nível proíbe os de cima e mantém a base (repository, client, app, features).
+  assert.ok(groups("components/atoms/**").includes("**/components/molecules/*"));
+  assert.ok(groups("components/molecules/**").includes("../organisms/*"));
+  assert.ok(!groups("components/molecules/**").some((g) => g.includes("atoms")), "molécula importa átomo");
+  assert.ok(groups("components/organisms/**").includes("**/components/templates"));
+  assert.ok(groups("components/templates/**").includes("**/components/organisms/*"), "template recebe organismo por children");
+  assert.ok(!groups("components/templates/**").some((g) => g.includes("molecules")), "template usa molécula (cabeçalho)");
+  for (const l of ["**", "atoms/**", "templates/**"]) {
+    const g = groups(`components/${l}`);
+    assert.ok(g.includes("@/features/*") && g.includes("@/features/*/repository/*"), `components/${l}: base inteira`);
+  }
+  assert.ok(idx("components/templates/**") > idx("components/**"), "nível depois da base");
+  // Da feature: níveis com a base da feature (sem proibir a própria feature) e o bloco entre features.
+  const fm = groups("features/orders/components/molecules/**");
+  assert.ok(fm.includes("../organisms/*") && fm.includes("@/features/users/*/view/*"));
+  assert.ok(!fm.includes("@/features/*"), "componente da feature importa o domain dela");
+  assert.equal(groups("features/orders/components/templates/**"), null, "template é compartilhado, não da feature");
+  assert.ok(idx("features/orders/components/organisms/**") > idx("features/orders/components/**"));
+  assert.ok(!groups("components/atoms/**").some((g) => g.startsWith("**/templates")), "não pega @/lib/email/templates");
+  // Sem features/: genérico com os níveis; root e alias próprios.
+  assert.ok(nextLayers().some((b) => b.files.includes("features/*/components/atoms/**")));
+  const src = nextLayers({ root: "src/", alias: "~" }).find((b) => b.files.includes("src/components/atoms/**"));
+  assert.ok(src.rules["no-restricted-imports"][1].patterns.some((p) => p.group.includes("~/features/*")));
+});
+
 test("forge ci: cota do Actions e startup_failure viram falha de infraestrutura (exit 4)", () => {
   const d = mkdtempSync(join(tmpdir(), "forge-infra-"));
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });

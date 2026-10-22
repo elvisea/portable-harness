@@ -7,6 +7,10 @@
 // Opções: root ("" ou "src/"), alias ("@"), extra ({ view, components, viewModel, lib }: padrões a mais por
 // camada; ex.: textos só por props → extra.view = [{ group: ["@/content/*"], message: "..." }]).
 //
+// Design atômico (architecture.md §5): em `components/` e `features/<f>/components/`, cada nível só importa os
+// de baixo (atoms → molecules → organisms; templates recebem organismos por children/slots e não os importam).
+// Os padrões pegam o import por alias e o relativo. `templates/` só existe no compartilhado (`components/`).
+//
 // Atenção ao flat config: quando dois blocos casam o mesmo arquivo com a mesma regra, o último SUBSTITUI as
 // opções do anterior (não soma). Por isso cada bloco já leva todos os padrões que valem para aqueles arquivos
 // (camada + entre features), e os blocos mais específicos vêm por último.
@@ -24,6 +28,16 @@ export function nextLayers({ root = "", alias = "@", extra = {} } = {}) {
     },
     api: { group: [at("lib/api"), at("lib/api/*")], allowTypeImports: true, message: "View e componentes não conhecem o client HTTP: o view-model monta e o repository chama." },
     app: { group: [at("app/*")], message: "Só `app/` importa de `app/`." },
+    features: { group: [at("features/*")], message: "`components/` é compartilhado: nunca importa `features/` (a direção é app → features → components)." },
+  };
+  // Ancorado na pasta de componentes (por alias ou caminho, `**/components/<nível>`) ou no vizinho relativo
+  // (`../<nível>`): `@/lib/email/templates` e pacotes de terceiros com pasta de mesmo nome ficam livres.
+  const level = (names, message) => ({ group: names.flatMap((n) => [`**/components/${n}`, `**/components/${n}/*`, `../${n}`, `../${n}/*`]), message });
+  const above = {
+    atoms: [level(["molecules", "organisms", "templates"], "Átomo não importa molécula, organismo nem template.")],
+    molecules: [level(["organisms", "templates"], "Molécula não importa organismo nem template.")],
+    organisms: [level(["templates"], "Organismo não importa template: a view compõe o template com os organismos.")],
+    templates: [level(["organisms"], "Template não importa organismo: recebe por children ou slots, e a view compõe.")],
   };
   const layers = {
     view: [forbid.repository, forbid.api, forbid.app, ...(extra.view ?? [])],
@@ -33,6 +47,8 @@ export function nextLayers({ root = "", alias = "@", extra = {} } = {}) {
     lib: [{ group: [at("app/*"), at("features/*"), at("components/*")], message: "`lib/` é transversal: nunca importa app/, features/ nem components/." }, ...(extra.lib ?? [])],
   };
   const block = (files, patterns) => ({ files, ignores, rules: { "no-restricted-imports": ["error", { patterns }] } });
+  // Pasta de componentes: o bloco base e, depois (mais específicos), um por nível, cada um com a base inteira.
+  const atomic = (dir, base, levels) => [block([`${dir}/**`], base), ...levels.map((l) => block([`${dir}/${l}/**`], [...base, ...above[l]]))];
 
   let features = [];
   try {
@@ -60,20 +76,20 @@ export function nextLayers({ root = "", alias = "@", extra = {} } = {}) {
     return [
       ...(c.length ? [block([`${base}/**`], c)] : []),
       block([`${base}/*/view-model/**`, `${base}/view-model/**`], [...layers.viewModel, ...c]),
-      block([`${base}/components/**`], [...layers.components, ...c]),
+      ...atomic(`${base}/components`, [...layers.components, ...c], ["atoms", "molecules", "organisms"]),
       block([`${base}/*/view/**`, `${base}/view/**`], [...layers.view, ...c]),
     ];
   };
 
   const generic = [
     block([`${root}features/*/*/view-model/**`, `${root}features/*/view-model/**`], layers.viewModel),
-    block([`${root}features/*/components/**`], layers.components),
+    ...atomic(`${root}features/*/components`, layers.components, ["atoms", "molecules", "organisms"]),
     block([`${root}features/*/*/view/**`, `${root}features/*/view/**`], layers.view),
   ];
 
   return [
     block([`${root}lib/**`], layers.lib),
-    block([`${root}components/**`], layers.components),
+    ...atomic(`${root}components`, [...layers.components, forbid.features], ["atoms", "molecules", "organisms", "templates"]),
     ...(features.length ? features.flatMap(perFeature) : generic),
   ];
 }
