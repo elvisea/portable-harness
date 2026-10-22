@@ -25,14 +25,17 @@ features/<feature>/
   routes.ts                         # opcional: caminhos e links da feature
   repository/                       # acesso a dados; `import "server-only"` quando usa segredo, cookie ou rede
   domain/                           # opcional: tipos e funções puras que outras features reaproveitam
-  components/                       # componentes da feature (organização interna livre; ex.: atoms/molecules/organisms)
+  components/{atoms,molecules,organisms}/   # componentes só desta feature, por nível (§5)
   <fluxo>/
     validations.ts                  # schema zod de formulário ou filtro
     view-model/
       get-<fluxo>-view-model.ts     # função pura/async do servidor → model completo
       use-<fluxo>-view-model.ts     # hook de cliente para estado interativo
     view/<fluxo>-view.tsx           # renderiza o model
-components/                         # compartilhados entre features; `components/ui` (shadcn) não se edita à mão
+components/
+  ui/                               # átomos do shadcn: como o CLI gerou, não se edita à mão
+  atoms/ molecules/ organisms/      # compartilhados entre features, por nível (§5)
+  templates/                        # estrutura de página sem dados: PageTemplate, ReadingTemplate, AppShell
 lib/api/                            # client HTTP do servidor
 ```
 
@@ -77,6 +80,55 @@ lib/api/                            # client HTTP do servidor
 - A view recebe `model` (e, se preciso, callbacks do hook) e compõe componentes. Sem `fetch`, sem client HTTP, sem import de valor de `repository/` (import de **tipo** é permitido).
 - `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
 - Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view nem view-model.
+
+### Design atômico e layout
+
+| Nível | O que é | Onde fica |
+| --- | --- | --- |
+| Átomo | elemento indivisível (botão, input, ícone, marca) | `components/ui` (shadcn); átomo próprio em `components/atoms` ou `features/<f>/components/atoms` |
+| Molécula | poucos átomos com uma função (campo com label e erro, cabeçalho de página, item de lista) | `components/molecules` ou `features/<f>/components/molecules` |
+| Organismo | bloco de tela com sentido próprio (tabela de pedidos, formulário, header do site) | `components/organisms` ou `features/<f>/components/organisms` |
+| Template | estrutura da página **sem dados**: `<main>`, largura, cabeçalho, colunas, sumário | `components/templates` (só compartilhado) |
+| Página | a view com o `model`, montando template e organismos, mais o `page.tsx` | `features/<f>/<fluxo>/view` + `app/<rota>/page.tsx` |
+
+- **Dependência só para baixo:** átomo → nada acima; molécula → átomos; organismo → moléculas e átomos; template → moléculas e átomos. **Template não importa organismo:** recebe por `children` ou slots (`actions`, `aside`), e a view compõe os dois. `components/` nunca importa `features/`.
+- **Pasta por nível**, não por área: a fronteira vira glob de lint (§10). Área entra como subpasta quando o nível cresce (`components/molecules/form/`).
+- **Componente usado por mais de uma feature** sobe para `components/`. Padrão visual repetido vira componente, nunca classe copiada.
+- Átomo e molécula recebem tudo por props: sem view-model, sem conteúdo, sem dado.
+
+**Templates.** Toda view monta a página por um template; a view não escreve `<main>`, container nem `h1` de página.
+
+- `PageTemplate`: `<main>`, cabeçalho (título, descrição, ações) e `width` nomeado. Cobre lista, detalhe, formulário e estado vazio ou de erro.
+- `ReadingTemplate`: texto longo (artigo, documento legal, ajuda) com coluna limitada e sumário opcional ao lado.
+- `AppShell` (ou o shell de cada grupo de rotas): header, navegação, footer e o espaço que a navegação fixa ocupa, num lugar só. O `app/<grupo>/layout.tsx` usa o shell; feature não monta casco.
+- Variação nova (dashboard, wizard) vira template novo ou variante, não container solto na view. Cada template ganha teste de render.
+
+**Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo e `app/` não aplicam; o limite de um elemento interno (parágrafo em `ch`, imagem) continua permitido.
+
+```css
+/* Tailwind v4: o namespace --container-* gera as utilidades max-w-* (max-w-site, max-w-reading…) */
+@theme {
+  --container-site: 72rem;     /* casco, home, página larga */
+  --container-content: 56rem;  /* lista */
+  --container-reading: 48rem;  /* detalhe e leitura */
+  --container-form: 42rem;     /* formulário */
+  --container-narrow: 28rem;   /* estado vazio, erro, login */
+}
+```
+
+```tsx
+const widths = { site: "max-w-site", content: "max-w-content", reading: "max-w-reading", form: "max-w-form", narrow: "max-w-narrow" } as const;
+export function PageTemplate({ title, description, actions, width = "content", children }: PageTemplateProps) {
+  return (
+    <main className={cn("mx-auto w-full px-4 py-6 sm:px-6", widths[width])}>
+      <PageHeader title={title} description={description} actions={actions} />
+      {children}
+    </main>
+  );
+}
+```
+
+A escala e a regra são o padrão; os nomes e os valores são sugestão e podem mudar por projeto (Tailwind v3: `theme.extend.maxWidth`). Valor arbitrário (`max-w-[1150px]`) vira token.
 
 ### UI: 100% shadcn/ui
 
@@ -145,13 +197,14 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 
 ## 10. Cobrança
 
-- **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Como o lint já é gate, a fronteira passa a ser determinística.
-- **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)".
+- **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Ele cobre as camadas (§1, §6) e os níveis do design atômico (§5). Como o lint já é gate, a fronteira passa a ser determinística. Com Biome, veja `monorepo:biome` → `references/layers.md`.
+- **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)". Largura e template não têm lint: ficam com o review e o grep abaixo.
 - Conferência rápida:
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
   grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include='*.tsx' | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
+  grep -rnE "max-w-(screen|[0-9]xl|\[)|<main[ >]" app features --include='*.tsx' | grep -v layout.tsx                                       # vazio: container e <main> só em template e shell
   ```
   Os caminhos são da raiz do front: ajuste para `src/…` ou `apps/web/…` conforme o projeto (pasta inexistente faz o grep passar vazio sem aviso).
 
