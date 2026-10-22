@@ -17,10 +17,20 @@ Equivalente, em Biome, ao template de ESLint `stack/templates/eslint/next-layers
 | `features/**` | `@/app/**`; outra feature fora de `domain/` e `routes.ts` |
 | `features/**/view/**`, `features/*/components/**`, `components/**` | tudo acima + qualquer `repository` + `@/lib/api` |
 | `lib/**` | `@/app/**`, `@/features/**`, `@/components/**` |
+| `components/**` | tudo da linha de `components/**` acima + `@/features/**` |
+
+Design atômico (níveis do `stack:nextjs` §5), em `components/` e `features/*/components/`, cada override depois do da sua pasta e com os padrões dela repetidos:
+
+| Arquivos | Proibido a mais |
+| --- | --- |
+| `…/components/atoms/**` | `**/molecules/**`, `**/organisms/**`, `**/templates/**` (e sem o `/**`) |
+| `…/components/molecules/**` | `**/organisms/**`, `**/templates/**` |
+| `…/components/organisms/**` | `**/templates/**` |
+| `components/templates/**` | `**/organisms/**` (template recebe organismo por `children`) |
 
 - Dentro da própria feature, **import relativo**. O alias `@/features/<f>/…` fica para quem está fora (a página em `app/`, outra feature pelo `domain/`).
 - A página em `app/` importa o view-model e a view da feature pelo alias: ela não está em nenhum dos blocos acima.
-- O padrão `**/repository` pega também o import relativo (`../../repository`), que é como a view da própria feature tentaria.
+- O padrão `**/repository` pega também o import relativo (`../../repository`), que é como a view da própria feature tentaria. O mesmo vale para os níveis: `**/organisms/**` pega `../organisms/x` e `@/components/organisms/x` (verificado no Biome 2.5).
 - Imports só de tipo (`import type`) também são bloqueados. Se a view precisa de um tipo do repository, o tipo mora no `domain/` ou no model do view-model.
 
 ## NestJS (camada de dados)
