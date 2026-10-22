@@ -43,7 +43,7 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
    - estrutura idêntica; o conteúdo de domínio vira `// TODO: <o que falta>`. **Nunca** infira campos de DTO, response ou formulário;
    - NestJS: um trio controller/service/docs **por caso de uso** pedido (um CRUD vira `create-`, `list-`, `get-`, `update-` e `delete-<recurso>`), cada um com `handle()`/`execute()`/`applyDecorators` e spec de controller e de service, como em `stack:nestjs` → `references/architecture.md` §2;
    - Next.js com `components.json`: a view e os componentes gerados usam os componentes do shadcn/ui (`stack:nextjs` → `references/architecture.md` §5), nunca `<button>`, `<select>` ou `<input>` crus;
-   - Next.js: a view gerada monta a página pelo template do projeto (`components/templates`, ex.: `PageTemplate` com a largura do fluxo) e os componentes da feature vão para `components/{atoms,molecules,organisms}`; sem `<main>`, container ou `max-w-*` na view. Projeto sem template: avise e siga a referência, sem criar o template no scaffold;
+   - Next.js: a view gerada monta a página pelo template do projeto (`components/templates`, ex.: `PageTemplate` com a largura do fluxo) e os componentes da feature vão para `features/<f>/components/{atoms,molecules,organisms}`; sem `<main>`, container ou `max-w-*` na view. Projeto sem template: avise e siga a referência, sem criar o template no scaffold;
    - teste para cada arquivo que a referência testa, com o mínimo que compila e falha de forma útil, ou o mesmo esqueleto da referência;
    - registre nos mesmos pontos em que a referência é registrada, mantendo a ordem usada no arquivo (ex.: alfabética);
    - não adicione dependência nova.

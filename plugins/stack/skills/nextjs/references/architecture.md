@@ -33,7 +33,7 @@ features/<feature>/
       use-<fluxo>-view-model.ts     # hook de cliente para estado interativo
     view/<fluxo>-view.tsx           # renderiza o model
 components/
-  ui/                               # átomos do shadcn: como o CLI gerou, não se edita à mão
+  ui/                               # primitivos do shadcn, tratados como átomos: como o CLI gerou, não se edita à mão
   atoms/ molecules/ organisms/      # compartilhados entre features, por nível (§5)
   templates/                        # estrutura de página sem dados: PageTemplate, ReadingTemplate, AppShell
 lib/api/                            # client HTTP do servidor
@@ -85,7 +85,7 @@ lib/api/                            # client HTTP do servidor
 
 | Nível | O que é | Onde fica |
 | --- | --- | --- |
-| Átomo | elemento indivisível (botão, input, ícone, marca) | `components/ui` (shadcn); átomo próprio em `components/atoms` ou `features/<f>/components/atoms` |
+| Átomo | elemento indivisível (botão, input, ícone, marca) | `components/ui` (primitivos do shadcn, mesmo os compostos como `Dialog`, tratados como átomos); átomo próprio em `components/atoms` ou `features/<f>/components/atoms` |
 | Molécula | poucos átomos com uma função (campo com label e erro, cabeçalho de página, item de lista) | `components/molecules` ou `features/<f>/components/molecules` |
 | Organismo | bloco de tela com sentido próprio (tabela de pedidos, formulário, header do site) | `components/organisms` ou `features/<f>/components/organisms` |
 | Template | estrutura da página **sem dados**: `<main>`, largura, cabeçalho, colunas, sumário | `components/templates` (só compartilhado) |
@@ -100,7 +100,7 @@ lib/api/                            # client HTTP do servidor
 
 - `PageTemplate`: `<main>`, cabeçalho (título, descrição, ações) e `width` nomeado. Cobre lista, detalhe, formulário e estado vazio ou de erro.
 - `ReadingTemplate`: texto longo (artigo, documento legal, ajuda) com coluna limitada e sumário opcional ao lado.
-- `AppShell` (ou o shell de cada grupo de rotas): header, navegação, footer e o espaço que a navegação fixa ocupa, num lugar só. O `app/<grupo>/layout.tsx` usa o shell; feature não monta casco.
+- `AppShell` (ou o shell de cada grupo de rotas): a moldura com os lugares de header, navegação e footer e o espaço que a navegação fixa ocupa, num lugar só. Como todo template, recebe esses organismos por slots: o `app/<grupo>/layout.tsx` compõe `<AppShell header={<SiteHeader />} footer={<SiteFooter />}>`. Feature não monta casco.
 - Variação nova (dashboard, wizard) vira template novo ou variante, não container solto na view. Cada template ganha teste de render.
 
 **Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo e `app/` não aplicam; o limite de um elemento interno (parágrafo em `ch`, imagem) continua permitido.
@@ -204,7 +204,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
   grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include='*.tsx' | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
-  grep -rnE "max-w-(screen|[0-9]xl|\[)|<main[ >]" app features --include='*.tsx' | grep -v layout.tsx                                       # vazio: container e <main> só em template e shell
+  grep -rnE "max-w-(screen|xs|sm|md|lg|[0-9]?xl|\[)|<main[ >]" app features components --include='*.tsx' | grep -vE "components/(templates|ui)/"   # vazio, salvo limite de elemento interno (texto em ch, imagem): container e <main> só em template
   ```
   Os caminhos são da raiz do front: ajuste para `src/…` ou `apps/web/…` conforme o projeto (pasta inexistente faz o grep passar vazio sem aviso).
 
@@ -212,5 +212,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 
 - **Mutação pelo cliente via proxy same-origin** (API com cookie de sessão, `/api/*` reescrito pelo proxy): o hook chama o client do browser e faz `router.refresh()`. Registre em ADR; o client do browser fica em `lib/` e só o hook o chama.
 - **Dados no cliente** (SDK + TanStack Query, app atrás de login sem SSR útil): o view-model é hook (`useQuery` por wrapper do projeto) e o "repository" é o SDK por recurso. Registre em ADR; as fronteiras view → view-model → dados continuam.
+
+- **Pastas por área** (`components/<área>`, nível só conceitual): registre em ADR. O `next-layers.mjs` continua valendo para camadas e para `components/` → `features/`; os blocos por nível não casam nada e podem sair. A regra de templates e larguras continua igual.
 
 Migração de um front que busca dados no `page.tsx`: registre em ADR, migre uma feature de referência primeiro e depois uma feature por PR. Durante a migração, feature ainda não migrada não é achado de review.

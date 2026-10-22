@@ -9,7 +9,7 @@
 //
 // Design atômico (architecture.md §5): em `components/` e `features/<f>/components/`, cada nível só importa os
 // de baixo (atoms → molecules → organisms; templates recebem organismos por children/slots e não os importam).
-// Os padrões `**/<nível>/*` pegam o import relativo e o por alias.
+// Os padrões pegam o import por alias e o relativo. `templates/` só existe no compartilhado (`components/`).
 //
 // Atenção ao flat config: quando dois blocos casam o mesmo arquivo com a mesma regra, o último SUBSTITUI as
 // opções do anterior (não soma). Por isso cada bloco já leva todos os padrões que valem para aqueles arquivos
@@ -30,7 +30,9 @@ export function nextLayers({ root = "", alias = "@", extra = {} } = {}) {
     app: { group: [at("app/*")], message: "Só `app/` importa de `app/`." },
     features: { group: [at("features/*")], message: "`components/` é compartilhado: nunca importa `features/` (a direção é app → features → components)." },
   };
-  const level = (names, message) => ({ group: names.flatMap((n) => [`**/${n}/*`, `**/${n}`]), message });
+  // Ancorado na pasta de componentes (por alias ou caminho, `**/components/<nível>`) ou no vizinho relativo
+  // (`../<nível>`): `@/lib/email/templates` e pacotes de terceiros com pasta de mesmo nome ficam livres.
+  const level = (names, message) => ({ group: names.flatMap((n) => [`**/components/${n}`, `**/components/${n}/*`, `../${n}`, `../${n}/*`]), message });
   const above = {
     atoms: [level(["molecules", "organisms", "templates"], "Átomo não importa molécula, organismo nem template.")],
     molecules: [level(["organisms", "templates"], "Molécula não importa organismo nem template.")],

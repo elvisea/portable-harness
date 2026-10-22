@@ -9,7 +9,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
   - Dependência só para baixo. Template não importa organismo: recebe por `children` ou slots.
   - Templates `PageTemplate` (`width` nomeado), `ReadingTemplate` e `AppShell`. A view monta a página por um template, sem `<main>`, container nem `h1` próprios.
   - Larguras como tokens no `@theme` (`--container-site`, `content`, `reading`, `form`, `narrow`): só template e shell aplicam container. A escala e a regra são o padrão; os nomes são sugestão.
-- `templates/eslint/next-layers.mjs`: blocos por nível do design atômico (`**/<nível>/*` pega import relativo e por alias) e `components/` proibido de importar `features/`. Verificado com ESLint 10.
+- `templates/eslint/next-layers.mjs`: blocos por nível do design atômico, com padrões ancorados na pasta de componentes (`**/components/<nível>`, `../<nível>`): pegam o import por alias e o relativo, sem casar `@/lib/email/templates` e `components/` proibido de importar `features/`. Verificado com ESLint 10.
 - `stack:scaffold`: a view gerada usa o template do projeto e os componentes vão para a pasta do nível.
 - Perfil `next`: a nota de arquitetura do `AGENTS.md` cita o design atômico.
 

@@ -23,14 +23,16 @@ Design atômico (níveis do `stack:nextjs` §5), em `components/` e `features/*/
 
 | Arquivos | Proibido a mais |
 | --- | --- |
-| `…/components/atoms/**` | `**/molecules/**`, `**/organisms/**`, `**/templates/**` (e sem o `/**`) |
-| `…/components/molecules/**` | `**/organisms/**`, `**/templates/**` |
-| `…/components/organisms/**` | `**/templates/**` |
-| `components/templates/**` | `**/organisms/**` (template recebe organismo por `children`) |
+| `…/components/atoms/**` | molecules, organisms e templates |
+| `…/components/molecules/**` | organisms e templates |
+| `…/components/organisms/**` | templates |
+| `components/templates/**` | organisms (template recebe organismo por `children`) |
+
+Cada nível proibido entra com quatro padrões, ancorados na pasta de componentes para não pegar `@/lib/email/templates` nem pacote de terceiros: `**/components/<nível>/**`, `**/components/<nível>`, `../<nível>/**` e `../<nível>` (o vizinho relativo).
 
 - Dentro da própria feature, **import relativo**. O alias `@/features/<f>/…` fica para quem está fora (a página em `app/`, outra feature pelo `domain/`).
 - A página em `app/` importa o view-model e a view da feature pelo alias: ela não está em nenhum dos blocos acima.
-- O padrão `**/repository` pega também o import relativo (`../../repository`), que é como a view da própria feature tentaria. O mesmo vale para os níveis: `**/organisms/**` pega `../organisms/x` e `@/components/organisms/x` (verificado no Biome 2.5).
+- O padrão `**/repository` pega também o import relativo (`../../repository`), que é como a view da própria feature tentaria. Para os níveis, `../organisms/**` pega o vizinho relativo e `**/components/organisms/**` pega o alias e o relativo mais longo, sem casar `@/lib/email/templates` (verificado no Biome 2.5).
 - Imports só de tipo (`import type`) também são bloqueados. Se a view precisa de um tipo do repository, o tipo mora no `domain/` ou no model do view-model.
 
 ## NestJS (camada de dados)

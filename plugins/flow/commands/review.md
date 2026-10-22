@@ -87,7 +87,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
   - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
   - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
   - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
-- **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR do projeto pode mudar):
+- **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR ou variante do §11, como pastas por área, muda o que é achado):
   - **Aviso:** elemento nativo cru (`<button>`, `<select>`, `<input type="date">`/`"time"`, `<table>`) ou componente próprio onde o shadcn tem equivalente, fora das exceções listadas no `AGENTS.md`;
   - **Aviso:** outra biblioteca de UI, ou átomo do shadcn reimplementado em vez de adicionado pelo CLI;
   - **Aviso:** arquivo de `components/ui` editado à mão para passar no lint, ou regra desligada fora de `components/ui/**`;
