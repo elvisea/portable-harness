@@ -2,6 +2,30 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.9.0] — 2026-10-22
+
+### Adicionado
+- `stack:nextjs` (`references/architecture.md` §5, "Design atômico e layout"): onde fica cada nível, com pasta por nível em `components/{atoms,molecules,organisms,templates}` e `features/<f>/components/{atoms,molecules,organisms}`, e átomos do shadcn em `components/ui` (#81).
+  - Dependência só para baixo. Template não importa organismo: recebe por `children` ou slots.
+  - Templates `PageTemplate` (`width` nomeado), `ReadingTemplate` e `AppShell`. A view monta a página por um template, sem `<main>`, container nem `h1` próprios.
+  - Larguras como tokens no `@theme` (`--container-site`, `content`, `reading`, `form`, `narrow`): só template e shell aplicam container. A escala e a regra são o padrão; os nomes são sugestão.
+- `templates/eslint/next-layers.mjs`: blocos por nível do design atômico (`**/<nível>/*` pega import relativo e por alias) e `components/` proibido de importar `features/`. Verificado com ESLint 10.
+- `stack:scaffold`: a view gerada usa o template do projeto e os componentes vão para a pasta do nível.
+- Perfil `next`: a nota de arquitetura do `AGENTS.md` cita o design atômico.
+
+### Migração
+- Projeto que recopiar o `next-layers.mjs` pode ganhar erros de lint novos: componente compartilhado que importa `features/` e nível importando o de cima. Projeto com pastas por área (`components/<área>`) registra a variante em ADR ou migra uma pasta por PR.
+
+## [flow 0.20.1] — 2026-10-22
+
+### Alterado
+- `/flow:review`, checklist "Next.js, UI (shadcn)": avisos para container ou `h1` de página fora do template, `max-w-[…]` arbitrário em vez de token e componente no nível errado (#81).
+
+## [monorepo 0.2.2] — 2026-10-22
+
+### Alterado
+- `monorepo:biome` (`references/layers.md`): fronteiras dos níveis do design atômico com `noRestrictedImports`, verificadas no Biome 2.5 (#81).
+
 ## [monorepo 0.2.1] — 2026-10-21
 
 ### Alterado
