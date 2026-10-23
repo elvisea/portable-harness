@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Implementa uma feature a partir do plan.md, fase a fase - código e testes, gates ao fim de cada fase, um commit por fase em Conventional Commits (regras do /flow:commit), pré-requisitos do contrato produzidos junto (fixtures, seed, configuração), progress.json atualizado e relatório de prontidão contra o contract.md. Use depois do sdd:spec, quando pedirem para implementar F03 ou a issue que já tem spec. NÃO use sem spec/plan/contract (rode sdd:spec), para corrigir falhas de avaliação (use sdd:fix), para verificar o contrato (use sdd:evaluate) nem para mudança pequena sem spec (use /flow:ship).
+description: Implementa uma feature a partir do plan.md, fase a fase - testes primeiro (vistos falhando) e depois o código, gates ao fim de cada fase, um commit por fase em Conventional Commits (regras do /flow:commit), pré-requisitos do contrato produzidos junto (fixtures, seed, configuração), progress.json atualizado e relatório de prontidão contra o contract.md. Use depois do sdd:spec, quando pedirem para implementar F03 ou a issue que já tem spec. NÃO use sem spec/plan/contract (rode sdd:spec), para corrigir falhas de avaliação (use sdd:fix), para verificar o contrato (use sdd:evaluate) nem para mudança pequena sem spec (use /flow:ship).
 argument-hint: "<F03 | #42 | docs/features/F03-…> [--from-phase N] [--yes]"
 ---
 
@@ -31,13 +31,14 @@ Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que 
 Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`):
 
 1. **Já feita?** `git log --oneline -30 --grep "(<F03>): fase <N>/"`. Achou: pule e informe.
-2. **Implemente** os passos da fase: código **e** os testes listados na fase. Siga os padrões do projeto (`AGENTS.md`, módulo de referência em `stack.reference`) e a skill de stack da camada que a fase toca: `stack:nestjs` (estrutura por caso de uso e camadas de dados) e `stack:nextjs` (MVVM e shadcn/ui). Leia o `references/architecture.md` dela antes do primeiro arquivo da fase.
-3. **Pré-requisitos do contrato** que a fase naturalmente produz (migration, seed de `alice`, fixture, chave no `.env.example`) entram nesta fase, não no fim.
-4. **Exercite** o que testes unitários não cobrem: suba o app (`pm run dev` ou o comando do `AGENTS.md`, na porta do `wt env` se for worktree) e chame a rota com `curl`. Para tela coberta por itens `UI-`/`E2E-`, abra no navegador (chrome-devtools-mcp ou `qa:smoke` do plugin qa). Não deu para subir: registre como pendência, não declare a fase pronta por fé. Porta da config faltando no worktree: `wt sync`, nunca edite o env. Ao terminar, encerre só o que você subiu (o PID do processo em segundo plano, ou `wt stop`); nunca `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
-5. **Gates:** `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).
+2. **Teste primeiro.** Para cada teste listado na fase e cada item do contrato que ela cobre, escreva o teste **antes** do código e rode-o (`gates --only test` ou o runner no arquivo): ele precisa **falhar pelo motivo esperado** (rota ou função ausente, asserção). Passou sem o código, ou falhou por outro motivo (import quebrado, fixture faltando): o teste não verifica o item, ajuste antes de seguir. Fase sem comportamento testável (migration, config, docs) pula este passo e diz isso no relatório.
+3. **Implemente** o mínimo para os testes da fase passarem e refatore com eles verdes. Teste que continua vermelho por motivo que não é óbvio: siga a skill `flow:debug` em vez de mudar o código por tentativa. Siga os padrões do projeto (`AGENTS.md`, módulo de referência em `stack.reference`) e a skill de stack da camada que a fase toca: `stack:nestjs` (estrutura por caso de uso e camadas de dados) e `stack:nextjs` (MVVM e shadcn/ui). Leia o `references/architecture.md` dela antes do primeiro arquivo da fase.
+4. **Pré-requisitos do contrato** que a fase naturalmente produz (migration, seed de `alice`, fixture, chave no `.env.example`) entram nesta fase, não no fim.
+5. **Exercite** o que testes unitários não cobrem: suba o app (`pm run dev` ou o comando do `AGENTS.md`, na porta do `wt env` se for worktree) e chame a rota com `curl`. Para tela coberta por itens `UI-`/`E2E-`, abra no navegador (chrome-devtools-mcp ou `qa:smoke` do plugin qa). Não deu para subir: registre como pendência, não declare a fase pronta por fé. Porta da config faltando no worktree: `wt sync`, nunca edite o env. Ao terminar, encerre só o que você subiu (o PID do processo em segundo plano, ou `wt stop`); nunca `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
+6. **Gates:** `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).
    - Falha pré-existente (já falhava antes, em arquivo não tocado): registre e não conte como tentativa.
    - Proibido contornar gate: nada de desligar regra, `@ts-ignore`, `any`, pular ou enfraquecer teste (regra do `/flow:gates`).
-6. **Commit** seguindo `/flow:commit` (já autorizado no passo 1.5):
+7. **Commit** seguindo `/flow:commit` (já autorizado no passo 1.5):
    - `git add <arquivos da fase>` (nunca `git add -A`), sem `--no-verify`, sem `--amend`.
    - Mensagem:
      ```
@@ -89,6 +90,7 @@ Próximo passo: /sdd:evaluate F03
 ## Regras
 
 - Um commit por fase. Nada de commit gigante no fim, nem fase sem commit.
+- Teste antes do código, visto falhando. Teste escrito depois, que nunca foi visto vermelho, não prova que verifica o item.
 - Não verifique os itens do contrato como se fosse o avaliador, nem marque a feature `done`.
 - Não edite `contract.md`, `spec.md` (fora de corrigir erro de digitação com OK) nem relatórios de avaliação.
 - Nada de `.env*` real, segredo ou dado pessoal em commit ou mensagem.

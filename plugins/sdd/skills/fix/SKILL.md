@@ -39,6 +39,8 @@ Itens `MANUAL` não são corrigidos aqui: são revisão humana.
 
 Esperado 201 e observado 500: leia o corpo do erro na evidência e siga até a exceção. Observado 404: rota ausente ou caminho errado.
 
+Causa que a evidência do relatório não explica, ou primeira correção que não resolveu: siga a skill `flow:debug` (reproduzir, rastrear até a causa raiz, teste que falha antes da correção). Não troque código por tentativa: cada tentativa gasta uma das 3 do passo 5.
+
 ## 4. Corrigir
 
 - **O menor conjunto de mudanças** que faça os itens passarem. Nada de refatorar o que não falhou.
