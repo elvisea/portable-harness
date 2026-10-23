@@ -69,3 +69,44 @@ test("orçamento de tamanho: .mjs ≤ 500 linhas, SKILL.md ≤ 200", () => {
   for (const f of [...files("plugins", ".mjs"), ...files("cli", ".mjs")]) assert.ok(lines(f) <= 500, `${f}: ${lines(f)} linhas`);
   for (const f of files("plugins", "SKILL.md")) assert.ok(lines(f) <= 200, `${f}: ${lines(f)} linhas`);
 });
+
+// Evals de disparo (`claude plugin eval`): plugins/<p>/evals/<skill>-<nn>-<pos|neg>/ com prompt.md e
+// graders/trigger.md. O teste não roda o modelo; confere a forma e que skill e vizinha existem.
+test("evals de disparo: forma, skill existente e vizinha que existe", () => {
+  const exists = (id) => {
+    const [p, s] = id.split(":");
+    return files(`plugins/${p}`, ".md").some((f) => f.endsWith(`/skills/${s}/SKILL.md`) || f.endsWith(`/commands/${s}.md`));
+  };
+  let cases = 0;
+  for (const p of PLUGINS) {
+    let dirs;
+    try {
+      dirs = readdirSync(join(ROOT, `plugins/${p}/evals`), { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== "results");
+    } catch {
+      continue;
+    }
+    for (const { name } of dirs) {
+      cases++;
+      const m = name.match(/^([a-z0-9-]+)-\d{2}-(pos|neg)$/);
+      assert.ok(m, `plugins/${p}/evals/${name}: nome fora do padrão <skill>-<nn>-<pos|neg>`);
+      const [, skill, kind] = m;
+      assert.ok(exists(`${p}:${skill}`), `plugins/${p}/evals/${name}: skill ${p}:${skill} não existe`);
+      const skillMd = `plugins/${p}/skills/${skill}/SKILL.md`;
+      assert.doesNotMatch(files(`plugins/${p}`, ".md").includes(skillMd) ? read(skillMd) : "", /^disable-model-invocation: true$/m, `${name}: skill manual não dispara pelo modelo; não cabe eval de disparo`);
+      const prompt = read(`plugins/${p}/evals/${name}/prompt.md`);
+      assert.match(frontmatter(prompt), new RegExp(`^tags: \\[trigger, ${skill}\\]$`, "m"), `${name}: tags`);
+      assert.ok(prompt.replace(/^---\n[\s\S]*?\n---\n/, "").trim(), `${name}: prompt vazio`);
+      const g = read(`plugins/${p}/evals/${name}/graders/trigger.md`);
+      const fm = frontmatter(g);
+      assert.match(fm, /^type: tool_used$/m);
+      assert.match(fm, /^tool: Skill$/m);
+      assert.ok(fm.includes(`(?:${p}:)?${skill}"'`), `${name}: input_match não aponta ${p}:${skill}`);
+      assert.match(fm, kind === "pos" ? /^min: 1$/m : /^max: 0$/m, `${name}: limite do grader não bate com ${kind}`);
+      if (kind === "neg") {
+        const n = g.match(/o pedido é de `([a-z]+:[a-z0-9-]+)`/)?.[1];
+        assert.ok(n && exists(n), `${name}: vizinha ${n} não existe`);
+      }
+    }
+  }
+  assert.ok(cases > 0, "nenhum eval de disparo");
+});
