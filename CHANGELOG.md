@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.10.0] — 2026-10-23
+
+### Adicionado
+- Skill `stack:test-guide`: gera ou atualiza o `.harness/testing.md` do projeto a partir do código real — runner e comandos, onde ficam os testes, o que testar por tipo de artefato, montagem, mocks e fixtures, sistemas externos e armadilhas, cada padrão com o caminho de um exemplo. Não escreve teste (#88).
+- `stack:nestjs`: anti-gatilho para o `test-guide`.
+
+## [flow 0.21.2] — 2026-10-23
+
+### Alterado
+- `/flow:review`: com `.harness/testing.md`, teste que foge do padrão dele ou artefato sem o teste que ele exige é Aviso (#88).
+
+## [sdd 0.1.6] — 2026-10-23
+
+### Alterado
+- `sdd:implement` lê o `.harness/testing.md` para escrever o teste primeiro no padrão do projeto (#88).
+
 ## [flow 0.21.1] — 2026-10-23
 
 ### Corrigido
