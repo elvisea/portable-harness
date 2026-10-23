@@ -11,6 +11,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
 
 1. `AGENTS.md` do projeto e o `AGENTS.md` de cada pasta que o diff toca: o mais próximo de cada arquivo, subindo até a raiz (a seção "Instruções por pasta" da raiz lista os que existem). Em conflito, eles vencem, e o da pasta vence o da raiz dentro dela.
 2. `.harness/review.md`, o checklist específico do projeto (stack, gotchas, áreas sensíveis).
+   Se existir, o `.harness/testing.md` (gerado pelo `stack:test-guide`) diz o que cada tipo de artefato precisa de teste e quais padrões de mock valem aqui: teste que foge do padrão desse arquivo, ou artefato sem o teste que ele exige, é **Aviso**.
 3. O `contract.md` da feature da issue, se existir (plugin `sdd`; localizado pelo campo `issue` em `docs/features/progress.json`). Cada item do contrato tocado pelo diff precisa ter implementação e teste.
 4. O checklist genérico abaixo.
 
