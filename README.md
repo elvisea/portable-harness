@@ -27,7 +27,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 
 | Plugin | Conteúdo |
 | --- | --- |
-| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates`; skill `pr-watch`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
+| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates`; skills `pr-watch` e `debug`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
 | **sdd** | `prd` (entrevista) → `spec` (spec, plan, contract) → `implement` → `evaluate` → `fix` → `loop`; `adr`; agentes `evaluator` e `context-reader` |
 | **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
 | **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |

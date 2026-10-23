@@ -31,7 +31,7 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
 4. **Classifique a falha.** Check marcado com `[causa]` pelo `forge` é sempre infraestrutura, mesmo que pareça externa ou do runner: não conta como ciclo, não leva `rerun` e vai no relato ao usuário. Classifique só os checks sem marca:
    - **Da branch**: lint, formato, tipos, teste ou build em arquivo tocado, auditoria por dependência adicionada no PR.
      1. Reproduza localmente com `gates --only <gate>`.
-     2. Corrija a causa.
+     2. Corrija a causa. Não óbvia pelo log, ou passa local e falha na CI: siga a skill `flow:debug` antes de mexer no código.
      3. Rode `gates`.
      4. Faça o commit (`fix(<escopo>): …`, `test: …`, `chore(deps): …`).
      5. `git push`.
@@ -42,7 +42,7 @@ O `forge` normaliza os checks do PR (workflows do Actions e checks externos) em 
      - Se persistir, reporte o trecho do log ao usuário.
    - **Ambiente do runner**: segredo ausente, permissão, registry. Pare e peça ação humana.
 
-5. **Review humano:** um comentário acionável e correto vem antes de qualquer rerun. Não responda comentário de pessoa sem confirmação do usuário.
+5. **Review no PR** (pessoa ou bot): um comentário acionável e correto vem antes de qualquer rerun. Antes de aplicar, **confira cada comentário contra o código**, como em "Ao receber os achados" do `/flow:review`: confirmado, corrija; sem fundamento, não aplique e mostre a evidência ao usuário; ambíguo ou contrário ao `AGENTS.md`/ADR, pergunte. Não responda comentário de pessoa sem confirmação do usuário.
 
 6. **Orçamento:** no máximo **3 ciclos** de correção. Ao estourar, pare com um resumo do que tentou e do que falta.
 
