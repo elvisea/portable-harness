@@ -13,14 +13,14 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.20.1",
+      "version": "0.21.0",
       "category": "development"
     },
     {
       "name": "sdd",
       "source": "./plugins/sdd",
       "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "category": "development"
     },
     {

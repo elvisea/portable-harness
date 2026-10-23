@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.21.0] — 2026-10-23
+
+### Adicionado
+- Skill `flow:debug`: depuração sistemática — reproduzir com um comando determinístico, coletar evidência (`git bisect`, o que mudou, exemplo que funciona), rastrear o valor errado até a causa raiz, uma hipótese por vez e teste de regressão visto falhando antes da correção. Para após três correções sem sucesso e trata teste instável com espera por condição, não com retry (#84).
+- `/flow:review`, seção "Ao receber os achados": cada achado (do review, do `code-reviewer` ou de comentário de PR) é conferido no código antes de aplicar; falso positivo é descartado com evidência, e o que depende de decisão vai ao usuário (#84).
+
+### Alterado
+- `flow:pr-watch`: falha da branch com causa não óbvia passa pelo `flow:debug`; comentário de review no PR é conferido contra o código antes de aplicar (#84).
+
+## [sdd 0.1.5] — 2026-10-23
+
+### Alterado
+- `sdd:implement`: teste primeiro em cada fase — o teste do item do contrato é escrito e visto falhando pelo motivo esperado antes do código (#84).
+- `sdd:fix`: causa que o relatório não explica passa pelo `flow:debug`, em vez de correção por tentativa (#84).
+
 ## [stack 0.9.0] — 2026-10-22
 
 ### Adicionado
