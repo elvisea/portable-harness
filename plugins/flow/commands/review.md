@@ -28,6 +28,18 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
 | **Aviso**    | desvio claro de padrão do projeto, teste faltando em regra nova, regressão de manutenção |
 | **Sugestão** | polimento opcional                                                                       |
 
+## Ao receber os achados
+
+Vale para o relatório deste review, o do agente `code-reviewer` e comentários de PR. Achado é hipótese, não ordem: o revisor viu um recorte do código e pode errar.
+
+1. **Verifique cada achado no código** antes de aplicar: a linha existe no diff atual, o problema acontece mesmo (leia o contexto, rode o teste ou o comando que o mostraria).
+2. **Classifique:**
+   - **confirmado:** corrija;
+   - **falso positivo:** não aplique, e registre o motivo com evidência (`arquivo:linha`, teste, regra do `AGENTS.md` ou ADR que autoriza);
+   - **depende de decisão** (contraria o `AGENTS.md`, um ADR, o contrato ou o escopo da issue): pergunte ao usuário.
+3. **Corrija um achado por vez**, no menor escopo, e rode `gates --only <gate>` depois; `gates` completo no fim. Nada de refatorar além do achado.
+4. **Sem concordância automática:** não escreva "corrigido" ou "você tem razão" sem ter verificado. Relate o que foi aplicado, o que foi descartado e por quê.
+
 ## Checklist genérico
 
 - **Segurança:**
