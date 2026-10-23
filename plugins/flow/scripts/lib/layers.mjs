@@ -11,6 +11,9 @@ export const LAYER_DEFAULTS = {
   layerDirs: ["repositories"],
 };
 
+// Builder de query do ORM (`<entidade>-prisma.builder`, `<entidade>-drizzle.builder`). Builder de outra coisa
+// (mensagem, e-mail, relatório) não é da camada de dados.
+const ORM_BUILDER = /[.-](prisma|drizzle)\.builder(\.[cm]?js)?$/;
 const TEST_FILE = /\.(spec|test|e2e-spec)\.[cm]?ts$/;
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".next", "coverage", "testing", "__tests__", "test"]);
 
@@ -88,14 +91,14 @@ export function checkFile(rel, text, cfg) {
   for (const { spec, line } of imports(text)) {
     const at = (level, rule, message) => out.push({ file: rel, line, level, rule, message });
     const isSelect = /\.select(\.[cm]?js)?$/.test(spec);
-    const isBuilder = /[.-]prisma\.builder(\.[cm]?js)?$|\.builder(\.[cm]?js)?$/.test(spec);
+    const isBuilder = ORM_BUILDER.test(spec);
     if ((inDir(rel, "services") || inDir(rel, "mappers")) && (isSelect || isBuilder)) {
       at("warn", "service-importa-select-builder", `importa ${spec}; select e builder são internos da camada de dados`);
     }
     if (dataLayer && spec.startsWith(".") && /(^|\/)(services|dtos|mappers)\//.test(spec)) {
       at("warn", "repository-importa-camada-acima", `importa ${spec}; a camada de dados não depende de services, dtos ou mappers`);
     }
-    if (/\.select\.[cm]?ts$/.test(rel) && /\.repository(\.interface)?(\.[cm]?js)?$|\.builder(\.[cm]?js)?$|(^|\/)services\//.test(spec)) {
+    if (/\.select\.[cm]?ts$/.test(rel) && (/\.repository(\.interface)?(\.[cm]?js)?$|(^|\/)services\//.test(spec) || ORM_BUILDER.test(spec))) {
       at("warn", "select-com-ciclo", `importa ${spec}; o select não importa repository, interface, builder nem services`);
     }
   }

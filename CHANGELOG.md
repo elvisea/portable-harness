@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.21.1] — 2026-10-23
+
+### Corrigido
+- Gate `architecture`: `service-importa-select-builder` e `select-com-ciclo` só tratam como builder da camada de dados o `<entidade>-prisma.builder` e o `<entidade>-drizzle.builder`. Antes, qualquer `*.builder` (ex.: `notification-message.builder`, um builder de mensagem) virava aviso (#90).
+
+## [stack 0.9.1] — 2026-10-23
+
+### Alterado
+- `stack:nestjs` (`references/architecture.md` §11): o builder do Drizzle se chama `<entidade>-drizzle.builder.ts` (#90).
+
 ## [CLI] — 2026-10-23 (config validado pelo schema)
 
 ### Adicionado

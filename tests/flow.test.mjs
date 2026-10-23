@@ -936,6 +936,10 @@ test("layers: direção dos imports vira aviso", () => {
     "warn:service-importa-select-builder:2",
     "warn:service-importa-select-builder:3",
   ]);
+  // builder que não é de query (mensagem, e-mail) não é da camada de dados
+  assert.deepEqual(warn("src/modules/n/services/dispatch.service.ts", "import { build } from '../builders/notification-message.builder';"), []);
+  assert.deepEqual(warn("src/modules/o/services/list.service.ts", "import { w } from '../repositories/order-drizzle.builder';"), ["warn:service-importa-select-builder:1"]);
+  assert.deepEqual(warn("src/modules/o/repositories/order.select.ts", "import { m } from '../builders/message.builder';\nimport { w } from './order-prisma.builder';"), ["warn:select-com-ciclo:2"]);
   assert.deepEqual(warn("src/modules/o/mappers/order.mapper.ts", "import type { OrderRow } from '../repositories/order.repository.interface';"), []);
   assert.deepEqual(warn("src/modules/o/repositories/order.repository.ts", "import { toDto } from '../mappers/order.mapper';\nimport { ORDER_SELECT } from './order.select';"), ["warn:repository-importa-camada-acima:1"]);
   assert.deepEqual(warn("src/modules/o/repositories/order.select.ts", "import { Prisma } from '@prisma/client';\nimport type { OrderRow } from './order.repository.interface';\nimport { orders } from '../../../database/schema';"), ["warn:select-com-ciclo:2"]);

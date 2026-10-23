@@ -319,7 +319,7 @@ As camadas, o contrato (§5), os imports (§3) e os testes (§8) não mudam. Mud
 | `PrismaService` injetado no repository   | client por token do módulo de banco: `@Inject(DB) private readonly db: Database`                |
 | `<entidade>.select.ts` com `satisfies Prisma.XSelect` | objeto de colunas `as const` (`{ id: orders.id, total: orders.totalCents }`) passado a `db.select(…)` |
 | `Row` via `Prisma.XGetPayload<{ select }>` | `Row` via `InferSelectModel<typeof tabela>` ou o tipo inferido do objeto de colunas            |
-| builder → `Prisma.XWhereInput`           | builder → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)`                          |
+| `<entidade>-prisma.builder.ts` → `Prisma.XWhereInput` | `<entidade>-drizzle.builder.ts` → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)` (o gate `architecture` reconhece os dois nomes; builder com outro nome não é tratado como da camada de dados) |
 | `ACTIVE_X_WHERE = { deletedAt: null }`    | `const activeOrder = isNull(orders.deletedAt)`, combinado com `and(activeOrder, …)`             |
 | escopo `none` → `{ id: { in: [] } }`      | escopo `none` → `sql\`false\`` (nunca `undefined`, que no `where` significa "sem filtro")        |
 | `<entidade>.sql.ts` com `Prisma.sql`      | `<entidade>.sql.ts` com o `sql` do Drizzle (parametrizado), executado por `db.execute(…)`        |
