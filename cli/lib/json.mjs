@@ -3,6 +3,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+/** Lê um JSON; arquivo ausente devolve `fallback`. */
+export const readJson = (f, fallback) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : fallback);
+
 /** JSONC → JSON: tira comentários `//` e `/* *\/` fora de strings e a vírgula antes de `}`/`]`. */
 export function stripJsonc(text) {
   let out = "";

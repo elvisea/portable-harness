@@ -14,8 +14,9 @@ import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
-import { formatJson, jsonStyle } from "./lib/json.mjs";
+import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
+import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,7 +56,6 @@ if (!verb || a.help) {
 }
 
 // ---------- utilidades ----------
-const readJson = (f, fallback) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : fallback);
 const uniq = (xs) => [...new Set(xs)];
 
 function loadProfile(nameOrPath) {
@@ -410,6 +410,7 @@ function cmdDoctor() {
     ok("gh autenticado", auth.code === 0, auth.code === 0 ? "" : "gh auth login");
   }
   ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
+  if (ctx.configFile) ok(".harness/config.json segue o schema", ...configCheck(JSON.parse(T("harness/config.schema.json")), readJson(ctx.configFile, {})));
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");

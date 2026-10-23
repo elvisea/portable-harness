@@ -10,6 +10,7 @@ import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
+import { formatErrors, validate } from "../cli/lib/schema.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -671,4 +672,49 @@ test("json: formata como Biome/Prettier, com a largura e a indentação do proje
   writeFileSync(join(pk, "package.json"), JSON.stringify({ name: "x", prettier: { printWidth: 90, useTabs: true } }));
   assert.deepEqual(jsonStyle(pk), { width: 90, indent: "\t", formatter: "prettier" });
   assert.equal(stripJsonc('{"u": "http://x//y", /* c */ "a": [1,],}'), '{"u": "http://x//y",  "a": [1]}');
+});
+
+const errs = (s, v) => formatErrors(validate(s, v));
+
+test("schema: validador cobre tipos, enum, const, required, additionalProperties, items, minItems, anyOf e pattern", () => {
+  const s = {
+    type: "object",
+    additionalProperties: false,
+    required: ["a"],
+    properties: {
+      a: { type: ["string", "null"], minLength: 2 },
+      b: { enum: ["x", null] },
+      c: { const: "k" },
+      d: { type: "array", minItems: 1, items: { anyOf: [{ type: "string" }, { type: "integer", minimum: 1 }] } },
+      e: { type: "object", additionalProperties: { type: "integer" } },
+      f: { type: "string", pattern: "^#\\d+$" },
+    },
+  };
+  assert.deepEqual(errs(s, { a: "ok", b: null, c: "k", d: ["s", 2], e: { PORT: 3000 }, f: "#12" }), []);
+  assert.deepEqual(errs(s, {}), ['$: falta a chave obrigatória "a"']);
+  assert.deepEqual(errs(s, { a: 1 }), ["$.a: esperado string | null, veio integer"]);
+  assert.deepEqual(errs(s, { a: "x" }), ["$.a: tamanho mínimo 2"]);
+  assert.deepEqual(errs(s, { a: "ok", b: "y" }), ['$.b: valor "y" fora de ["x",null]']);
+  assert.deepEqual(errs(s, { a: "ok", c: "j" }), ['$.c: esperado "k", veio "j"']);
+  assert.deepEqual(errs(s, { a: "ok", d: [] }), ["$.d: mínimo de 1 item(ns)"]);
+  assert.deepEqual(errs(s, { a: "ok", d: [0] }), ["$.d[0]: nenhuma das alternativas (anyOf) aceita 0"]);
+  assert.deepEqual(errs(s, { a: "ok", e: { PORT: "3000" } }), ["$.e.PORT: esperado integer, veio string"]);
+  assert.deepEqual(errs(s, { a: "ok", f: "12" }), ['$.f: "12" não casa com /^#\\d+$/']);
+  assert.deepEqual(errs(s, { a: "ok", z: 1 }), ['$.z: chave não prevista no schema: "z"']);
+  assert.throws(() => validate({ oneOf: [] }, 1), /não suportada/);
+});
+
+test("schema: o config.schema.json só usa palavras-chave do validador e aceita o config deste repo", () => {
+  const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8"));
+  assert.deepEqual(errs(schema, {}), []);
+  assert.deepEqual(errs(schema, JSON.parse(readFileSync(resolve(import.meta.dirname, "../.harness/config.json"), "utf8"))), []);
+});
+
+test("doctor: valida o .harness/config.json contra o schema", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  assert.match(harness(d, "doctor", "--offline").stdout, /✓ \.harness\/config\.json segue o schema/);
+  const f = join(d, ".harness/config.json");
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), branches: { integracao: "develop" } }));
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ \.harness\/config\.json segue o schema.*\$\.branches\.integracao: chave não prevista/);
 });
