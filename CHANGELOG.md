@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-23 (config validado pelo schema)
+
+### Adicionado
+- `harness doctor` valida o `.harness/config.json` contra o `templates/harness/config.schema.json` e lista cada erro com o caminho (`$.branches.integracao: chave não prevista no schema`). Antes, chave com erro de digitação ou tipo errado passava em silêncio e as CLIs caíam no padrão (#87).
+- `cli/lib/schema.mjs`: validador mínimo de JSON Schema, sem dependências. Palavra-chave que ele não conhece lança erro, para o schema não ganhar regra que ninguém confere.
+
 ## [flow 0.21.0] — 2026-10-23
 
 ### Adicionado
