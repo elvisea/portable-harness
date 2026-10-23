@@ -31,7 +31,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 | **sdd** | `prd` (entrevista) → `spec` (spec, plan, contract) → `implement` → `evaluate` → `fix` → `loop`; `adr`; agentes `evaluator` e `context-reader` |
 | **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
 | **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |
-| **stack** | `scaffold` (a partir de um módulo de referência), `nextjs`, `nestjs`; templates de regras por caminho |
+| **stack** | `scaffold` (a partir de um módulo de referência), `nextjs`, `nestjs`, `test-guide` (gera o `.harness/testing.md`); templates de regras por caminho |
 | **monorepo** (opcional) | pnpm workspaces + Turborepo: `workspace`, `contracts` (Zod compartilhado entre Nest e Next), `scaffold` de ponta a ponta, `biome`, `deploy` por app; CLI `workspace-check` |
 
 ## Princípios

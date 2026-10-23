@@ -19,7 +19,7 @@ Escreve o código de uma feature seguindo o `plan.md`. Não verifica os itens do
 
 ## 2. Ler o contexto
 
-Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que cada fase cita (use o agente `context-reader` se a spec for longa). Leia também `AGENTS.md`, `.harness/review.md` e os ADRs citados na spec.
+Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que cada fase cita (use o agente `context-reader` se a spec for longa). Leia também `AGENTS.md`, `.harness/review.md`, `.harness/testing.md` (como este projeto testa: camada, montagem, mocks; se não existir, siga os testes vizinhos e o padrão da skill de stack) e os ADRs citados na spec.
 
 **Desempate:**
 - **Contrato manda no comportamento observável** (status, corpo, código de erro, texto na tela, efeito persistido). Spec diz uma coisa e um item diz outra: siga o item e registre o desvio.
