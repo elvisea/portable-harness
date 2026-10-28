@@ -1,6 +1,6 @@
 # Plano: <F03> <Nome da feature>
 
-*Gerado por `/sdd:spec`. Cada fase vira um commit (`feat(<F03>): fase N/M — <nome>`). Detalhes técnicos ficam na `spec.md`; aqui fica a ordem.*
+*Gerado por `/sdd:spec`. Cada fase vira um commit (`feat(<F03>): fase N/M — <nome>`) e, fatiada em sub-issues, uma sub-PR: até ~30 arquivos por fase. Detalhes técnicos ficam na `spec.md`; aqui fica a ordem.*
 
 **Pré-requisitos:**
 - <dependências de features (F01 pronta), libs novas, variáveis de ambiente>
@@ -13,7 +13,9 @@
 1. **<Componente>**: <o que fazer, 1 a 3 frases, sem código. Referencie a spec: "ver spec § 4".>
 2. **<Componente>**: <…>
 
-**Arquivos:** `<caminho>`, `<caminho>`
+**Arquivos (~N):** `<caminho>`, `<caminho>`
+
+**Arquivos de registro:** `<índice de seed, catálogo de erros, schema, módulo raiz que a fase edita>` (ou "nenhum")
 
 **Testes:** <testes que entram nesta fase: arquivo e casos.>
 

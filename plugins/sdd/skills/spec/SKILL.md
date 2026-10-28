@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Gera spec.md, plan.md e contract.md de uma feature (F03 do PRD ou número de issue) em docs/features/<id>-<slug>/. O contrato é Dado/Quando/Então agnóstico de stack, com itens API-/UI-/JOB-/E2E-, pré-requisitos e Coverage Manifest ligando cada critério de aceite aos itens. Aceita uma onda inteira ("onda 2") em modo batch e funciona sem PRD, usando os critérios de aceite da issue. Use antes de implementar uma feature com critérios de aceite, ou para regenerar a spec depois de mudar o PRD. NÃO use para escrever o PRD (use sdd:prd), para implementar (use sdd:implement) nem para bug pequeno ou chore (use /flow:ship).
+description: Gera spec.md, plan.md e contract.md de uma feature (F03 do PRD ou número de issue) em docs/features/<id>-<slug>/. O contrato é Dado/Quando/Então agnóstico de stack, com itens API-/UI-/JOB-/E2E-, pré-requisitos e Coverage Manifest ligando cada critério de aceite aos itens. Com OK, fatia a feature em uma sub-issue por fase (épico). Aceita uma onda inteira ("onda 2") em modo batch e funciona sem PRD, usando os critérios de aceite da issue. Use antes de implementar uma feature com critérios de aceite, ou para regenerar a spec depois de mudar o PRD. NÃO use para escrever o PRD (use sdd:prd), para implementar (use sdd:implement) nem para bug pequeno ou chore (use /flow:ship).
 argument-hint: "<F03 | #42 | onda N | F04 F05> [--regen] [--auto]"
 ---
 
@@ -52,7 +52,7 @@ Com `--auto` (usado no batch): não pergunte. Aplique a recomendação, siga a c
 Anuncie: "Gerando spec, plano e contrato…".
 
 - **spec.md**: siga o modelo. Profundidade proporcional à complexidade (trivial: omita dados e API se não houver). Sem código de implementação. Decisão relevante para além desta feature: sugira `/sdd:adr` e referencie o número.
-- **plan.md**: fases pequenas e revisáveis (trivial 1, simples 2, média 3–4, complexa 5–7). Cada fase compila e passa nos testes sozinha, porque vira **um commit**. Cada fase lista arquivos, testes, itens do contrato atendidos e **gates ao final** (`gates --fast` durante, `gates` antes do commit; a última fase roda `gates` completo com build). A última fase entrega os pré-requisitos do contrato (fixtures, seed, `.env.example`). Os caminhos seguem os nomes do módulo de referência (`stack.reference`) e a granularidade da skill de stack; quando os dois divergem e não há ADR em `docs/adr/` que autorize a referência, vale a skill: no NestJS, um `controllers/<acao>-<recurso>.controller.ts`, um `services/<acao>-<recurso>.service.ts` e um `docs/<acao>-<recurso>.docs.ts` por rota (`stack:nestjs`); no Next.js com `components.json`, componentes do shadcn/ui (`stack:nextjs`).
+- **plan.md**: fases pequenas e revisáveis (trivial 1, simples 2, média 3–4, complexa 5–7). Cada fase compila e passa nos testes sozinha, porque vira **um commit**. **Orçamento: até ~30 arquivos por fase** (código, testes e docs contados), porque cada fase pode virar uma sub-PR revisável. Fase acima disso se divide por grupo de rotas, de telas ou de jobs; no NestJS, cada rota já custa ~6 arquivos (controller, service e docs, cada um com spec), então uma fase de API comporta ~4 rotas. Cada fase lista arquivos (com a contagem), os **arquivos de registro** que edita (índice de seed, catálogo de erros, schema, módulo raiz: os que conflitam entre branches paralelas; guia em `stack:nestjs` → `references/registry-files.md`), testes, itens do contrato atendidos e **gates ao final** (`gates --fast` durante, `gates` antes do commit; a última fase roda `gates` completo com build). A última fase entrega os pré-requisitos do contrato (fixtures, seed, `.env.example`). Os caminhos seguem os nomes do módulo de referência (`stack.reference`) e a granularidade da skill de stack; quando os dois divergem e não há ADR em `docs/adr/` que autorize a referência, vale a skill: no NestJS, um `controllers/<acao>-<recurso>.controller.ts`, um `services/<acao>-<recurso>.service.ts` e um `docs/<acao>-<recurso>.docs.ts` por rota (`stack:nestjs`); no Next.js com `components.json`, componentes do shadcn/ui (`stack:nextjs`).
 - **contract.md**: siga [references/contract-rules.md](references/contract-rules.md) à risca. A fonte dos itens são os critérios de aceite, capacidades, experiência e erros do PRD (ou da issue), não as escolhas internas da spec. Ordem de trabalho:
   1. filtre os critérios do escopo desta feature;
   2. escolha as superfícies (`API`, `JOB`, `UI`, `E2E`);
@@ -72,6 +72,7 @@ Antes de gravar, confira:
 - [ ] Nenhum pré-requisito depende de feature fora do fecho de dependências.
 - [ ] Todo item citado no manifest existe, e todo item de `plan.md` → "Itens do contrato" existe.
 - [ ] `spec.md` não tem tabela critério → teste (isso é do manifest).
+- [ ] Nenhuma fase do `plan.md` passa de ~30 arquivos sem justificativa escrita na própria fase (ex.: migration gerada).
 - [ ] Regeneração: itens que continuam existindo mantêm o ID.
 
 Grave os três arquivos e releia para confirmar. Atualize a entrada da feature no `progress.json`: `status: "spec"` (só se estava `todo`), `slug`, `updated_at`. Não toque nas outras entradas.
@@ -81,13 +82,22 @@ Grave os três arquivos e releia para confirmar. Atualize a entrada da feature n
 - Feature sem issue: pergunte "Abro a issue de F03?". Com OK, crie como em `/sdd:prd` § Issues (título `feat(F03): <título>`, seção Aceite com os critérios e o caminho da pasta) e grave o número devolvido no `progress.json`.
 - Feature com issue: só informe o número. O `forge` não edita issue; se o escopo mudou, sugira atualizar a issue à mão.
 
+**Sub-issues por fase (épico).** Com issue e duas fases ou mais, pergunte: "Fatio F03 em N sub-issues, uma por fase (sub-PRs pequenas pelo `/sdd:loop --by-phase`)?". No `--auto`, só fatie se o pedido disser. Com OK:
+
+1. Para cada fase, em ordem: `forge issue create --title "feat(F03): fase N/M — <nome>" --parent <issue da feature> --body-file -`, com o objetivo da fase, os itens do contrato, os arquivos de registro e `Parte de #<issue>. Plano: docs/features/<id>-<slug>/plan.md § Fase N/M.`
+2. Registre a ordem na issue da feature, como no `/flow:epic`: `forge issue comment <issue> --body-file -` com "Sub-issues, na ordem: #51 (fase 1), #52 (fase 2)…".
+3. Grave na entrada do `progress.json` `"phases": [{ "n": 1, "issue": 51 }, …]`. Regenerou com outro número de fases: avise que as sub-issues antigas precisam ser fechadas ou ajustadas à mão, e não crie duplicatas.
+
+Aviso de vínculo do `forge` (`sub-issue de #42 não ligada`): a issue foi criada; siga e informe no relatório.
+
 ## 7. Relatório
 
 ```
 F03 Upload de vídeo (média) → docs/features/F03-upload-de-video/
 Plano: 3 fases · Contrato: 11 itens (API 6, JOB 1, UI 3, E2E 1) · 7/7 critérios cobertos
-Hipóteses: 2 (spec § 8) · Issue: #42
+Hipóteses: 2 (spec § 8) · Issue: #42 · Sub-issues: #51–#53 (ou "não fatiada")
 Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /sdd:loop F03)
+               fatiada: /sdd:loop F03 --by-phase
 ```
 
 ## Modo batch (onda ou lista)
