@@ -363,6 +363,23 @@
         }
       }
     },
+    "autonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "O hook guard aprova sozinho (sem prompt) comandos e edições que ficam inteiros dentro do workspace: o checkout principal, os worktrees (git worktree list), os temporários e `roots`. As regras de deny/ask do guard continuam valendo antes.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "roots": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Pastas extras tratadas como workspace, relativas à raiz do repo (ou com ~)."
+        }
+      }
+    },
     "deps": {
       "type": "object",
       "additionalProperties": false,

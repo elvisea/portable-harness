@@ -10,7 +10,7 @@ import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
-import { evaluate, repoAt, splitCommands } from "../plugins/flow/scripts/lib/guard.mjs";
+import { evaluate, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
@@ -896,6 +896,66 @@ test("guard: repoAt lê branch e .harness de um repo real", () => {
   const ctx = { root: base, cwd: base, repoAt };
   assert.equal(evaluate("Bash", { command: `cd ${join(base, "plain")} && git commit -m x && git push origin main` }, ctx), null);
   assert.equal(evaluate("Bash", { command: `cd ${join(base, "managed")} && git commit -m x` }, ctx).decision, "deny");
+});
+
+test("guard: autonomia aprova o que fica dentro do workspace (repo + worktrees)", () => {
+  const A = { ...G, autonomy: true, workspace: ["/repo", "/repo-9"] };
+  const b = (command, c = A) => evaluate("Bash", { command }, c);
+  const allow = (v) => v?.decision === "allow";
+  // rm e comandos comuns no repo e no worktree irmão
+  assert.ok(allow(b("rm -rf ../repo-9/node_modules")));
+  assert.ok(allow(b("rm -rf node_modules dist && mkdir -p build")));
+  assert.ok(allow(b("cd ../repo-9 && pnpm test 2>&1 | tail -20")));
+  assert.ok(allow(b("cat /repo-9/src/a.ts > /tmp/x")));
+  assert.ok(allow(b('bash -c "rm -rf dist"')));
+  assert.equal(b("rm -rf /home/x/outro").decision, "ask");
+  // fora do workspace, ou o que o parser não acompanha: segue o fluxo normal de permissões
+  assert.equal(b("cat ../fora/x"), null);
+  assert.equal(b("ls ~/Downloads"), null);
+  assert.equal(b("cd /etc && ls"), null);
+  assert.equal(b("sudo ls"), null);
+  assert.equal(b("ssh host uptime"), null);
+  assert.equal(b("pnpm publish"), null);
+  assert.equal(b("echo `whoami`"), null);
+  assert.equal(b("ls $DIR/x"), null);
+  // perda só local: dentro aprova; fora pergunta
+  assert.ok(allow(b("git reset --hard")));
+  assert.ok(allow(b("git -C /repo-9 clean -fd")));
+  assert.equal(b("git -C /outro reset --hard").decision, "ask");
+  // continua negando ou pedindo
+  assert.equal(b("pkill node").decision, "ask");
+  assert.equal(b("git push origin main").decision, "deny");
+  assert.equal(b("forge pr merge 12").decision, "ask");
+  assert.equal(b("cat .env").decision, "deny");
+  assert.equal(b('sh -c "rm -rf /"').decision, "deny");
+  assert.equal(b("docker compose down -v").decision, "ask");
+  // ferramentas de arquivo
+  assert.ok(allow(evaluate("Edit", { file_path: "/repo-9/src/a.ts" }, A)));
+  assert.ok(allow(evaluate("Read", { file_path: "../repo-9/README.md" }, A)));
+  assert.ok(allow(evaluate("Grep", { pattern: "x" }, A)));
+  assert.equal(evaluate("Read", { file_path: "/repo-9/.env" }, A).decision, "deny");
+  assert.equal(evaluate("Edit", { file_path: "/repo/.env" }, A).decision, "ask");
+  assert.equal(evaluate("Read", { file_path: "/etc/hosts" }, A), null);
+  // desligada: o comportamento de antes
+  const off = { ...A, autonomy: false };
+  assert.equal(b("rm -rf node_modules", off), null);
+  assert.equal(b("git reset --hard", off).decision, "ask");
+  assert.equal(evaluate("Edit", { file_path: "/repo-9/src/a.ts" }, off), null);
+});
+
+test("guard: workspaceRoots lista o principal e os worktrees", () => {
+  assert.deepEqual(workspaceRoots("/repo", () => ["/repo", "/repo-9"]), ["/repo", "/repo-9"]);
+  assert.deepEqual(workspaceRoots("/solto", () => []), ["/solto"]);
+  const d = mkdtempSync(join(tmpdir(), "harness-ws-"));
+  execFileSync("git", ["init", "-q", "-b", "main", d]);
+  execFileSync("git", ["-C", d, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x"]);
+  execFileSync("git", ["-C", d, "worktree", "add", "-q", `${d}-9`]);
+  try {
+    assert.deepEqual(workspaceRoots(`${d}-9`).sort(), [d, `${d}-9`].sort());
+  } finally {
+    rmSync(`${d}-9`, { recursive: true, force: true });
+    rmSync(d, { recursive: true, force: true });
+  }
 });
 
 // ---------- layers (architecture.dataLayer) ----------
