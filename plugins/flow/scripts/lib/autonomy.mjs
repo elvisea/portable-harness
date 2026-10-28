@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { homedir, tmpdir } from "node:os";
 import { existsSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { expandVars, gitSub, isSecretEnv } from "./guard.mjs";
 
 export const isInside = (base, abs) => {
@@ -41,6 +42,17 @@ function gitWorktrees(dir) {
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => resolve(l.slice(9)));
 }
 
+// Instalação do harness, quatro níveis acima de lib/: o cache do marketplace (<mkt>/<plugin>/<versão>/scripts)
+// ou o clone (<repo>/plugins/<plugin>/scripts). O código dela já roda nos hooks. `node <script>` daqui é só
+// execução; a pasta não vira raiz de escrita. Raiz que é `/`, o home ou um ancestral dele não vale.
+const HARNESS_CODE = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+/** Script de um plugin do harness: `<plugin>/<versão>/scripts/x.mjs` (cache) ou `plugins/<plugin>/scripts/x.mjs` (clone). */
+export function isHarnessScript(abs, root = HARNESS_CODE) {
+  if (!root || root === "/" || isInside(root, resolve(homedir())) || !isInside(root, abs)) return false;
+  return /^(plugins\/[\w-]+|[\w-]+\/\d+\.\d+\.\d+[\w.-]*)\/scripts\/[\w-]+\.mjs$/.test(relative(root, abs));
+}
+const UID = typeof process.getuid === "function" ? process.getuid() : "\\d+";
+const SCRATCHPAD = new RegExp(`^claude-${UID}/[^/]+/[^/]+/scratchpad(/[^*?[]*)?$`);
 const TEMP_ROOTS = () => [...new Set([tmpdir(), "/tmp", "/var/tmp"].map((t) => resolve(t)))];
 
 /**
@@ -57,7 +69,11 @@ export function workspaceMatcher(roots) {
   const tempOk = (abs) =>
     temps.some((t) => {
       if (!isInside(t, abs) || abs === t) return false;
-      const first = relative(t, abs).split("/")[0];
+      const rel = relative(t, abs);
+      const first = rel.split("/")[0];
+      // Scratchpad do Claude Code (claude-<uid>/<projeto>/<sessão>/scratchpad): descartável por definição.
+      // O resto de claude-* (tasks com transcripts de subagentes, estado de outras sessões) continua fora.
+      if (SCRATCHPAD.test(rel)) return true;
       return !SYSTEM_TMP.test(first) && !/[*?[]/.test(first);
     });
   const one = (abs) => bases.some((b) => isInside(b, abs)) || tempOk(abs);
@@ -117,7 +133,7 @@ const FILE_TOOLS = new Set([
   "sed", "awk", "find", "xxd", "sha256sum", "md5sum", "seq", "type", "command",
 ]);
 const DEV_TOOLS = new Set([
-  "forge", "pm", "gates", "wt", "harness", "workspace-check", "turbo", "tsc", "vitest", "jest", "eslint",
+  "forge", "pm", "gates", "wt", "harness", "workspace-check", "contract-check", "turbo", "tsc", "vitest", "jest", "eslint",
   "prettier", "biome", "prisma", "next", "nest", "playwright", "knip", "madge", "depcruise", "make",
 ]);
 const PMS = new Set(["npm", "pnpm", "yarn", "bun"]);
@@ -226,6 +242,12 @@ export function segmentContained(t, dir, vars, inWs) {
     if (!tokenContained(t[0], dir, vars, inWs)) return false;
   } else if (!commandAllowed(t, bin, vars)) return false;
   const text = textArgs(t, bin);
+  // Script do próprio harness (`node <plugin>/scripts/contract-check.mjs`): o arquivo não precisa estar no workspace.
+  if (bin === "node" && t[1] && !t[1].startsWith("-")) {
+    const i = 1; // sem flag antes do script (--require, --import e afins carregam outro código)
+    const abs = i > 0 ? resolve(dir, expandVars(t[i], vars)) : null;
+    if (abs && isHarnessScript(abs)) text.add(i);
+  }
   // Depois de um operador de redirecionamento solto (`>`, `2>>`, `&>`, `<`), o token é sempre caminho.
   t.forEach((x, i) => { if (/^(\d|&)?[<>]{1,2}&?$/.test(t[i - 1] ?? "")) text.delete(i); });
   return t.slice(1).every((tok, i) => tokenContained(tok, dir, vars, inWs, text.has(i + 1)));

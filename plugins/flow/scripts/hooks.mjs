@@ -44,6 +44,7 @@ if (event === "guard") {
     protectedBranches: [b.integration, b.production, "main", "master"].filter(Boolean),
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
     mergeApproval: ctx?.config.merge?.approval ?? "all",
+    epicPrefix: b.epicPrefix || "epic/",
     approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
     repoAt, // regras de fluxo pelo repo alvo do comando (cd / git -C), só se ele tiver .harness/config.json
     autonomy,
