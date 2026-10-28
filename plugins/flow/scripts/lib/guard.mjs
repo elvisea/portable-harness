@@ -1,8 +1,8 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
 // autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
-import { isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
@@ -120,6 +120,21 @@ const isInside = (base, abs) => {
   return !rel.startsWith("..") && !isAbsolute(rel);
 };
 
+/** Caminho real (symlinks resolvidos) do maior prefixo que existe, mais o resto. */
+function realish(abs) {
+  let head = abs;
+  const rest = [];
+  while (head !== dirname(head) && !existsSync(head)) {
+    rest.unshift(basename(head));
+    head = dirname(head);
+  }
+  try {
+    return join(realpathSync(head), ...rest);
+  } catch {
+    return abs;
+  }
+}
+
 /** Raízes do workspace: o checkout principal e todos os worktrees do repo de `dir` (git worktree list). */
 export function workspaceRoots(dir, list = gitWorktrees) {
   const roots = list(dir);
@@ -133,42 +148,97 @@ function gitWorktrees(dir) {
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => resolve(l.slice(9)));
 }
 
-// Nunca aprovados sozinhos, mesmo dentro do workspace: o efeito sai da máquina ou da pasta.
-const NEVER_AUTO = new Set(["sudo", "su", "doas", "ssh", "scp", "sftp", "kubectl", "terraform", "claude", "eval"]);
-const PUBLISHERS = new Set(["npm", "pnpm", "yarn", "bun"]);
-const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
-const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty"]);
+const TEMP_ROOTS = () => [...new Set([tmpdir(), "/tmp", "/var/tmp"].map((t) => resolve(t)))];
 
-/** Caminho referido por um token (redirecionamento e --flag=valor inclusos), ou null se não parece caminho. */
-function tokenPath(tok, dir, vars) {
-  let raw = expandVars(tok, vars).replace(/^\d?[<>]+&?/, "");
-  if (/^-/.test(raw)) {
-    const eq = raw.indexOf("=");
-    if (eq < 0) return null;
-    raw = raw.slice(eq + 1);
+/**
+ * Teste "está dentro do workspace". Raiz que é `/`, o home ou um ancestral dele é descartada (um worktree
+ * ou `autonomy.roots` mal posto não abre o disco). Nos temporários vale só o que fica numa subpasta.
+ */
+export function workspaceMatcher(roots) {
+  const home = resolve(homedir());
+  const ok = roots.filter(Boolean).map((r) => resolve(r)).filter((r) => r !== "/" && !isInside(r, home));
+  const bases = [...new Set([...ok, ...ok.map(realish)])];
+  const temps = TEMP_ROOTS();
+  const tempOk = (abs) => temps.some((t) => isInside(t, abs) && abs !== t && !(dirname(abs) === t && /[*?[]/.test(basename(abs))));
+  const one = (abs) => bases.some((b) => isInside(b, abs)) || tempOk(abs);
+  return (abs) => Boolean(abs) && one(abs) && one(realish(abs));
+}
+
+// Nunca aprovados sozinhos, em qualquer posição do segmento (timeout ssh, xargs kubectl…): o efeito sai
+// da máquina, da pasta ou do usuário, ou o texto executado não é visível para o guard.
+const NEVER_AUTO = new Set([
+  "sudo", "su", "doas", "pkexec", "runuser", "nsenter", "chroot",
+  "ssh", "scp", "sftp", "nc", "ncat", "netcat", "socat", "telnet",
+  "kubectl", "terraform", "claude", "eval", "xargs", "parallel",
+]);
+const SOURCING = new Set(["source", "."]); // só como comando: `jq .` e `find .` são argumentos
+const PUBLISHERS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+const INTERPRETERS = new Set(["node", "deno", "bun", "python", "python3", "perl", "ruby", "php", "lua"]);
+const INLINE_CODE = new Set(["-e", "-c", "-p", "-r", "--eval", "--print", "-E"]);
+const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty"]);
+// Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git).
+const CONTROL_FILE = /(^|\/)(\.harness\/config\.json|\.claude\/settings(\.local)?\.json|\.claude\/hooks\/|\.git(\/|$)|\.husky\/|\.mcp\.json$)/;
+// Prefixos de ambiente que mudam o que o comando carrega ou executa.
+const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
+const LOCAL_URL = /^[a-z][\w+.-]*:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;
+
+/**
+ * Pedaços de um token que podem ser caminhos: o token inteiro e o que vem depois de `=`, `<`, `>`, `@`,
+ * `:`, vírgula e espaço, e o valor colado a uma flag curta (`-o/etc/x`).
+ */
+function pathCandidates(tok) {
+  const out = new Set([tok]);
+  for (const m of tok.matchAll(/[=<>@:,\s]+/g)) out.add(tok.slice(m.index + m[0].length));
+  const flag = tok.match(/^-[A-Za-z](.+)$/);
+  if (flag) out.add(flag[1]);
+  return [...out].map((c) => c.replace(/^&/, "")).filter(Boolean);
+}
+
+/** false se algum pedaço do token sai do workspace, é segredo, controle ou não dá para resolver. */
+function tokenContained(tok, dir, vars, inWs) {
+  const x = expandVars(tok, vars);
+  if (/[$`]/.test(x) || /(^|[\s=:])~[^/\s]/.test(x)) return false; // variável sem valor, $(…), ~usuario
+  if (/:\/\//.test(x)) {
+    const urls = x.match(/[a-z][\w+.-]*:\/\/[^\s'"]*/gi) ?? [];
+    if (urls.some((u) => !LOCAL_URL.test(u))) return false;
+    return true;
   }
-  raw = raw.replace(/^~(?=\/|$)/, homedir()).replace(/^\$HOME(?=\/|$)/, homedir());
-  if (!raw || /^[a-z][\w+.-]*:\/\//i.test(raw)) return null; // URL
-  if (/^\$/.test(raw)) return /\//.test(raw) ? false : null; // $VAR/... sem valor conhecido: não dá para conferir
-  if (isAbsolute(raw)) return resolve(raw);
-  if (/(^|\/)\.\.(\/|$)/.test(raw)) return dir ? resolve(dir, raw) : false;
-  return null; // relativo simples: fica dentro da pasta efetiva
+  for (let c of pathCandidates(x)) {
+    c = c.replace(/^~(?=\/|$)/, homedir());
+    if (isSecretEnv(c) || CONTROL_FILE.test(c)) return false;
+    if (isAbsolute(c)) {
+      const abs = resolve(c);
+      if (!DEVICES.has(abs) && !inWs(abs)) return false;
+    } else if (/(^|\/)\.\.(\/|$)/.test(c) && !inWs(resolve(dir, c))) return false;
+  }
+  return true;
 }
 
 /** O segmento fica inteiro dentro do workspace? (pasta efetiva e todos os caminhos citados) */
 function segmentContained(t, dir, vars, inWs) {
-  const bin = t[0].split("/").pop();
-  if (NEVER_AUTO.has(bin)) return false;
-  if (PUBLISHERS.has(bin) && t.includes("publish")) return false;
-  if (bin === "docker" && t[1] === "push") return false;
-  if (bin === "rsync" && t.slice(1).some((x) => /^[^/-][^/]*:/.test(x))) return false;
   if (!dir || !inWs(dir)) return false;
-  for (const tok of t.slice(1)) {
-    const p = tokenPath(tok, dir, vars);
-    if (p === false) return false;
-    if (p && !DEVICES.has(p) && !inWs(p)) return false;
+  const bin = t[0].split("/").pop();
+  if (SOURCING.has(t[0]) || t.some((x) => NEVER_AUTO.has(x.split("/").pop()))) return false;
+  if (t.some((x) => PUBLISHERS.has(x.split("/").pop())) && t.includes("publish")) return false;
+  if (t.includes("docker") && t.includes("push")) return false;
+  if (bin === "rsync" && t.some((x) => /^[^/-][^/:]*:/.test(x) && !/:\/\//.test(x))) return false; // host:caminho
+  if (["curl", "wget"].includes(bin) && t.some((x) => /^(-T|--upload-file|-F|--form|-d|--data(-\w+)?|--post-file|--body-file)(=|$)/.test(x))) return false;
+  if (INTERPRETERS.has(bin) && t.some((x) => INLINE_CODE.has(x))) return false;
+  if (SHELLS.has(bin)) return false; // shell sem -c (stdin, heredoc, <(…)): o texto não é visível aqui
+  if (["awk", "gawk", "mawk"].includes(bin) && t.some((x) => /system\s*\(|getline|[|>]/.test(x))) return false;
+  if (bin === "find" && t.some((x) => /^-(exec|execdir|ok|okdir)$/.test(x))) return false;
+  if (bin === "git") {
+    const { sub, args } = gitSub(t);
+    if (t.slice(1, t.indexOf(sub)).includes("-c") || sub === "config" && !args.some((a) => /^--(get|list|get-all|get-regexp)$|^-l$/.test(a))) return false;
   }
-  return true;
+  // O próprio comando também é conferido (binário com caminho, `cat<.env`, `>/etc/x` como segmento),
+  // fora os diretórios de binários do sistema.
+  if (!/^\/(usr\/)?(local\/)?s?bin\/[^/]+$/.test(t[0]) && !tokenContained(t[0], dir, vars, inWs)) return false;
+  // Mensagem de commit/tag é texto, não caminho.
+  const skip = new Set();
+  if (bin === "git") t.forEach((x, i) => { if (x === "-m" || x === "--message") skip.add(i + 1); if (/^(-m.|--message=)/.test(x)) skip.add(i); });
+  return t.slice(1).every((tok, i) => skip.has(i + 1) || tokenContained(tok, dir, vars, inWs));
 }
 
 const ENV_FILE = /(^|\/)\.env(\.[\w.-]+)?$/;
@@ -227,8 +297,8 @@ function gitSub(t) {
  */
 export function evaluate(toolName, input, ctx) {
   const root = ctx.root ? resolve(ctx.root) : null;
-  const ws = ctx.autonomy ? [...(ctx.workspace?.length ? ctx.workspace : [root]), tmpdir(), "/tmp", "/var/tmp"].filter(Boolean) : null;
-  const inWs = (abs) => Boolean(ws) && ws.some((b) => isInside(b, abs));
+  const ws = ctx.autonomy ? workspaceMatcher(ctx.workspace?.length ? ctx.workspace : [root]) : null;
+  const inWs = (abs) => Boolean(ws) && ws(abs);
   const ALLOW = { decision: "allow", reason: "dentro do workspace (autonomy)" };
   // Repo alvo de um comando. Sem ctx.repoAt (testes antigos) ou com pasta desconhecida, vale o contexto da sessão.
   const sessionRepo = { managed: true, branch: ctx.branch ?? null, protectedBranches: ctx.protectedBranches ?? ["main", "master", "develop"], mergeApproval: ctx.mergeApproval ?? "all" };
@@ -246,12 +316,18 @@ export function evaluate(toolName, input, ctx) {
       if (toolName === "Read" && !ctx.allowEnvRead) return { decision: "deny", reason: `ler ${p} traria segredos para o contexto; use o .env.example ou peça ao usuário o valor específico` };
       if (toolName !== "Read") return { decision: "ask", reason: `alterar ${p} (arquivo de segredos)` };
     }
-    return p && inWs(resolve(ctx.cwd ?? root ?? "/", p)) ? ALLOW : null;
+    if (!p || CONTROL_FILE.test(resolve(p)) || (toolName !== "Read" && /(^|\/)\.claude\//.test(resolve(p)))) return null;
+    return inWs(resolve(ctx.cwd ?? root ?? "/", p)) ? ALLOW : null;
   }
   if (toolName === "Glob" || toolName === "Grep") {
     const p = input.path ?? "";
     if (isSecretEnv(p)) return null;
-    return inWs(resolve(ctx.cwd ?? root ?? "/", p || ".")) ? ALLOW : null;
+    // O padrão do Glob pode sair da pasta (/etc/**, ../../**): vale o prefixo fixo dele.
+    const pat = String(input.pattern ?? "");
+    const fixed = toolName === "Glob" ? pat.split(/[*?[{]/)[0] : "";
+    const base = resolve(ctx.cwd ?? root ?? "/", p || ".");
+    if (fixed && (isAbsolute(fixed) || /(^|\/)\.\.(\/|$)/.test(fixed)) && !inWs(resolve(base, fixed))) return null;
+    return inWs(base) ? ALLOW : null;
   }
   if (toolName !== "Bash") return null;
 
@@ -268,7 +344,13 @@ export function evaluate(toolName, input, ctx) {
   const bins = new Set(segments.map((t) => t[0].split("/").pop()));
   const lookupByName = bins.has("pgrep") || bins.has("pidof");
   // Prefixos que o splitCommands remove (sudo) e construções que o parser não acompanha (crase, eval).
-  let contained = Boolean(ws) && !/(^|[\s;&|(])(sudo|su|doas)\s/.test(line) && !/`/.test(line);
+  // Prefixos que o splitCommands remove (sudo, mesmo entre aspas), ambiente que muda o que é carregado,
+  // e construções que o parser não acompanha (crase, here-string).
+  let contained =
+    Boolean(ws) &&
+    !/(^|[\s;&|(])["']?(sudo|su|doas|pkexec|runuser)["']?(\s|$)/.test(line) &&
+    !RISKY_ENV.test(line) &&
+    !/`|<<</.test(line);
   for (const t of segments) {
     const bin = t[0].split("/").pop();
 
@@ -278,11 +360,14 @@ export function evaluate(toolName, input, ctx) {
       continue;
     }
 
-    // sh -c "…": o texto é outra linha de comando; vale a avaliação dela.
-    if (SHELLS.has(bin) && /^-[a-z]*c$/.test(t[1] ?? "") && t[2] !== undefined) {
-      const inner = evaluate("Bash", { command: t[2] }, { ...ctx, cwd: dir ?? ctx.cwd });
+    // sh [opções] -c "…" [args]: o texto é outra linha de comando; vale a avaliação dela, com as variáveis
+    // desta linha. Os argumentos posicionais ($1…) não são vistos lá dentro, então precisam estar contidos.
+    const cAt = SHELLS.has(bin) ? t.findIndex((x, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(x)) : -1;
+    if (cAt > 0 && t[cAt + 1] !== undefined) {
+      const prefix = Object.entries(vars).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("; ");
+      const inner = evaluate("Bash", { command: (prefix ? `${prefix}; ` : "") + t[cAt + 1] }, { ...ctx, cwd: dir ?? ctx.cwd });
       if (inner && inner.decision !== "allow") return inner;
-      if (!inner) contained = false;
+      if (!inner || !segmentContained(["true", ...t.slice(cAt + 2)], dir, vars, inWs)) contained = false;
       continue;
     }
     if (contained) contained = segmentContained(t, dir, vars, inWs);
@@ -314,8 +399,14 @@ export function evaluate(toolName, input, ctx) {
       if (sub === "commit" && repo.branch && prot.has(repo.branch) && !args.includes("--dry-run")) {
         return { decision: "deny", reason: `commit direto em ${repo.branch}: crie a branch de trabalho antes (/flow:start)` };
       }
-      // Perda só local: dentro do workspace, com a autonomia ligada, não pergunta.
-      const local = (reason) => (inWs(gitDir) ? null : { decision: "ask", reason });
+      // Perda só local: dentro do workspace, com a autonomia ligada, não pergunta. Descartar mudanças não
+      // commitadas (reset/checkout/restore/clean com a árvore suja) e stash continuam perguntando.
+      const keepsDirty = ["reset", "checkout", "restore", "clean"].includes(sub);
+      const local = (reason) => {
+        if (!inWs(gitDir) || sub === "stash") return { decision: "ask", reason };
+        if (keepsDirty && (ctx.probe ?? gitProbe)(gitDir).dirty) return { decision: "ask", reason: `${reason} (há mudanças não commitadas)` };
+        return null;
+      };
       const localLoss =
         (sub === "reset" && args.includes("--hard") && "git reset --hard descarta mudanças locais") ||
         (sub === "clean" && args.some((x) => /^-[a-zA-Z]*f/.test(x)) && "git clean -f apaga arquivos não versionados") ||
