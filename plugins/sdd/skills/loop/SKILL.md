@@ -96,14 +96,14 @@ PR: #57 (ou o motivo de não abrir)
 
 Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a ordem também fica comentada na issue da feature). Cada fase vira uma sub-PR pequena para `epic/<issue da feature>`, revisada antes da próxima, e o contrato é avaliado uma vez, no fim. A mecânica de branches e sub-PRs é a do `/flow:epic` (§ Abrir, § Cada sub-issue, § Fechar); aqui fica só o que o loop acrescenta. Vale por feature: com `onda N`, cada sessão da onda decide pela própria entrada `phases`.
 
-1. **Autorização única** (§ 1.4, mais): "Vou implementar F03 em N sub-PRs para `epic/42`, com review por fase, avaliar no fim, corrigir até 3 ciclos e abrir um PR final para a integração. Sigo?". O merge das sub-PRs segue o `merge.approval` do `/flow:merge`.
+1. **Autorização única** (§ 1.4, mais): "Vou implementar F03 em N sub-PRs para `epic/42`, com review por fase, avaliar no fim, corrigir até 3 ciclos e abrir um PR final para a integração. Sigo?". As sub-PRs entram na epic sem pedir OK (`--base`); o PR final para a integração segue o `merge.approval` do `/flow:merge`.
 2. **Epic:** não existe no remoto → `/flow:epic` § Abrir. Existe → `git fetch origin epic/<n>`.
 3. **Para cada fase**, em ordem. Fase já entregue (`git log origin/epic/<n> --oneline --grep "(<F03>): fase <N>/"` acha o commit) → pule. Sub-branch da fase já existe com commits (execução anterior parada) → retome nela.
    1. Sub-branch a partir da epic, como no `/flow:epic` § Cada sub-issue, passo 1.
    2. **implement** (Agent `general-purpose`): prompt de § 2 com `"<pasta> --phase <N> --yes"`, o caminho da sub-branch e o status do JSON ampliado para `"phase-done|success|incomplete|regressions|stopped-at-phase-N|aborted"` (`stopped-at-phase-N` é o `parado na fase N` do implement). Siga só com `phase-done` (ou `success` na última fase) **e** `commits` não vazio; senão, pare com status `phase-failed` (abaixo).
    3. **review** (Agent `flow:code-reviewer` direto) no diff `origin/epic/<n>...HEAD`, com o `contract.md` e os itens da fase.
    4. Achado **bloqueante ou aviso**: um subagente `general-purpose` corrige só esses achados, roda `gates` e grava `fix(<F03>): review da fase N` (regras do `/flow:commit`). Depois, um segundo review; ainda com bloqueante → pare com status `review-blocked`.
-   5. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 e 5 (`Closes #<sub>`, sem `pr-watch`). No corpo, os achados tratados.
+   5. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 e 5 (`Closes #<sub>`, `forge pr merge <N> --base epic/<n>`, que não pede OK, e sem `pr-watch`). No corpo, os achados tratados.
    6. Journal: a linha da fase na tabela "Fases".
 4. **Avaliar** na epic atualizada: § 2 e § 3 como sempre. O `fix` trabalha numa sub-branch da epic (`fix/<issue da feature>-c<N>`) e entra por sub-PR, como uma fase; commit direto na epic só se o projeto não protege a epic.
 5. **Fechar** com `success`: § 4 com a base de integração e o `/flow:epic` § Fechar. O PR `epic/<n> → <integração>` acumula os `Closes` das sub-issues e da feature, roda a CI e segue para o `pr-watch`. Na descrição, liste as sub-PRs com os achados de cada uma: o PR final continua grande, mas já foi revisado em partes.

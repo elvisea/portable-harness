@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.24.0] — 2026-10-28
+
+### Adicionado
+- `forge pr merge N --base B`: só mescla se a base do PR for B; senão falha sem mesclar (#105).
+
+### Alterado
+- Autonomia: o scratchpad do Claude Code (`/tmp/claude-<uid>/<projeto>/<sessão>/scratchpad`) conta como temporário liberado; `tasks/` e o resto de `claude-*` continuam fora. `node` com um script do próprio harness (`<plugin>/scripts/*.mjs`, como o `contract-check`) é aprovado mesmo fora do workspace, e `contract-check` entra na allowlist (#105).
+- Merge de sub-PR de épico com `forge pr merge N --base epic/<nº>` não pede OK com `merge.approval = "all"`: o `forge` garante a base. O PR final `epic → integração` continua pedindo. `/flow:epic` e `/flow:merge` documentam o `--base` (#105).
+
+## [sdd 0.3.1] — 2026-10-28
+
+### Alterado
+- `/sdd:spec` gera os rascunhos em `docs/features/.<id>-<slug>.draft/`, dentro do workspace, em vez de `mktemp`. Assim criar, validar, mover e apagar não pedem confirmação (#105).
+- `/sdd:loop --by-phase` mescla as sub-PRs na epic com `forge pr merge --base`, sem um prompt por fase (#105).
+
 ## [sdd 0.3.0] — 2026-10-28
 
 ### Adicionado
