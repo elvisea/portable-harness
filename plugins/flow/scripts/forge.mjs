@@ -19,7 +19,8 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
   forge pr close N [--comment C]
-  forge pr merge N [--method merge|squash|rebase] [--keep-branch]
+  forge pr merge N [--method merge|squash|rebase] [--keep-branch] [--base B]
+                                               --base: só mescla se a base do PR for B
   forge pr refs N                              issues que o PR resolve (número da branch + linhas "Closes #N")
   forge pr comment N (--body B | --body-file F|-)
   forge pr edit-body N (--body B | --body-file F|-)
@@ -112,6 +113,9 @@ async function main() {
       const pr = f.prView(n);
       if (pr.state !== "open") fail(`PR #${n} está ${pr.state}`);
       if (pr.mergeable === false) fail(`PR #${n} tem conflito com ${pr.base}`);
+      // --base: o merge só vale para essa base (o guard libera sub-PR de epic sem OK confiando nisto).
+      if (a.base === true || process.argv.filter((x) => x === "--base" || x.startsWith("--base=")).length > 1) fail("--base pede um único valor", 2);
+      if (a.base !== undefined && pr.base !== String(a.base)) fail(`PR #${n} tem base ${pr.base}, não ${a.base}: nada mesclado`);
       const keep = Boolean(a["keep-branch"]) || [ctx.config.branches.integration, ctx.config.branches.production].includes(pr.head);
       f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
       return print(`PR #${n} mesclado em ${pr.base}${keep ? " (branch de origem mantida)" : " e branch remota apagada"}`);

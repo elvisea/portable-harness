@@ -10,7 +10,8 @@ import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
-import { evaluate, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
+import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
+import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
@@ -981,6 +982,67 @@ test("guard: autonomia aprova o que fica dentro do workspace (repo + worktrees)"
   assert.equal(b("rm -rf node_modules", off), null);
   assert.equal(b("git reset --hard", off).decision, "ask");
   assert.equal(evaluate("Edit", { file_path: "/repo-9/src/a.ts" }, off), null);
+});
+
+test("guard: autonomia cobre scratchpad, scripts do harness e sub-PR na epic (#105)", () => {
+  const A = { ...G, autonomy: true, workspace: ["/repo"] };
+  const b = (command, c = A) => evaluate("Bash", { command }, c);
+  const uid = process.getuid();
+  const SP = `/tmp/claude-${uid}/-home-x-proj/7f18ba81/scratchpad`;
+  // Casos reais do new-viki-assistant (F14 e F18): copiar do scratchpad e apagar a pasta.
+  assert.equal(b(`rm -rf ${SP}/f14`).decision, "allow");
+  assert.equal(b(`mkdir -p ${SP}/f18 && cp ${SP}/f18/spec.md docs/features/F18/ && gates > ${SP}/gates.log 2>&1`).decision, "allow");
+  assert.equal(b(`cd ${SP}/f18 && sed -i 's#a#b#' plan.md && cd .. && rm -rf f18`).decision, "allow");
+  // O resto de claude-* continua fora: tasks (transcripts de subagentes), subida com .., glob.
+  assert.equal(b(`rm -rf /tmp/claude-${uid}/-home-x-proj/7f18ba81/tasks`).decision, "ask");
+  assert.equal(b(`rm -rf /tmp/claude-${uid + 1}/-home-x-proj/7f18ba81/scratchpad/f14`).decision, "ask"); // outro usuário
+  assert.equal(b(`cp x ${SP}/f/.git/hooks/pre-commit`), null);
+  assert.equal(b(`rm -rf ${SP}/../tasks`).decision, "ask");
+  assert.equal(b(`rm -rf ${SP}/*`).decision, "ask");
+  assert.equal(b(`cat /tmp/claude-${uid}/-home-x-proj/7f18ba81/tasks/a.output`), null);
+  // Rascunho do /sdd:spec dentro do repo.
+  assert.equal(b("mkdir -p docs/features/.F14-x.draft && mv docs/features/.F14-x.draft/spec.md docs/features/F14-x/ && rm -r docs/features/.F14-x.draft").decision, "allow");
+  // Script do harness: só .mjs/.js em scripts/ dentro da instalação.
+  const cache = "/home/x/.claude/plugins/cache/agent-harness";
+  assert.ok(isHarnessScript(`${cache}/sdd/0.3.0/scripts/contract-check.mjs`, cache));
+  assert.ok(!isHarnessScript(`${cache}/sdd/0.3.0/hooks/x.mjs`, cache));
+  assert.ok(!isHarnessScript(`${cache}/sdd/0.3.0/scripts/x.sh`, cache));
+  assert.ok(!isHarnessScript("/home/x/outro/scripts/x.mjs", cache));
+  assert.ok(!isHarnessScript(`${cache}/sdd/0.3.0/scripts/lib/contract.mjs`, cache)); // só o CLI, não a biblioteca
+  assert.ok(isHarnessScript("/c/agent-harness/plugins/sdd/scripts/contract-check.mjs", "/c/agent-harness"));
+  assert.ok(!isHarnessScript("/c/agent-harness/tests/fixtures/scripts/a.mjs", "/c/agent-harness"));
+  // Raiz ampla demais (--plugin-dir numa cópia solta): o home ou acima dele não vale.
+  assert.ok(!isHarnessScript(join(homedirPath(), "plugins/sdd/scripts/x.mjs"), homedirPath()));
+  assert.ok(!isHarnessScript("/plugins/sdd/scripts/x.mjs", "/"));
+  assert.equal(b("contract-check docs/features/F14-x").decision, "allow");
+  // Merge: só forge com --base na epic passa sem OK; o PR final e o gh continuam pedindo.
+  assert.equal(b("forge pr merge 60 --base epic/42").decision, "allow");
+  assert.equal(b("forge pr merge 60 --base=epic/42").decision, "allow");
+  assert.equal(b("B=epic/9; forge pr merge 60 --base $B").decision, "allow");
+  assert.equal(b("forge pr merge 60 --base epic/42", { ...A, epicPrefix: "lote/" }).decision, "ask");
+  assert.equal(b("forge pr merge 60 --base develop").decision, "ask");
+  assert.equal(b("forge pr merge 60 --base $X").decision, "ask");
+  assert.equal(b("gh pr merge 60 --base epic/42").decision, "ask");
+  // Brechas da revisão: o guard lê --base como o forge (token inteiro, único, antes de --).
+  assert.equal(b("forge pr merge 60 --base epic/1 --base develop").decision, "ask");
+  assert.equal(b("forge pr merge 60 --base=epic/1 --base=develop").decision, "ask");
+  assert.equal(b('forge pr merge 60 --title "x --base epic/1"').decision, "ask");
+  assert.equal(b("forge pr merge 60 -- --base epic/1").decision, "ask");
+  assert.equal(b("forge pr merge 60 --base epic/../main").decision, "ask");
+  assert.equal(b("forge pr merge 60 --base").decision, "ask");
+  assert.equal(forgeMergeBase(["forge", "pr", "merge", "60", "--base", "epic/42"]), "epic/42");
+  assert.equal(forgeMergeBase(["forge", "pr", "merge", "60", "--base", "--title"]), null);
+});
+
+test("forge pr merge --base: só mescla se a base do PR for a pedida", () => {
+  const g = fakeGh();
+  g.reply({ number: 60, title: "t", state: "OPEN", baseRefName: "develop", headRefName: "feat/51", mergeable: "MERGEABLE", url: "u", body: "", isDraft: false });
+  const r = g.forge("pr", "merge", "60", "--base", "epic/42");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /base develop, não epic\/42: nada mesclado/);
+  assert.equal(g.forge("pr", "merge", "60", "--base", "epic/42", "--base", "develop").status, 2);
+  assert.equal(g.forge("pr", "merge", "60", "--base").status, 2);
+  assert.doesNotMatch(g.calls().join("\n"), /pr merge 60/);
 });
 
 test("guard: autonomia não aprova o que escapa do workspace (brechas da revisão)", () => {

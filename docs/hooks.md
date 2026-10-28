@@ -15,7 +15,7 @@ Avalia `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `G
 | `rm -r` em `/`, `~`, `$HOME`, `..`, `*` | `prisma migrate reset`, `db push --accept-data-loss`, `DROP/TRUNCATE`, `dropdb` |
 | `cat`/`head`/`tail`/`less` (e afins) de `.env*` real; `Read` de `.env*` | `grep`/`sed`/`awk` em `.env*`; `Edit`/`Write` em `.env*` |
 | `--dangerously-skip-permissions`, `gh pr merge --admin`, `repo delete` | `docker volume rm/prune`, `docker system prune`, `compose down -v` |
-| | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando a sua última mensagem no chat autoriza aquele PR ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12) |
+| | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando a sua última mensagem no chat autoriza aquele PR ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12), e sub-PR de épico mesclada com `forge pr merge N --base epic/<nº>` (o `forge` confere a base e falha se não for ela; o prefixo vem de `branches.epicPrefix`) |
 | | Extrair token para a linha de comando (`gh auth token`, config do `tea`) |
 
 ### Repo alvo: regras de fluxo × regras de segurança
@@ -59,7 +59,7 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
   - `git` (subcomandos de trabalho, sem `-c`, `--exec-path`, `--ext-diff`, `config` de escrita, `push` para URL);
   - `docker ps/logs/exec/build` e `docker compose up/down/logs/exec/run/…`;
   - `curl`/`wget` só para `localhost`/`127.0.0.1` (sem proxy nem `--config`);
-  - `node`/`python`/`bash` com arquivo de script (sem `-e`/`-c`/stdin);
+  - `node`/`python`/`bash` com arquivo de script (sem `-e`/`-c`/stdin); `node` com um script do próprio harness (`<plugin>/scripts/*.mjs` da instalação, como o `contract-check`) também, mesmo fora do workspace: só execução, a pasta não vira raiz de escrita;
   - ferramentas de dev (`tsc`, `vitest`, `jest`, `eslint`, `biome`, `prisma`, `turbo`, `next`, `make`…);
   - `kill <PID>`.
 
@@ -70,7 +70,7 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
   - `sed` com `e`/`w`, `awk` com `system()`;
   - **segredos**: `.env` em qualquer posição;
   - **arquivos de controle**, por Bash, Edit ou Write, inclusive via `cd`: `.harness/config.json`, `.claude/`, `.git/`, `.husky/`, `.envrc`, `.npmrc`, `.mcp.json`.
-- **Temporários:** só subpastas de `/tmp`. Ficam de fora as de sistema e de outras sessões (`claude-*`, `ssh-*`, `tmux-*`, `.X11-unix`…). `rm -rf /tmp`, `/tmp/*`, `./*` na raiz e `src/..` pedem confirmação ou são negados.
+- **Temporários:** só subpastas de `/tmp`. Ficam de fora as de sistema e de outras sessões (`claude-*`, `ssh-*`, `tmux-*`, `.X11-unix`…), com uma exceção: o scratchpad do Claude Code (`/tmp/claude-<uid>/<projeto>/<sessão>/scratchpad` e o que tem dentro), que é descartável. O resto de `claude-*` (`tasks/`, com transcripts de subagentes) continua fora. `rm -rf /tmp`, `/tmp/*`, `./*` na raiz e `src/..` pedem confirmação ou são negados.
 - **Raízes amplas:** `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
 - **Continuam como estão** as regras das tabelas acima que saem da pasta ou atingem outras sessões:
   - push protegido ou forçado;

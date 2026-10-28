@@ -151,7 +151,24 @@ export function repoAt(dir) {
     branch: head && head !== "HEAD" ? head : null,
     protectedBranches: [b.integration === undefined ? "develop" : b.integration, b.production, "main", "master"].filter(Boolean),
     mergeApproval: cfg?.merge?.approval ?? "all",
+    epicPrefix: b.epicPrefix || "epic/",
   };
+}
+
+/**
+ * Base pedida a um `forge pr merge` (`--base B` ou `--base=B`), lida dos tokens como o parseArgs do forge:
+ * só token inteiro, antes de `--`, numa única ocorrência e com valor que não é flag. Senão, null.
+ */
+export function forgeMergeBase(t, vars = {}) {
+  const end = t.indexOf("--") === -1 ? t.length : t.indexOf("--");
+  const found = [];
+  for (let i = 1; i < end; i++) {
+    if (t[i] === "--base") found.push(t[i + 1]);
+    else if (t[i].startsWith("--base=")) found.push(t[i].slice(7));
+  }
+  if (found.length !== 1 || !found[0] || found[0].startsWith("-")) return null;
+  const v = expandVars(found[0], vars);
+  return /[$`]/.test(v) ? null : v;
 }
 
 /** Pasta depois de um `cd` (null = não dá para saber: alvo dinâmico). */
@@ -180,7 +197,7 @@ export function evaluate(toolName, input, ctx) {
   const inWs = (abs) => Boolean(ws) && ws(abs);
   const ALLOW = { decision: "allow", reason: "dentro do workspace (autonomy)" };
   // Repo alvo de um comando. Sem ctx.repoAt (testes antigos) ou com pasta desconhecida, vale o contexto da sessão.
-  const sessionRepo = { managed: true, branch: ctx.branch ?? null, protectedBranches: ctx.protectedBranches ?? ["main", "master", "develop"], mergeApproval: ctx.mergeApproval ?? "all" };
+  const sessionRepo = { managed: true, branch: ctx.branch ?? null, protectedBranches: ctx.protectedBranches ?? ["main", "master", "develop"], mergeApproval: ctx.mergeApproval ?? "all", epicPrefix: ctx.epicPrefix ?? "epic/" };
   const repoFor = (dir) => {
     if (!ctx.repoAt || !dir) return sessionRepo;
     const r = ctx.repoAt(dir);
@@ -348,8 +365,9 @@ export function evaluate(toolName, input, ctx) {
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
+    const isForgeMerge = (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined);
     const isMerge =
-      (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined) ||
+      isForgeMerge ||
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
       (bin === "tea" && /\b(pulls?|pr)\s+merge\b/.test(joined)) ||
       (bin === "curl" && /\/pulls\/\d+\/merge\b/.test(joined) && /-X\s*POST|--request\s+POST/.test(joined));
@@ -358,6 +376,10 @@ export function evaluate(toolName, input, ctx) {
     if (isMerge && mergeRepo.managed && mergeRepo.mergeApproval === "all") {
       const n = prNumberFromMerge(joined);
       if (n && ctx.approvedInChat?.(n)) continue; // OK dado pelo usuário no chat para este PR
+      // Sub-PR para a epic branch: o `forge pr merge --base` confere a base e falha se não for ela. O PR
+      // final epic → integração continua pedindo OK.
+      const base = isForgeMerge && forgeMergeBase(t, vars);
+      if (base && base.startsWith(mergeRepo.epicPrefix) && /^[\w./-]+$/.test(base) && !base.includes("..")) continue;
       return { decision: "ask", reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };

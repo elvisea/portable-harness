@@ -15,7 +15,7 @@ A allowlist em `.claude/settings.json` não resolve: ela casa prefixo de comando
 
 ## Opções consideradas
 
-1. **O guard devolve `allow` quando tudo fica dentro do workspace** (checkout principal + `git worktree list` + temporários + `autonomy.roots`). É preciso por caminho, funciona com rede e Docker e mantém os denies de antes. O custo é um parser de shell mais exigente: o que ele não acompanha volta ao prompt.
+1. **O guard devolve `allow` quando tudo fica dentro do workspace** (checkout principal + `git worktree list` + temporários, incluindo o scratchpad do Claude Code, + `autonomy.roots`). Scripts do próprio harness rodam por `node` mesmo fora dele (#105). É preciso por caminho, funciona com rede e Docker e mantém os denies de antes. O custo é um parser de shell mais exigente: o que ele não acompanha volta ao prompt.
 2. **`defaultMode: bypassPermissions` nos worktrees**, com o guard só negando. Zero prompts, mas a única barreira passa a ser a lista de denies, e qualquer coisa fora dela (rede, outras pastas) roda sem pergunta.
 3. **Sandbox do Claude Code**, com escrita restrita à raiz e `autoAllowBashIfSandboxed`. É o isolamento mais forte, mas restringe a rede e o socket do Docker (`pm install`, `docker compose`, `forge`) e troca um prompt por outro.
 

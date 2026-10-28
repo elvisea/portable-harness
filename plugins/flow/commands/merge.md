@@ -10,6 +10,7 @@ disable-model-invocation: true
 
 | PR                                                  | Merge                                                      |
 | --------------------------------------------------- | ---------------------------------------------------------- |
+| Sub-PR → `epic/<nº>` (`forge pr merge N --base epic/<nº>`) | sem OK: o `forge` confere a base e o PR final da epic é que passa pela regra abaixo |
 | Branch de trabalho → integração (ou `main` em repo de branch única) | `merge.approval: "all"` (padrão): **só com OK explícito**. `"release-only"`: autorizado assim que a CI passa |
 | Sincronização `production` → `integration`          | `all`: OK explícito, com a validação local registrada no PR. `release-only`: autorizado com a validação registrada (o `[skip ci]` da release impede a CI). Exceção: com `release.syncAutoMerge: true`, o job `sync` do `release.yml` mescla sozinho quando a integração só está atrás, por decisão do dono registrada na config |
 | Release `integration` → `production`                | **só com OK explícito** (gera tag, release, imagem, deploy) |

@@ -49,7 +49,7 @@ Com `--auto` (usado no batch): não pergunte. Aplique a recomendação, siga a c
 
 ## 4. Gerar
 
-Anuncie: "Gerando spec, plano e contrato…". Os arquivos vão para a pasta temporária do § 5, nunca direto para a pasta da feature.
+Anuncie: "Gerando spec, plano e contrato…". Os arquivos vão para a pasta de rascunho do § 5, nunca direto para a pasta da feature.
 
 - **spec.md**: siga o modelo. Profundidade proporcional à complexidade (trivial: omita dados e API se não houver). Sem código de implementação. Decisão relevante para além desta feature: sugira `/sdd:adr` e referencie o número.
 - **plan.md**: fases pequenas e revisáveis (trivial 1, simples 2, média 3–4, complexa 5–7). Cada fase compila e passa nos testes sozinha, porque vira **um commit**. **Orçamento: até ~30 arquivos por fase** (código, testes e docs contados), porque cada fase pode virar uma sub-PR revisável. Fase acima disso se divide por grupo de rotas, de telas ou de jobs; no NestJS, cada rota já custa ~6 arquivos (controller, service e docs, cada um com spec), então uma fase de API comporta ~4 rotas. Cada fase lista arquivos (com a contagem), os **arquivos de registro** que edita (índice de seed, catálogo de erros, schema, módulo raiz: os que conflitam entre branches paralelas; guia em `stack:nestjs` → `references/registry-files.md`), testes, itens do contrato atendidos e **gates ao final** (`gates --fast` durante, `gates` antes do commit; a última fase roda `gates` completo com build). A última fase entrega os pré-requisitos do contrato (fixtures, seed, `.env.example`). Os caminhos seguem os nomes do módulo de referência (`stack.reference`) e a granularidade da skill de stack; quando os dois divergem e não há ADR em `docs/adr/` que autorize a referência, vale a skill: no NestJS, um `controllers/<acao>-<recurso>.controller.ts`, um `services/<acao>-<recurso>.service.ts` e um `docs/<acao>-<recurso>.docs.ts` por rota (`stack:nestjs`); no Next.js com `components.json`, componentes do shadcn/ui (`stack:nextjs`).
@@ -64,18 +64,18 @@ Anuncie: "Gerando spec, plano e contrato…". Os arquivos vão para a pasta temp
 
 ## 5. Validar e gravar
 
-Os três arquivos nascem numa pasta temporária (`tmp=$(mktemp -d)`; no modo batch, uma por feature) e só vão para `docs/features/<id>-<slug>/` depois de validados:
+Os três arquivos nascem numa pasta de rascunho dentro do repo, `docs/features/.<id>-<slug>.draft/` (uma por feature, também no batch; caminho literal, sem `mktemp`, para os comandos ficarem dentro do workspace e a autonomia aprová-los), e só vão para `docs/features/<id>-<slug>/` depois de validados:
 
-1. Escreva `spec.md`, `plan.md` e `contract.md` em `$tmp`.
-2. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" "$tmp"` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar). Ele confere o que não depende de interpretar o texto: estrutura, IDs, campos dos itens, **portão de cobertura**, manifest, "Usado por", declarações órfãs, itens do plano e orçamento por fase (`--rules` lista as regras).
-   - **Exit 1:** não grave nada. Corrija em `$tmp` e rode de novo; se não convergir, mostre os erros (critério sem cobertura no formato do `contract-rules.md`) e pare.
+1. Escreva `spec.md`, `plan.md` e `contract.md` no rascunho.
+2. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" docs/features/.<id>-<slug>.draft` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar). Ele confere o que não depende de interpretar o texto: estrutura, IDs, campos dos itens, **portão de cobertura**, manifest, "Usado por", declarações órfãs, itens do plano e orçamento por fase (`--rules` lista as regras).
+   - **Exit 1:** não grave nada. Corrija no rascunho e rode de novo; se não convergir, mostre os erros (critério sem cobertura no formato do `contract-rules.md`) e pare.
    - Avisos não bloqueiam, mas cada um precisa de motivo (na própria fase, para o orçamento).
 3. Confira à mão o que o script não cobre:
    - [ ] Todo apelido usado num item está declarado nos Pré-requisitos.
    - [ ] Nenhum pré-requisito depende de feature fora do fecho de dependências.
    - [ ] `spec.md` não tem tabela critério → teste (isso é do manifest).
    - [ ] Regeneração: itens que continuam existindo mantêm o ID.
-4. Copie os três para a pasta da feature, releia para confirmar e apague `$tmp` (`rm -rf "$tmp"`, também quando parar no passo 2). Cópia que falhou no meio: remova o que já foi copiado, para não ficar um conjunto parcial.
+4. Mova os três para a pasta da feature (`mkdir -p` dela e `mv` de cada arquivo), releia para confirmar e apague o rascunho (`rm -r docs/features/.<id>-<slug>.draft`, também quando parar no passo 2). Movimento que falhou no meio: devolva ao rascunho o que já foi movido, para não ficar um conjunto parcial. O rascunho nunca entra em commit.
 
 Atualize a entrada da feature no `progress.json`: `status: "spec"` (só se estava `todo`), `slug`, `updated_at`. Não toque nas outras entradas.
 
