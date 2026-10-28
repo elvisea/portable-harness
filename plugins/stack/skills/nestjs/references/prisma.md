@@ -33,6 +33,7 @@ Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma
 - Escrita em múltiplas tabelas: `runInTransaction` do repository, com `tx` repassado aos métodos que participam.
 - Soft delete (`deletedAt`): toda consulta de leitura filtra; confira se o projeto usa extensão do client para isso.
 - Erros conhecidos: `P2002` (único violado) → 409; `P2025` (registro não encontrado) → 404; mapeados num lugar só (filtro de exceções ou util do service), nunca no repository.
+- Tabela com mais de um campo único: distinga o `P2002` pelo campo (`meta.target`; com driver adapter, como o do `pg`, o campo pode vir em outro lugar do erro, então confira na versão instalada e centralize num util `isUniqueViolationOn(error, campo)`). Sem isso, "e-mail já usado" e "apelido já usado" viram o mesmo 409.
 
 ## Testes
 
