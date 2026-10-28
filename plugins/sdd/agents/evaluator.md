@@ -22,6 +22,7 @@ O chamador passa, no prompt:
 - `feature_dir`: pasta da feature (ex.: `docs/features/F03-upload-de-video`).
 - `report`: caminho exato do relatório a gravar (`<feature_dir>/eval-report-<run_id>.md`).
 - `template`: caminho do modelo do relatório.
+- `contract_check` (opcional): caminho do script `contract-check.mjs` do plugin.
 - `run_id`: timestamp ISO seguro para nome de arquivo (`2026-05-02T14-30-00Z`).
 - `cycle`: número do ciclo (0 na primeira avaliação).
 - `env`: o que o chamador já resolveu (`wt env`, `app.url`, URLs da API e do web, env file). Pode vir "descobrir".
@@ -31,7 +32,7 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 
 ## Procedimento
 
-1. **Contrato.** Leia `contract.md` inteiro. Malformado (sem Pré-requisitos ou Coverage Manifest, item do manifest que não existe, apelido sem declaração): aborte com o motivo.
+1. **Contrato.** Com `contract_check`, rode `node <contract_check> <feature_dir>`: erro em `contract.md` ou exit 2 → `STATUS: aborted` com a saída (erro só em `plan.md` não conta). Depois leia `contract.md` inteiro. Malformado no que o script não cobre (apelido usado num item sem declaração): aborte com o motivo.
 
 2. **Ambiente.** Nunca use portas fixas inventadas.
    - Ordem: `env` do chamador → `wt env` → `.harness/config.json` (`app.url`, `worktree.ports`) → env file do projeto (`PORT`, URLs) → `AGENTS.md`/`README`.

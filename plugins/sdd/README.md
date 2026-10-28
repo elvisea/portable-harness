@@ -45,6 +45,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 | skill | `adr` | decisão de arquitetura numerada, com evidência |
 | agente | `evaluator` | avaliador read-only (HTTP, navegador, banco, filesystem) |
 | agente | `context-reader` | extrai só o trecho pedido de PRD, spec, contrato ou relatório |
+| CLI | `contract-check` (`scripts/contract-check.mjs`; no terminal, via `harness install-bin`) | confere contrato e plano sem interpretar o texto (estrutura, IDs, portão de cobertura, manifest, pré-requisitos, fases); exit 1 com erro. `contract-check --rules` lista as regras |
 
 Modelos dos artefatos: `templates/sdd/` do agent-harness (cópias em `skills/*/references/`; mantenha os dois iguais).
 
