@@ -46,13 +46,22 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
 
 - **Bash** é aprovado quando a pasta efetiva (seguindo os `cd`) e todo caminho citado (absoluto, `~`, `..`, `--flag=/x`, `>/x`) estão dentro do workspace. `sh -c "…"` é avaliado pelo conteúdo.
 - **Read/Edit/Write/Glob/Grep** são aprovados quando o arquivo ou a pasta está dentro do workspace. Isso vale também para o worktree irmão.
-- **Perda só local** dentro do workspace deixa de perguntar: `rm -r`, `git reset --hard`, `clean -f`, `checkout -- .`, `restore`, `branch -D`, `stash drop/clear`.
-- **Nunca aprovados sozinhos** (seguem o prompt normal do Claude Code):
-  - `sudo`/`su`/`doas`, `ssh`/`scp`/`sftp`, `rsync` remoto;
-  - `publish`, `docker push`, `kubectl`, `terraform`, `claude`, `eval`;
-  - crase;
-  - caminho com `$VAR` desconhecido;
-  - qualquer coisa fora do workspace.
+- **Perda só local** dentro do workspace deixa de perguntar: `rm -r` e `git branch -D` (o commit fica no reflog). `git reset --hard`, `clean -f`, `checkout -- .` e `restore` passam só com a árvore limpa; com mudanças não commitadas, continuam perguntando. `stash drop/clear` sempre pergunta.
+- **Nunca aprovados sozinhos** (seguem o prompt normal do Claude Code; a allowlist do `settings.json` continua valendo):
+  - elevação e acesso remoto: `sudo`/`su`/`doas`/`pkexec`, `ssh`/`scp`/`sftp`, `nc`/`socat`, `rsync` remoto;
+  - publicação e infraestrutura: `publish`, `docker push`, `kubectl`, `terraform`, `claude`;
+  - estes nomes contam **em qualquer posição** (`timeout 5 ssh …`);
+  - **texto executado que o guard não vê**:
+    - shell sem `-c` (pipe para `bash`, heredoc, `<(…)`);
+    - `node -e`, `python -c` e afins, `awk` com `system()`;
+    - `xargs`, `find -exec`, `eval`, `source`;
+    - `git -c` e `git config`;
+  - **rede para fora**: URL que não é `localhost`/`127.0.0.1`, e upload (`curl -d/-F/-T`);
+  - **ambiente** que muda o que é carregado: `LD_PRELOAD`, `PATH=`, `NODE_OPTIONS`, `GIT_*`;
+  - **caminho não verificável**: crase, `$VAR` sem valor na linha, `$(…)` como caminho, `~usuario`;
+  - **segredos** (`.env` em qualquer comando) e **arquivos de controle** (`.harness/config.json`, `.claude/settings*.json`, `.git/`, `.husky/`, `.mcp.json`), seja por Bash, seja por Edit/Write;
+  - **temporários inteiros**: só subpastas de `/tmp` são workspace (`rm -rf /tmp` e `/tmp/*` pedem confirmação);
+  - qualquer coisa fora do workspace. Os symlinks são resolvidos antes. Raiz `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
 - **Continuam como estão** as regras das tabelas acima que saem da pasta ou atingem outras sessões:
   - push protegido ou forçado;
   - `--no-verify`;

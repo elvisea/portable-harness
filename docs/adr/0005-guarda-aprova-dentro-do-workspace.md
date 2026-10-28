@@ -29,12 +29,20 @@ Ficam de fora da aprovação automática, e seguem o prompt normal:
 - `sudo`, `ssh`/`scp`, `rsync` remoto, `publish`, `docker push`, `kubectl`, `terraform`, `claude`, `eval`;
 - crase e caminho com variável desconhecida.
 
-Perda que fica dentro do workspace (`rm -r`, `reset --hard`, `clean -f`, `branch -D`, `stash drop`) passa sem perguntar. Continua perguntando o que sai da pasta ou atinge outras sessões: push, merge, `pkill`, banco, volumes, `.env`.
+Fica de fora também o que o parser não consegue conferir, e isso volta ao prompt:
+- texto executado (`bash` sem `-c`, `node -e`, `xargs`, `find -exec`, `git -c`);
+- rede para fora de `localhost`;
+- segredos;
+- arquivos de controle (`.harness/config.json`, `.claude/settings*.json`, `.git/`), para que o agente não amplie a própria permissão.
+
+Na dúvida, o guard devolve `null`, e não `allow`.
+
+Perda que fica dentro do workspace (`rm -r`, `branch -D`, e `reset --hard`/`clean -f` com a árvore limpa) passa sem perguntar. Continua perguntando o que sai da pasta ou atinge outras sessões: push, merge, `pkill`, banco, volumes, `.env`.
 
 ## Consequências
 
 - **Melhora:** agentes trabalham num épico ou em worktrees sem interromper o usuário. O mesmo vale para a sessão da pasta principal coordenando os worktrees.
-- **Piora:** um comando destrutivo dentro do workspace (por exemplo, `git reset --hard` em trabalho não commitado) não pede mais confirmação. A regra "um agente por pasta" e o `worktree remove --force` com worktree sujo, que continua perguntando, são a rede.
+- **Piora:** um `rm -r` dentro do workspace não pede mais confirmação. Descartar trabalho não commitado (`reset --hard`/`clean -f` com a árvore suja) e `stash drop` continuam perguntando. O `allow` é uma análise de tokens de shell, não um sandbox: o código que o próprio projeto executa (`pm test`, scripts) roda como antes, sem isolamento.
 - **Passa a exigir:** toda regra nova do guard decide também se é "perda local" (pode ser aprovada no workspace) ou "efeito externo" (continua `ask`/`deny`).
 
 ## Evidência
@@ -43,4 +51,4 @@ Perda que fica dentro do workspace (`rm -r`, `reset --hard`, `clean -f`, `branch
 node --test --test-name-pattern "autonomia|workspaceRoots" tests/flow.test.mjs
 ```
 
-`# pass 2`, `# fail 0` (2026-10-28). Também foi feito um teste manual do hook num projeto com worktree irmão. O `rm -rf` e o Edit no irmão foram aprovados. O `rm -rf ../reports` fora do workspace pediu confirmação, e o Read de `.env` foi negado.
+`# pass 3`, `# fail 0` (2026-10-28). Também foi feito um teste manual do hook num projeto com worktree irmão. O `rm -rf` e o Edit no irmão foram aprovados. O `rm -rf ../reports` fora do workspace pediu confirmação, e o Read de `.env` foi negado.
