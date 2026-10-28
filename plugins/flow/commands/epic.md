@@ -13,6 +13,8 @@ Concentra num **único PR final** a CI e o deploy de um lote de sub-issues do me
 - Minutos de CI limitados (cota do GitHub Actions) ou runner self-hosted com pouca capacidade (jobs em fila).
 - Cada merge na integração dispara deploy de staging e você não quer N deploys intermediários.
 
+Feature do sdd fatiada em uma sub-issue por fase (`/sdd:spec` § 6): o `/sdd:loop --by-phase` segue este fluxo e acrescenta o review por fase e a avaliação do contrato no fim.
+
 **Não use** para trabalho avulso ou com poucas issues independentes. Nesse caso, use o fluxo normal (`/flow:ship`).
 
 ## Como funciona

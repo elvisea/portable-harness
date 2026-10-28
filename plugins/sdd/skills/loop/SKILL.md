@@ -1,7 +1,7 @@
 ---
 name: loop
-description: Orquestra implement → evaluate → fix → evaluate de uma feature até o contrato passar, com orçamento de ciclos (padrão 3), circuit breaker (mesma falha em 2 avaliações seguidas para tudo), cada etapa num subagente com contexto próprio e journal orchestration-<ISO>.md; abre o PR via /flow:pr só com status success. Também roda uma onda inteira em paralelo, um worktree por feature. Use quando pedirem para "entregar F03 de ponta a ponta", "rodar o loop" ou "tocar a onda 2". NÃO use para uma etapa isolada (use sdd:implement, sdd:evaluate ou sdd:fix), sem spec pronta (use sdd:spec) nem para bug ou chore (use /flow:ship).
-argument-hint: "<F03 | #42 | onda N> [--max-cycles 3] [--no-pr] [--yes]"
+description: Orquestra implement → evaluate → fix → evaluate de uma feature até o contrato passar, com orçamento de ciclos (padrão 3), circuit breaker (mesma falha em 2 avaliações seguidas para tudo), cada etapa num subagente com contexto próprio e journal orchestration-<ISO>.md; abre o PR via /flow:pr só com status success. Com --by-phase (feature fatiada em sub-issues pelo sdd:spec), implementa e revisa uma fase por vez, cada uma numa sub-PR para a epic branch, e avalia no fim. Também roda uma onda inteira em paralelo, um worktree por feature. Use quando pedirem para "entregar F03 de ponta a ponta", "rodar o loop" ou "tocar a onda 2". NÃO use para uma etapa isolada (use sdd:implement, sdd:evaluate ou sdd:fix), sem spec pronta (use sdd:spec) nem para bug ou chore (use /flow:ship).
+argument-hint: "<F03 | #42 | onda N> [--by-phase] [--max-cycles 3] [--no-pr] [--yes]"
 disable-model-invocation: true
 ---
 
@@ -11,7 +11,7 @@ Leva uma feature de `spec + plan + contract` até um PR com avaliação `success
 
 ## 1. Preparar
 
-1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `onda N` → vá para § Onda em paralelo.
+1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `onda N` → vá para § Onda em paralelo. `--by-phase`, ou entrada com `phases` no `progress.json` → vá para § Por fase (sem `phases`, peça antes o fatiamento ao `/sdd:spec`, § 6).
 2. **Estado** no `progress.json`: `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `in-progress` com commits de fase → o implement pula as fases já commitadas.
 3. **Branch**: não pode ser a de integração nem a de produção. Sem branch da feature: rode `/flow:start <issue>` (ou `wt new <issue>`) antes.
 4. **Autorização única**: "Vou implementar F03 (N fases, um commit por fase), avaliar, corrigir até 3 ciclos com um commit por ciclo e, se der `success`, abrir o PR. Sigo?". Com `--yes`, a pessoa já autorizou. Essa autorização vale para os commits do implement e do fix nesta execução.
@@ -83,7 +83,7 @@ Com `--no-pr`, pare em success e informe.
 ## 5. Relatório final
 
 ```
-F03 Upload de vídeo — success | manual-pending | stuck | exhausted | aborted | pr-blocked
+F03 Upload de vídeo — success | manual-pending | stuck | exhausted | aborted | pr-blocked | phase-failed | review-blocked
 Ciclos de correção: 1/3
   0 implement success (3/3 fases) · evaluate failure (FAIL 2, BLOCKED 1)
   1 fix fixed (d4e5f6a) · evaluate success
@@ -91,6 +91,26 @@ Ciclos de correção: 1/3
 Journal: docs/features/F03-…/orchestration-<run_id>.md
 PR: #57 (ou o motivo de não abrir)
 ```
+
+## Por fase (`--by-phase`)
+
+Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a ordem também fica comentada na issue da feature). Cada fase vira uma sub-PR pequena para `epic/<issue da feature>`, revisada antes da próxima, e o contrato é avaliado uma vez, no fim. A mecânica de branches e sub-PRs é a do `/flow:epic` (§ Abrir, § Cada sub-issue, § Fechar); aqui fica só o que o loop acrescenta. Vale por feature: com `onda N`, cada sessão da onda decide pela própria entrada `phases`.
+
+1. **Autorização única** (§ 1.4, mais): "Vou implementar F03 em N sub-PRs para `epic/42`, com review por fase, avaliar no fim, corrigir até 3 ciclos e abrir um PR final para a integração. Sigo?". O merge das sub-PRs segue o `merge.approval` do `/flow:merge`.
+2. **Epic:** não existe no remoto → `/flow:epic` § Abrir. Existe → `git fetch origin epic/<n>`.
+3. **Para cada fase**, em ordem. Fase já entregue (`git log origin/epic/<n> --oneline --grep "(<F03>): fase <N>/"` acha o commit) → pule. Sub-branch da fase já existe com commits (execução anterior parada) → retome nela.
+   1. Sub-branch a partir da epic, como no `/flow:epic` § Cada sub-issue, passo 1.
+   2. **implement** (Agent `general-purpose`): prompt de § 2 com `"<pasta> --phase <N> --yes"`, o caminho da sub-branch e o status do JSON ampliado para `"phase-done|success|incomplete|regressions|stopped-at-phase-N|aborted"` (`stopped-at-phase-N` é o `parado na fase N` do implement). Siga só com `phase-done` (ou `success` na última fase) **e** `commits` não vazio; senão, pare com status `phase-failed` (abaixo).
+   3. **review** (Agent `flow:code-reviewer` direto) no diff `origin/epic/<n>...HEAD`, com o `contract.md` e os itens da fase.
+   4. Achado **bloqueante ou aviso**: um subagente `general-purpose` corrige só esses achados, roda `gates` e grava `fix(<F03>): review da fase N` (regras do `/flow:commit`). Depois, um segundo review; ainda com bloqueante → pare com status `review-blocked`.
+   5. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 e 5 (`Closes #<sub>`, sem `pr-watch`). No corpo, os achados tratados.
+   6. Journal: a linha da fase na tabela "Fases".
+4. **Avaliar** na epic atualizada: § 2 e § 3 como sempre. O `fix` trabalha numa sub-branch da epic (`fix/<issue da feature>-c<N>`) e entra por sub-PR, como uma fase; commit direto na epic só se o projeto não protege a epic.
+5. **Fechar** com `success`: § 4 com a base de integração e o `/flow:epic` § Fechar. O PR `epic/<n> → <integração>` acumula os `Closes` das sub-issues e da feature, roda a CI e segue para o `pr-watch`. Na descrição, liste as sub-PRs com os achados de cada uma: o PR final continua grande, mas já foi revisado em partes.
+
+**Parada numa fase** (`phase-failed` ou `review-blocked`): as fases anteriores já estão na epic; a sub-branch fica aberta, sem sub-PR. O relatório final (§ 5) mostra a fase, o motivo (status do implement, gate vermelho ou achados) e a sub-branch. Depois do ajuste humano, rodar `/sdd:loop F03 --by-phase` de novo retoma pelo passo 3.
+
+**Journal e artefatos:** o journal vive na pasta da feature e é commitado junto com cada sub-PR (na sub-branch da fase), para a epic ter o histórico; o commit de § 4.1 fica para os relatórios da avaliação.
 
 ## Onda em paralelo
 

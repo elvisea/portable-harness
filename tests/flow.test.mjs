@@ -203,6 +203,46 @@ esac
   assert.equal(readFileSync(join(bin, "calls.log"), "utf8").trim().split("\n").at(-1).startsWith("issue create"), true);
 });
 
+test("forge issue create --parent: liga como sub-issue pelo id e só avisa se o vínculo falhar", () => {
+  const d = mkdtempSync(join(tmpdir(), "forge-parent-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "forge-bin-"));
+  writeFileSync(join(bin, "link"), "0");
+  writeFileSync(join(bin, "id"), "0");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${bin}/calls.log"
+case "$*" in
+  "issue create"*) echo "https://github.com/acme/app/issues/9";;
+  "api repos/acme/app/issues/9") [ "$(cat "${bin}/id")" = 0 ] && echo '{"number":9,"id":4242}' || { echo "HTTP 404: Not Found" >&2; exit 1; };;
+  "api -X POST"*) [ "$(cat "${bin}/link")" = 0 ] || { echo "HTTP 422: sub-issue já tem pai" >&2; exit 1; };;
+  *) echo "rota inesperada: $*" >&2; exit 1;;
+esac
+`, { mode: 0o755 });
+  const forge = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/forge.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORGE_RETRY_DELAYS: "" } });
+  const ok = forge("issue", "create", "--title", "feat(F03): fase 1/3 — dados", "--body", "Parte de #42", "--parent", "42");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /#9/);
+  assert.equal(ok.stderr, "");
+  assert.match(readFileSync(join(bin, "calls.log"), "utf8").trim().split("\n").at(-1), /^api -X POST repos\/acme\/app\/issues\/42\/sub_issues -F sub_issue_id=4242$/);
+  // Vínculo recusado: a issue foi criada, então sai 0 com aviso.
+  writeFileSync(join(bin, "link"), "1");
+  const warn = forge("issue", "create", "--title", "T", "--body", "b", "--parent", "42");
+  assert.equal(warn.status, 0, warn.stderr);
+  assert.match(warn.stderr, /aviso: sub-issue de #42 não ligada: HTTP 422/);
+  // Falha ao ler o id: também só avisa, com o motivo.
+  writeFileSync(join(bin, "link"), "0");
+  writeFileSync(join(bin, "id"), "1");
+  const noId = forge("issue", "create", "--title", "T", "--body", "b", "--parent=42", "--json");
+  assert.equal(noId.status, 0, noId.stderr);
+  assert.equal(JSON.parse(noId.stdout).number, 9);
+  assert.match(noId.stderr, /aviso: sub-issue de #42 não ligada: .*HTTP 404/);
+  // --parent inválido ou sem valor: uso incorreto, nada é criado.
+  const before = readFileSync(join(bin, "calls.log"), "utf8");
+  for (const bad of [["--parent", "abc"], ["--parent", "0"], ["--parent"]]) assert.equal(forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  assert.equal(readFileSync(join(bin, "calls.log"), "utf8"), before);
+});
+
 test("forge: escrita não se repete em erro de rede", () => {
   const g = fakeGh();
   g.fail(1);

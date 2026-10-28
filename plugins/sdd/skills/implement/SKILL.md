@@ -1,7 +1,7 @@
 ---
 name: implement
 description: Implementa uma feature a partir do plan.md, fase a fase - testes primeiro (vistos falhando) e depois o código, gates ao fim de cada fase, um commit por fase em Conventional Commits (regras do /flow:commit), pré-requisitos do contrato produzidos junto (fixtures, seed, configuração), progress.json atualizado e relatório de prontidão contra o contract.md. Use depois do sdd:spec, quando pedirem para implementar F03 ou a issue que já tem spec. NÃO use sem spec/plan/contract (rode sdd:spec), para corrigir falhas de avaliação (use sdd:fix), para verificar o contrato (use sdd:evaluate) nem para mudança pequena sem spec (use /flow:ship).
-argument-hint: "<F03 | #42 | docs/features/F03-…> [--from-phase N] [--yes]"
+argument-hint: "<F03 | #42 | docs/features/F03-…> [--from-phase N | --phase N] [--yes]"
 ---
 
 # Implement
@@ -28,14 +28,16 @@ Leia **inteiros** `contract.md` e `plan.md`. Da `spec.md`, leia as seções que 
 
 ## 3. Fases
 
-Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`):
+Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`).
+
+**`--phase N`** (sub-issue de fase, chamado pelo `/sdd:loop --by-phase`): execute só a fase N e pare. As fases anteriores precisam ter commit na branch (vieram da epic): faltou alguma, pare com `parado na fase N` e diga qual falta. A verificação final (§ 4) só roda se N for a última fase; nas outras, o status é `phase-done` e o relatório traz só a fase (commit, gates, itens do contrato, desvios).
 
 1. **Já feita?** `git log --oneline -30 --grep "(<F03>): fase <N>/"`. Achou: pule e informe.
 2. **Teste primeiro.** Para cada teste listado na fase e cada item do contrato que ela cobre, escreva o teste **antes** do código e rode-o (`gates --only test` ou o runner no arquivo): ele precisa **falhar pelo motivo esperado** (rota ou função ausente, asserção). Passou sem o código, ou falhou por outro motivo (import quebrado, fixture faltando): o teste não verifica o item, ajuste antes de seguir. Fase sem comportamento testável (migration, config, docs) pula este passo e diz isso no relatório.
 3. **Implemente** o mínimo para os testes da fase passarem e refatore com eles verdes. Teste que continua vermelho por motivo que não é óbvio: siga a skill `flow:debug` em vez de mudar o código por tentativa. Siga os padrões do projeto (`AGENTS.md`, módulo de referência em `stack.reference`) e a skill de stack da camada que a fase toca: `stack:nestjs` (estrutura por caso de uso e camadas de dados) e `stack:nextjs` (MVVM e shadcn/ui). Leia o `references/architecture.md` dela antes do primeiro arquivo da fase.
 4. **Pré-requisitos do contrato** que a fase naturalmente produz (migration, seed de `alice`, fixture, chave no `.env.example`) entram nesta fase, não no fim.
 5. **Exercite** o que testes unitários não cobrem: suba o app (`pm run dev` ou o comando do `AGENTS.md`, na porta do `wt env` se for worktree) e chame a rota com `curl`. Para tela coberta por itens `UI-`/`E2E-`, abra no navegador (chrome-devtools-mcp ou `qa:smoke` do plugin qa). Não deu para subir: registre como pendência, não declare a fase pronta por fé. Porta da config faltando no worktree: `wt sync`, nunca edite o env. Ao terminar, encerre só o que você subiu (o PID do processo em segundo plano, ou `wt stop`); nunca `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
-6. **Gates:** `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).
+6. **Gates:** leia o código de saída do próprio `gates`, sem pipe na frente (`gates > <log> 2>&1; G=$?`; com `| tail`, o `$?` é do `tail`). `gates --fast` enquanto trabalha; ao fim da fase, os gates que o plano pede (padrão: `gates` completo). Falhou por causa desta fase: corrija e rode `gates --only <gate>` até passar, depois `gates`. Até **3 tentativas**; esgotou, pare a execução (status `parado na fase N`).
    - Falha pré-existente (já falhava antes, em arquivo não tocado): registre e não conte como tentativa.
    - Proibido contornar gate: nada de desligar regra, `@ts-ignore`, `any`, pular ou enfraquecer teste (regra do `/flow:gates`).
 7. **Commit** seguindo `/flow:commit` (já autorizado no passo 1.5):
@@ -68,6 +70,7 @@ Status final:
 - `incomplete`: falta componente ou pré-requisito, ou algum critério bloqueado.
 - `regressions`: gates vermelhos que não deu para resolver.
 - `parado na fase N`: a execução parou nas fases.
+- `phase-done`: com `--phase N`, a fase N foi commitada com gates verdes e não é a última.
 
 Atualize o `progress.json`: mantenha `status: "in-progress"` (o `done` vem só do evaluate) e `updated_at`.
 

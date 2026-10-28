@@ -22,6 +22,7 @@
       "wave": 2,
       "dependencies": ["F01"],
       "issue": null,
+      "phases": [],
       "cycles": 0,
       "last_report": null,
       "updated_at": "2026-01-01T00:00:00Z"

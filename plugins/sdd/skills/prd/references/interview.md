@@ -63,9 +63,9 @@ Se algo falhar, corrija e cheque de novo (até 3 vezes). Persistindo, mostre o p
 
 Caminho: `docs/features/progress.json` (modelo em `progress.json` desta pasta).
 
-- **Não existe:** crie com `schema_version: 1`, `prd: "docs/PRD.md"` e uma entrada por feature: `status: "todo"`, `cycles: 0`, `issue: null`, `last_report: null`, `updated_at` agora (UTC, `2026-05-02T14:30:00Z`).
+- **Não existe:** crie com `schema_version: 1`, `prd: "docs/PRD.md"` e uma entrada por feature: `status: "todo"`, `cycles: 0`, `issue: null`, `phases: []` (sub-issues por fase, preenchido pelo `/sdd:spec`), `last_report: null`, `updated_at` agora (UTC, `2026-05-02T14:30:00Z`).
 - **Existe (PRD atualizado):** IDs são imutáveis.
-  - ID nos dois: preserve `status`, `issue`, `cycles`, `last_report`; atualize `slug`, `title`, `wave`, `dependencies`; mude `updated_at` só se algo mudou. **Não renomeie o `slug`** de feature que já tem pasta em `docs/features/`: mantenha o antigo.
+  - ID nos dois: preserve `status`, `issue`, `phases`, `cycles`, `last_report`; atualize `slug`, `title`, `wave`, `dependencies`; mude `updated_at` só se algo mudou. **Não renomeie o `slug`** de feature que já tem pasta em `docs/features/`: mantenha o antigo.
   - ID só no PRD novo: entrada nova, como acima.
   - ID só no arquivo: mantenha a entrada e acrescente `"removed": true`. Nunca apague.
 - **Inválido (não faz parse):** não sobrescreva. Renomeie para `progress.json.broken-<timestamp>`, crie um novo e avise.

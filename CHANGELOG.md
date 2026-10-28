@@ -2,6 +2,30 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.2.0] — 2026-10-28
+
+### Adicionado
+- `/sdd:spec`: orçamento de até ~30 arquivos por fase no `plan.md` (fase de API grande se divide por grupo de rotas) e "Arquivos de registro" por fase. Com OK, fatia a feature em uma sub-issue por fase, ligada à issue da feature (`forge issue create --parent`), e grava `phases` no `progress.json` (#98).
+- `/sdd:implement --phase N`: executa só a fase N e para com `phase-done` (#98).
+- `/sdd:loop --by-phase`: uma sub-PR por fase para `epic/<issue>`, com review do `code-reviewer` e correção antes da próxima fase; o contrato é avaliado uma vez, na epic, e sai um PR final para a integração. Novos status `phase-failed` e `review-blocked`; rodar de novo retoma pela fase parada (#98).
+
+### Alterado
+- `/sdd:implement`: o código de saída do `gates` é lido sem pipe na frente (#98).
+
+## [flow 0.23.0] — 2026-10-28
+
+### Adicionado
+- `forge issue create --parent N`: liga a issue criada como sub-issue de N (API de sub-issues do GitHub). Se o vínculo falhar, a issue fica criada e só sai um aviso (#98).
+
+### Alterado
+- `/flow:epic` remete ao `/sdd:loop --by-phase` quando as sub-issues são fases de uma spec (#98).
+
+## [stack 0.11.0] — 2026-10-28
+
+### Adicionado
+- `stack:nestjs` → `references/registry-files.md`: como dividir seed de dev, contas de dev, catálogo de erros, schema do Prisma e módulo raiz por feature ou domínio, para branches paralelas não conflitarem (#98).
+- `stack:nestjs`: `P2002` distinguido pelo campo violado e supertest com servidor ouvindo para requisições simultâneas (#98).
+
 ## [flow 0.22.0] — 2026-10-28
 
 ### Adicionado

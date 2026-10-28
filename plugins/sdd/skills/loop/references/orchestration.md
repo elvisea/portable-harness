@@ -5,7 +5,7 @@
 **Execução:** `<2026-05-02T14-30-00Z>` · **Início:** `<ISO>` · **Fim:** `<ISO | em andamento>`
 **Pasta:** `docs/features/<F03>-<slug>/` · **Branch:** `<feat/42>` · **Worktree:** `<caminho | checkout principal>`
 **Orçamento:** <3> ciclos de correção · **Circuit breaker:** mesma falha em 2 avaliações seguidas
-**Status:** `running | success | manual-pending | stuck | exhausted | aborted`
+**Status:** `running | success | manual-pending | stuck | exhausted | aborted | phase-failed | review-blocked`
 
 ## Linha do tempo
 
@@ -16,6 +16,12 @@
 | 1 | fix | `fixed` | itens API-UPLOAD-02, UI-UPLOAD-03 | `d4e5f6a` |
 | 1 | evaluate | `success` | PASS 12 · Δ +3 PASS, −2 FAIL | `eval-report-<ts2>.md` |
 | – | pr | `aberto` | PR #57 para `develop` | `<url>` |
+
+## Fases (só com `--by-phase`)
+
+| Fase | Sub-issue | Implement | Review | Sub-PR |
+| ---- | --------- | --------- | ------ | ------ |
+| 1/3 | #51 | `phase-done` (`a1b2c3d`) | 0 bloqueantes · 2 avisos → `fix` `b2c3d4e` | #60 mesclada |
 
 ## Ciclos
 

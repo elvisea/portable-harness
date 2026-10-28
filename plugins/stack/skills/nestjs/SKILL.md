@@ -20,6 +20,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 - Sem import circular entre módulos; `forwardRef` é sinal de fronteira errada.
 - Infra compartilhada (Prisma, config, logger, filas) em módulos próprios, importados onde preciso; `@Global()` só para o que é realmente global.
 - Registro de módulo novo no módulo raiz, na ordem que o arquivo já usa.
+- Arquivos que toda feature edita (seed de dev, catálogo de erros, schema, módulo raiz, contas de dev) conflitam entre branches paralelas: um arquivo por feature ou domínio e um índice que só lista ([references/registry-files.md](references/registry-files.md)).
 
 ## 2. Injeção de dependência
 
@@ -38,7 +39,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 ## 4. Erros
 
 - O domínio lança **exceções de domínio** (`UserNotFoundError`, `EmailAlreadyUsedError`), sem conhecer HTTP.
-- **Um** lugar mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404): o filtro de exceção (`@Catch()`) ou um util chamado pelo service, conforme o `AGENTS.md`. O repository não traduz erro.
+- **Um** lugar mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404; com mais de um campo único na tabela, `P2002` se distingue pelo campo violado, para o código de erro dizer qual): o filtro de exceção (`@Catch()`) ou um util chamado pelo service, conforme o `AGENTS.md`. O repository não traduz erro.
 - Resposta de erro sem stack nem mensagem interna; detalhe vai para o log com contexto (o valor recebido e o formato esperado).
 - Nada de `try/catch` que engole erro e devolve `null`.
 
@@ -71,7 +72,7 @@ Detalhes em [references/prisma.md](references/prisma.md). O essencial:
 ## 8. Testes
 
 - **Unitário** (`*.spec.ts`): uma spec por controller e uma por service. A do service cobre regra e erros, com o repository mockado como objeto (`{ findById: vi.fn() } as unknown as XRepository`) ou por `overrideProvider`; nunca imitando o client do Prisma. Builder e mapper com spec sem mock.
-- **e2e** (`test/*.e2e-spec.ts`) com `supertest` sobre o app real e banco de teste isolado (schema ou banco por execução; `migrate deploy` antes).
+- **e2e** (`test/*.e2e-spec.ts`) com `supertest` sobre o app real e banco de teste isolado (schema ou banco por execução; `migrate deploy` antes). Requisições simultâneas (teste de corrida) precisam do servidor ouvindo numa porta (`app.listen(0)` e `request(url)`): com `request(app.getHttpServer())` sem listen, cada chamada sobe e derruba o servidor e as requisições em paralelo falham de forma intermitente.
 - Bug corrigido vem com teste de regressão. Nenhum teste enfraquecido para passar.
 
 ## 9. Swagger
