@@ -9,7 +9,8 @@ import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
 
   forge info                                   forge, repo canônico, branch padrão, usuário
-  forge issue create --title T [--body B | --body-file F|-] [--assignee U]
+  forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N]
+                                               --parent: liga como sub-issue de N (épico)
   forge issue view N                           título, estado, autor, labels, corpo e comentários
   forge issue list [--state open|closed|all] [--label L] [--assignee U] [--limit 50]
   forge issue close N [--comment C] [--reason completed|not-planned]
@@ -65,10 +66,16 @@ async function main() {
     }
     case "issue create": {
       if (!a.title) fail("--title é obrigatório", 2);
+      if (a.parent !== undefined && !/^[1-9]\d*$/.test(String(a.parent))) fail(`--parent inválido: ${a.parent}`, 2);
       const r = f.issueCreate({ title: a.title, body: await body(a), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
       if (ctx.config.board) {
         const b = f.boardAdd(r.url);
         if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
+      }
+      // A issue já existe: falha no vínculo só avisa, para quem repetir não criar outra.
+      if (a.parent !== undefined) {
+        const p = f.issueLinkParent(a.parent, r.number);
+        if (!p.ok) process.stderr.write(`aviso: sub-issue de #${a.parent} não ligada: ${p.hint}\n`);
       }
       return print(json ? r : `#${r.number} ${r.url}`, json);
     }

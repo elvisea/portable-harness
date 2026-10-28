@@ -8,6 +8,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Criar issue | `forge issue create --title … --body-file -` | `gh issue create --assignee @me` + board (Projects) se configurado |
 | Ver issue | `forge issue view N` | `gh api` da issue e dos comentários (paginados) |
 | Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh issue list --json` |
+| Criar sub-issue (épico) | `forge issue create --title … --body-file - --parent N` | criação acima + `gh api POST repos/{r}/issues/N/sub_issues` (falha no vínculo só avisa) |
 | Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh issue comment --body-file -` |
 | Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh issue close --reason` (padrão `completed`) |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development") |

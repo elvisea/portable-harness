@@ -308,6 +308,20 @@ export function githubDriver(ctx) {
       return { ok: true };
     },
 
+    /** Liga a issue `n` como sub-issue de `parent` (API REST de sub-issues; pede o id, não o número). */
+    issueLinkParent(parent, n) {
+      // A leitura do id repete em erro de rede (ghRead); o POST não, para não duplicar o efeito.
+      let id;
+      try {
+        id = ghRead(["api", `repos/${ctx.repo}/issues/${n}`])?.id;
+      } catch (e) {
+        return { ok: false, hint: e.message };
+      }
+      if (!id) return { ok: false, hint: `não foi possível obter o id da issue #${n}` };
+      const r = run("gh", ["api", "-X", "POST", `repos/${ctx.repo}/issues/${parent}/sub_issues`, "-F", `sub_issue_id=${id}`], { cwd: ctx.root });
+      return r.code === 0 ? { ok: true } : { ok: false, hint: r.stderr.trim() || r.stdout.trim() || `gh saiu com ${r.code}` };
+    },
+
     /** Liga a branch à issue (aparece em "Development" no GitHub). */
     branchFromIssue(n, branch, base) {
       const r = run("gh", ["issue", "develop", String(n), ...R, "--name", branch, "--base", base], { cwd: ctx.root });
