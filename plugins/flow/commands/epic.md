@@ -38,6 +38,8 @@ EOF
 
 ## Cada sub-issue
 
+Disparar o `/flow:epic` autoriza o fluxo das sub-issues e do PR final: commits e PRs saem sem pedir OK a cada um. Isso **não** cobre o merge, que segue o `merge.approval` (veja `/flow:merge`). Para o épico não parar a cada sub-PR, o projeto pode usar `"release-only"`. Com a autonomia ligada (padrão), os comandos e edições dentro do repo e dos worktrees também não pedem confirmação (seção "Autonomia no workspace" do `docs/hooks.md` do harness).
+
 1. Worktree a partir da epic branch, nunca da integração: `wt new <nº-sub> --type <tipo> --from origin/epic/<nº>`.
 2. Implementação e **`gates` completo local**. Não há CI neste PR: os gates locais **são** o gate.
 3. Review local: `/flow:review` ou o agente `code-reviewer`.

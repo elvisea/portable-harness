@@ -4,7 +4,7 @@ O plugin `flow` registra três hooks (`plugins/flow/hooks/hooks.json`). As regra
 
 ## PreToolUse: `guard`
 
-Avalia `Bash`, `Read`, `Edit`, `Write` e `MultiEdit` antes de executar. A resposta é **deny** (bloqueia, com o motivo para o agente) ou **ask** (pede confirmação ao usuário). As regras estão em `plugins/flow/scripts/lib/guard.mjs`, com testes em `tests/flow.test.mjs`.
+Avalia `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `Grep` antes de executar. A resposta é **deny** (bloqueia, com o motivo para o agente), **ask** (pede confirmação ao usuário) ou **allow** (aprova sem prompt, ver [Autonomia no workspace](#autonomia-no-workspace)). As regras estão em `plugins/flow/scripts/lib/guard.mjs`, com testes em `tests/flow.test.mjs`.
 
 | Bloqueia (deny) | Pede confirmação (ask) |
 | --- | --- |
@@ -39,6 +39,50 @@ O guard avalia cada comando no **repo que ele mexe**, não na pasta da sessão. 
   - **push forçado ou apagar `main`/`master`**, que destroem histórico.
 - **Pasta que não dá para resolver** (`cd $VAR` não atribuído na linha): o guard fica conservador e usa o repo da sessão.
 - **Corpo de heredoc** (`<<'EOF' … EOF`) é texto, não comando: ele é ignorado.
+
+### Autonomia no workspace
+
+Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guard **aprova** (`allow`) o que fica inteiro dentro do **workspace**. O workspace é formado pelo checkout principal, por todos os worktrees do repo (`git worktree list`), pelos temporários (`/tmp`, tmpdir) e pelas pastas de `autonomy.roots`. Não é a pasta-mãe: projetos vizinhos, backups e o resto do disco ficam de fora.
+
+- **Bash** é aprovado quando **todo** segmento da linha (`&&`, `|`, `;`) cumpre três condições:
+  - usa um comando da **allowlist** (`lib/autonomy.mjs`), com os subcomandos e as opções seguros dele;
+  - a pasta efetiva (seguindo os `cd`) fica dentro do workspace;
+  - todo caminho citado também fica dentro dele, contando absoluto, `~`, `..`, `--flag=/x`, `>/x` e symlink resolvido.
+
+  `sh -c "…"` é avaliado pelo conteúdo.
+- **Read/Edit/Write/Glob/Grep** são aprovados quando o arquivo ou a pasta está dentro do workspace. Isso vale também para o worktree irmão.
+- **Perda só local** dentro do workspace deixa de perguntar: `rm -r` e `git branch -D` (o commit fica no reflog). `git reset --hard`, `clean -f`, `checkout -- .` e `restore` passam só com a árvore limpa; com mudanças não commitadas, continuam perguntando. `stash drop/clear` sempre pergunta.
+- **Allowlist:**
+  - utilitários de arquivo e texto: `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `sed`, `awk`, `jq`, `grep`/`rg` (não recursivo), `find` (sem `-exec`)…
+  - `forge`/`pm`/`gates`/`wt`/`harness`;
+  - `npm`/`pnpm`/`yarn`/`bun` (exceto `publish`, `dlx`, `login`, `config`…);
+  - `git` (subcomandos de trabalho, sem `-c`, `--exec-path`, `--ext-diff`, `config` de escrita, `push` para URL);
+  - `docker ps/logs/exec/build` e `docker compose up/down/logs/exec/run/…`;
+  - `curl`/`wget` só para `localhost`/`127.0.0.1` (sem proxy nem `--config`);
+  - `node`/`python`/`bash` com arquivo de script (sem `-e`/`-c`/stdin);
+  - ferramentas de dev (`tsc`, `vitest`, `jest`, `eslint`, `biome`, `prisma`, `turbo`, `next`, `make`…);
+  - `kill <PID>`.
+
+  **Qualquer outro comando** segue o prompt normal do Claude Code. A allowlist do `settings.json` continua valendo para ele. Ficam fora, por exemplo: `sudo`, `ssh`, `xargs`, laços `for`, `timeout …`, `gh`, `npx`, `systemctl`.
+- **Recusados mesmo na allowlist** (viram prompt):
+  - texto que o guard não vê: crase, here-string, `$VAR` sem valor na linha, `$(…)` como caminho, chaves (`{a,b}`), glob de dotfile (`.e*`, `.*`);
+  - ambiente que muda o que é carregado: `LD_PRELOAD`, `PATH=`, `NODE_OPTIONS`, `GIT_*`;
+  - `sed` com `e`/`w`, `awk` com `system()`;
+  - **segredos**: `.env` em qualquer posição;
+  - **arquivos de controle**, por Bash, Edit ou Write, inclusive via `cd`: `.harness/config.json`, `.claude/`, `.git/`, `.husky/`, `.envrc`, `.npmrc`, `.mcp.json`.
+- **Temporários:** só subpastas de `/tmp`. Ficam de fora as de sistema e de outras sessões (`claude-*`, `ssh-*`, `tmux-*`, `.X11-unix`…). `rm -rf /tmp`, `/tmp/*`, `./*` na raiz e `src/..` pedem confirmação ou são negados.
+- **Raízes amplas:** `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
+- **Continuam como estão** as regras das tabelas acima que saem da pasta ou atingem outras sessões:
+  - push protegido ou forçado;
+  - `--no-verify`;
+  - merge sem OK;
+  - `pkill`;
+  - `worktree remove --force` com worktree sujo;
+  - banco e volumes do Docker;
+  - token;
+  - `.env`.
+
+Para voltar ao comportamento anterior, use `"autonomy": { "enabled": false }` no `.harness/config.json`. Para incluir uma pasta, use `"autonomy": { "roots": ["../dados-de-teste"] }`. O `hooks.guard: false` desliga também a autonomia. Decisão em [ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md).
 
 `.env.example`, `.sample`, `.template` e `.dist` são livres. Para liberar a leitura de `.env` num projeto (não recomendado), use `hooks.allowEnvRead: true`. Para desligar o guard, use `hooks.guard: false`.
 

@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.22.0] — 2026-10-28
+
+### Adicionado
+- Autonomia no workspace: o hook `guard` aprova (`allow`) Bash, Read, Edit, Write, Glob e Grep que ficam inteiros dentro do checkout principal, dos worktrees (`git worktree list`), dos temporários e de `autonomy.roots`, sem prompt. `rm -r`, `branch -D`, e `reset --hard`/`clean -f` com a árvore limpa deixam de perguntar dentro dele. A aprovação é por allowlist de comandos (`lib/autonomy.mjs`); o que fica fora dela ou o guard não consegue conferir (shell sem `-c`, `node -e`, `xargs`, rede para fora de localhost, `.env`, `.harness/config.json`, `.claude/settings*.json`, `.git/`) segue no prompt normal. Push protegido, `--no-verify`, merge sem OK, `pkill`, banco, volumes e `.env` continuam como antes (#96).
+- Config `autonomy: { enabled, roots }` (padrão ligado; `enabled: false` volta ao comportamento anterior).
+
+### Alterado
+- `/flow:commit` e `/flow:pr`: `/flow:epic` também conta como fluxo autorizado, sem OK a cada commit e PR (#96).
+- `/flow:worktree`: recomenda abrir a sessão já no worktree, para evitar a confirmação nativa do `EnterWorktree`.
+
 ## [stack 0.10.0] — 2026-10-23
 
 ### Adicionado

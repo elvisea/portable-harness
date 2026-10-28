@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Hooks do Claude Code do plugin flow: guard (PreToolUse), session (SessionStart), stop (Stop).
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
-import { evaluate, repoAt } from "./lib/guard.mjs";
+import { evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
 import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
@@ -34,6 +34,9 @@ if (event === "guard") {
   const ctx = ctxOrNull();
   if (ctx && ctx.config.hooks.guard === false) process.exit(0);
   const b = ctx?.config.branches ?? {};
+  // Autonomia: só com contexto do harness; o workspace é o repo principal + worktrees + autonomy.roots.
+  const autonomy = Boolean(ctx) && ctx.config.autonomy?.enabled !== false;
+  const extra = (ctx?.config.autonomy?.roots ?? []).map((r) => resolve(ctx.root, String(r).replace(/^~(?=\/|$)/, homedir())));
   const verdict = evaluate(input.tool_name, input.tool_input ?? {}, {
     root: ctx?.root ?? cwd,
     cwd,
@@ -43,6 +46,8 @@ if (event === "guard") {
     mergeApproval: ctx?.config.merge?.approval ?? "all",
     approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
     repoAt, // regras de fluxo pelo repo alvo do comando (cd / git -C), só se ele tiver .harness/config.json
+    autonomy,
+    workspace: autonomy ? [...workspaceRoots(ctx.root), ...extra] : [],
   });
   if (verdict) {
     process.stdout.write(JSON.stringify({

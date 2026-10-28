@@ -51,7 +51,7 @@ Closes #N
 
 ## Confirmação
 
-Mostre título e descrição ao usuário e **crie o PR só depois do OK**, a menos que ele tenha autorizado o fluxo completo (`/flow:ship`).
+Mostre título e descrição ao usuário e **crie o PR só depois do OK**, a menos que ele tenha autorizado o fluxo completo (`/flow:ship` ou `/flow:epic`).
 
 ## Comandos
 

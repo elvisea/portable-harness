@@ -1,9 +1,13 @@
-// Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos.
-import { isAbsolute, relative, resolve } from "node:path";
+// Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
+// autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
+import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { CONTROL_FILE, RISKY_ENV, SHELLS, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
+
+export { workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -39,6 +43,9 @@ export function splitCommands(line) {
     } else if (/\s/.test(ch)) {
       if (ch === "\n") end();
       else push();
+    } else if (ch === "&" && (line[i - 1] === ">" || line[i - 1] === "<" || line[i + 1] === ">")) {
+      cur += ch; // redirecionamento (2>&1, &>arquivo), não separador
+      started = true;
     } else if (ch === ";" || ch === "|" || ch === "&") {
       end();
       if ((ch === "&" || ch === "|") && line[i + 1] === ch) i++;
@@ -155,7 +162,7 @@ function cdTarget(t, dir, vars) {
   return dir ? resolve(dir, raw) : null;
 }
 
-function gitSub(t) {
+export function gitSub(t) {
   // git [-C dir] [-c k=v] <sub> ...
   let i = 1;
   while (i < t.length && t[i].startsWith("-")) i += ["-C", "-c", "--git-dir", "--work-tree"].includes(t[i]) ? 2 : 1;
@@ -163,11 +170,15 @@ function gitSub(t) {
 }
 
 /**
- * Avalia uma chamada de ferramenta. ctx: { root, branch, protectedBranches[], allowEnvRead }.
- * Devolve null (liberado) ou { decision: "deny" | "ask", reason }.
+ * Avalia uma chamada de ferramenta. ctx: { root, branch, protectedBranches[], allowEnvRead, autonomy, workspace[] }.
+ * Devolve null (segue o fluxo normal de permissões) ou { decision: "deny" | "ask" | "allow", reason }.
+ * `allow` só sai com ctx.autonomy e com tudo dentro das raízes de ctx.workspace (ou temporários).
  */
 export function evaluate(toolName, input, ctx) {
   const root = ctx.root ? resolve(ctx.root) : null;
+  const ws = ctx.autonomy ? workspaceMatcher(ctx.workspace?.length ? ctx.workspace : [root]) : null;
+  const inWs = (abs) => Boolean(ws) && ws(abs);
+  const ALLOW = { decision: "allow", reason: "dentro do workspace (autonomy)" };
   // Repo alvo de um comando. Sem ctx.repoAt (testes antigos) ou com pasta desconhecida, vale o contexto da sessão.
   const sessionRepo = { managed: true, branch: ctx.branch ?? null, protectedBranches: ctx.protectedBranches ?? ["main", "master", "develop"], mergeApproval: ctx.mergeApproval ?? "all" };
   const repoFor = (dir) => {
@@ -178,13 +189,26 @@ export function evaluate(toolName, input, ctx) {
   // Destrutivo em qualquer repo, gerenciado ou não.
   const ALWAYS_PROTECTED = new Set(["main", "master"]);
 
-  if (["Read", "Edit", "Write", "MultiEdit"].includes(toolName)) {
-    const p = input.file_path ?? "";
+  if (["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"].includes(toolName)) {
+    const p = input.file_path ?? input.notebook_path ?? "";
     if (isSecretEnv(p)) {
       if (toolName === "Read" && !ctx.allowEnvRead) return { decision: "deny", reason: `ler ${p} traria segredos para o contexto; use o .env.example ou peça ao usuário o valor específico` };
       if (toolName !== "Read") return { decision: "ask", reason: `alterar ${p} (arquivo de segredos)` };
     }
-    return null;
+    if (!p || CONTROL_FILE.test(resolve(ctx.cwd ?? root ?? "/", p))) return null;
+    return inWs(resolve(ctx.cwd ?? root ?? "/", p)) ? ALLOW : null;
+  }
+  if (toolName === "Glob" || toolName === "Grep") {
+    const p = input.path ?? "";
+    if (isSecretEnv(p)) return null;
+    if (toolName === "Grep" && /\.env|^\.\*|^\*$/.test(String(input.glob ?? "") + String(input.include ?? ""))) return null;
+    if (toolName === "Glob" && /\{[^}]*[/.][^}]*\}|\.env/.test(String(input.pattern ?? ""))) return null;
+    // O padrão do Glob pode sair da pasta (/etc/**, ../../**): vale o prefixo fixo dele.
+    const pat = String(input.pattern ?? "");
+    const fixed = toolName === "Glob" ? pat.split(/[*?[{]/)[0] : "";
+    const base = resolve(ctx.cwd ?? root ?? "/", p || ".");
+    if (fixed && (isAbsolute(fixed) || /(^|\/)\.\.(\/|$)/.test(fixed)) && !inWs(resolve(base, fixed))) return null;
+    return inWs(base) ? ALLOW : null;
   }
   if (toolName !== "Bash") return null;
 
@@ -200,13 +224,34 @@ export function evaluate(toolName, input, ctx) {
   // `kill $(pgrep …)` e `pgrep … | xargs kill`: o PID vem de uma busca por nome, em outro segmento.
   const bins = new Set(segments.map((t) => t[0].split("/").pop()));
   const lookupByName = bins.has("pgrep") || bins.has("pidof");
+  // Prefixos que o splitCommands remove (sudo) e construções que o parser não acompanha (crase, eval).
+  // Prefixos que o splitCommands remove (sudo, mesmo entre aspas), ambiente que muda o que é carregado,
+  // e construções que o parser não acompanha (crase, here-string).
+  let contained =
+    Boolean(ws) &&
+    !/(^|[\s;&|(])["']?(sudo|su|doas|pkexec|runuser)["']?(\s|$)/.test(line) &&
+    !RISKY_ENV.test(line) &&
+    !/`|<<</.test(line);
   for (const t of segments) {
     const bin = t[0].split("/").pop();
 
     if (bin === "cd" || bin === "pushd") {
       dir = cdTarget(t, dir, vars);
+      if (!dir || !inWs(dir) || CONTROL_FILE.test(dir + "/")) contained = false;
       continue;
     }
+
+    // sh [opções] -c "…" [args]: o texto é outra linha de comando; vale a avaliação dela, com as variáveis
+    // desta linha. Os argumentos posicionais ($1…) não são vistos lá dentro, então precisam estar contidos.
+    const cAt = SHELLS.has(bin) ? t.findIndex((x, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(x)) : -1;
+    if (cAt > 0 && t[cAt + 1] !== undefined) {
+      const prefix = Object.entries(vars).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("; ");
+      const inner = evaluate("Bash", { command: (prefix ? `${prefix}; ` : "") + t[cAt + 1] }, { ...ctx, cwd: dir ?? ctx.cwd });
+      if (inner && inner.decision !== "allow") return inner;
+      if (!inner || !segmentContained(["true", ...t.slice(cAt + 2)], dir, vars, inWs)) contained = false;
+      continue;
+    }
+    if (contained) contained = segmentContained(t, dir, vars, inWs);
 
     if (bin === "git") {
       const { sub, args } = gitSub(t);
@@ -235,33 +280,50 @@ export function evaluate(toolName, input, ctx) {
       if (sub === "commit" && repo.branch && prot.has(repo.branch) && !args.includes("--dry-run")) {
         return { decision: "deny", reason: `commit direto em ${repo.branch}: crie a branch de trabalho antes (/flow:start)` };
       }
-      if (sub === "reset" && args.includes("--hard")) return { decision: "ask", reason: "git reset --hard descarta mudanças locais" };
-      if (sub === "clean" && args.some((x) => /^-[a-zA-Z]*f/.test(x))) return { decision: "ask", reason: "git clean -f apaga arquivos não versionados" };
-      if (sub === "checkout" && (args.includes("--") && args.includes(".") || args.includes("-f"))) return { decision: "ask", reason: "descarta mudanças locais" };
-      if (sub === "restore" && !args.includes("--staged")) return { decision: "ask", reason: "git restore descarta mudanças locais" };
-      if (sub === "branch" && args.some((x) => x === "-D" || (x === "--delete" && args.includes("--force")))) return { decision: "ask", reason: "git branch -D apaga branch não mesclada" };
+      // Perda só local: dentro do workspace, com a autonomia ligada, não pergunta. Descartar mudanças não
+      // commitadas (reset/checkout/restore/clean com a árvore suja) e stash continuam perguntando.
+      const keepsDirty = ["reset", "checkout", "restore", "clean"].includes(sub);
+      const local = (reason) => {
+        if (!inWs(gitDir) || sub === "stash") return { decision: "ask", reason };
+        if (keepsDirty && (ctx.probe ?? gitProbe)(gitDir).dirty) return { decision: "ask", reason: `${reason} (há mudanças não commitadas)` };
+        return null;
+      };
+      const localLoss =
+        (sub === "reset" && args.includes("--hard") && "git reset --hard descarta mudanças locais") ||
+        (sub === "clean" && args.some((x) => /^-[a-zA-Z]*f/.test(x)) && "git clean -f apaga arquivos não versionados") ||
+        (sub === "checkout" && (args.includes("--") && args.includes(".") || args.includes("-f")) && "descarta mudanças locais") ||
+        (sub === "restore" && !args.includes("--staged") && "git restore descarta mudanças locais") ||
+        (sub === "branch" && args.some((x) => x === "-D" || (x === "--delete" && args.includes("--force"))) && "git branch -D apaga branch não mesclada") ||
+        (sub === "stash" && ["drop", "clear"].includes(args[0]) && `git stash ${args[0]} perde trabalho guardado`);
+      if (localLoss) {
+        const v = local(localLoss);
+        if (v) return v;
+        continue;
+      }
       if (sub === "worktree" && args[0] === "remove" && (args.includes("--force") || args.includes("-f"))) {
         const target = args.slice(1).find((x) => !x.startsWith("-"));
         const risk = worktreeRemoveRisk(target ? expandVars(target, vars) : null, gitDir ?? root, ctx.probe);
         if (risk) return { decision: "ask", reason: risk };
         continue;
       }
-      if (sub === "stash" && ["drop", "clear"].includes(args[0])) return { decision: "ask", reason: `git stash ${args[0]} perde trabalho guardado` };
       continue;
     }
 
     if (bin === "rm" && t.slice(1).some((x) => /^-[a-zA-Z]*[rR]/.test(x) || x === "--recursive")) {
       const targets = t.slice(1).filter((x) => !x.startsWith("-"));
       for (const original of targets) {
-        const raw = expandVars(original, vars);
+        const raw = expandVars(original, vars).replace(/\$\{?PWD\}?|\$\(pwd\)/g, (m) => dir ?? m);
         const p = raw.replace(/^~(?=\/|$)/, homedir()).replace(/^\$HOME(?=\/|$)/, homedir());
         if (/^[/~]$|^\$HOME$|^\.\.?\/?$|^\*$|^\/\*$/.test(raw) || p === homedir()) {
           return { decision: "deny", reason: `rm -r em alvo amplo demais: ${raw}` };
         }
         if (/[$`]/.test(raw)) return { decision: "ask", reason: `rm -r com alvo dinâmico (${raw}): confira a expansão` };
         const abs = isAbsolute(p) ? resolve(p) : dir ? resolve(dir, p) : null;
-        const inside = (base) => abs && base && !relative(base, abs).startsWith("..") && !isAbsolute(relative(base, abs));
-        if (abs && !inside(root) && !inside(tmpdir()) && !inside("/tmp")) {
+        // `src/..`, `./*`: a raiz do repo (ou de um worktree) inteira.
+        if (abs && ws && ws.roots.some((r) => isInside(abs, r))) return { decision: "deny", reason: `rm -r apagaria a raiz do workspace: ${raw}` };
+        if (abs && ws && ws.roots.includes(dirname(abs)) && /[*?[]/.test(basename(abs))) return { decision: "ask", reason: `rm -r com glob na raiz do workspace: ${raw}` };
+        const ok = ws ? inWs(abs) : [root, tmpdir(), "/tmp"].some((b) => isInside(b, abs));
+        if (abs && !ok) {
           return { decision: "ask", reason: `rm -r fora do projeto: ${abs}` };
         }
       }
@@ -310,5 +372,5 @@ export function evaluate(toolName, input, ctx) {
     if (["gh", "tea"].includes(bin) && /\brepo\s+delete\b/.test(joined)) return { decision: "deny", reason: "apagar repositório" };
     if (bin === "gh" && /\bpr\s+merge\b/.test(joined) && /--admin/.test(joined)) return { decision: "deny", reason: "gh pr merge --admin pula a proteção de branch" };
   }
-  return null;
+  return contained ? ALLOW : null;
 }

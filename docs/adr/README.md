@@ -8,3 +8,4 @@ Decisões do próprio agent-harness que valem além de uma mudança. Registre no
 | [0002](0002-nucleo-agnostico-e-overlays.md) | Manter o núcleo agnóstico e levar o específico para config e overlays | aceita |
 | [0003](0003-suportar-so-github-como-forge.md) | Suportar só o GitHub como forge | aceita |
 | [0004](0004-plugin-monorepo-opcional.md) | Suporte a monorepo como plugin opcional, sem alterar os existentes | aceita |
+| [0005](0005-guarda-aprova-dentro-do-workspace.md) | O guard aprova sozinho o que fica dentro do workspace | aceita |

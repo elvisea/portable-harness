@@ -1,9 +1,9 @@
 {
-  "description": "agent-harness flow: guarda de comandos perigosos, contexto da sessão e gates rápidos ao encerrar",
+  "description": "agent-harness flow: guarda de comandos perigosos e autonomia no workspace, contexto da sessão e gates rápidos ao encerrar",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|MultiEdit",
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\" guard", "timeout": 10 }
         ]
