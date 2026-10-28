@@ -44,24 +44,34 @@ O guard avalia cada comando no **repo que ele mexe**, não na pasta da sessão. 
 
 Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guard **aprova** (`allow`) o que fica inteiro dentro do **workspace**. O workspace é formado pelo checkout principal, por todos os worktrees do repo (`git worktree list`), pelos temporários (`/tmp`, tmpdir) e pelas pastas de `autonomy.roots`. Não é a pasta-mãe: projetos vizinhos, backups e o resto do disco ficam de fora.
 
-- **Bash** é aprovado quando a pasta efetiva (seguindo os `cd`) e todo caminho citado (absoluto, `~`, `..`, `--flag=/x`, `>/x`) estão dentro do workspace. `sh -c "…"` é avaliado pelo conteúdo.
+- **Bash** é aprovado quando **todo** segmento da linha (`&&`, `|`, `;`) cumpre três condições:
+  - usa um comando da **allowlist** (`lib/autonomy.mjs`), com os subcomandos e as opções seguros dele;
+  - a pasta efetiva (seguindo os `cd`) fica dentro do workspace;
+  - todo caminho citado também fica dentro dele, contando absoluto, `~`, `..`, `--flag=/x`, `>/x` e symlink resolvido.
+
+  `sh -c "…"` é avaliado pelo conteúdo.
 - **Read/Edit/Write/Glob/Grep** são aprovados quando o arquivo ou a pasta está dentro do workspace. Isso vale também para o worktree irmão.
 - **Perda só local** dentro do workspace deixa de perguntar: `rm -r` e `git branch -D` (o commit fica no reflog). `git reset --hard`, `clean -f`, `checkout -- .` e `restore` passam só com a árvore limpa; com mudanças não commitadas, continuam perguntando. `stash drop/clear` sempre pergunta.
-- **Nunca aprovados sozinhos** (seguem o prompt normal do Claude Code; a allowlist do `settings.json` continua valendo):
-  - elevação e acesso remoto: `sudo`/`su`/`doas`/`pkexec`, `ssh`/`scp`/`sftp`, `nc`/`socat`, `rsync` remoto;
-  - publicação e infraestrutura: `publish`, `docker push`, `kubectl`, `terraform`, `claude`;
-  - estes nomes contam **em qualquer posição** (`timeout 5 ssh …`);
-  - **texto executado que o guard não vê**:
-    - shell sem `-c` (pipe para `bash`, heredoc, `<(…)`);
-    - `node -e`, `python -c` e afins, `awk` com `system()`;
-    - `xargs`, `find -exec`, `eval`, `source`;
-    - `git -c` e `git config`;
-  - **rede para fora**: URL que não é `localhost`/`127.0.0.1`, e upload (`curl -d/-F/-T`);
-  - **ambiente** que muda o que é carregado: `LD_PRELOAD`, `PATH=`, `NODE_OPTIONS`, `GIT_*`;
-  - **caminho não verificável**: crase, `$VAR` sem valor na linha, `$(…)` como caminho, `~usuario`;
-  - **segredos** (`.env` em qualquer comando) e **arquivos de controle** (`.harness/config.json`, `.claude/settings*.json`, `.git/`, `.husky/`, `.mcp.json`), seja por Bash, seja por Edit/Write;
-  - **temporários inteiros**: só subpastas de `/tmp` são workspace (`rm -rf /tmp` e `/tmp/*` pedem confirmação);
-  - qualquer coisa fora do workspace. Os symlinks são resolvidos antes. Raiz `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
+- **Allowlist:**
+  - utilitários de arquivo e texto: `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `sed`, `awk`, `jq`, `grep`/`rg` (não recursivo), `find` (sem `-exec`)…
+  - `forge`/`pm`/`gates`/`wt`/`harness`;
+  - `npm`/`pnpm`/`yarn`/`bun` (exceto `publish`, `dlx`, `login`, `config`…);
+  - `git` (subcomandos de trabalho, sem `-c`, `--exec-path`, `--ext-diff`, `config` de escrita, `push` para URL);
+  - `docker ps/logs/exec/build` e `docker compose up/down/logs/exec/run/…`;
+  - `curl`/`wget` só para `localhost`/`127.0.0.1` (sem proxy nem `--config`);
+  - `node`/`python`/`bash` com arquivo de script (sem `-e`/`-c`/stdin);
+  - ferramentas de dev (`tsc`, `vitest`, `jest`, `eslint`, `biome`, `prisma`, `turbo`, `next`, `make`…);
+  - `kill <PID>`.
+
+  **Qualquer outro comando** segue o prompt normal do Claude Code. A allowlist do `settings.json` continua valendo para ele. Ficam fora, por exemplo: `sudo`, `ssh`, `xargs`, laços `for`, `timeout …`, `gh`, `npx`, `systemctl`.
+- **Recusados mesmo na allowlist** (viram prompt):
+  - texto que o guard não vê: crase, here-string, `$VAR` sem valor na linha, `$(…)` como caminho, chaves (`{a,b}`), glob de dotfile (`.e*`, `.*`);
+  - ambiente que muda o que é carregado: `LD_PRELOAD`, `PATH=`, `NODE_OPTIONS`, `GIT_*`;
+  - `sed` com `e`/`w`, `awk` com `system()`;
+  - **segredos**: `.env` em qualquer posição;
+  - **arquivos de controle**, por Bash, Edit ou Write, inclusive via `cd`: `.harness/config.json`, `.claude/`, `.git/`, `.husky/`, `.envrc`, `.npmrc`, `.mcp.json`.
+- **Temporários:** só subpastas de `/tmp`. Ficam de fora as de sistema e de outras sessões (`claude-*`, `ssh-*`, `tmux-*`, `.X11-unix`…). `rm -rf /tmp`, `/tmp/*`, `./*` na raiz e `src/..` pedem confirmação ou são negados.
+- **Raízes amplas:** `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
 - **Continuam como estão** as regras das tabelas acima que saem da pasta ou atingem outras sessões:
   - push protegido ou forçado;
   - `--no-verify`;

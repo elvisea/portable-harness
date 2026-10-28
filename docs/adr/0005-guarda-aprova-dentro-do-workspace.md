@@ -29,6 +29,8 @@ Ficam de fora da aprovação automática, e seguem o prompt normal:
 - `sudo`, `ssh`/`scp`, `rsync` remoto, `publish`, `docker push`, `kubectl`, `terraform`, `claude`, `eval`;
 - crase e caminho com variável desconhecida.
 
+A aprovação usa uma **allowlist de comandos** (`plugins/flow/scripts/lib/autonomy.mjs`): utilitários de arquivo, `git`, gerenciadores de pacote, `docker compose`, ferramentas de dev, `curl` para `localhost` e os CLIs do harness, cada um com subcomandos e opções conferidos. A primeira versão era uma denylist sobre o shell. Duas revisões independentes acharam dezenas de formas de escapar dela (wrappers, chaves, interpretadores, `cd` para `.git/hooks`, URL sem esquema). Com allowlist, o comando desconhecido cai no prompt por padrão.
+
 Fica de fora também o que o parser não consegue conferir, e isso volta ao prompt:
 - texto executado (`bash` sem `-c`, `node -e`, `xargs`, `find -exec`, `git -c`);
 - rede para fora de `localhost`;
