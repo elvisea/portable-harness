@@ -242,4 +242,5 @@ Modelos em [`templates/harness/`](../templates/harness/).
 - **Abri o Claude e não apareceu nenhum `/flow:*`.** Os plugins não estão instalados para este projeto: `harness plugins --install` e reinicie a sessão.
 - **Preciso do `.harness/config.json`?** Não. Sem ele, tudo é detectado. O `harness doctor` mostra o que foi detectado.
 - **Onde ficam os plugins baixados?** Em `~/.claude/plugins/cache/agent-harness/…`. Não edite lá: edite no repo do harness e publique.
+- **Quero o agente trabalhando sozinho por horas. É seguro?** Rode numa máquina isolada (VM, notebook ou servidor dedicado) com `HARNESS_AUTONOMY=sandbox` (ver `docs/hooks.md`, Modo sandbox) e proteja a `main` e a `develop` no servidor: [github-rulesets.md](github-rulesets.md). Repo privado em conta Free não aceita proteção de branch, e o guia diz o que fazer nesse caso.
 - **Testar uma mudança no harness sem publicar?** `claude --plugin-dir ~/projects/agent-harness/plugins/flow` (repita para cada plugin).

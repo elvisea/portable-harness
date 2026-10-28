@@ -84,6 +84,31 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
 
 Para voltar ao comportamento anterior, use `"autonomy": { "enabled": false }` no `.harness/config.json`. Para incluir uma pasta, use `"autonomy": { "roots": ["../dados-de-teste"] }`. O `hooks.guard: false` desliga também a autonomia. Decisão em [ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md).
 
+### Modo sandbox (máquina isolada)
+
+Numa máquina isolada e descartável (VM com firewall no hospedeiro, notebook ou servidor dedicado numa rede separada), o que o guard protege na máquina local deixa de importar. O modo liga **só pelo ambiente da máquina**, com `HARNESS_AUTONOMY=sandbox` (no `~/.profile` dela, ou no `env` do `~/.claude/settings.json` de lá). A config versionada não liga o modo, para um PR não tirar a proteção de quem não optou.
+
+O guard então **aprova** o que só afeta a máquina: `rm -r` fora do projeto, `pkill`, volumes do Docker, `prisma migrate reset`, SQL destrutivo, `sudo`, escrita fora do workspace e rede que não é o GitHub. O pior caso é restaurar o snapshot.
+
+Continua igual ao modo normal:
+- **deny:** push direto em branch protegida, `--no-verify`, merge com `--admin`, `rm -rf /`, leitura de `.env`;
+- **ask do que age fora da máquina ou expõe segredo:**
+  - push forçado;
+  - merge sem OK no chat (com `merge.approval: "all"`);
+  - merge ou escrita de ref pela API do GitHub por fora do `forge` (`gh api …/pulls/N/merge`, GraphQL `mergePullRequest`, `/git/refs`);
+  - extração de token;
+  - busca dentro de `.env`.
+
+  O OK no chat e o `forge pr merge --base epic/<nº>` continuam liberando o merge.
+- **fecha por padrão para o GitHub:** uma linha que o guard não reconhece como segura e que pode alcançar o GitHub (`gh`, `git`, `forge`, URL do GitHub, `eval`, `xargs`, interpretador com `-c`/`-e`, `$(…)`, variável no lugar do comando) pede OK em vez de passar. Sem rulesets no servidor (conta Free com repo privado), o guard é a única barreira do merge.
+
+**Limites:**
+- **Config e permissões:** a edição pelo Edit/Write pede OK. Um comando Bash que cita `.harness/config.json`, `.claude/settings*.json` ou `.claude/hooks` também pede, mas isso é um lembrete, não uma barreira: um script, um `cd` ou um glob escapam.
+- **Scripts que chamam a API:** um script próprio que chame a API do GitHub (`python3 tool.py`) também escapa.
+- **A barreira real:** o escopo do token na máquina e, com GitHub Pro, os rulesets no servidor ([github-rulesets.md](github-rulesets.md)).
+
+Rode o Claude Code no modo normal de permissões ou no auto mode, nos quais os `ask` do hook continuam aparecendo. Evite `--dangerously-skip-permissions`: a [documentação oficial](https://code.claude.com/docs/en/sandbox-environments) só o recomenda dentro de container, VM ou sandbox runtime, e não garante que um `ask` de hook pergunte nesse modo. O modo sandbox já tira os prompts do trabalho local, e o que sobra para confirmar é justamente o que sai da máquina. O `harness doctor` avisa quando a variável está ligada. Decisão em [ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md).
+
 `.env.example`, `.sample`, `.template` e `.dist` são livres. Para liberar a leitura de `.env` num projeto (não recomendado), use `hooks.allowEnvRead: true`. Para desligar o guard, use `hooks.guard: false`.
 
 ## SessionStart: `session`

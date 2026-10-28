@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
-import { branchReport, decideIntegration } from "../cli/lib/branches.mjs";
+import { branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
@@ -564,6 +564,19 @@ test("branches: init não grava branch única em silêncio; reavalia o null herd
   assert.equal(branchReport({ integration: null, production: "main" }, remote("main", "develop"))[0].pass, false);
   assert.deepEqual(branchReport({ integration: null, production: "main" }, remote("main")).map((r) => r.detail), ["branch única: main"]);
   assert.equal(branchReport({ integration: null, production: "main" }, remote()).length, 2);
+});
+
+test("doctor: proteção das branches no GitHub, com o caso Free + repo privado (#108)", () => {
+  const states = { main: { state: "protected", rules: ["pull_request", "deletion"] }, develop: { state: "unprotected", rules: [] } };
+  const r = protectionReport({ integration: "develop", production: "main" }, (b) => states[b]);
+  assert.deepEqual(r.map((x) => [x.name, x.pass]), [["aviso: proteção de develop no GitHub", false], ["aviso: proteção de main no GitHub", true]]);
+  assert.match(r[0].detail, /só são barrados pelo hook guard/);
+  assert.match(r[1].detail, /pull_request, deletion/);
+  const free = protectionReport({ integration: null, production: "main" }, () => ({ state: "unavailable", rules: [] }));
+  assert.equal(free.length, 1);
+  assert.match(free[0].detail, /repo privado em conta Free/);
+  // "aviso: …" não reprova o doctor (report só conta falhas que não começam com "aviso").
+  assert.ok(r.every((x) => x.name.startsWith("aviso")));
 });
 
 test("release: job sync abre o PR produção → integração e só mescla com a integração atrás", () => {

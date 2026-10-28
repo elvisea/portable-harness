@@ -6,14 +6,14 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
-import { unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
+import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { branchReport, createRemoteBranch, decideIntegration } from "./lib/branches.mjs";
+import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -410,9 +410,11 @@ function cmdDoctor() {
     ok("gh autenticado", auth.code === 0, auth.code === 0 ? "" : "gh auth login");
   }
   ok(".harness/config.json", Boolean(ctx.configFile), ctx.configFile ?? "ausente: rode harness init");
+  if (process.env.HARNESS_AUTONOMY === "sandbox") ok("aviso: HARNESS_AUTONOMY=sandbox", false, "o guard aprova quase tudo: só em máquina isolada e descartável (docs/hooks.md, Modo sandbox)");
   if (ctx.configFile) ok(".harness/config.json segue o schema", ...configCheck(JSON.parse(T("harness/config.schema.json")), readJson(ctx.configFile, {})));
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
+  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) for (const r of protectionReport(ctx.config.branches, (b) => getForge(ctx).branchProtection(b))) ok(r.name, r.pass, r.detail);
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {
     const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");

@@ -187,11 +187,38 @@ export function gitSub(t) {
 }
 
 /**
- * Avalia uma chamada de ferramenta. ctx: { root, branch, protectedBranches[], allowEnvRead, autonomy, workspace[] }.
+ * Avalia uma chamada de ferramenta. ctx: { root, branch, protectedBranches[], allowEnvRead, autonomy, workspace[], mode }.
  * Devolve null (segue o fluxo normal de permissões) ou { decision: "deny" | "ask" | "allow", reason }.
- * `allow` só sai com ctx.autonomy e com tudo dentro das raízes de ctx.workspace (ou temporários).
+ * `allow` só sai com ctx.autonomy e com tudo dentro das raízes de ctx.workspace (ou temporários), ou no modo sandbox.
  */
 export function evaluate(toolName, input, ctx) {
+  const v = evaluateCore(toolName, input, ctx);
+  return ctx.mode === "sandbox" ? sandboxVerdict(v, toolName, input, ctx) : v;
+}
+
+/**
+ * Modo sandbox (HARNESS_AUTONOMY=sandbox no ambiente da máquina): ela é descartável (VM, notebook ou servidor
+ * isolado), então o que protege só ela deixa de perguntar. Ficam os deny, os ask que agem fora da máquina ou
+ * expõem segredo (`remote`: push forçado, merge sem OK, token, busca em .env) e a edição das próprias regras.
+ * Fail-closed para o GitHub: linha que o guard não reconheceu e que pode alcançar o GitHub (gh, git, forge,
+ * URL do GitHub, eval, xargs, interpretador com -c/-e, substituição de comando, variável no lugar do comando)
+ * não é aprovada sozinha; sem rulesets no servidor (conta Free), o guard é a única barreira do merge.
+ */
+const POLICY_FILE = /\.harness\/config\.json|\.claude\/settings[\w.-]*\.json|\.claude\/hooks\b/;
+const REACHES_GITHUB = /(^|[\s;&|(])(gh|hub|forge|git|eval|exec|xargs|env)(\s|$)|github\.com|\$\(|`|(^|[\s;&|(])(python3?|node|deno|bun|perl|ruby|php|bash|sh|zsh)\s+-[a-zA-Z]*[ce]\b|(^|[;&|]\s*)\$\{?\w/;
+
+export function sandboxVerdict(v, toolName, input, ctx) {
+  if (v?.decision === "deny" || v?.decision === "allow" || (v?.decision === "ask" && v.remote)) return v;
+  if (toolName === "Bash" && !v && REACHES_GITHUB.test(stripHeredocs(input.command ?? ""))) {
+    return { decision: "ask", remote: true, reason: "modo sandbox: o comando pode alcançar o GitHub e o guard não o reconhece como seguro" };
+  }
+  const p = toolName === "Read" ? null : input.file_path ?? input.notebook_path;
+  if (p && CONTROL_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `alterar ${p} muda as regras do harness ou as permissões` };
+  if (toolName === "Bash" && POLICY_FILE.test(input.command ?? "")) return { decision: "ask", reason: "o comando cita a config do harness ou as permissões do Claude Code" };
+  return { decision: "allow", reason: v?.decision === "ask" ? `modo sandbox (seria: ${v.reason})` : "modo sandbox" };
+}
+
+function evaluateCore(toolName, input, ctx) {
   const root = ctx.root ? resolve(ctx.root) : null;
   const ws = ctx.autonomy ? workspaceMatcher(ctx.workspace?.length ? ctx.workspace : [root]) : null;
   const inWs = (abs) => Boolean(ws) && ws(abs);
@@ -233,7 +260,7 @@ export function evaluate(toolName, input, ctx) {
   if (/--dangerously-skip-permissions/.test(line)) return { decision: "deny", reason: "--dangerously-skip-permissions desliga todas as proteções" };
 
   if (/\bgh\s+auth\s+token\b/.test(line) || /tea\/config\.ya?ml/.test(line)) {
-    return { decision: "ask", reason: "o comando extrai um token (gh auth token / config do tea) para a linha de comando; o forge e o git já autenticam sozinhos" };
+    return { decision: "ask", remote: true, reason: "o comando extrai um token (gh auth token / config do tea) para a linha de comando; o forge e o git já autenticam sozinhos" };
   }
   const vars = lineVars(line);
   let dir = ctx.cwd ?? root; // pasta efetiva, acompanhando os `cd` da linha
@@ -292,7 +319,7 @@ export function evaluate(toolName, input, ctx) {
         if (force && hitsDestructive) return { decision: "deny", reason: `push forçado em branch protegida (${targets.join(", ")})` };
         if (deleting && hitsDestructive) return { decision: "deny", reason: `apagar branch protegida (${targets.join(", ")})` };
         if (hitsProtected) return { decision: "deny", reason: `push direto em ${targets.join(", ")}: mudanças entram por PR (/flow:pr)` };
-        if (force) return { decision: "ask", reason: "push forçado reescreve o histórico remoto da branch" };
+        if (force) return { decision: "ask", remote: true, reason: "push forçado reescreve o histórico remoto da branch" };
       }
       if (sub === "commit" && repo.branch && prot.has(repo.branch) && !args.includes("--dry-run")) {
         return { decision: "deny", reason: `commit direto em ${repo.branch}: crie a branch de trabalho antes (/flow:start)` };
@@ -353,7 +380,7 @@ export function evaluate(toolName, input, ctx) {
     }
     if (["grep", "rg", "awk", "sed"].includes(bin) && !ctx.allowEnvRead) {
       const f = t.slice(1).find((x) => isSecretEnv(x));
-      if (f) return { decision: "ask", reason: `busca dentro de ${f} pode expor segredos` };
+      if (f) return { decision: "ask", remote: true, reason: `busca dentro de ${f} pode expor segredos` };
     }
     if (bin === "cp" || bin === "mv") continue;
 
@@ -371,6 +398,12 @@ export function evaluate(toolName, input, ctx) {
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
       (bin === "tea" && /\b(pulls?|pr)\s+merge\b/.test(joined)) ||
       (bin === "curl" && /\/pulls\/\d+\/merge\b/.test(joined) && /-X\s*POST|--request\s+POST/.test(joined));
+    // API do GitHub por fora do forge: merge (REST ou GraphQL) e escrita de refs mudam o repositório remoto.
+    const apiWrite =
+      (["curl", "wget"].includes(bin) || (bin === "gh" && t[1] === "api")) &&
+      (/\/pulls\/\d+\/merge\b|\/merges\b|mergePullRequest|updateRefs?\b|deleteRef\b|createCommitOnBranch/.test(joined) ||
+        (/\/git\/refs\b|\/contents\//.test(joined) && /(-X|--method|--request)[\s=]*(PATCH|PUT|POST|DELETE)|\s-[fF]\s|--(raw-)?field|--input/.test(joined)));
+    if (apiWrite && !isMerge) return { decision: "ask", remote: true, reason: "escrita na API do GitHub (merge ou ref) por fora do forge" };
     if (isMerge && /--admin\b/.test(joined)) return { decision: "deny", reason: "merge com --admin pula a proteção de branch" };
     const mergeRepo = repoFor(dir);
     if (isMerge && mergeRepo.managed && mergeRepo.mergeApproval === "all") {
@@ -380,7 +413,7 @@ export function evaluate(toolName, input, ctx) {
       // final epic → integração continua pedindo OK.
       const base = isForgeMerge && forgeMergeBase(t, vars);
       if (base && base.startsWith(mergeRepo.epicPrefix) && /^[\w./-]+$/.test(base) && !base.includes("..")) continue;
-      return { decision: "ask", reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
+      return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     // Por nome, o padrão (`turbo run dev`, `next dev`, `node`) casa o dev de todos os worktrees.

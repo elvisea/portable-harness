@@ -45,7 +45,8 @@ Perda que fica dentro do workspace (`rm -r`, `branch -D`, e `reset --hard`/`clea
 
 - **Melhora:** agentes trabalham num épico ou em worktrees sem interromper o usuário. O mesmo vale para a sessão da pasta principal coordenando os worktrees.
 - **Piora:** um `rm -r` dentro do workspace não pede mais confirmação. Descartar trabalho não commitado (`reset --hard`/`clean -f` com a árvore suja) e `stash drop` continuam perguntando. O `allow` é uma análise de tokens de shell, não um sandbox: o código que o próprio projeto executa (`pm test`, scripts) roda como antes, sem isolamento.
-- **Passa a exigir:** toda regra nova do guard decide também se é "perda local" (pode ser aprovada no workspace) ou "efeito externo" (continua `ask`/`deny`).
+- **Passa a exigir:** toda regra nova do guard decide também se é "perda local" (pode ser aprovada no workspace) ou "efeito externo" (continua `ask`/`deny`; no código, `ask` com `remote: true`).
+- **Modo sandbox (#107):** em máquina isolada, `HARNESS_AUTONOMY=sandbox` no ambiente (nunca a config versionada) aprova toda perda local, e não só a de dentro do workspace. Ficam os `deny`, os `ask` com `remote: true`, a edição da config do harness e das permissões, e o que pode alcançar o GitHub sem o guard reconhecer, que fecha por padrão. A proteção que saiu do hook passa para o isolamento da máquina, o escopo do token e, com GitHub Pro, os rulesets ([github-rulesets.md](../github-rulesets.md)).
 
 ## Evidência
 
