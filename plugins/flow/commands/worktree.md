@@ -52,7 +52,8 @@ O que o `wt new` faz:
 
 ## Trabalhar no worktree
 
-- Para mudar a sessão para o worktree, use `EnterWorktree` com o caminho do `wt new`. Como o worktree irmão fica fora de `.claude/worktrees/`, o Claude Code pede uma confirmação ("permission-root relocation"), **uma vez por worktree**. É esperado: avise o usuário que pode responder "Yes".
+- Prefira uma sessão nascida no worktree (`cd ../<repo>-42 && claude`): ela não passa pela confirmação nativa. Se precisar mudar a sessão atual, use `EnterWorktree` com o caminho do `wt new`. Como o worktree irmão fica fora de `.claude/worktrees/`, o Claude Code pede uma confirmação ("permission-root relocation"), **uma vez por worktree**. É esperado: avise o usuário que pode responder "Yes".
+- Comandos e edições dentro do repo principal e dos worktrees são aprovados pelo hook `guard` (autonomia no workspace), sem prompt.
 
 - Abra o agente **dentro** do worktree (`cd ../<repo>-42 && claude`), ou use `cd` absoluto em todo comando.
 - Commit, push e PR saem do próprio worktree. O histórico é compartilhado.

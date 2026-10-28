@@ -28,7 +28,7 @@ Formato: `tipo(escopo): descrição`, com até ~72 caracteres, no idioma do proj
 1. **Entenda o escopo:** `git status`, `git diff` e `git diff --cached`.
 2. **Valide:** rode `gates --skip build` (format, lint, typecheck e test, o mesmo que a CI checa). Com `--all-gates`, ou quando a mudança afeta build, rotas ou dependências, rode `gates`. Se falhar, corrija antes de commitar. Não pule nem enfraqueça um gate.
 3. **Agrupe** por contexto e **proponha** os commits, com arquivos e mensagem.
-4. **Peça confirmação.** Grave só depois do OK explícito do usuário, a menos que ele já tenha autorizado o fluxo completo (`/flow:ship`).
+4. **Peça confirmação.** Grave só depois do OK explícito do usuário, a menos que ele já tenha autorizado o fluxo completo (`/flow:ship` ou `/flow:epic`).
 5. **Grave** com `git add <arquivos>` e `git commit`. Nunca use `git add -A` sem conferir o que entra. Nunca use `--no-verify`.
 
 ## Agrupamento
