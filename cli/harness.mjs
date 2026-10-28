@@ -468,13 +468,8 @@ function report(checks) {
 function cmdInstallBin() {
   const dir = resolve(String(a.dir ?? join(homedir(), ".local/bin")).replace(/^~/, homedir()));
   mkdirSync(dir, { recursive: true });
-  const targets = {
-    forge: join(HARNESS, "plugins/flow/bin/forge"),
-    pm: join(HARNESS, "plugins/flow/bin/pm"),
-    gates: join(HARNESS, "plugins/flow/bin/gates"),
-    wt: join(HARNESS, "plugins/flow/bin/wt"),
-    harness: join(HARNESS, "bin/harness"),
-  };
+  const targets = Object.fromEntries(["forge", "pm", "gates", "wt"].map((b) => [b, join(HARNESS, "plugins/flow/bin", b)]));
+  Object.assign(targets, { "contract-check": join(HARNESS, "plugins/sdd/bin/contract-check"), harness: join(HARNESS, "bin/harness") });
   for (const [name, target] of Object.entries(targets)) {
     const link = join(dir, name);
     if (existsSync(link) || isSymlink(link)) {
