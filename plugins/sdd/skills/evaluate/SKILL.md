@@ -10,7 +10,7 @@ Dá o veredito de uma feature. Quem avalia é o agente **`evaluator`** do plugin
 
 ## 1. Resolver
 
-1. Pasta da feature a partir de `F03`, `#42` (campo `issue` em `docs/features/progress.json`) ou caminho. Sem `contract.md`: pare e indique `/sdd:spec <id>`.
+1. Pasta da feature a partir de `F03`, `#42` (campo `issue` em `docs/features/progress.json`) ou caminho. Sem `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar). Erro em `contract.md` (ou exit 2) é contrato malformado ou ausente: não chame o avaliador, informe os erros e indique `/sdd:spec <id> --regen`. Erro só em `plan.md` não impede a avaliação (o veredito é só do contrato): registre e siga.
 2. `run_id` = agora em UTC, seguro para nome de arquivo: `date -u +%Y-%m-%dT%H-%M-%SZ`.
 3. Relatório: `<pasta>/eval-report-<run_id>.md`.
 4. Ciclo: `cycles` da feature no `progress.json` (0 se não houver).
@@ -37,6 +37,7 @@ Use a ferramenta Agent com `subagent_type: "sdd:evaluator"` e este prompt:
 feature_dir: <pasta>
 report: <pasta>/eval-report-<run_id>.md
 template: ${CLAUDE_PLUGIN_ROOT}/skills/evaluate/references/eval-report.md
+contract_check: ${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs
 run_id: <run_id>
 cycle: <ciclo>
 env: <env resolvido | descobrir>
@@ -44,7 +45,7 @@ filter: <all | only … >
 Avalie a feature contra o contract.md seguindo o seu procedimento e devolva só o bloco do Output contract.
 ```
 
-Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absoluto desta skill + `references/eval-report.md`.
+Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absoluto desta skill + `references/eval-report.md` e `../../scripts/contract-check.mjs`.
 
 ## 4. Conferir e registrar
 

@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.3.0] — 2026-10-28
+
+### Adicionado
+- CLI `contract-check <pasta>` (`scripts/contract-check.mjs`; no terminal, `harness install-bin` instala o atalho): confere `contract.md` e `plan.md` sem interpretar o texto, com arquivo e linha de cada achado. Erro em estrutura, superfície sem **Verificação:**, ID fora do formato, ID duplicado, item sem Dado, Quando, Então ou Verificar, Então com mais de 10 linhas, critério sem cobertura, item inexistente citado no manifest, no "Usado por" ou no plano, e declaração órfã. Também é erro a linha do manifest sem AC reconhecível. Aviso em Então com mais de 5 linhas, item fora do manifest ou de qualquer fase, `plan.md` ausente ou sem fase, fase acima de ~30 arquivos e arquivo citado num item sem declaração nos Pré-requisitos. Apelido de conta usado sem declaração continua conferido à mão. Aceita várias pastas (as sem contrato são puladas com aviso; nenhuma com contrato sai com 2), `--json` e `--strict` (#100).
+
+### Alterado
+- `/sdd:spec` gera os três arquivos numa pasta temporária e só grava se o `contract-check` passar. `/sdd:implement`, `/sdd:evaluate` e o agente `evaluator` (que recebe o caminho do script em `contract_check`) rodam o script antes de começar e param com contrato malformado; erro só no `plan.md` não impede a avaliação (#100).
+- `harness install-bin` instala também o atalho `contract-check` (#100).
+
 ## [sdd 0.2.0] — 2026-10-28
 
 ### Adicionado

@@ -1,0 +1,262 @@
+// Regras do contract.md (skills/spec/references/contract-rules.md) que dá para conferir sem interpretar o texto.
+// Funções puras: recebem o conteúdo dos arquivos e devolvem achados { level, file, line, rule, message }.
+
+export const SURFACES = ["API", "JOB", "UI", "E2E"];
+export const PHASE_FILE_BUDGET = 30;
+const ID = /^[A-Z][A-Z0-9]*-[A-Z][A-Z0-9_]*-\d{2}$/;
+const FIELDS = ["Dado", "Quando", "Então", "Verificar"];
+const PREREQ_KINDS = ["Estado", "Fixtures"];
+
+export const RULES = {
+  structure: "seções obrigatórias (Pré-requisitos, Gates, Coverage Manifest) e ao menos uma superfície",
+  "surface-verification": "toda superfície começa com **Verificação:**",
+  "item-id": "ID no formato <PREFIXO>-<CAPACIDADE>-<NN>, prefixo igual ao da superfície",
+  "item-duplicate": "IDs únicos no arquivo",
+  "item-fields": "todo item tem Dado, Quando, Então e Verificar",
+  "item-then-size": "Então com até ~5 linhas, nunca mais de 10",
+  "manifest-row": "toda linha do manifest tem AC único e ao menos um item em Coberto por (portão de cobertura)",
+  "manifest-unknown": "todo item citado no manifest existe",
+  "manifest-orphan": "todo item aparece no manifest",
+  "prereq-used-by": "todo Usado por cita itens que existem",
+  "prereq-orphan": "toda declaração de Estado ou Fixtures é usada por algum item",
+  "prereq-undeclared": "aviso: arquivo citado no Dado ou no Quando e ausente dos Pré-requisitos (apelido de conta: confira à mão)",
+  "plan-unknown": "todo item citado no plan.md existe",
+  "plan-missing": "existe plan.md com fases e todo item aparece em alguma delas",
+  "plan-budget": `fase com até ~${PHASE_FILE_BUDGET} arquivos (conta o número declarado em "Arquivos (~N)" ou os caminhos da linha)`,
+};
+
+// Arquivo citado num item: nome com extensão comum, sem espaço nem rota HTTP.
+const FILE = /^[\w./-]*[\w-]\.(png|jpe?g|gif|webp|heic|svg|pdf|mp4|mov|webm|mp3|wav|ogg|m4a|txt|csv|json|xml|zip|docx?|xlsx?)$/i;
+/** O texto cita o apelido entre crases ou como palavra inteira (não dentro de outra palavra ou e-mail). */
+const mentions = (text, alias) => text.includes(`\`${alias}\``) || new RegExp(`(^|[^\\w@.-])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w@-])`).test(text);
+
+// Citação de item (manifest, Usado por, plano): padrão frouxo, para um ID malformado ser apontado pela
+// regra item-id, e não sumir da citação e virar "sem cobertura".
+const CITED = /^[A-Z][A-Z0-9]*-[A-Z][A-Z0-9_]*-\d+$/;
+const ticks = (s) => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+const itemIds = (s) => ticks(s).filter((t) => CITED.test(t));
+
+/** Separa o markdown em seções de nível 2: { title, line (1-based), lines: [{ n, text }] }. */
+function sections(text) {
+  const out = [];
+  let cur = { title: "", line: 1, lines: [] };
+  let fenced = false;
+  text.replace(/\r$/gm, "").split("\n").forEach((t, i) => {
+    if (/^\s*(```|~~~)/.test(t)) fenced = !fenced;
+    const h = !fenced && /^## (.+?)\s*$/.exec(t);
+    if (fenced) cur.lines.push({ n: i + 1, text: t, fenced: true });
+    else if (h) {
+      out.push(cur);
+      cur = { title: h[1], line: i + 1, lines: [] };
+    } else cur.lines.push({ n: i + 1, text: t });
+  });
+  out.push(cur);
+  return out;
+}
+
+/** Itens (#### `ID` — título) de uma seção de superfície, com os campos achados e as linhas do Então. */
+function parseItems(section) {
+  const items = [];
+  let it = null;
+  let inThen = false;
+  for (const { n, text, fenced } of section.lines) {
+    const h = !fenced && /^#### `([^`]+)`/.exec(text);
+    if (h) {
+      it = { id: h[1], line: n, fields: new Set(), then: 0, body: [] };
+      items.push(it);
+      inThen = false;
+      continue;
+    }
+    if (!fenced && /^#{1,4} /.test(text)) {
+      it = null;
+      continue;
+    }
+    if (!it) continue;
+    it.body.push(text);
+    const f = /^- \*\*([^*:]+):\*\*/.exec(text);
+    if (f) {
+      it.fields.add(f[1].trim());
+      inThen = f[1].trim() === "Então";
+    } else if (inThen && /^\s+- /.test(text)) it.then++;
+  }
+  return items;
+}
+
+/** Células de uma linha de tabela markdown, com ou sem `|` nas pontas. */
+const cellsOf = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+
+/** Linhas de dados da tabela do manifest: { ac (null se a 1ª célula não for um AC), covered: [IDs], line }. */
+function parseManifest(section) {
+  const rows = [];
+  let header = true;
+  for (const { n, text } of section.lines) {
+    if (!text.includes("|")) {
+      if (text.trim()) header = true; // texto fora da tabela: a próxima tabela começa com cabeçalho
+      continue;
+    }
+    const cells = cellsOf(text);
+    if (cells.every((c) => /^:?-+:?$/.test(c))) continue; // separador
+    if (header) {
+      header = false;
+      continue;
+    }
+    const ac = /^AC-[\w-]+$/.test(cells[0]) ? cells[0] : null;
+    rows.push({ ac, first: cells[0], covered: cells.length > 1 ? itemIds(cells.at(-1)) : [], line: n });
+  }
+  return rows;
+}
+
+/** Declarações de Estado e Fixtures: { alias, usedBy: [IDs] | null, line }. */
+function parsePrereqs(section) {
+  const decls = [];
+  let kind = null;
+  for (const { n, text } of section.lines) {
+    const k = /^\*\*([^*:]+):\*\*/.exec(text);
+    if (k) {
+      kind = k[1].trim();
+      continue;
+    }
+    if (!PREREQ_KINDS.includes(kind)) continue;
+    const d = /^- `([^`]+)`:/.exec(text);
+    if (!d) continue;
+    const u = /Usado por:(.*)$/.exec(text);
+    decls.push({ alias: d[1], usedBy: u ? itemIds(u[1]) : null, line: n });
+  }
+  return decls;
+}
+
+/** Fases do plan.md: { title, line, items: [IDs], files: número estimado | null, budgetNote }. */
+export function parsePlan(text) {
+  const phases = [];
+  let ph = null;
+  let fenced = false;
+  text.replace(/\r$/gm, "").split("\n").forEach((t, i) => {
+    if (/^\s*(```|~~~)/.test(t)) fenced = !fenced;
+    if (fenced) return;
+    const h = /^## (Fase .+?)\s*$/.exec(t);
+    if (h) {
+      ph = { title: h[1], line: i + 1, items: [], files: null };
+      phases.push(ph);
+      return;
+    }
+    if (/^## /.test(t)) ph = null;
+    if (!ph) return;
+    const items = /^\*\*Itens do contrato[^*]*:\*\*(.*)$/.exec(t);
+    if (items) ph.items.push(...itemIds(items[1]).map((id) => ({ id, line: i + 1 })));
+    const files = /^\*\*Arquivos(?: \(~?(\d+)\))?:\*\*(.*)$/.exec(t);
+    if (files) ph.files = files[1] ? Number(files[1]) : ticks(files[2]).length;
+  });
+  return phases;
+}
+
+/**
+ * Confere contract.md (e plan.md, se vier). Devolve os achados; `error` reprova, `warning` só avisa.
+ * @param {{ contract: string, plan?: string }} files
+ */
+export function checkContract({ contract, plan }) {
+  const out = [];
+  const add = (level, file, line, rule, message) => out.push({ level, file, line, rule, message });
+  const err = (line, rule, message) => add("error", "contract.md", line, rule, message);
+
+  const secs = sections(contract);
+  const byTitle = (t) => secs.find((s) => s.title === t);
+  for (const t of ["Pré-requisitos", "Gates", "Coverage Manifest"]) if (!byTitle(t)) err(1, "structure", `falta a seção "## ${t}"`);
+
+  // Superfície: seção cujos itens usam o prefixo do título (API, JOB, UI, E2E ou uma nova, como CLI).
+  const surfaces = secs.filter((s) => SURFACES.includes(s.title) || s.lines.some((l) => /^#### `/.test(l.text)));
+  if (!surfaces.length) err(1, "structure", "nenhuma superfície (## API, ## JOB, ## UI ou ## E2E) com itens");
+
+  const items = [];
+  for (const s of surfaces) {
+    const first = s.lines.find((l) => l.text.trim());
+    if (!first || !/^\*\*Verificação:\*\*/.test(first.text)) err(s.line, "surface-verification", `a superfície "${s.title}" não começa com **Verificação:**`);
+    for (const it of parseItems(s)) {
+      items.push(it);
+      if (!ID.test(it.id)) err(it.line, "item-id", `ID fora do formato <PREFIXO>-<CAPACIDADE>-<NN>: ${it.id}`);
+      else if (it.id.split("-")[0] !== s.title) err(it.line, "item-id", `${it.id} está na superfície ${s.title}: o prefixo deve ser ${s.title}-`);
+      const missing = FIELDS.filter((f) => !it.fields.has(f));
+      if (missing.length) err(it.line, "item-fields", `${it.id} sem ${missing.join(", ")}`);
+      if (it.then > 10) err(it.line, "item-then-size", `${it.id} tem ${it.then} linhas no Então (máximo 10: provavelmente são duas ações)`);
+      else if (it.then > 5) add("warning", "contract.md", it.line, "item-then-size", `${it.id} tem ${it.then} linhas no Então (recomendado até ~5)`);
+    }
+  }
+
+  const ids = new Map();
+  for (const it of items) {
+    if (ids.has(it.id)) err(it.line, "item-duplicate", `${it.id} repetido (primeira vez na linha ${ids.get(it.id)})`);
+    else ids.set(it.id, it.line);
+  }
+
+  const manifest = byTitle("Coverage Manifest");
+  if (manifest) {
+    const rows = parseManifest(manifest);
+    if (!rows.length) err(manifest.line, "manifest-row", "o Coverage Manifest não tem nenhum critério");
+    const seen = new Map();
+    const cited = new Set();
+    for (const r of rows) {
+      if (!r.ac) {
+        err(r.line, "manifest-row", `linha do manifest sem AC reconhecível na 1ª coluna ("${r.first}"): o critério ficaria fora do portão de cobertura`);
+        continue;
+      }
+      if (seen.has(r.ac)) err(r.line, "manifest-row", `${r.ac} repetido no manifest (primeira vez na linha ${seen.get(r.ac)})`);
+      else seen.set(r.ac, r.line);
+      if (!r.covered.length) err(r.line, "manifest-row", `${r.ac} sem cobertura: nenhum item em "Coberto por"`);
+      for (const id of r.covered) {
+        cited.add(id);
+        if (!ids.has(id)) err(r.line, "manifest-unknown", `${r.ac} cita ${id}, que não existe no contrato`);
+      }
+    }
+    for (const [id, line] of ids) if (!cited.has(id)) add("warning", "contract.md", line, "manifest-orphan", `${id} não aparece no Coverage Manifest`);
+  }
+
+  const prereqs = byTitle("Pré-requisitos");
+  if (prereqs) {
+    const bodies = items.map((it) => it.body.join("\n"));
+    // "Dado comum" fica fora dos itens: conta como uso também.
+    const common = surfaces.flatMap((s) => s.lines.filter((l) => /^\*\*Dado comum:\*\*/.test(l.text)).map((l) => l.text));
+    const texts = [...bodies, ...common];
+    for (const d of parsePrereqs(prereqs)) {
+      for (const id of d.usedBy ?? []) if (!ids.has(id)) err(d.line, "prereq-used-by", `\`${d.alias}\` é "Usado por" ${id}, que não existe no contrato`);
+      const used = (d.usedBy ?? []).some((id) => ids.has(id)) || texts.some((b) => mentions(b, d.alias));
+      if (!used) err(d.line, "prereq-orphan", `\`${d.alias}\` está declarado mas nenhum item o usa`);
+    }
+    // Arquivo citado num item (Dado ou Quando) precisa estar declarado em algum lugar dos Pré-requisitos.
+    const declared = new Set(ticks(prereqs.lines.map((l) => l.text).join("\n")).flatMap((t) => [t, t.split("/").pop()]));
+    for (const it of items) {
+      for (const line of it.body.filter((l) => /^- \*\*(Dado|Quando):\*\*/.test(l))) {
+        for (const t of ticks(line)) {
+          if (FILE.test(t) && !declared.has(t) && !declared.has(t.split("/").pop())) add("warning", "contract.md", it.line, "prereq-undeclared", `${it.id} cita o arquivo \`${t}\`, que não está nos Pré-requisitos: se é fixture, declare (pode ser só um nome, como o de um envio)`);
+        }
+      }
+    }
+  }
+
+  if (plan === undefined) add("warning", "plan.md", 1, "plan-missing", "sem plan.md ao lado do contrato");
+  else {
+    const phases = parsePlan(plan);
+    if (!phases.length) add("warning", "plan.md", 1, "plan-missing", 'nenhuma fase ("## Fase N/M — …") no plan.md');
+    const planned = new Set();
+    for (const ph of phases) {
+      for (const { id, line } of ph.items) {
+        planned.add(id);
+        if (!ids.has(id)) add("error", "plan.md", line, "plan-unknown", `${ph.title} cita ${id}, que não existe no contrato`);
+      }
+      if (ph.files !== null && ph.files > PHASE_FILE_BUDGET) add("warning", "plan.md", ph.line, "plan-budget", `${ph.title}: ~${ph.files} arquivos, acima do orçamento de ~${PHASE_FILE_BUDGET} (divida por grupo de rotas, telas ou jobs)`);
+    }
+    if (phases.length) for (const [id, line] of ids) if (!planned.has(id)) add("warning", "contract.md", line, "plan-missing", `${id} não aparece em nenhuma fase do plan.md`);
+  }
+
+  return out.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file.localeCompare(b.file)));
+}
+
+/** Resumo do contrato: itens por superfície e critérios. */
+export function summarizeContract(contract) {
+  const secs = sections(contract);
+  const bySurface = {};
+  for (const s of secs) {
+    const n = parseItems(s).length;
+    if (n) bySurface[s.title] = n;
+  }
+  const manifest = secs.find((s) => s.title === "Coverage Manifest");
+  return { items: Object.values(bySurface).reduce((a, b) => a + b, 0), bySurface, criteria: manifest ? parseManifest(manifest).length : 0 };
+}
