@@ -1,0 +1,232 @@
+// Autonomia do hook guard: decide se um comando ou arquivo fica inteiro dentro do workspace (checkout
+// principal + worktrees + temporários + autonomy.roots), para o guard aprovar sem prompt. Na dúvida, não.
+// Importa do guard.mjs só funções (usadas em tempo de execução), então o ciclo de import é seguro.
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { existsSync, realpathSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { expandVars, gitSub, isSecretEnv } from "./guard.mjs";
+
+export const isInside = (base, abs) => {
+  if (!base || !abs) return false;
+  const rel = relative(resolve(base), abs);
+  return !rel.startsWith("..") && !isAbsolute(rel);
+};
+
+/** Caminho real (symlinks resolvidos) do maior prefixo que existe, mais o resto. */
+function realish(abs) {
+  let head = abs;
+  const rest = [];
+  while (head !== dirname(head) && !existsSync(head)) {
+    rest.unshift(basename(head));
+    head = dirname(head);
+  }
+  try {
+    return join(realpathSync(head), ...rest);
+  } catch {
+    return abs;
+  }
+}
+
+/** Raízes do workspace: o checkout principal e todos os worktrees do repo de `dir` (git worktree list). */
+export function workspaceRoots(dir, list = gitWorktrees) {
+  const roots = list(dir);
+  return roots.length ? roots : dir ? [resolve(dir)] : [];
+}
+
+function gitWorktrees(dir) {
+  if (!dir || !existsSync(dir)) return [];
+  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: dir, encoding: "utf8", timeout: 5000 });
+  if (r.status !== 0) return [];
+  return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => resolve(l.slice(9)));
+}
+
+const TEMP_ROOTS = () => [...new Set([tmpdir(), "/tmp", "/var/tmp"].map((t) => resolve(t)))];
+
+/**
+ * Teste "está dentro do workspace". Raiz que é `/`, o home ou um ancestral dele é descartada (um worktree
+ * ou `autonomy.roots` mal posto não abre o disco). Nos temporários vale só o que fica numa subpasta.
+ */
+export function workspaceMatcher(roots) {
+  const home = resolve(homedir());
+  const ok = roots.filter(Boolean).map((r) => resolve(r)).filter((r) => r !== "/" && !isInside(r, home));
+  const bases = [...new Set([...ok, ...ok.map(realish)])];
+  const temps = TEMP_ROOTS();
+  // Nos temporários, pastas de sistema e de outras sessões (sockets, estado do Claude) ficam de fora.
+  const SYSTEM_TMP = /^(claude-|\.X11|\.ICE|\.XIM|\.font|\.Test|tmux-|ssh-|systemd-|snap|pulse-|gnome|\.s\.PGSQL|\.com\.google|com\.google)/;
+  const tempOk = (abs) =>
+    temps.some((t) => {
+      if (!isInside(t, abs) || abs === t) return false;
+      const first = relative(t, abs).split("/")[0];
+      return !SYSTEM_TMP.test(first) && !/[*?[]/.test(first);
+    });
+  const one = (abs) => bases.some((b) => isInside(b, abs)) || tempOk(abs);
+  const test = (abs) => Boolean(abs) && one(abs) && one(realish(abs));
+  test.roots = ok;
+  return test;
+}
+
+// Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+// Prefixos de ambiente que mudam o que o comando carrega ou executa.
+export const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
+const LOCAL_HOST = /^([a-z][\w+.-]*:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;
+const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty"]);
+
+/**
+ * Pedaços de um token que podem ser caminhos: o token inteiro e o que vem depois de `=`, `<`, `>`, `@`,
+ * `:`, vírgula e espaço, e o valor colado a uma flag curta (`-o/etc/x`). `text` = argumento que é texto
+ * (script do sed, padrão do grep, mensagem): só o que vem depois de um redirecionamento conta.
+ */
+function pathCandidates(tok, text) {
+  const out = new Set(text ? [] : [tok]);
+  for (const m of tok.matchAll(text ? /[<>]+&?/g : /[=<>@:,\s]+&?/g)) out.add(tok.slice(m.index + m[0].length));
+  const flag = !text && tok.match(/^-[A-Za-z](.+)$/);
+  if (flag) out.add(flag[1]);
+  return [...out].filter(Boolean);
+}
+
+/** false se algum pedaço do token sai do workspace, é segredo, controle ou não dá para resolver. */
+function tokenContained(tok, dir, vars, inWs, text = false) {
+  const x = expandVars(tok, vars).replace(/\$\{?PWD\}?|\$\(pwd\)/g, dir).replace(/\$\?/g, "0");
+  if (/[$`]|\\$/.test(x)) return false; // variável sem valor, $(…), barra no fim (continuação de linha)
+  if (!text) {
+    if (/(^|[\s=:])~[^/\s]/.test(x)) return false; // ~usuario
+    if (/\{[^}]*(,|\.\.)[^}]*\}/.test(x)) return false; // brace expansion: o shell expande antes
+    if (/(^|\/)\.[^/]*[*?[]/.test(x) || /[*?[][^/]*$/.test(x) && /(^|\/)\.env/.test(x)) return false; // glob que casa dotfile (.e*, .*)
+    if (/:\/\//.test(x)) return LOCAL_HOST.test(x.replace(/^[^=]*=/, "")); // URL: só local
+  }
+  for (let c of pathCandidates(x, text)) {
+    c = c.replace(/^~(?=\/|$)/, homedir());
+    const abs = resolve(dir, c);
+    if (isSecretEnv(c) || isSecretEnv(abs) || CONTROL_FILE.test(c) || CONTROL_FILE.test(abs)) return false;
+    if (DEVICES.has(abs)) continue;
+    if (isAbsolute(c) || /(^|\/)\.\.(\/|$)/.test(c) || existsSync(abs)) {
+      if (!inWs(abs)) return false; // inclui symlink relativo que aponta para fora (inWs resolve o real)
+    }
+  }
+  return true;
+}
+
+// Allowlist: só estes comandos são aprovados sozinhos, e só com tudo contido. O resto segue o prompt normal.
+const FILE_TOOLS = new Set([
+  "ls", "cat", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "diff", "cmp", "file", "stat", "du", "tree",
+  "grep", "egrep", "fgrep", "rg", "jq", "yq", "echo", "printf", "true", "false", "test", "[", "pwd", "mkdir",
+  "rmdir", "touch", "cp", "mv", "rm", "ln", "chmod", "basename", "dirname", "realpath", "readlink", "date",
+  "sleep", "which", "tee", "tar", "zip", "unzip", "gzip", "gunzip", "column", "nl", "comm", "paste", "fold",
+  "sed", "awk", "find", "xxd", "sha256sum", "md5sum", "seq", "type", "command",
+]);
+const DEV_TOOLS = new Set([
+  "forge", "pm", "gates", "wt", "harness", "workspace-check", "turbo", "tsc", "vitest", "jest", "eslint",
+  "prettier", "biome", "prisma", "next", "nest", "playwright", "knip", "madge", "depcruise", "make",
+]);
+const PMS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const PM_BLOCKED = new Set(["publish", "unpublish", "dlx", "x", "login", "logout", "adduser", "token", "owner", "deprecate", "dist-tag", "access", "config", "set"]);
+export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
+const SCRIPT_RUNNERS = new Set(["node", "tsx", "ts-node", "python", "python3", "bash", "sh", "zsh"]);
+const INLINE_CODE = /^(-e|-c|-p|-r|-E|--eval|--print|--import|--require|--loader|--experimental-loader|-m)$/;
+const GIT_OK = new Set([
+  "status", "diff", "log", "show", "add", "commit", "switch", "checkout", "branch", "fetch", "pull", "push",
+  "merge", "rebase", "stash", "restore", "reset", "rm", "mv", "tag", "rev-parse", "ls-files", "worktree",
+  "cherry-pick", "revert", "blame", "describe", "shortlog", "clean", "reflog", "show-ref", "for-each-ref",
+  "merge-base", "rev-list", "cat-file", "ls-tree", "grep", "remote", "config", "init", "apply", "am", "format-patch", "range-diff",
+]);
+const GIT_RISKY_OPT = /^(--exec-path|--ext-diff|--open-files-in-pager|-O|--exec|-x|--upload-pack|--receive-pack|-u|--config-env)(=|$)/;
+const DOCKER_OK = new Set(["compose", "ps", "logs", "exec", "images", "inspect", "build", "version", "info"]);
+const COMPOSE_OK = new Set(["up", "down", "ps", "logs", "exec", "run", "build", "config", "restart", "stop", "start", "pull", "top", "port", "images", "ls"]);
+const CURL_VALUE = /^(-[a-zA-Z]*[XHdowuAebcFTmOPU]|--(request|header|data(-raw|-binary|-urlencode)?|json|output|write-out|user|user-agent|referer|cookie(-jar)?|form|upload-file|max-time|connect-timeout|retry|output-document|directory-prefix|post-data|post-file|header))$/;
+const CURL_BLOCKED = /^(-[a-zA-Z]*[xK]|--(proxy|socks\w*|config|connect-to|resolve|preproxy|doh-url|unix-socket|abstract-unix-socket))(=|$)/;
+
+/** Argumentos que são texto, não caminho (script do sed/awk, padrão do grep, filtro do jq, mensagem de commit). */
+function textArgs(t, bin) {
+  const idx = new Set();
+  const firstPositional = () => t.findIndex((x, i) => i > 0 && !x.startsWith("-"));
+  if (["sed", "awk", "gawk", "grep", "egrep", "fgrep", "rg", "jq", "yq"].includes(bin)) {
+    t.forEach((x, i) => { if (["-e", "--expression", "--regexp"].includes(t[i - 1])) idx.add(i); });
+    if (!idx.size && firstPositional() > 0) idx.add(firstPositional());
+    if (bin === "jq") t.forEach((x, i) => { if (["--arg", "--argjson"].includes(t[i - 2])) idx.add(i); });
+  }
+  if (["echo", "printf"].includes(bin)) t.forEach((_, i) => i > 0 && idx.add(i));
+  if (bin === "git" || PMS.has(bin) || bin === "forge") t.forEach((x, i) => { if (["-m", "--message", "--title", "--body"].includes(t[i - 1])) idx.add(i); });
+  if (bin === "find") t.forEach((x, i) => { if (["-name", "-iname", "-path", "-ipath", "-regex"].includes(t[i - 1])) idx.add(i); });
+  return idx;
+}
+
+/** O comando do segmento está na allowlist, com subcomandos e opções seguros? */
+function commandAllowed(t, bin, vars) {
+  const args = t.slice(1);
+  if (FILE_TOOLS.has(bin)) {
+    if (bin === "sed") {
+      const scripts = [...textArgs(t, bin)].map((i) => t[i]);
+      // Só substituição, impressão e deleção; `e` e `w` executam ou escrevem fora.
+      return scripts.every((sc) => sc.split(/;|\n/).every((c) => /^\s*([\d,$]*|\/[^/]*\/)\s*([pdq=]|s(.).*\3.*\3[gIip\d]*|y(.).*\4.*\4)?\s*$/.test(c) && !/s(.).*\1.*\1[gIip\d]*[ew]/.test(c)));
+    }
+    if (["awk", "gawk"].includes(bin)) return !args.some((x) => /system\s*\(|getline|[|>]|ENVIRON/.test(x));
+    if (bin === "find") return !args.some((x) => /^-(exec|execdir|ok|okdir|fprint\w*|fls)$/.test(x));
+    if (["grep", "egrep", "fgrep"].includes(bin)) return !args.some((x) => /^(-[a-zA-Z]*[rR]|--recursive|--dereference-recursive)$/.test(x)) || args.some((x) => /^--exclude=\.env/.test(x));
+    if (bin === "rg") return !args.some((x) => /^(--hidden|-[a-zA-Z]*[u.]|--no-ignore\S*)$/.test(x));
+    if (bin === "command") return args[0] === "-v" || args[0] === "-V"; // só consulta; `command x` executa x
+    return true;
+  }
+  if (DEV_TOOLS.has(bin)) {
+    if (bin === "make") return !args.some((x, i) => (x === "-f" || x === "--file") && args[i + 1] === "-");
+    if (bin === "pm" && args[0] === "exec") return commandAllowed(args.slice(1), (args[1] ?? "").split("/").pop(), vars);
+    return true;
+  }
+  if (PMS.has(bin)) {
+    const sub = args.find((x) => !x.startsWith("-"));
+    if (!sub || PM_BLOCKED.has(sub)) return Boolean(!sub && bin !== "bun");
+    if (sub === "exec") {
+      const rest = args.slice(args.indexOf("exec") + 1).filter((x) => x !== "--");
+      return commandAllowed(rest, (rest[0] ?? "").split("/").pop(), vars);
+    }
+    return true;
+  }
+  if (SCRIPT_RUNNERS.has(bin)) {
+    // Precisa de um arquivo de script: sem ele o código vem do stdin ou da linha (-e, -c), invisível aqui.
+    if (args.some((x) => INLINE_CODE.test(x))) return false;
+    const file = args.find((x) => !x.startsWith("-") && !/^\d?[<>]/.test(x)); // heredoc e <(…) não são arquivo
+    return Boolean(file) && file !== "-" && !args.some((x) => /^\d?<</.test(x));
+  }
+  if (bin === "git") {
+    const { sub, args: gargs } = gitSub(t);
+    const opts = t.slice(1, t.indexOf(sub));
+    if (opts.includes("-c") || opts.some((x) => GIT_RISKY_OPT.test(x)) || !GIT_OK.has(sub)) return false;
+    if (gargs.some((x) => GIT_RISKY_OPT.test(x) && !(sub === "push" && x === "-u") && !(sub === "add" && x === "-u") && !(sub === "commit" && x === "-u"))) return false;
+    if (sub === "config") return gargs.some((x) => /^--(get|list|get-all|get-regexp)$|^-l$/.test(x));
+    if (sub === "remote") return gargs.length === 0 || ["-v", "show", "get-url"].includes(gargs[0]);
+    if (sub === "worktree") return ["list", "add", "remove", "prune", "lock", "unlock"].includes(gargs[0]);
+    if (sub === "push") return !gargs.some((x) => /:\/\/|^[^/-][^/:]*:/.test(x)); // só remotos nomeados
+    return true;
+  }
+  if (bin === "docker") {
+    const sub = args.find((x) => !x.startsWith("-"));
+    if (!DOCKER_OK.has(sub)) return false;
+    if (sub === "compose") {
+      const csub = args.slice(args.indexOf("compose") + 1).find((x, i, a) => !x.startsWith("-") && !["-f", "--file", "-p", "--project-name", "--profile", "--env-file"].includes(a[i - 1]));
+      return COMPOSE_OK.has(csub);
+    }
+    return !args.some((x) => /^(-v|--volume|--mount|--privileged|--pid|--network=host|--net=host)$/.test(x));
+  }
+  if (bin === "curl" || bin === "wget") {
+    if (args.some((x) => CURL_BLOCKED.test(x))) return false;
+    // Todo argumento posicional (o que não é valor de opção) é um endereço local.
+    return args.every((x, i) => x.startsWith("-") || CURL_VALUE.test(args[i - 1] ?? "") || LOCAL_HOST.test(expandVars(x, vars)));
+  }
+  if (bin === "kill") return args.every((x) => /^-(TERM|INT|HUP|KILL|9|15|2|1)$|^-s$|^(TERM|INT|KILL)$/.test(x) || /^[1-9]\d{2,}$/.test(x)) && args.some((x) => /^[1-9]\d{2,}$/.test(x));
+  return false;
+}
+
+/** O segmento fica inteiro dentro do workspace? (comando na allowlist, pasta efetiva e caminhos citados) */
+export function segmentContained(t, dir, vars, inWs) {
+  if (!dir || !inWs(dir) || CONTROL_FILE.test(dir + "/")) return false;
+  const bin = t[0].split("/").pop();
+  // Binário com caminho: o do sistema, ou um script dentro do workspace (vale como `bash script`).
+  if (t[0].includes("/") && !/^\/(usr\/)?(local\/)?s?bin\/[^/]+$/.test(t[0])) {
+    if (!tokenContained(t[0], dir, vars, inWs)) return false;
+  } else if (!commandAllowed(t, bin, vars)) return false;
+  const text = textArgs(t, bin);
+  // Depois de um operador de redirecionamento solto (`>`, `2>>`, `&>`, `<`), o token é sempre caminho.
+  t.forEach((x, i) => { if (/^(\d|&)?[<>]{1,2}&?$/.test(t[i - 1] ?? "")) text.delete(i); });
+  return t.slice(1).every((tok, i) => tokenContained(tok, dir, vars, inWs, text.has(i + 1)));
+}
