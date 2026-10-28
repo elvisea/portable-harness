@@ -54,6 +54,23 @@ export function branchReport({ integration, production }, hasRemote) {
   return out;
 }
 
+/**
+ * Linhas "aviso: proteção" do doctor para a integração e a produção. `protection(b)` = forge.branchProtection.
+ * Sempre aviso (não reprova o doctor): sem proteção no servidor, o merge só depende do hook guard.
+ */
+export function protectionReport({ integration, production }, protection) {
+  const DOC = "docs/github-rulesets.md do harness";
+  return [integration, production].filter(Boolean).map((b) => {
+    const p = protection(b);
+    const detail = {
+      protected: `PR obrigatório no servidor (${p.rules.join(", ") || "proteção clássica"})`,
+      unprotected: `sem ruleset nem proteção: push e merge direto só são barrados pelo hook guard (${DOC})`,
+      unavailable: `repo privado em conta Free: o GitHub não protege branches sem o Pro (${DOC})`,
+    }[p.state];
+    return { name: `aviso: proteção de ${b} no GitHub`, pass: p.state === "protected", detail };
+  });
+}
+
 /** Cria `name` no remoto a partir de `<remote>/<from>` (a branch local pode estar atrasada). */
 export function createRemoteBranch(root, { remote, from, name }) {
   return run("git", ["push", remote, `refs/remotes/${remote}/${from}:refs/heads/${name}`], { cwd: root }).code === 0;

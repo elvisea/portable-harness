@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.25.0] — 2026-10-28
+
+### Adicionado
+- Modo sandbox do guard para máquina isolada (VM, notebook ou servidor dedicado), ligado só pelo ambiente: `HARNESS_AUTONOMY=sandbox`. O guard aprova o que só afeta a máquina, como `rm -r` fora do projeto, `pkill`, volumes, `migrate reset` e `sudo`. Continuam com o comportamento de sempre:
+  - os `deny`;
+  - push forçado, merge sem OK e token;
+  - a edição da config do harness e das permissões.
+
+  O que pode alcançar o GitHub sem o guard reconhecer pede OK (#107).
+- Nos dois modos, merge ou escrita de ref pela API do GitHub por fora do `forge` pede OK: `gh api …/pulls/N/merge` (qualquer método), GraphQL `mergePullRequest`, `/git/refs` e `/contents` (#107).
+- `harness doctor` avisa quando a integração ou a produção estão sem proteção no GitHub, e explica quando o motivo é repo privado em conta Free. O `forge` ganha `branchProtection`. O guia `docs/github-rulesets.md` cobre conta Free com repo privado (sem proteção no servidor), rulesets no Pro, Team ou repo público, conta bot e token (#108).
+
+### Alterado
+- Busca dentro de `.env` passa a contar como exposição de segredo também no modo sandbox (#107).
+
 ## [flow 0.24.0] — 2026-10-28
 
 ### Adicionado

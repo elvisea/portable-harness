@@ -308,6 +308,20 @@ export function githubDriver(ctx) {
       return { ok: true };
     },
 
+    /**
+     * Proteção da branch no servidor: { state: "protected" | "unprotected" | "unavailable", rules: [tipos] }.
+     * Junta rulesets (`rules/branches`) e a proteção clássica (`branches/B`.protected). "unavailable": repo
+     * privado em conta Free, que o GitHub não deixa proteger.
+     */
+    branchProtection(branch) {
+      const rules = run("gh", ["api", `repos/${ctx.repo}/rules/branches/${encodeURIComponent(branch)}`, "--jq", "[.[].type]"], { cwd: ctx.root });
+      if (rules.code !== 0 && /Upgrade to GitHub Pro|make this repository public/i.test(rules.stderr + rules.stdout)) return { state: "unavailable", rules: [] };
+      const types = rules.code === 0 ? JSON.parse(rules.stdout.trim() || "[]") : [];
+      const classic = run("gh", ["api", `repos/${ctx.repo}/branches/${encodeURIComponent(branch)}`, "--jq", ".protected"], { cwd: ctx.root });
+      const isProtected = types.includes("pull_request") || classic.stdout.trim() === "true";
+      return { state: isProtected ? "protected" : "unprotected", rules: types };
+    },
+
     /** Liga a issue `n` como sub-issue de `parent` (API REST de sub-issues; pede o id, não o número). */
     issueLinkParent(parent, n) {
       // A leitura do id repete em erro de rede (ghRead); o POST não, para não duplicar o efeito.
