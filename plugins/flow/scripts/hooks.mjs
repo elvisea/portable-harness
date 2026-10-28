@@ -48,6 +48,8 @@ if (event === "guard") {
     approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
     repoAt, // regras de fluxo pelo repo alvo do comando (cd / git -C), só se ele tiver .harness/config.json
     autonomy,
+    // Só pelo ambiente da máquina, nunca pela config versionada: um PR não liga o modo em quem não optou.
+    mode: autonomy && process.env.HARNESS_AUTONOMY === "sandbox" ? "sandbox" : "workspace",
     workspace: autonomy ? [...workspaceRoots(ctx.root), ...extra] : [],
   });
   if (verdict) {

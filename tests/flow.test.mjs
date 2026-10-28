@@ -1034,6 +1034,72 @@ test("guard: autonomia cobre scratchpad, scripts do harness e sub-PR na epic (#1
   assert.equal(forgeMergeBase(["forge", "pr", "merge", "60", "--base", "--title"]), null);
 });
 
+test("guard: modo sandbox libera o local e mantém o que age fora da máquina (#107)", () => {
+  const W = { ...G, autonomy: true, workspace: ["/repo"] };
+  const S = { ...W, mode: "sandbox" };
+  const d = (command, c) => evaluate("Bash", { command }, c)?.decision ?? null;
+  // Proteção da máquina local: pergunta no modo workspace, aprova no sandbox.
+  for (const c of ["rm -rf /home/x/outro", "pkill node", "docker volume rm dados", "npx prisma migrate reset --force", 'psql -c "drop table x"', "dropdb app", "git -C /outro reset --hard", "curl https://example.com"]) {
+    assert.notEqual(d(c, W), "allow", `workspace: ${c}`);
+    assert.equal(d(c, S), "allow", `sandbox: ${c}`);
+  }
+  // Fora da máquina e fluxo: igual nos dois modos.
+  for (const [c, v] of [["git push origin main", "deny"], ["git commit --no-verify -m x", "deny"], ["gh pr merge 3 --admin", "deny"], ["rm -rf /", "deny"], ["git push --force origin feat/12", "ask"], ["forge pr merge 9", "ask"], ["gh auth token", "ask"]]) {
+    assert.equal(d(c, W), v, `workspace: ${c}`);
+    assert.equal(d(c, S), v, `sandbox: ${c}`);
+  }
+  // O OK no chat e a sub-PR de épico continuam liberando o merge.
+  assert.equal(d("forge pr merge 9", { ...S, approvedInChat: (n) => n === "9" }), "allow");
+  assert.equal(d("forge pr merge 9 --base epic/4", S), "allow");
+  // As regras do próprio harness e as permissões não se editam sem OK; ler pode.
+  assert.equal(d("sed -i s/sandbox/workspace/ .harness/config.json", S), "ask");
+  assert.equal(d("cat > .claude/settings.local.json", S), "ask");
+  assert.equal(evaluate("Edit", { file_path: ".harness/config.json" }, S).decision, "ask");
+  assert.equal(evaluate("Write", { file_path: "/repo/.claude/settings.json" }, S).decision, "ask");
+  assert.equal(evaluate("Read", { file_path: ".harness/config.json" }, S).decision, "allow");
+  assert.equal(evaluate("Read", { file_path: ".env" }, S).decision, "deny");
+  assert.equal(evaluate("Write", { file_path: "/etc/hosts" }, S).decision, "allow");
+  // Sem o modo, nada muda.
+  assert.equal(evaluate("Write", { file_path: "/etc/hosts" }, W), null);
+});
+
+test("guard: modo sandbox fecha o que alcança o GitHub (brechas da revisão, #107)", () => {
+  const S = { ...G, autonomy: true, workspace: ["/repo"], mode: "sandbox" };
+  const cases = [
+    ["ask", "curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge"],
+    ["ask", "curl --request PUT https://api.github.com/repos/o/r/pulls/5/merge"],
+    ["ask", "gh api -X PUT repos/o/r/pulls/5/merge"],
+    ["ask", "gh api repos/o/r/pulls/5/merge -f merge_method=squash"],
+    ["ask", "gh api graphql -f query=mutation{mergePullRequest(input:{pullRequestId:1}){clientMutationId}}"],
+    ["ask", "gh api -X PATCH repos/o/r/git/refs/heads/main -F force=true"],
+    ["ask", "gh api -X PUT repos/o/r/contents/a.txt -f branch=main -f message=x -f content=eA=="],
+    ["ask", "eval \"gh pr merge 5\""],
+    ["ask", "X=merge; gh pr $X 5"],
+    ["ask", "g=gh; $g pr merge 5"],
+    ["ask", "echo 5 | xargs gh pr merge"],
+    ["ask", "npx forge pr merge 5"],
+    ["ask", "python3 -c \"import os;os.system('gh pr merge 5')\""],
+    ["ask", "git -c alias.p=push p -f origin feat/1"],
+    ["ask", "git config alias.pf \"push -f\" && git pf"],
+    ["deny", "git push origin main"],
+    ["ask", "forge pr merge 9"],
+    ["ask", "grep TOKEN .env"],
+    ["allow", "forge pr merge 9 --base epic/4"],
+    ["allow", "forge pr create --base develop --title x --body-file -"],
+    ["allow", "git push -u origin feat/1"],
+    ["allow", "git log --oneline -5"],
+    ["allow", "rm -rf /home/x/outro"],
+    ["allow", "pkill node"],
+    ["allow", "docker volume rm dados"],
+    ["allow", "curl -s https://registry.npmjs.org/react"],
+    ["allow", "sudo apt-get install -y jq"],
+  ];
+  for (const [want, command] of cases) assert.equal(evaluate("Bash", { command }, S)?.decision ?? null, want, command);
+  // A API do GitHub por fora do forge pede OK também no modo normal.
+  assert.equal(bash("gh api -X PUT repos/o/r/pulls/5/merge").decision, "ask");
+  assert.equal(bash("gh api repos/o/r/pulls/5"), null);
+});
+
 test("forge pr merge --base: só mescla se a base do PR for a pedida", () => {
   const g = fakeGh();
   g.reply({ number: 60, title: "t", state: "OPEN", baseRefName: "develop", headRefName: "feat/51", mergeable: "MERGEABLE", url: "u", body: "", isDraft: false });
