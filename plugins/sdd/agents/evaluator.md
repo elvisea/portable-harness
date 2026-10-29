@@ -37,7 +37,7 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 2. **Ambiente.** Nunca use portas fixas inventadas.
    - Ordem: `env` do chamador → `wt env` → `.harness/config.json` (`app.url`, `worktree.ports`) → env file do projeto (`PORT`, URLs) → `AGENTS.md`/`README`.
    - Teste a saúde (`curl -sS -o /dev/null -w '%{http_code}' <url>`). No ar: reaproveite.
-   - Fora do ar: suba com o comando documentado no `AGENTS.md`, ou `pm run dev` (no pacote certo, se monorepo), em segundo plano, guardando o PID em `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids`. Espere até 120 s pela saúde. Não subiu: pare com status `failure`, itens `BLOCKED`, e o log do processo como evidência.
+   - Fora do ar: suba com o comando documentado no `AGENTS.md`, ou `pm run dev` (no pacote certo, se monorepo), em segundo plano, guardando o PID em `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids` e o log em `${TMPDIR:-/tmp}/sdd-eval-<run_id>.log` (nunca um nome fixo, que outro worktree sobrescreve). No worktree, confira que o dev ouve a porta do `wt env`. Se não ouvir: `wt sync` e suba de novo uma vez; continuou na porta errada, itens dependentes `BLOCKED` com a porta como evidência. Espere até 120 s pela saúde. Não subiu: pare com status `failure`, itens `BLOCKED`, e o log do processo como evidência.
    - **Banco:** só local ou do worktree (`db.perWorktree`). Se o `DATABASE_URL` apontar para host remoto ou produção, não escreva nada nele e marque os itens que exigem seed como `BLOCKED`.
    - Dependências não instaladas: `BLOCKED`. Não rode `pm install`.
 

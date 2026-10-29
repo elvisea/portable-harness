@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.26.0] — 2026-10-28
+
+### Adicionado
+- `wt stop <issue|caminho>`: encerra, a partir do checkout principal, o dev de outro worktree (o que um subagente esqueceu), sem `kill` por PID (#110).
+- `wt stop` e `wt ls` avisam quando um dev dentro do worktree ouve uma porta base do checkout principal: ele subiu sem o env do worktree (#110).
+- `wt new` avisa com menos de 4 GiB de memória disponível (#110).
+
+### Alterado
+- `wt stop` manda SIGKILL a quem continua vivo 5 s depois do SIGTERM (o `turbo run dev` às vezes ignora o TERM) e informa os processos em `killed` (#110).
+- `/flow:epic` encerra o dev de cada sub-issue com `wt stop <nº-sub>`. O `flow:debug` explica a saída 143/137 por falta de memória (earlyoom/OOM) (#110).
+
+## [sdd 0.3.2] — 2026-10-28
+
+### Alterado
+- `/sdd:loop --by-phase` encerra o dev de cada fase com `wt stop <sub>`. A onda orienta limitar as stacks no ar pela memória livre (#110).
+- `/sdd:implement` sobe o app com `pm run dev` na raiz do worktree, confere a porta do `wt env` e grava log e PID com o nome do worktree. O evaluator grava o log com o `run_id` (#110).
+
+## [stack 0.11.1] — 2026-10-28
+
+### Alterado
+- `stack:nextjs`: `agentRules` do Next ≥ 16.3 (o `next dev` reescreve o bloco do `AGENTS.md`): commitar o bloco ou desligar com `agentRules: false` (#110).
+
 ## [flow 0.25.0] — 2026-10-28
 
 ### Adicionado

@@ -6,8 +6,8 @@ import { loadContext } from "./lib/config.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, devTrees, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, missingPorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
-  selfAndAncestors, slugify, upsertEnv, withDbName, writeState,
+  allocatePort, devTrees, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
+  selfAndAncestors, slugify, terminate, upsertEnv, withDbName, writeState,
 } from "./lib/wt.mjs";
 
 const HELP = `wt — git worktrees para trabalho em paralelo
@@ -18,8 +18,10 @@ const HELP = `wt — git worktrees para trabalho em paralelo
   wt ls                         worktrees com branch, portas, banco e estado
   wt env                        recursos do worktree atual (para hooks e agentes); avisa porta da config que falta
   wt sync                       aloca no worktree atual as portas de worktree.ports que faltam e grava no env dele
-  wt stop [--dry-run]           encerra o dev do worktree atual: processos nas portas dele ou com comando de dev
-                                (turbo run dev, next dev, nest start, vite, <pm> run dev), e os filhos
+  wt stop [<issue|caminho>] [--dry-run]
+                                encerra o dev do worktree (o atual, ou outro a partir do checkout principal): processos
+                                nas portas dele ou com comando de dev (turbo run dev, next dev, nest start, vite,
+                                <pm> run dev) e os filhos; SIGTERM e, quem não sair em 5 s, SIGKILL
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
                                 para (com --kill), remove o banco criado pelo wt, a pasta e a branch local mesclada
   wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
@@ -57,6 +59,9 @@ function resolveTarget(x) {
 
 async function cmdNew() {
   if (!arg) fail("informe a issue (ex.: wt new 42) ou a branch (ex.: wt new fix/42)", 2);
+  // Cada worktree com compose e dev no ar custa alguns GB; sem memória, o earlyoom derruba o dev dos outros.
+  const mem = memAvailableGiB();
+  if (mem !== null && mem < 4) process.stderr.write(`aviso: só ${mem.toFixed(1)} GiB de memória disponível; com mais um compose e dev no ar, o earlyoom ou o OOM podem derrubar o dev dos outros worktrees. Encerre os parados (wt stop <nº>) antes de subir este\n`);
   const explicit = arg.includes("/");
   const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? "feat", arg];
   const branch = explicit ? arg : cfg.branches.pattern.replace("{type}", type).replace("{issue}", id).replace("{slug}", slugify(a.slug ?? "", 30).replaceAll("_", "-")).replace(/-$/, "");
@@ -162,8 +167,11 @@ async function allocatePorts(branch, keys) {
 }
 
 function cmdLs() {
+  const table = processTable();
   const rows = listWorktrees(ctx.mainRoot).map((w) => {
     const s = existsSync(w.path) ? readState(w.path) : null;
+    const warning = existsSync(w.path) ? basePortWarning(table, w.path) : null;
+    if (warning) process.stderr.write(`aviso: ${w.path}: ${warning}\n`);
     const dirty = existsSync(w.path) ? run("git", ["status", "--porcelain"], { cwd: w.path }).stdout.trim().split("\n").filter(Boolean).length : null;
     return { path: w.path, branch: w.branch ?? (w.detached ? "(detached)" : null), dirty, locked: w.locked ?? false, prunable: w.prunable ?? false, ports: s?.ports ?? null, db: s?.db?.name ?? null };
   });
@@ -203,28 +211,34 @@ async function cmdSync() {
   print({ synced: Object.keys(values), adopted: Object.keys(adopted), ports: s.ports, envFile: s.envFile, next: "reinicie o dev para ler as portas novas" }, true);
 }
 
+/** Porta base (do checkout principal) usada por um dev dentro do worktree `dir`: aviso, ou null. */
+function basePortWarning(table, dir) {
+  if (resolve(dir) === resolve(ctx.mainRoot)) return null;
+  const hits = onBasePorts(table, listeningInodes(Object.values(cfg.worktree.ports ?? {}).map(Number)), resolve(dir));
+  return hits.length ? `dev do worktree ouvindo numa porta do checkout principal (${hits.map((p) => p.pid).join(", ")}): subiu sem o env do worktree? Use \`pm run dev\` na raiz dele` : null;
+}
+
 function cmdStop() {
+  // Alvo: o worktree atual, ou outro (`wt stop 42`) a partir do checkout principal, sem kill por PID.
+  const w = resolveTarget(arg);
+  if (!w) fail(`worktree não encontrado: ${arg} — veja wt ls`);
+  const dir = resolve(w.path);
+  const isMain = dir === resolve(ctx.mainRoot);
   // No checkout principal, o dev roda nas portas base da config.
-  const ports = ctx.isWorktree ? Object.values(readState(ctx.root)?.ports ?? {}) : Object.values(cfg.worktree.ports ?? {}).map(Number);
+  const ports = isMain ? Object.values(cfg.worktree.ports ?? {}).map(Number) : Object.values(readState(dir)?.ports ?? {});
   // No checkout principal, os worktrees aninhados (ex.: .claude/worktrees/*) não são dele.
-  const nested = listWorktrees(ctx.mainRoot).map((w) => resolve(w.path)).filter((p) => p !== resolve(ctx.root));
-  const procs = devTrees(processTable(), listeningInodes(ports), ctx.root, selfAndAncestors(), nested);
+  const nested = listWorktrees(ctx.mainRoot).map((x) => resolve(x.path)).filter((p) => p !== dir);
+  const table = processTable();
+  const warning = basePortWarning(table, dir);
+  if (warning) process.stderr.write(`aviso: ${warning}\n`);
+  const procs = devTrees(table, listeningInodes(ports), dir, selfAndAncestors(), nested);
   const list = procs.map((p) => ({ pid: p.pid, cmd: p.cmd }));
-  if (!procs.length) return print({ ports, processes: [], hint: "nada encontrado: nenhum processo nas portas do worktree nem com comando de dev rodando dentro dele" }, true);
-  if (a["dry-run"]) return print({ ports, dryRun: true, processes: list }, true);
-  const stopped = [];
-  const failed = [];
-  for (const p of list) {
-    try {
-      process.kill(p.pid, "SIGTERM");
-      stopped.push(p);
-    } catch (e) {
-      // ESRCH: já tinha saído (filho que morreu com o pai), conta como parado.
-      (e.code === "ESRCH" ? stopped : failed).push({ ...p, ...(e.code !== "ESRCH" && { error: e.code }) });
-    }
-  }
-  print({ ports, stopped, ...(failed.length && { failed }) }, true);
-  if (failed.length) process.exit(1);
+  if (!procs.length) return print({ worktree: dir, ports, processes: [], hint: "nada encontrado: nenhum processo nas portas do worktree nem com comando de dev rodando dentro dele" }, true);
+  if (a["dry-run"]) return print({ worktree: dir, ports, dryRun: true, processes: list }, true);
+  const r = terminate(list.map((p) => p.pid));
+  const byPid = (pids) => list.filter((p) => pids.includes(p.pid));
+  print({ worktree: dir, ports, stopped: byPid(r.stopped), ...(r.killed.length && { killed: byPid(r.killed) }), ...(r.failed.length && { failed: r.failed }) }, true);
+  if (r.failed.length) process.exit(1);
 }
 
 function cmdRm() {

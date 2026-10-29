@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from 
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
-import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, missingPorts, portOffset, processTable, readEnv, slugify, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -703,6 +703,68 @@ test("wt sync/env: porta acrescentada à config depois do wt new chega ao worktr
   // A porta adotada é da pessoa (não entra em envKeys): o .env deixa de ser só do wt e o rm bloqueia.
   rmSync(join(w, ".harness"), { recursive: true });
   assert.match(wt(main, "rm", "7").stderr, /mudanças não commitadas:\n\?\? \.env/);
+});
+
+test("wt stop: SIGKILL em quem ignora o SIGTERM e aviso de porta base (#110)", () => {
+  // Processo falso: 1 sai com TERM; 2 ignora TERM (o turbo do relato); 3 já tinha saído; 4 sem permissão.
+  const live = new Set([1, 2, 4]);
+  const sent = [];
+  const sys = {
+    kill: (pid, sig) => {
+      sent.push(`${pid}:${sig}`);
+      if (pid === 3) throw Object.assign(new Error("x"), { code: "ESRCH" });
+      if (pid === 4) throw Object.assign(new Error("x"), { code: "EPERM" });
+      if (sig === "SIGKILL" || pid === 1) live.delete(pid);
+    },
+    alive: (pid) => live.has(pid),
+    sleep: () => {},
+  };
+  const r = terminate([1, 2, 3, 4], { graceMs: 1000, sys });
+  assert.deepEqual(r, { stopped: [3, 1], killed: [2], failed: [{ pid: 4, error: "EPERM" }] });
+  assert.ok(sent.includes("2:SIGKILL") && !sent.includes("1:SIGKILL"));
+  // Dev com cwd no worktree ouvindo a porta base (3001) do checkout principal.
+  const table = new Map([
+    [5, { pid: 5, cwd: "/w/app-17/apps/api", sockets: ["900"] }],
+    [6, { pid: 6, cwd: "/w/app-17-x", sockets: ["900"] }], // outro worktree com prefixo parecido
+    [7, { pid: 7, cwd: "/w/app-17", sockets: ["901"] }], // porta do próprio worktree
+  ]);
+  assert.deepEqual(onBasePorts(table, new Set(["900"]), "/w/app-17").map((p) => p.pid), [5]);
+  const mi = join(mkdtempSync(join(tmpdir(), "meminfo-")), "meminfo");
+  writeFileSync(mi, "MemTotal:       16000000 kB\nMemAvailable:    3145728 kB\n");
+  assert.equal(memAvailableGiB(mi), 3);
+  assert.equal(memAvailableGiB("/nao/existe"), null);
+});
+
+test("wt stop <nº>: encerra o dev de outro worktree a partir do checkout principal (#110)", async () => {
+  const main = mkdtempSync(join(tmpdir(), "wtstop-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: main });
+  execFileSync("git", ["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: main });
+  const w = `${main}-7`;
+  execFileSync("git", ["worktree", "add", "-q", "-b", "feat/7", w], { cwd: main });
+  const wtBin = join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs");
+  // Um "dev" que ignora SIGTERM, rodando dentro do worktree, e outro no checkout principal.
+  const dev = (cwd) => spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{}); setInterval(()=>{},1000)", "--", "next", "dev"], { cwd, detached: true, stdio: "ignore" });
+  const inWt = dev(w);
+  const inMain = dev(main);
+  const exited = (c) => new Promise((ok) => (c.exitCode !== null || c.signalCode ? ok(c.signalCode) : c.once("exit", (_, sig) => ok(sig))));
+  try {
+    let r;
+    for (let i = 0; i < 40; i++) {
+      r = JSON.parse(spawnSync(process.execPath, [wtBin, "stop", "7", "--dry-run"], { cwd: main, encoding: "utf8" }).stdout);
+      if (r.processes.length) break;
+      execFileSync("sleep", ["0.1"]);
+    }
+    assert.deepEqual(r.processes.map((p) => p.pid), [inWt.pid]);
+    const out = JSON.parse(spawnSync(process.execPath, [wtBin, "stop", "7"], { cwd: main, encoding: "utf8" }).stdout);
+    assert.deepEqual(out.killed.map((p) => p.pid), [inWt.pid]);
+    assert.equal(out.worktree, w);
+    assert.equal(await exited(inWt), "SIGKILL");
+    assert.equal(inMain.exitCode, null); // o do checkout principal continua de pé
+    assert.equal(inMain.signalCode, null);
+    assert.notEqual(spawnSync(process.execPath, [wtBin, "stop", "99"], { cwd: main, encoding: "utf8" }).status, 0);
+  } finally {
+    for (const c of [inWt, inMain]) try { process.kill(c.pid, "SIGKILL"); } catch {}
+  }
 });
 
 test("wt stop: só a árvore do dev que escuta nas portas do worktree, sem shell nem o agente", () => {

@@ -103,8 +103,9 @@ Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a o
    2. **implement** (Agent `general-purpose`): prompt de § 2 com `"<pasta> --phase <N> --yes"`, o caminho da sub-branch e o status do JSON ampliado para `"phase-done|success|incomplete|regressions|stopped-at-phase-N|aborted"` (`stopped-at-phase-N` é o `parado na fase N` do implement). Siga só com `phase-done` (ou `success` na última fase) **e** `commits` não vazio; senão, pare com status `phase-failed` (abaixo).
    3. **review** (Agent `flow:code-reviewer` direto) no diff `origin/epic/<n>...HEAD`, com o `contract.md` e os itens da fase.
    4. Achado **bloqueante ou aviso**: um subagente `general-purpose` corrige só esses achados, roda `gates` e grava `fix(<F03>): review da fase N` (regras do `/flow:commit`). Depois, um segundo review; ainda com bloqueante → pare com status `review-blocked`.
-   5. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 e 5 (`Closes #<sub>`, `forge pr merge <N> --base epic/<n>`, que não pede OK, e sem `pr-watch`). No corpo, os achados tratados.
-   6. Journal: a linha da fase na tabela "Fases".
+   5. Encerre o dev da fase enquanto o worktree existe, antes do merge (que pode remover o worktree): `wt stop <sub>` no checkout principal. Um subagente que esqueceu o dev de pé deixa um processo órfão segurando memória e porta.
+   6. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 a 6 (`Closes #<sub>`, `forge pr merge <N> --base epic/<n>`, que não pede OK, e sem `pr-watch`). No corpo, os achados tratados.
+   7. Journal: a linha da fase na tabela "Fases".
 4. **Avaliar** na epic atualizada: § 2 e § 3 como sempre. O `fix` trabalha numa sub-branch da epic (`fix/<issue da feature>-c<N>`) e entra por sub-PR, como uma fase; commit direto na epic só se o projeto não protege a epic.
 5. **Fechar** com `success`: § 4 com a base de integração e o `/flow:epic` § Fechar. O PR `epic/<n> → <integração>` acumula os `Closes` das sub-issues e da feature, roda a CI e segue para o `pr-watch`. Na descrição, liste as sub-PRs com os achados de cada uma: o PR final continua grande, mas já foi revisado em partes.
 
@@ -134,7 +135,8 @@ Para `onda N` (features da mesma onda não dependem umas das outras):
      ```
    - Não precisa de tmux. Se nenhuma das opções servir, rode as features **em sequência** nesta sessão, uma por worktree (`cd` absoluto em todo comando).
 5. **Acompanhar**: leia o `orchestration-*.md` mais recente de cada worktree e o `progress.json` de cada branch. Resuma por feature: status, ciclos, PR.
-6. **Integrar**: cada feature vira o seu PR. O `progress.json` não conflita entre branches porque cada uma só altera a entrada da sua feature. Depois dos merges, `wt rm <issue>` (via `/flow:merge`).
+6. **Memória:** cada worktree com compose e dev no ar custa alguns GB. Antes de abrir mais um, confira a memória livre (o `wt new` avisa quando está baixa). Com pouca memória, rode menos features ao mesmo tempo e derrube o compose e o dev de quem está só esperando (`wt stop <nº>`, `docker compose stop`). Quando falta memória, o earlyoom ou o OOM killer matam o `next-server` (saída 143 ou 137), e isso parece outro worktree derrubando o dev.
+7. **Integrar**: cada feature vira o seu PR. O `progress.json` não conflita entre branches porque cada uma só altera a entrada da sua feature. Depois dos merges, `wt rm <issue>` (via `/flow:merge`).
 
 ## Regras
 

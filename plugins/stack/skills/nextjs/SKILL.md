@@ -75,6 +75,7 @@ Nas versões recentes o arquivo `middleware.ts` foi renomeado (`proxy.ts` no Nex
 
 - Turbopack **não segue symlink** de `node_modules`: em worktree, instale as dependências de verdade (`wt new` já faz isso). Erro de módulo não encontrado só em worktree costuma ser isso.
 - Dois `next dev` na mesma pasta não convivem (Next ≥ 16): use outro worktree.
+- Next ≥ 16.3: o `next dev` cria e atualiza um bloco de instruções no `AGENTS.md` quando detecta um agente (`agentRules`, ligado por padrão). Duas saídas: commitar o bloco, que só muda quando sobe a versão do Next, ou desligar com `agentRules: false` no `next.config`, se o `AGENTS.md` do projeto é mantido à mão. Sem isso, cada worktree reescreve o arquivo e o diff aparece em todo commit.
 - `output: "standalone"` para Docker. A imagem de produção parte do modelo `templates/docker/next/` do plugin: [references/docker.md](references/docker.md) (estágios, usuário não-root, healthcheck com `127.0.0.1`, imagem independente do ambiente, variante Bun). Pegadinhas em [references/gotchas.md](references/gotchas.md) § Docker.
 - Variável `NEXT_PUBLIC_*` é embutida no **build**: mudar no runtime do container não tem efeito.
 

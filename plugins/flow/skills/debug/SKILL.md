@@ -20,6 +20,7 @@ argument-hint: "<sintoma, teste ou comando que falha>"
 - **O que mudou:** `git log --oneline -15 -- <caminho>`, `git diff origin/<integração>...HEAD -- <caminho>` (a branch de `branches` no `.harness/config.json`), dependência atualizada (lockfile), config ou env (`.env.example`, nunca `.env*`).
 - **Funcionava antes?** Ache um commit bom e use `git bisect run <comando do passo 1>` em vez de adivinhar.
 - **Exemplo que funciona:** código parecido no projeto que não falha. Liste todas as diferenças, mesmo as que parecem irrelevantes.
+- **Processo que morre sozinho** (saída 143 = SIGTERM, 137 = SIGKILL, segundos depois do Ready): antes de culpar o código ou outro worktree, veja se foi falta de memória. Rode `free -h` e `journalctl -k | grep -i 'killed process'` (OOM killer do kernel); se a máquina usa earlyoom, também `journalctl -u earlyoom --since -15min`. Conte quantos composes e devs estão no ar (`wt ls`, `docker ps`).
 - Sistema com várias camadas (web → API → banco, job → fila): instrumente **cada fronteira** (o que entra, o que sai) numa execução só, para ver em qual camada o valor estraga.
 
 ## 3. Rastrear até a causa raiz
