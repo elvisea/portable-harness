@@ -35,6 +35,7 @@ wt ls                         # worktrees, branch, mudanças, portas e banco
 wt env                        # recursos do worktree atual; avisa porta da config que falta
 wt sync                       # aloca as portas de worktree.ports que faltam e grava no env do worktree
 wt stop                       # encerra o dev do worktree atual (nas portas dele ou com comando de dev, e os filhos); --dry-run lista;
+wt stop 42                    # do checkout principal: encerra o dev do worktree 42 (SIGTERM e, depois de 5 s, SIGKILL)
                               # no checkout principal, usa as portas base da config
 wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
@@ -64,7 +65,7 @@ O que o `wt new` faz:
 - O gitleaks (e outras ferramentas que leem `.git`) não funciona dentro do worktree, porque lá o `.git` é um arquivo. Rode na pasta principal.
 - Worktree `locked` está em uso por uma sessão do Claude Code. Espere ela terminar. `git worktree unlock` só se a sessão já morreu.
 - Porta nova em `worktree.ports` depois do `wt new` (um serviço que a feature acrescentou): `wt sync`. Nunca edite o env do worktree à mão.
-- Para parar o dev: `wt stop` ou o PID que você subiu. Nunca `pkill`/`killall` por nome: o padrão (`turbo run dev`, `next dev`) casa o dev de todos os worktrees, e o guard pede confirmação.
+- Para parar o dev: `wt stop` (ou `wt stop <nº>` do checkout principal, para o dev que um subagente esqueceu) ou o PID que você subiu. O `wt stop` e o `wt ls` avisam quando um dev do worktree ouve uma porta do checkout principal: ele subiu sem o env do worktree. Nunca `pkill`/`killall` por nome: o padrão (`turbo run dev`, `next dev`) casa o dev de todos os worktrees, e o guard pede confirmação.
 - Nunca use `--force` no `wt rm` ou no `git worktree remove` sem o OK do usuário de que o trabalho pode ser descartado.
 
 ## Regras

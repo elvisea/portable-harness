@@ -266,3 +266,58 @@ export function selfAndAncestors(proc = "/proc") {
   }
   return out;
 }
+
+/**
+ * SIGTERM em cada PID e, quem continuar vivo depois de `graceMs`, SIGKILL (o `turbo run dev` às vezes ignora o
+ * TERM). Devolve { stopped, killed, failed }. `sys` troca kill/alive/sleep nos testes.
+ */
+export function terminate(pids, { graceMs = 5000, sys = {} } = {}) {
+  const kill = sys.kill ?? ((pid, sig) => process.kill(pid, sig));
+  const alive = sys.alive ?? ((pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } });
+  const sleep = sys.sleep ?? ((ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+  const stopped = [];
+  const killed = [];
+  const failed = [];
+  const pending = [];
+  for (const pid of pids) {
+    try {
+      kill(pid, "SIGTERM");
+      pending.push(pid);
+    } catch (e) {
+      // ESRCH: já tinha saído (filho que morreu com o pai), conta como parado.
+      (e.code === "ESRCH" ? stopped : failed).push(e.code === "ESRCH" ? pid : { pid, error: e.code });
+    }
+  }
+  for (let waited = 0; pending.some(alive) && waited < graceMs; waited += 250) sleep(250);
+  for (const pid of pending) {
+    if (!alive(pid)) {
+      stopped.push(pid);
+      continue;
+    }
+    try {
+      kill(pid, "SIGKILL");
+      killed.push(pid);
+    } catch (e) {
+      (e.code === "ESRCH" ? stopped : failed).push(e.code === "ESRCH" ? pid : { pid, error: e.code });
+    }
+  }
+  return { stopped, killed, failed };
+}
+
+/**
+ * Processos com cwd dentro do worktree `dir` que ouvem numa porta base da config (as do checkout principal):
+ * subiram sem o env do worktree (ex.: `pm exec turbo run dev` fora do `pm run dev`) e podem usar o banco errado.
+ */
+export function onBasePorts(table, baseInodes, dir) {
+  return [...table.values()].filter((p) => p.cwd && (p.cwd === dir || p.cwd.startsWith(dir + "/")) && p.sockets.some((s) => baseInodes.has(s)));
+}
+
+/** Memória disponível em GiB (/proc/meminfo, MemAvailable), ou null fora do Linux. */
+export function memAvailableGiB(meminfo = "/proc/meminfo") {
+  try {
+    const kb = Number(/^MemAvailable:\s+(\d+)\s+kB/m.exec(readFileSync(meminfo, "utf8"))?.[1]);
+    return Number.isFinite(kb) && kb > 0 ? kb / 1024 / 1024 : null;
+  } catch {
+    return null;
+  }
+}
