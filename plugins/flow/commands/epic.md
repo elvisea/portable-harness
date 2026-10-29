@@ -46,8 +46,9 @@ Disparar o `/flow:epic` autoriza o fluxo das sub-issues e do PR final: commits e
 2. Implementação e **`gates` completo local**. Não há CI neste PR: os gates locais **são** o gate.
 3. Review local: `/flow:review` ou o agente `code-reviewer`.
 4. PR com base na epic branch: `forge pr create --base epic/<nº> …`, com `Closes #<nº-sub>` no corpo.
-5. Merge na epic branch: `forge pr merge <N> --base epic/<nº>` (sem pedir OK; apaga a sub-branch). **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
-6. Antes da próxima sub-issue: `git fetch origin epic/<nº>`. O próximo worktree parte da epic atualizada.
+5. Encerre o dev da sub-issue enquanto o worktree existe, antes do merge (que pode remover o worktree): `wt stop <nº-sub>` no checkout principal, mesmo que o agente diga que já encerrou. Dev órfão segura memória e porta.
+6. Merge na epic branch: `forge pr merge <N> --base epic/<nº>` (sem pedir OK; apaga a sub-branch). **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
+7. Antes da próxima sub-issue: `git fetch origin epic/<nº>`. O próximo worktree parte da epic atualizada.
 
 A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara na branch padrão.
 
