@@ -42,10 +42,14 @@ Decisão que o dono precisa confirmar, risco conhecido, texto público novo. (Om
 - Gates: <saída resumida do `gates`>.
 - O que foi conferido no navegador, na API ou no build de produção.
 
+## Notas
+Decisões e o que não deu certo, do diário da issue. (Omitir se não houver diário.)
+
 Closes #N
 ```
 
 - Só registre a verificação que foi realmente executada.
+- **Notas:** com `.harness/journal/<nº da issue>.md`, resuma em até ~5 bullets as decisões tomadas e o que não deu certo; ignore passos já concluídos. O diário não passou por revisão: confira contra as Regras abaixo (sem segredo nem dado pessoal). Com template do repo, ponha as Notas na seção mais próxima ou ao fim, antes do `Closes #N`.
 - `Closes #N` vai numa linha própria, só para as issues que o PR resolve. O `/flow:merge` lê essas linhas para saber o que fechar. Para citar a palavra como exemplo, coloque-a entre crases.
 - Termine com a assinatura de agente quando o PR vier de um agente.
 
