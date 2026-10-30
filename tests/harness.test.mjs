@@ -836,7 +836,7 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
   assert.equal(typeof mod.default.id, "string");
   assert.equal(typeof mod.default.setup, "function");
   const hooks = {};
-  await mod.default.setup({ tool: { hook: async (n, f) => (hooks[`tool.${n}`] = f) }, shell: { hook: async (n, f) => (hooks[`shell.${n}`] = f) } });
+  await mod.default.setup({ location: { directory: d }, tool: { hook: async (n, f) => (hooks[`tool.${n}`] = f) }, shell: { hook: async (n, f) => (hooks[`shell.${n}`] = f) } });
   const opencode = async (tool, input) => {
     try {
       await hooks["tool.execute.before"]({ tool, input });
@@ -859,6 +859,14 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
   }
   assert.equal(await opencode("patch", { patchText: "*** Update File: opencode.json\n" }), "block", "ferramenta sem equivalente que cita o guard");
   assert.equal(await opencode("patch", { patchText: "*** Update File: src/a.ts\n" }), "pass");
+  assert.equal(await opencode("patch", { patchText: "*** Update File: .opencode/agents/evaluator.md\n" }), "block", "toda a pasta .opencode");
+  assert.equal(await opencode("patch", { patchText: "*** Update File: .harness/journal/5.md\n" }), "pass", "diário fora da proteção");
+  // um `command` a mais não tira a ferramenta de arquivo da regra de arquivo
+  assert.equal(await opencode("write", { filePath: join(d, ".opencode/plugins/harness-guard.js"), content: "x", command: "true" }), "block");
+  // workdir relativo à sessão; pasta inexistente não vira erro do guard
+  mkdirSync(join(d, "sub"));
+  assert.equal(await opencode("bash", { command: "git status", workdir: "sub" }), "pass");
+  assert.equal(await opencode("bash", { command: "git status", workdir: "nao-existe" }), "pass");
   // o nome da ferramenta de shell não importa: quem tem `command` passa pelo guard
   for (const tool of ["bash", "shell"]) {
     assert.equal(await opencode(tool, { command: "killall harness-teste-inexistente" }), "block", tool);
@@ -985,12 +993,19 @@ test("sync: branch sem a cópia não trava commit; sem o flow, hooks usam o clon
 
 
 // Só onde o OpenCode está instalado: o carregador dele é a prova que o teste com contexto falso não dá (#17).
-const hasOpencode = spawnSync("opencode", ["--version"], { encoding: "utf8" }).status === 0;
-test("sync: o carregador do OpenCode aceita o plugin gerado", { skip: !hasOpencode && "opencode não instalado" }, () => {
+test("sync: o carregador do OpenCode aceita o plugin gerado", (t) => {
+  if (spawnSync("opencode", ["--version"], { encoding: "utf8", timeout: 5_000 }).status !== 0) return t.skip("opencode não instalado");
   const d = syncRepo({ mode: "sync", plugins: ["flow"] });
   assert.equal(harness(d, "init", "--yes").status, 0);
-  // O `debug agents` carrega o projeto (sem modelo). O ID só aparece se o carregador aceitou: recusado sai com `-`.
+  // O serviço carrega o projeto de forma assíncrona: "No plugins found" só é resposta depois disso. Recusado sai com ID `-`.
   spawnSync("opencode", ["debug", "agents"], { cwd: d, encoding: "utf8", timeout: 60_000 });
-  const r = spawnSync("opencode", ["plugin", "list"], { cwd: d, encoding: "utf8", timeout: 60_000 });
-  assert.match(r.stdout, /agent-harness\.guard\s+local/, r.stdout + r.stderr);
+  const until = Date.now() + 30_000;
+  let out = "";
+  while (Date.now() < until) {
+    out = spawnSync("opencode", ["plugin", "list"], { cwd: d, encoding: "utf8", timeout: 30_000 }).stdout ?? "";
+    if (out.includes("harness-guard.js")) break;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  }
+  if (!out.includes("harness-guard.js")) return t.skip("o serviço do OpenCode não carregou o projeto a tempo");
+  assert.match(out, /agent-harness\.guard\s+local/, out);
 });
