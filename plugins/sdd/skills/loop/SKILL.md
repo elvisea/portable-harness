@@ -13,7 +13,7 @@ Leva uma feature de `spec + plan + contract` até um PR com avaliação `success
 
 1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `onda N` → vá para § Onda em paralelo. `--by-phase`, ou entrada com `phases` no `progress.json` → vá para § Por fase (sem `phases`, peça antes o fatiamento ao `/sdd:spec`, § 6).
 2. **Estado** no `progress.json`: `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `in-progress` com commits de fase → o implement pula as fases já commitadas.
-3. **Branch**: não pode ser a de integração nem a de produção. Sem branch da feature: rode `/flow:start <issue>` (ou `wt new <issue>`) antes.
+3. **Branch**: não pode ser a de integração nem a de produção. Sem branch da feature: rode `/flow:start <issue>` (ou `forge start <issue> --type feat --worktree`) antes.
 4. **Autorização única**: "Vou implementar F03 (N fases, um commit por fase), avaliar, corrigir até 3 ciclos com um commit por ciclo e, se der `success`, abrir o PR. Sigo?". Com `--yes`, a pessoa já autorizou. Essa autorização vale para os commits do implement e do fix nesta execução.
 5. **Lock**: `<pasta>/.loop.lock` com `PID run_id`. Existe e o PID está vivo (`kill -0`): pare (outra execução em andamento). PID morto: sobrescreva e anote no journal. Remova o lock no fim, em qualquer caminho.
 6. **Journal**: `run_id` = `date -u +%Y-%m-%dT%H-%M-%SZ`. Crie `<pasta>/orchestration-<run_id>.md` a partir de [references/orchestration.md](references/orchestration.md) e atualize **depois de cada etapa** (se a execução cair, o journal parcial conta o que houve).
@@ -121,7 +121,7 @@ Para `onda N` (features da mesma onda não dependem umas das outras):
 2. **Confirmar** uma vez: lista de features, um worktree por feature, commits e PRs automáticos.
 3. **Worktrees**, a partir do checkout principal, um por feature:
    ```bash
-   wt new <issue> --type feat      # ../<repo>-<issue>, com deps, portas, compose e banco próprios
+   forge start <issue> --type feat --worktree   # ../<repo>-<issue> (wt new), ligado à issue e publicado
    ```
    Cada worktree tem a própria porta e, com `db.perWorktree`, o próprio banco: as avaliações não colidem.
 4. **Um agente por worktree.** Como um subagente não abre os subagentes de que o loop precisa, cada worktree roda **a sua própria sessão do Claude Code** executando `/sdd:loop <id>`:

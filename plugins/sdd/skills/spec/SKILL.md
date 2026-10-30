@@ -98,7 +98,7 @@ Aviso de vínculo do `forge` (`sub-issue de #42 não ligada`): a issue foi criad
 F03 Upload de vídeo (média) → docs/features/F03-upload-de-video/
 Plano: 3 fases · Contrato: 11 itens (API 6, JOB 1, UI 3, E2E 1) · 7/7 critérios cobertos
 Hipóteses: 2 (spec § 8) · Issue: #42 · Sub-issues: #51–#53 (ou "não fatiada")
-Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /sdd:loop F03)
+Próximo passo: /flow:start 42 (ou forge start 42 --type feat --worktree) e depois /sdd:implement F03 (ou /sdd:loop F03)
                fatiada: /sdd:loop F03 --by-phase
 ```
 

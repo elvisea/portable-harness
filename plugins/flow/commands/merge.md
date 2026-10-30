@@ -39,57 +39,53 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    forge pr merge N            # apaga a branch remota; mantém automaticamente develop/main de origem
    ```
 
-5. **Limpe o ambiente local.** Remova o worktree **antes** de apagar a branch:
+5. **Pós-merge** com o `forge pr finish`, a partir do checkout principal:
    ```bash
-   git switch <integration ou production> && git pull --ff-only origin <integration ou production>
-   wt rm <nº>                    # se o trabalho foi num worktree (cuida de banco/porta/compose)
-   git branch -d <branch>        # -d só apaga o que foi mesclado; "not fully merged" → investigar, não -D
+   forge pr finish N
    ```
+   Ele volta à base com `pull --ff-only`, remove o worktree (`wt rm`) antes da branch e apaga a branch local com `git branch -d`. Se aparecer "not fully merged", investigue em vez de usar `-D`. Também:
+   - fecha as issues que vieram da **branch**;
+   - não mexe nas do **corpo** (`Closes #N`) quando a base é a branch padrão: o GitHub as fecha. Se alguma seguir aberta, ela aparece como `pendente`;
+   - atualiza o PR de release aberto (`integration → production`) com o PR e os `Closes`.
 
-6. **Feche as issues.** Comece com `forge pr refs N`, que lista os números da branch e das linhas `Closes #N` com o estado de cada um.
-   - Se a base do PR é a **branch padrão** do repo (`forge info` → `defaultBranch`), o forge fecha sozinho só as issues do **corpo** (`Closes #N`). Confira; a issue vinda só da **branch** (`source: branch`) que seguir aberta e não for PR, feche: `forge issue close <n> --comment "Concluída no PR #N."`
-   - Se não é, por exemplo um PR para `develop` com padrão `main`, feche aqui:
-     - Issue vinda da **branch** (`source: branch`), aberta e não PR: `forge issue close <n> --comment "Concluída no PR #N, mesclado na <base>. Chega à <production> com a próxima release."`
-     - Issue vinda do **corpo** (`source: body`): **confirme com o usuário** antes de fechar.
-     - Item com `isPr: true` ou já fechado: ignore. Issues e PRs compartilham a numeração.
+   As que aparecerem como `pendente` vieram do corpo do PR. **Confirme com o usuário** e, com o OK, rode `forge pr finish N --close-body`.
 
-7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
-
-8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge (`forge ci status`, `gh run list --workflow <release> --limit 1`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
-9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
+6. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o release/deploy do commit de merge com `forge release watch --pr N` e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
+7. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
 
 ## Release (`integration` → `production`)
 
 1. **Antes de pedir o OK:** rode `qa:release-check` (plugin `qa`) na integração e registre o resultado na descrição do PR. Se a integração mudar depois, refaça a checagem ou mostre com `git diff --stat` que o diff novo não toca código, build nem dependências.
 2. **Com OK explícito:** `forge pr merge N`. O `forge` mantém a branch de integração.
-3. **Acompanhe o workflow de release** (tag, changelog, imagem). Ele roda por push na produção e não aparece no `forge ci status`, que lê os checks do PR. Espere o run **do commit de merge**, não o de uma release anterior:
+3. **Acompanhe o workflow de release** (tag, changelog, imagem). Ele roda por push na produção e não aparece no `forge ci status`, que lê os checks do PR:
 
    ```bash
-   MERGE=$(forge pr view N --json | jq -r .mergeCommit)
-   until RUN=$(gh run list --workflow <release.yml> --branch <production> --limit 5 --json databaseId,headSha \
-       -q ".[] | select(.headSha == \"$MERGE\") | .databaseId") && [ -n "$RUN" ]; do sleep 5; done
-   gh run watch "$RUN" --exit-status   # falhou: forge ci logs "$RUN"
-   git fetch origin --tags && git describe --tags --abbrev=0
+   forge release watch --pr N   # run do release.yml no commit de merge do PR; --workflow <arquivo> se for outro
    ```
 
-   Confira a release publicada (`gh release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Procure o PR na linha `<production> → <integration>` do `forge pr list --base <integration> --state all`:
-   - **mesclado pelo job** (`release.syncAutoMerge`): só confira o `1 0` abaixo e encerre;
-   - **aberto com comentário** (a integração tem commits próprios): valide como abaixo e mescle com OK;
-   - **nenhum** (job com aviso, sem permissão do Actions, ou repo sem o `release.yml` gerado): siga os itens abaixo.
+   Ele espera o run **do commit de merge**, não o de uma release anterior nem o commit `[skip ci]` que a release cria, e mostra a última tag. Saída 0 = release ok; 1 = o run falhou (`forge ci logs <run>`); 3 = nenhum run para o commit (paths-ignore ou workflow ausente). Confira também o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release:
 
-   Antes, `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `0 N` (integração só atrás); se a integração tiver commits próprios, o PR de sincronização leva também um merge normal e precisa de CI ou validação.
-   - abra o PR `production → integration`:
+   ```bash
+   forge release sync           # in-sync | behind | diverged, com a contagem e o PR de sincronização aberto
+   ```
+
+   Saída 0 só em `in-sync`; 1 em `behind` e `diverged` é o estado esperado antes da sincronização, não erro do comando.
+
+   - **`in-sync`** (contagem `N 0`, normalmente `1 0`): o job `sync` do `release.yml` já mesclou (`release.syncAutoMerge`). Encerre.
+   - **`behind`** (`0 N`) com PR aberto: valide como abaixo e mescle com OK.
+   - **`behind`** sem PR (job com aviso, sem permissão do Actions, ou repo sem o `release.yml` gerado): abra o PR:
      ```bash
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"
      ```
+     Rode de um checkout que não esteja na produção: com o `--head` igual à branch atual, o `forge pr create` aplica a pré-checagem.
+   - **`diverged`**: a integração tem commits próprios, e o PR de sincronização leva também um merge normal. Precisa de CI ou validação.
    - Se o topo tiver `[skip ci]`, valide num worktree destacado e registre o resultado num comentário:
      ```bash
      W="$(mktemp -d)/sync"; git worktree add --detach "$W" origin/<production>
      (cd "$W" && pm install && gates); git worktree remove --force "$W"
      ```
-   - mescle com `forge pr merge N`, que mantém a branch de origem;
-   - confira: `git rev-list --left-right --count origin/<integration>...origin/<production>` deve dar `1 0`.
+   - Mescle com `forge pr merge N`, que mantém a branch de origem, e confirme com `forge release sync`, que deve dar `in-sync`.
 
 ## Regras
 

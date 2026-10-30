@@ -290,6 +290,14 @@ export function githubDriver(ctx) {
       return checks;
     },
 
+    /** Runs de um workflow numa branch, mais recentes primeiro (o release roda por push e não aparece nos checks do PR). */
+    runList({ workflow, branch, limit = 10 }) {
+      const args = ["run", "list", ...R, "--workflow", workflow, "--limit", String(limit), "--json", "databaseId,headSha,status,conclusion,url"];
+      if (branch) args.push("--branch", branch);
+      // O `gh run list` devolve status e conclusion em minúsculas (completed, success).
+      return ghRead(args).map((r) => ({ id: r.databaseId, sha: r.headSha, status: checkRunStatus(String(r.status).toUpperCase(), r.conclusion), url: r.url }));
+    },
+
     ciLogs(runId, { tail = 200 } = {}) {
       const r = run("gh", ["run", "view", String(runId), ...R, "--log-failed"], { cwd: ctx.root });
       if (r.code !== 0) throw new Error(`gh run view --log-failed: ${r.stderr.trim()}`);
