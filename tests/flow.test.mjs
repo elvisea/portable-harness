@@ -1247,6 +1247,16 @@ test("guard: autonomia não aprova o que escapa do workspace (brechas da revisã
   assert.equal(evaluate("Bash", { command: "rm .opencode/plugins/harness-guard.js" }, A)?.decision, "ask");
   assert.notEqual(evaluate("Bash", { command: "cat opencode.json" }, A)?.decision, "ask");
   assert.notEqual(evaluate("Read", { file_path: "/repo/.opencode/plugins/harness-guard.js" }, A)?.decision, "ask");
+  for (const c of ["rm -rf .opencode", "rm -rf .harness", "cd .opencode && rm plugins/harness-guard.js", "git checkout -- opencode.json", "node -e \"fs.writeFileSync('opencode.json','{}')\"", "cp /tmp/x .opencode/plugins/harness-guard.js", "echo '{}' > opencode.json"]) {
+    assert.equal(evaluate("Bash", { command: c }, A)?.decision, "ask", c);
+  }
+  for (const c of ["cat opencode.json 2>/dev/null", "jq . .claude/settings.json 2>&1", "cp .harness/config.json /tmp/bak", "echo '- nota' >> .harness/journal/5.md", "git add .opencode opencode.json"]) {
+    assert.notEqual(evaluate("Bash", { command: c }, A)?.decision, "ask", c);
+  }
+  // não rebaixa deny: push forçado na mesma linha continua deny
+  assert.equal(evaluate("Bash", { command: "git push --force origin main; echo x > opencode.json" }, A)?.decision, "deny");
+  // modo sandbox não aprova a edição do guard
+  assert.equal(evaluate("Write", { file_path: "/repo/opencode.json" }, { ...A, mode: "sandbox" })?.decision, "ask");
   assert.equal(evaluate("Glob", { pattern: "/etc/**" }, A), null);
   assert.equal(evaluate("Glob", { pattern: "../../**" }, A), null);
   assert.equal(evaluate("Glob", { pattern: "src/**/*.ts" }, A).decision, "allow");

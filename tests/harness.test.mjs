@@ -11,6 +11,7 @@ import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
+import { distributionFor, opencodeAgent } from "../cli/lib/distribute.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -762,7 +763,8 @@ test("sync: gera os arquivos de cada ferramenta, sem CLAUDE_PLUGIN_ROOT nem pref
   for (const f of [".claude/skills/ship/SKILL.md", ".claude/skills/pr-watch/SKILL.md", ".claude/skills/spec/SKILL.md", ".claude/agents/code-reviewer.md", ".opencode/agents/evaluator.md", ".opencode/plugins/harness-guard.js", ".harness/plugins/flow/scripts/forge.mjs", ".harness/plugins/flow/bin/forge", ".harness/plugins/sdd/scripts/contract-check.mjs", ".harness/manifest.json", "opencode.json"]) {
     assert.ok(existsSync(join(d, f)), f);
   }
-  assert.match(readFileSync(join(d, ".claude/skills/ship/SKILL.md"), "utf8"), /^---\nname: ship\ndescription: /);
+  assert.match(readFileSync(join(d, ".claude/skills/ship/SKILL.md"), "utf8"), /^---\nname: ship\ndescription: [^\n]*\nargument-hint: [^\n]*\ndisable-model-invocation: true\n---/);
+  assert.doesNotMatch(readFileSync(join(d, ".claude/skills/pr-watch/SKILL.md"), "utf8"), /disable-model-invocation/, "skill segue invocável pelo modelo");
   const generated = [...walkFiles(join(d, ".claude")), ...walkFiles(join(d, ".opencode"))].filter((f) => !f.endsWith("settings.json"));
   for (const f of generated) {
     const t = readFileSync(f, "utf8");
@@ -816,7 +818,8 @@ test("sync: arquivo do projeto nunca é sobrescrito; editado à mão fica e o do
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8")), distribution: { mode: "sync", plugins: ["flow"] } }));
   r = harness(d, "sync", "--yes");
   assert.equal(existsSync(join(d, ".claude/skills/evaluate/SKILL.md")), false);
-  assert.equal(existsSync(join(d, ".harness/plugins/sdd/scripts/contract-check.mjs")), false);
+  assert.equal(existsSync(join(d, ".harness/plugins/sdd")), false, "pastas vazias também saem");
+  assert.equal(existsSync(join(d, ".claude/skills/evaluate")), false);
   assert.equal(readFileSync(join(d, ".claude/skills/spec/SKILL.md"), "utf8"), "mexi\n");
 });
 
@@ -849,7 +852,23 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
     const expected = c === "deny" || c === "ask" ? "block" : "pass";
     assert.equal(await opencode(ot, oa), expected, `${ot} ${JSON.stringify(oa)} (claude: ${c})`);
   }
+  assert.equal(await opencode("patch", { patchText: "*** Update File: opencode.json\n" }), "block", "ferramenta sem equivalente que cita o guard");
+  assert.equal(await opencode("patch", { patchText: "*** Update File: src/a.ts\n" }), "pass");
   const env = { env: { PATH: "/usr/bin" } };
   await h["shell.env"]({}, env);
   assert.equal(env.env.PATH, `${join(d, ".harness/plugins/flow/bin")}:/usr/bin`);
+});
+
+test("sync: agent do OpenCode pelas tools (inline, lista ou ausente) e plugin de overlay só avisa", () => {
+  const agent = (fm) => opencodeAgent(`---\nname: a\ndescription: >\n  texto\n${fm}model: sonnet\n---\ncorpo\n`);
+  assert.match(agent("tools: Read, Grep\n"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny\n---\ncorpo/);
+  assert.match(agent("tools:\n  - Read\n  - Bash\n"), /mode: subagent\npermission:\n  edit: deny\n---/);
+  assert.doesNotMatch(agent(""), /permission:/, "sem tools: todas, como no Claude");
+  assert.match(agent(""), /description: >\n  texto\nmode: subagent/);
+  assert.doesNotMatch(agent("tools: Read\n"), /^(name|tools|model):/m);
+  const harnessRoot = resolve(import.meta.dirname, "..");
+  const dist = distributionFor(harnessRoot, { distribution: { mode: "sync" } }, ["flow", "review@acme", "nao-existe"]);
+  assert.deepEqual(dist.plugins, ["flow"]);
+  assert.match(dist.warnings[0], /review@acme é de overlay/);
+  assert.equal(distributionFor(harnessRoot, {}, ["flow"]), null, "fora do modo sync");
 });

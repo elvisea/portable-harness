@@ -198,7 +198,7 @@ function cmdInit({ managedOnly = false } = {}) {
   if (dist?.targets.includes("opencode")) plan.put("opencode.json", formatJson(dist.opencode(readJson(join(ctx.root, "opencode.json"), {})), jsonStyle(ctx.root)));
 
   const distPlan = dist?.plan(ctx.root);
-  for (const line of dist ? describePlan(distPlan) : []) print(line);
+  for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   plan.apply(Boolean(a.yes));
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
@@ -395,7 +395,7 @@ function cmdDoctor() {
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
   for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
-  const dist = distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins);
+  const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins) : null;
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
   if (dist) for (const c of dist.checks(ctx.root)) ok(c.name, c.ok, c.detail); // modo sync: a cópia no repo, sem plugins
   else ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");

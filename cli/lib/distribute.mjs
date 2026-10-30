@@ -61,21 +61,26 @@ export function translate(text, plugin, names) {
 /** Agent do Claude → agent do OpenCode: sem name/tools/model/color, com mode subagent e permissões pelas tools. */
 export function opencodeAgent(text) {
   const { head, body } = splitFrontmatter(text);
-  const tools = (head.find((l) => l.startsWith("tools:")) ?? "").slice(6).split(",").map((t) => t.trim());
+  // tools inline (`tools: Read, Bash`) ou em lista YAML; sem a chave, o agent do Claude tem todas.
+  const at = head.findIndex((l) => l.startsWith("tools:"));
+  const inline = at >= 0 ? head[at].slice(6).trim() : "";
+  const listed = at >= 0 && !inline ? head.slice(at + 1).filter((l, k, xs) => xs.slice(0, k + 1).every((x) => /^\s+-/.test(x))).map((l) => l.replace(/^\s+-\s*/, "")) : [];
+  const tools = at < 0 ? null : (inline ? inline.split(",") : listed).map((t) => t.trim());
   const out = [];
   let skip = false;
   for (const l of head) {
-    if (/^[a-z]/.test(l)) skip = /^(name|tools|model|color):/.test(l);
+    if (/^[a-z]/.test(l)) skip = /^(name|tools|model|color):/.test(l); // linhas indentadas seguem a chave de cima
     if (!skip) out.push(l);
   }
   out.push("mode: subagent");
-  const deny = [!tools.some((t) => ["Edit", "Write", "MultiEdit"].includes(t)) && "edit", !tools.includes("Bash") && "bash"].filter(Boolean);
+  const deny = tools ? [!tools.some((t) => ["Edit", "Write", "MultiEdit"].includes(t)) && "edit", !tools.includes("Bash") && "bash"].filter(Boolean) : [];
   if (deny.length) out.push("permission:", ...deny.map((d) => `  ${d}: deny`));
   return `---\n${out.join("\n")}\n---\n${body}`;
 }
 
 /** Plugin do OpenCode: o mesmo guard do Claude (hooks.mjs guard) e o PATH com os CLIs do repo. */
 export function opencodePlugin() {
+  const GUARD_PATH_SRC = /(\.opencode\/plugins|opencode\.jsonc?|\.harness\/(plugins|manifest\.json|config\.json)|\.claude\/settings)/.toString();
   return `// Gerado pelo harness sync (.harness/manifest.json); não edite. Fonte: cli/lib/distribute.mjs do harness.
 // O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa por hooks.mjs guard.
 // deny e ask bloqueiam: o OpenCode não pergunta a partir de um plugin, então o que pede confirmação o usuário
@@ -83,7 +88,9 @@ export function opencodePlugin() {
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-const TOOLS = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", glob: "Glob", grep: "Grep" };
+const TOOLS = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", multiedit: "Edit", glob: "Glob", grep: "Grep" };
+// Ferramenta sem equivalente no Claude (patch, apply_patch…): bloqueia se citar o guard ou as permissões.
+const GUARD_PATH = ${GUARD_PATH_SRC};
 
 function claudeInput(tool, args) {
   if (tool === "bash") return { command: args.command };
@@ -97,7 +104,10 @@ export const HarnessGuard = async ({ worktree, directory }) => {
   return {
     "tool.execute.before": async (input, output) => {
       const name = TOOLS[input.tool];
-      if (!name) return;
+      if (!name) {
+        if (GUARD_PATH.test(JSON.stringify(output.args ?? {}))) throw new Error(\`agent-harness: \${input.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
+        return;
+      }
       const payload = JSON.stringify({ tool_name: name, tool_input: claudeInput(input.tool, output.args ?? {}), cwd: directory });
       const r = spawnSync("node", [hooks, "guard"], { input: payload, encoding: "utf8", cwd: directory });
       if (r.status !== 0 && !r.stdout) throw new Error(\`agent-harness: guard falhou (\${(r.stderr || "").trim()})\`);
@@ -145,7 +155,10 @@ export function desiredFiles(harness, { plugins, targets = TARGETS }) {
       }
     } else if (i.kind === "command") {
       const { head, body } = splitFrontmatter(translate(readFileSync(join(dir, "commands", `${i.name}.md`), "utf8"), i.plugin, names));
-      put(`.claude/skills/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${head.filter((l) => !l.startsWith("name:")).join("\n")}\n---\n${body}`);
+      // Command era só o usuário quem disparava: a skill gerada mantém isso (ship, pr e commit agem fora do repo).
+      const lines = head.filter((l) => !l.startsWith("name:"));
+      if (!lines.some((l) => l.startsWith("disable-model-invocation:"))) lines.push("disable-model-invocation: true");
+      put(`.claude/skills/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${lines.join("\n")}\n---\n${body}`);
     } else {
       const text = translate(readFileSync(join(dir, "agents", `${i.name}.md`), "utf8"), i.plugin, names).replace(/^name: .*$/m, `name: ${i.final}`);
       if (targets.includes("claude")) put(`.claude/agents/${i.final}.md`, text);
@@ -206,7 +219,11 @@ export function applyDistribution(root, desired, plan, { version = null } = {}) 
       writeFileSync(abs, content);
       if (mode) chmodSync(abs, mode);
     }
-    if (action === "delete") rmSync(abs);
+    if (action === "delete") {
+      rmSync(abs);
+      // Sobe apagando as pastas que ficaram vazias, até a raiz do repo.
+      for (let dir = dirname(abs); dir.startsWith(root + "/") && readdirSync(dir).length === 0; dir = dirname(dir)) rmSync(dir, { recursive: true });
+    }
     if (["create", "update", "keep"].includes(action)) files[path] = sha(desired.get(path).content);
     if (action === "edited") files[path] = manifest.files[path]; // continua do harness; o doctor acusa
   }
@@ -288,7 +305,9 @@ export function syncBlock(block, plugins, names) {
 export function distributionFor(harness, cfg, profilePlugins = []) {
   const d = cfg.distribution;
   if (d?.mode !== "sync") return null;
-  const plugins = d.plugins ?? profilePlugins.map((p) => p.split("@")[0]);
+  // Plugin de overlay (nome@outro-marketplace) não está no harness: segue pelo marketplace, com aviso.
+  const overlay = d.plugins ? [] : profilePlugins.filter((p) => p.includes("@") && !p.endsWith("@agent-harness"));
+  const plugins = (d.plugins ?? profilePlugins.filter((p) => !overlay.includes(p)).map((p) => p.split("@")[0])).filter((p) => existsSync(join(harness, "plugins", p)));
   const targets = d.targets ?? TARGETS;
   const { names } = planNames(harness, plugins);
   const desired = desiredFiles(harness, { plugins, targets });
@@ -303,11 +322,12 @@ export function distributionFor(harness, cfg, profilePlugins = []) {
     plugins,
     targets,
     desired,
+    warnings: overlay.map((p) => `aviso: ${p} é de overlay e não entra no sync: continua pelo marketplace (.claude/settings.json)`),
     block: (b) => syncBlock(b, plugins, names),
     settings: (s) => claudeSettingsForSync(s, claudeHooks(harness)),
     opencode: (cur) => opencodeConfigForSync(cur),
     plan: (root) => planDistribution(root, desired),
-    apply: (root, plan) => applyDistribution(root, desired, plan, { version: `flow ${version}` }),
+    apply: (root, plan) => applyDistribution(root, desired, plan, { version: version ? `flow ${version}` : null }),
     checks: (root) => distributionChecks(root, desired),
   };
 }
