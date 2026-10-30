@@ -7,6 +7,19 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `implement`, `loop` e `spec` indicam `forge start <issue> --type feat --worktree` no lugar do `wt new`, que não liga a branch à issue nem publica. O `implement` não pede mais o `push -u` no primeiro commit, porque o `forge start` já publica (#3).
 
+## [flow 0.30.1] — 2026-10-30
+
+### Corrigido
+- `forge start` liga a branch à issue de novo. O `gh issue develop` só liga criando a branch, então ele roda antes, e a branch local parte da remota que ele criou. Branch que já existia no remoto continua dela, com aviso (#13).
+- `renderHook` aceita o script relativo à raiz do checkout, para os git hooks do modo sync (#13).
+
+## [CLI] — 2026-10-30 (ajustes do piloto no sync)
+
+### Corrigido
+- No modo sync, os git hooks apontam para a cópia versionada (`.harness/plugins/flow/scripts/githook.mjs`), e não para o clone do harness na máquina. O `harness doctor` confere esse formato (#13).
+- Skill com nome de comando nativo do Claude Code (`review`, `security`…) ganha o prefixo do plugin (#13).
+- O `.gitignore` recebe as linhas novas no bloco `# agent-harness` que já existe, sem um segundo cabeçalho (#13).
+
 ## [flow 0.30.0] — 2026-10-30
 
 ### Alterado

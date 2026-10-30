@@ -872,3 +872,32 @@ test("sync: agent do OpenCode pelas tools (inline, lista ou ausente) e plugin de
   assert.match(dist.warnings[0], /review@acme é de overlay/);
   assert.equal(distributionFor(harnessRoot, {}, ["flow"]), null, "fora do modo sync");
 });
+
+test("sync: hooks do git usam a cópia do repo (funcionam com o repo em outro caminho), nomes nativos ganham prefixo, .gitignore com um bloco só", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow", "qa"] });
+  writeFileSync(join(d, ".gitignore"), "node_modules/\n\n# agent-harness\n.claude/worktrees/\n.claude/settings.local.json\n");
+  const r = harness(d, "init", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  const hook = readFileSync(join(d, ".git/hooks/commit-msg"), "utf8");
+  assert.match(hook, /"\$\(git rev-parse --show-toplevel\)\/\.harness\/plugins\/flow\/scripts\/githook\.mjs"/);
+  assert.doesNotMatch(hook, new RegExp(resolve(import.meta.dirname, "..").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")), "sem o caminho do clone do harness");
+  const doc = spawnSync(process.execPath, [HARNESS, "doctor", "--offline"], { cwd: d, encoding: "utf8" });
+  assert.match(doc.stdout, /✓ git hook commit-msg/);
+  // o repo muda de lugar: o hook acha o script pela raiz do checkout
+  const moved = join(mkdtempSync(join(tmpdir(), "harness-moved-")), "app");
+  execFileSync("mv", [d, moved]);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  execFileSync("git", ["add", "-A"], { cwd: moved });
+  const bad = spawnSync("git", ["commit", "-q", "-m", "mudanças"], { cwd: moved, encoding: "utf8", env });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /Conventional Commits/);
+  assert.equal(spawnSync("git", ["commit", "-q", "-m", "chore(agents): harness sync"], { cwd: moved, encoding: "utf8", env }).status, 0);
+  // review (flow) e security (qa) colidem com comandos nativos do Claude Code
+  assert.ok(existsSync(join(moved, ".claude/skills/flow-review/SKILL.md")));
+  assert.ok(existsSync(join(moved, ".claude/skills/qa-security/SKILL.md")));
+  assert.equal(existsSync(join(moved, ".claude/skills/review")), false);
+  assert.match(readFileSync(join(moved, ".claude/skills/ship/SKILL.md"), "utf8"), /\/flow-review/);
+  const gi = readFileSync(join(moved, ".gitignore"), "utf8");
+  assert.equal(gi.match(/# agent-harness/g).length, 1);
+  assert.match(gi, /# agent-harness\n\.claude\/worktrees\/\n\.claude\/settings\.local\.json\n\.harness\/state\/\n\.harness\/journal\//);
+});

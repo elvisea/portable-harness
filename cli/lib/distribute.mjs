@@ -10,6 +10,10 @@ import { dirname, join, relative } from "node:path";
 export const MANIFEST = join(".harness", "manifest.json");
 export const VENDOR = ".harness/plugins";
 export const TARGETS = ["claude", "opencode"];
+// Script dos git hooks no modo sync: a cópia versionada, relativa à raiz do checkout (não o clone do harness).
+export const HOOK_SCRIPT = `${VENDOR}/flow/scripts/githook.mjs`;
+// Nomes de comandos nativos do Claude Code: skill com um deles ganha o prefixo do plugin (flow-review).
+export const RESERVED = new Set(["review", "security-review", "init", "help", "clear", "compact", "config", "cost", "doctor", "login", "logout", "memory", "model", "permissions", "pr-comments", "status", "agents", "hooks", "mcp", "resume", "export", "context", "plugin", "ide", "upgrade", "bug", "vim", "add-dir", "release-notes", "terminal-setup", "security"]);
 const PLUGIN_REF = /(^|[^\w@/.-])(\/?)(flow|sdd|qa|stack|monorepo|infra):([a-z0-9-]+)/g;
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -44,7 +48,8 @@ export function planNames(harness, plugins) {
   const count = (kindGroup, name) => items.filter((i) => (i.kind === "agent") === kindGroup && i.name === name).length;
   const names = new Map();
   for (const i of items) {
-    i.final = count(i.kind === "agent", i.name) > 1 ? `${i.plugin}-${i.name}` : i.name;
+    const clash = count(i.kind === "agent", i.name) > 1 || (i.kind !== "agent" && RESERVED.has(i.name));
+    i.final = clash ? `${i.plugin}-${i.name}` : i.name;
     names.set(`${i.plugin}:${i.name}`, i.final);
   }
   return { items, names };

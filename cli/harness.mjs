@@ -18,7 +18,7 @@ import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { gitignoreLines } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
-import { describePlan, distributionFor } from "./lib/distribute.mjs";
+import { HOOK_SCRIPT, describePlan, distributionFor } from "./lib/distribute.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -202,7 +202,7 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.apply(Boolean(a.yes));
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
-  for (const h of installHooks(ctx.root, { dryRun: !a.yes })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
+  for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist ? HOOK_SCRIPT : undefined })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
@@ -424,7 +424,7 @@ function cmdDoctor() {
       ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
     }
   }
-  for (const c of [...hooksStatus(ctx.root), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
+  for (const c of [...hooksStatus(ctx.root, dist ? HOOK_SCRIPT : undefined), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
   for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
