@@ -42,7 +42,7 @@ Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de n
 - **Checks externos** (ex.: GitGuardian) aparecem no `statusCheckRollup` mesmo em PR com `paths-ignore` ou `[skip ci]`, e costumam terminar antes de os workflows aparecerem. O `ci wait` só considera a CI pronta quando há check com `runId` (workflow do Actions); sem isso, sai com 3 depois do prazo `--appear`.
 - **`gh pr edit --body`** falha em repo com Projects clássico. O `forge pr edit-body` usa a API REST.
 - **Auto-close de issue** (`Closes #N`) só dispara quando o PR entra na branch padrão. Sub-PR de épico não fecha a issue sozinha.
-- **Workflow de release** que roda por push na produção não aparece no `forge ci status` (que lê os checks do PR): acompanhe o run do commit de merge com `gh run list`/`gh run watch`.
+- **Workflow de release** que roda por push na produção não aparece no `forge ci status` (que lê os checks do PR): acompanhe o run do commit de merge com `forge release watch --pr N`.
 
 ## MCP
 

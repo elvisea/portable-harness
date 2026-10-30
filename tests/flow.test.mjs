@@ -1714,7 +1714,7 @@ test("resume: liga a issue à feature do progress.json do sdd", () => {
  * primeira que casar vale; resposta string sai crua, objeto sai em JSON. Cada chamada vai para calls() com o stdin.
  */
 function flowRepo(routes, config = {}) {
-  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", FORGE_RETRY_DELAYS: "0,0,0" };
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", FORGE_RETRY_DELAYS: "0,0,0", FORGE_AUTOCLOSE_WAIT: "0" };
   const bin = mkdtempSync(join(tmpdir(), "flow-gh-"));
   const setRoutes = (r) => writeFileSync(join(bin, "routes.json"), JSON.stringify(r));
   setRoutes(routes);
@@ -1835,6 +1835,9 @@ test("forge pr finish: volta à base, apaga a branch, fecha a issue da branch e 
   assert.match(closes[0].args, /mesclado na main/);
   assert.equal(forge("pr", "finish", "12", "--close-body").status, 0);
   assert.ok(calls().some((c) => c.args.startsWith("issue close 9")));
+  // base padrão: o GitHub fecha as do corpo; a que seguir aberta vira pendente
+  setRoutes([["pr view 12", pr], ["repo view", { nameWithOwner: "acme/app", defaultBranchRef: { name: "main" }, url: "u" }], ["issues/5", issueJson(5, { state: "closed" })], ["issues/9", issueJson(9)]]);
+  assert.match(forge("pr", "finish", "12").stdout, /pendente: #9 \(base padrão, mas o GitHub não fechou/);
 });
 
 test("guard: forge pr create --skip-checks pede confirmação", () => {
@@ -1878,16 +1881,22 @@ test("forge release watch: espera o run do commit da produção e mostra a tag",
   let r = forge("release", "watch", "--workflow", "release.yml", "--json");
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual((({ state, run, tag }) => ({ state, run, tag }))(JSON.parse(r.stdout)), { state: "success", run: 77, tag: "v1.2.0" });
+  // --pr: o commit de merge do PR, não o topo da produção (que pode ser o commit [skip ci] da release)
+  git("commit", "-q", "--allow-empty", "-m", "chore(release): 1.2.0 [skip ci]");
+  git("push", "-q", "origin", "main");
+  setRoutes([["pr view 12", { number: 12, url: "u", state: "MERGED", headRefName: "feat/5", baseRefName: "main", headRefOid: "x", mergeable: "UNKNOWN", title: "t", body: "", isDraft: false, mergeCommit: { oid: sha } }], ["run list", [run("completed", "success")]]]);
+  assert.equal(forge("release", "watch", "--workflow", "release.yml", "--pr", "12").status, 0);
+  assert.equal(forge("release", "watch", "--workflow", "release.yml", "--pr").status, 2);
   setRoutes([["run list", [run("completed", "failure")]]]);
-  r = forge("release", "watch", "--workflow", "release.yml");
+  r = forge("release", "watch", "--workflow", "release.yml", sha);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /forge ci logs 77/);
   setRoutes([["run list", [run("completed", "success", "outro")]]]);
-  assert.equal(forge("release", "watch", "--workflow", "release.yml", "--appear", "0", "--interval", "0").status, 3, "sem run para o commit");
+  assert.equal(forge("release", "watch", "--workflow", "release.yml", sha, "--appear", "0", "--interval", "0").status, 3, "sem run para o commit");
   mkdirSync(join(d, ".github/workflows"), { recursive: true });
   writeFileSync(join(d, ".github/workflows/release.yml"), "on: push\n");
   setRoutes([["run list --repo acme/app --workflow release.yml", [run("completed", "success")]]]);
-  assert.equal(forge("release", "watch").status, 0, "release.yml do harness release por padrão");
+  assert.equal(forge("release", "watch", sha).status, 0, "release.yml do harness release por padrão");
 });
 
 test("forge release sync: behind (0 N), diverged e in-sync (1 0) com o PR de sincronização", () => {
@@ -1895,7 +1904,7 @@ test("forge release sync: behind (0 N), diverged e in-sync (1 0) com o PR de sin
   git("push", "-q", "origin", "main:develop");
   git("commit", "-q", "--allow-empty", "-m", "chore(release): 1.0.0 [skip ci]");
   git("push", "-q", "origin", "main");
-  setRoutes([["pr list", [{ number: 30, title: "chore(release): sincroniza", headRefName: "main", baseRefName: "develop", author: { login: "bot" }, url: "u30", isDraft: false }]]]);
+  setRoutes([["pr list --repo acme/app --state open", [{ number: 30, title: "chore(release): sincroniza", headRefName: "main", baseRefName: "develop", author: { login: "bot" }, url: "u30", isDraft: false }]]]);
   let r = forge("release", "sync", "--json");
   assert.equal(r.status, 1);
   let s = JSON.parse(r.stdout);
@@ -1917,4 +1926,47 @@ test("forge release sync: behind (0 N), diverged e in-sync (1 0) com o PR de sin
   s = JSON.parse(forge("release", "sync", "--json").stdout);
   assert.equal(s.state, "diverged");
   assert.equal(s.pr, null);
+});
+
+test("forge start continua de uma branch que já existe no remoto; pr create recusa base inexistente; watch valida números", () => {
+  const { d, git, forge } = flowRepo([["issues/5", issueJson(5)], ["issue develop", ""], ["run list", []]]);
+  git("switch", "-q", "-c", "feat/5");
+  git("commit", "-q", "--allow-empty", "-m", "feat: de outra máquina");
+  git("push", "-q", "origin", "feat/5");
+  const remoteSha = git("rev-parse", "HEAD").stdout.trim();
+  git("switch", "-q", "main");
+  git("branch", "-q", "-D", "feat/5");
+  git("update-ref", "-d", "refs/remotes/origin/feat/5");
+  const r = forge("start", "5", "--type", "feat");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /já existia no remoto/);
+  assert.equal(git("rev-parse", "HEAD").stdout.trim(), remoteSha);
+  writeGatesState(d, { ok: true, complete: true, results: [{ name: "test", ok: true, code: 0, secs: 1 }] });
+  assert.match(forge("pr", "create", "--base", "mian", "--title", "feat: x", "--body", "Closes #5").stderr, /a base mian não existe em origin/);
+  assert.match(forge("pr", "create", "--base", "main", "--title", "feat: x", "--body", "```\nCloses #5\n```").stderr, /Closes #5/, "dentro de bloco de código não conta");
+  assert.equal(forge("release", "watch", "--workflow", "release.yml", "--timeout", "30m").status, 2);
+});
+
+test("forge pr finish: release PR recebe Closes por linha inteira e falha de pull só avisa", () => {
+  const { d, git, forge, calls, setRoutes } = flowRepo([["issues/1", issueJson(1)], ["issue develop", ""]], { branches: { integration: "develop", production: "main" } });
+  git("push", "-q", "origin", "main:develop");
+  git("fetch", "-q", "origin");
+  assert.equal(forge("start", "1", "--type", "feat").status, 0);
+  git("commit", "-q", "--allow-empty", "-m", "feat: um");
+  git("push", "-q", "origin", "feat/1", "feat/1:develop");
+  // develop local divergente: o pull --ff-only falha, mas o resto segue
+  git("switch", "-q", "-c", "develop", "origin/main");
+  git("commit", "-q", "--allow-empty", "-m", "chore: local");
+  git("switch", "-q", "feat/1");
+  const pr = { number: 20, url: "u", state: "MERGED", headRefName: "feat/1", baseRefName: "develop", headRefOid: "x", mergeable: "UNKNOWN", title: "feat: um", body: "", isDraft: false, mergeCommit: null };
+  const rel = { number: 40, url: "u40", state: "OPEN", headRefName: "develop", baseRefName: "main", headRefOid: "y", mergeable: "MERGEABLE", title: "release", body: "## PRs\n- #12 outro\nCloses #12", isDraft: false, mergeCommit: null };
+  setRoutes([["pr view 20", pr], ["pr view 40", rel], ["repo view", { nameWithOwner: "acme/app", defaultBranchRef: { name: "main" }, url: "u" }], ["issues/1", issueJson(1)], ["issue close", ""], ["pr list", [{ number: 40, title: "release", headRefName: "develop", baseRefName: "main", author: { login: "a" }, url: "u40", isDraft: false }]], ["api -X PATCH", ""]]);
+  const r = forge("pr", "finish", "20");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /aviso: pull --ff-only origin develop falhou/);
+  assert.match(r.stdout, /issues fechadas: #1/);
+  assert.match(r.stdout, /PR de release #40 atualizado/);
+  const patch = calls().find((c) => c.args.startsWith("api -X PATCH"));
+  assert.match(patch.stdin, /- #20 feat: um\nCloses #1\n$/, "Closes #12 não esconde o Closes #1");
+  assert.ok(d);
 });

@@ -30,7 +30,7 @@ git fetch origin <integration>
 git switch -c epic/<nº> origin/<integration> && git push -u origin epic/<nº>
 ```
 
-O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/`). Registre na issue do épico a lista de sub-issues e a ordem planejada:
+O prefixo vem de `branches.epicPrefix` no `.harness/config.json` (padrão `epic/`). A epic branch é criada à mão: o `forge start` cria só as branches das sub-issues. Registre na issue do épico a lista de sub-issues e a ordem planejada:
 
 ```bash
 forge issue comment <épico> --body-file - <<'EOF'
@@ -42,7 +42,7 @@ EOF
 
 Disparar o `/flow:epic` autoriza o fluxo das sub-issues e do PR final: commits e PRs saem sem pedir OK a cada um. O merge das sub-PRs na epic também não pede OK quando sai com `forge pr merge <N> --base epic/<nº>`: o `forge` confere a base e falha se não for a epic, e o hook libera. O PR final `epic → integração` segue o `merge.approval` (veja `/flow:merge`). Com a autonomia ligada (padrão), os comandos e edições dentro do repo e dos worktrees também não pedem confirmação (seção "Autonomia no workspace" do `docs/hooks.md` do harness).
 
-1. Worktree a partir da epic branch, nunca da integração: `wt new <nº-sub> --type <tipo> --from origin/epic/<nº>`.
+1. Worktree a partir da epic branch, nunca da integração: `forge start <nº-sub> --type <tipo> --epic <nº> --worktree`.
 2. Implementação e **`gates` completo local**. Não há CI neste PR: os gates locais **são** o gate.
 3. Review local: `/flow:review` ou o agente `code-reviewer`.
 4. PR com base na epic branch: `forge pr create --base epic/<nº> …`, com `Closes #<nº-sub>` no corpo.
@@ -58,7 +58,7 @@ A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara
 2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso.
 3. Esse PR roda a CI: use o `pr-watch` normalmente.
 4. Mescle com `/flow:merge`. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
-5. Feche à mão o que ficou de fora (`forge pr refs <N>` lista o que o PR fecha), conferindo o estado antes.
+5. Rode `forge pr finish <N>` no checkout principal. Ele fecha as issues da branch e lista como `pendente` as do corpo que o GitHub não fechou. Confirme com o usuário e feche com `forge pr finish <N> --close-body`.
 
 ## Regras
 

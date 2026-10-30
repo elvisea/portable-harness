@@ -20,7 +20,7 @@ Uma **git worktree** é uma segunda pasta de trabalho do mesmo repositório, com
 
 | Tipo                                 | Onde                                   | Quem cria                                                                 |
 | ------------------------------------ | -------------------------------------- | ------------------------------------------------------------------------- |
-| Trabalho que vira PR                 | **irmão** do repo: `../<repo>-<issue>` | `wt new <issue>`                                                          |
+| Trabalho que vira PR                 | **irmão** do repo: `../<repo>-<issue>` | `forge start <issue> --type <tipo> --worktree` (usa o `wt new`)           |
 | Isolamento efêmero de agente         | `.claude/worktrees/<nome>/` (ignorado) | `claude --worktree`, `EnterWorktree`, subagente com `isolation: worktree` |
 
 - Worktrees de trabalho ficam **fora** do repo, para não serem varridos por ESLint, Next ou buscas da pasta principal.
@@ -30,7 +30,8 @@ Uma **git worktree** é uma segunda pasta de trabalho do mesmo repositório, com
 ## Comandos
 
 ```bash
-wt new 42 --type fix          # ../<repo>-42 a partir de origin/<integration>; --hotfix parte da production
+forge start 42 --type fix --worktree   # o caminho normal: confere a issue, wt new, liga à issue e publica
+wt new 42 --type fix          # baixo nível: ../<repo>-42 a partir de origin/<integration>; --hotfix parte da production
 wt ls                         # worktrees, branch, mudanças, portas e banco
 wt env                        # recursos do worktree atual; avisa porta da config que falta
 wt sync                       # aloca as portas de worktree.ports que faltam e grava no env do worktree

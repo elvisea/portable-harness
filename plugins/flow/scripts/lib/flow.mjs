@@ -8,6 +8,7 @@ import { gatesStatus, headState, readGatesState } from "./gates.mjs";
 import { TYPES, checkCommitMsg, parseScopes } from "./githooks.mjs";
 import { issueFromBranch } from "./resume.mjs";
 import { run } from "./sh.mjs";
+import { listWorktrees } from "./wt.mjs";
 
 const WT = join(dirname(fileURLToPath(import.meta.url)), "..", "wt.mjs");
 
@@ -18,10 +19,8 @@ const must = (root, ...a) => {
   return r.stdout.trim();
 };
 /** Pasta do worktree que está na `branch`, ou null. */
-export function worktreeOf(root, branch) {
-  const block = git(root, "worktree", "list", "--porcelain").stdout.split("\n\n").find((b) => b.split("\n").includes(`branch refs/heads/${branch}`));
-  return block?.match(/^worktree (.+)$/m)?.[1] ?? null;
-}
+export const worktreeOf = (root, branch) => listWorktrees(root).find((w) => w.branch === branch)?.path ?? null;
+const sleepSync = (s) => s > 0 && Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 const hasRemote = (ctx, b) => git(ctx.root, "rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`).code === 0;
 
 /** Nome da branch pelo `branches.pattern` (sem slug, como o `wt new` sem --slug). */
@@ -57,6 +56,8 @@ export function start(ctx, f, { issue, type, worktree = false, hotfix = false, e
   if (!hasRemote(ctx, base)) throw new Error(`${remote}/${base} não existe`);
   if (ctx.branch === branch) throw new Error(`já está na branch ${branch}`);
   if (git(ctx.root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).code === 0) throw new Error(`a branch ${branch} já existe localmente: git switch ${branch}`);
+  // Branch que já existe no remoto (outra máquina, outro agente, "Create branch" do GitHub): continua dela.
+  const existing = git(ctx.root, "fetch", "--quiet", remote, `${branch}:refs/remotes/${remote}/${branch}`).code === 0;
 
   let dir = ctx.root;
   if (worktree) {
@@ -67,17 +68,17 @@ export function start(ctx, f, { issue, type, worktree = false, hotfix = false, e
     steps.push(`wt new → ${dir}`);
   } else {
     if (headState(ctx.root).dirty) throw new Error("há mudanças sem commit: commite, guarde (git stash) ou use --worktree");
-    must(ctx.root, "switch", "--quiet", "-c", branch, `${remote}/${base}`);
-    steps.push(`switch -c ${branch} ${remote}/${base}`);
+    if (existing) must(ctx.root, "switch", "--quiet", "-c", branch, "--track", `${remote}/${branch}`);
+    else must(ctx.root, "switch", "--quiet", "-c", branch, `${remote}/${base}`);
+    steps.push(existing ? `switch -c ${branch} --track ${remote}/${branch} (já existia no remoto)` : `switch -c ${branch} ${remote}/${base}`);
   }
-  const link = f.branchFromIssue(issue, branch, base);
-  steps.push(link.ok ? `branch ligada à #${issue}` : `aviso: branch não ligada à #${issue} (${link.hint})`);
+  // Publica antes de ligar: o `gh issue develop` criaria a branch remota no topo atual da base, que pode ter andado.
   must(dir, "push", "--quiet", "-u", remote, `${branch}:${branch}`);
   steps.push(`push -u ${remote} ${branch}`);
+  const link = f.branchFromIssue(issue, branch, base);
+  steps.push(link.ok ? `branch ligada à #${issue}` : `aviso: branch não ligada à #${issue} (${link.hint})`);
   return { branch, base, worktree: worktree ? dir : null, steps };
 }
-
-const CLOSES = (n) => new RegExp(`^\\s*(?:[-*]\\s+)?(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#${n}\\b`, "im");
 
 /**
  * Pré-checagem do `forge pr create` para a branch atual. Devolve a lista de motivos (vazia = ok):
@@ -89,18 +90,22 @@ export function prChecks(ctx, { title, base, body = "" }) {
   const head = headState(ctx.root);
   const gs = gatesStatus(readGatesState(ctx.root), head.sha);
   if (gs.status !== "green") problems.push(`gates ${gs.status} no HEAD: ${gs.detail}. Rode gates`);
-  git(ctx.root, "fetch", "--quiet", remote, base);
-  const onRemote = git(ctx.root, "fetch", "--quiet", remote, ctx.branch).code === 0;
+  // Um fetch só para base e branch; se falhar, descobre qual das duas não existe.
+  const both = git(ctx.root, "fetch", "--quiet", remote, base, ctx.branch).code === 0;
+  const baseOk = both || git(ctx.root, "fetch", "--quiet", remote, base).code === 0;
+  const onRemote = both || git(ctx.root, "fetch", "--quiet", remote, ctx.branch).code === 0;
   const remoteSha = git(ctx.root, "rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${ctx.branch}`).stdout.trim();
   if (!onRemote || !remoteSha) problems.push(`a branch ${ctx.branch} não está no remoto: git push -u ${remote} ${ctx.branch}`);
   else if (remoteSha !== head.sha) problems.push(`o HEAD local não é o que está em ${remote}/${ctx.branch}: git push`);
-  const behind = Number(git(ctx.root, "rev-list", "--count", `HEAD..${remote}/${base}`).stdout.trim() || 0);
-  if (behind > 0) problems.push(`a branch está ${behind} commit(s) atrás de ${remote}/${base}: git merge ${remote}/${base} (ou rebase), gates e push`);
+  const behind = baseOk ? Number(git(ctx.root, "rev-list", "--count", `HEAD..${remote}/${base}`).stdout.trim() || 0) : 0;
+  if (!baseOk) problems.push(`a base ${base} não existe em ${remote}`);
+  else if (behind > 0) problems.push(`a branch está ${behind} commit(s) atrás de ${remote}/${base}: git merge ${remote}/${base} (ou rebase), gates e push`);
   const scopesFile = [ctx.root, ctx.mainRoot].map((d) => join(d, ".harness", "scopes.md")).find(existsSync);
   const bad = checkCommitMsg(title, parseScopes(scopesFile ? readFileSync(scopesFile, "utf8") : null));
   if (bad) problems.push(`título: ${bad}`);
   const issue = issueFromBranch(ctx.branch, ctx.config.branches.pattern);
-  if (issue && !CLOSES(issue).test(body)) problems.push(`a descrição não tem a linha "Closes #${issue}"`);
+  // O mesmo parser do `forge pr refs` e do finish: linha própria, fora de bloco de código.
+  if (issue && !closingRefs({ body }).some((r) => r.number === issue)) problems.push(`a descrição não tem a linha "Closes #${issue}"`);
   return problems;
 }
 
@@ -134,7 +139,7 @@ export function syncState(ctx, f) {
   if (!branches.integration) throw new Error("repo de branch única (branches.integration: null): não há o que sincronizar");
   must(ctx.root, "fetch", "--quiet", remote, branches.integration, branches.production);
   const [left, right] = must(ctx.root, "rev-list", "--left-right", "--count", `${remote}/${branches.integration}...${remote}/${branches.production}`).split(/\s+/).map(Number);
-  const pr = f.prList({ base: branches.integration, state: "all", limit: 20 }).find((p) => p.head === branches.production) ?? null;
+  const pr = f.prList({ base: branches.integration, state: "open", limit: 20 }).find((p) => p.head === branches.production) ?? null;
   const state = right === 0 ? "in-sync" : left === 0 ? "behind" : "diverged";
   const hint = {
     "in-sync": `${branches.integration} já tem tudo da ${branches.production}`,
@@ -160,15 +165,16 @@ export function finish(ctx, f, n, { closeBody = false, defaultBranch } = {}) {
   const steps = [];
   const current = git(root, "branch", "--show-current").stdout.trim();
   must(root, "fetch", "--quiet", "--prune", remote);
+  // Falha local (base divergente, base em outro worktree) só avisa: issues e release seguem, e o finish pode ser repetido.
+  const soft = (label, ...a) => {
+    const r = git(root, ...a);
+    steps.push(r.code === 0 ? label : `aviso: ${label} falhou (${(r.stderr || r.stdout).trim().split("\n")[0]})`);
+  };
   if (current === pr.head) {
     if (headState(root).dirty) throw new Error(`há mudanças sem commit na ${pr.head}: resolva antes de voltar à ${pr.base}`);
-    must(root, "switch", "--quiet", pr.base);
-    steps.push(`switch ${pr.base}`);
+    soft(`switch ${pr.base}`, "switch", "--quiet", pr.base);
   }
-  if (git(root, "branch", "--show-current").stdout.trim() === pr.base) {
-    must(root, "pull", "--quiet", "--ff-only", remote, pr.base);
-    steps.push(`pull --ff-only ${remote} ${pr.base}`);
-  }
+  if (git(root, "branch", "--show-current").stdout.trim() === pr.base) soft(`pull --ff-only ${remote} ${pr.base}`, "pull", "--quiet", "--ff-only", remote, pr.base);
   const wtPath = worktreeOf(root, pr.head);
   if (wtPath && wtPath !== root) {
     const r = run(process.execPath, [WT, "rm", wtPath], { cwd: root });
@@ -187,6 +193,11 @@ export function finish(ctx, f, n, { closeBody = false, defaultBranch } = {}) {
     let i;
     try {
       i = f.issueView(ref.number);
+      // Na base padrão o GitHub fecha as do corpo logo depois do merge, mas não na hora: confere de novo.
+      if (autoClosed && ref.source === "body" && !closeBody && !i.isPr && i.state === "open") {
+        sleepSync(Number(process.env.FORGE_AUTOCLOSE_WAIT ?? 5));
+        i = f.issueView(ref.number);
+      }
     } catch {
       pending.push({ ...ref, reason: "não consegui ler a issue" });
       continue;
@@ -197,6 +208,7 @@ export function finish(ctx, f, n, { closeBody = false, defaultBranch } = {}) {
       f.issueClose(ref.number, { comment: toBase });
       closed.push(ref.number);
     } else if (!autoClosed) pending.push({ ...ref, reason: "veio do corpo do PR: confirme com o usuário e rode forge pr finish --close-body" });
+    else pending.push({ ...ref, reason: "base padrão, mas o GitHub não fechou: confira e, com OK, forge pr finish --close-body" });
   }
 
   let release = null;
@@ -204,7 +216,8 @@ export function finish(ctx, f, n, { closeBody = false, defaultBranch } = {}) {
     const rel = f.prList({ base: branches.production, state: "open" }).find((p) => p.head === branches.integration);
     if (rel) {
       const full = f.prView(rel.number);
-      const lines = [`- #${n} ${pr.title}`, ...closingRefs(pr).map((r) => `Closes #${r.number}`)].filter((l) => !full.body?.includes(l));
+      const have = new Set((full.body ?? "").split("\n").map((l) => l.trim()));
+      const lines = [`- #${n} ${pr.title}`, ...closingRefs(pr).map((r) => `Closes #${r.number}`)].filter((l) => !have.has(l));
       if (lines.length) {
         f.prEditBody(rel.number, `${(full.body ?? "").trimEnd()}\n${lines.join("\n")}\n`);
         release = rel.number;

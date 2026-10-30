@@ -11,7 +11,7 @@ Escreve o código de uma feature seguindo o `plan.md`. Não verifica os itens do
 ## 1. Resolver e checar
 
 1. Resolva a pasta `docs/features/<id>-<slug>/` a partir de `F03`, `#42` (via `issue` no `docs/features/progress.json`) ou caminho. Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar): exit diferente de 0 é contrato ou plano malformado (ou ausente), então pare e indique `/sdd:spec <id> --regen`.
-2. **Branch:** leia `branches` em `.harness/config.json`. Na branch de integração ou de produção, pare: o trabalho começa com `/flow:start <issue>` (ou `wt new <issue>`). A branch da feature segue o padrão do flow (`feat/<issue>`).
+2. **Branch:** leia `branches` em `.harness/config.json`. Na branch de integração ou de produção, pare: o trabalho começa com `/flow:start <issue>` (ou `forge start <issue> --type feat --worktree`). A branch da feature segue o padrão do flow (`feat/<issue>`).
 3. **Árvore limpa:** `git status --porcelain` vazio, ou só arquivos desta feature. Mudança alheia: pergunte antes de seguir.
 4. **Dependências:** toda dependência da feature com `status: "done"` no `progress.json`. Faltou alguma: pare, a menos que a pessoa confirme.
 5. **Autorização de commit:** este fluxo grava um commit por fase. Se a pessoa não autorizou ainda (`--yes`, `/sdd:loop` ou pedido explícito), confirme uma vez: "Vou implementar N fases com um commit por fase. Sigo?".
@@ -52,7 +52,7 @@ Para cada fase do `plan.md`, em ordem (ou a partir de `--from-phase N`).
      <linha de coautoria do agente>
      ```
    - Fase só de testes, refactor ou docs usa o tipo correspondente (`test(F03): …`). Dependência nova: commit `chore(deps): …` separado, com o lockfile gerado pelo `pm`. Migration em commit próprio quando o projeto separa.
-   - Primeiro commit da branch: `git push -u origin <branch>` (o `/flow:start` pede isso). Depois, push só no PR.
+   - A branch já foi publicada pelo `forge start`. Depois dos commits, push só no PR (`git push`).
 
 **Nunca altere `contract.md`.** Item parece errado ou impossível: pare e explique. O caminho é ajustar o PRD ou a issue e rodar `/sdd:spec <id> --regen`, ou registrar a decisão com `/sdd:adr`.
 

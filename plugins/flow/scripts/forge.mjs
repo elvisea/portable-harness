@@ -37,9 +37,9 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
   forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
   forge ci rerun RUN_ID
-  forge release watch [SHA] [--workflow W] [--timeout 1800] [--appear 300]
-                                               espera o run do workflow de release (padrão: release.yml) no commit
-                                               (padrão: topo da produção) e mostra a última tag
+  forge release watch [SHA | --pr N] [--workflow W] [--timeout 1800] [--appear 300] [--interval 15]
+                                               espera o run do workflow de release (padrão: release.yml) no commit de
+                                               merge do PR (ou no SHA; padrão: topo da produção) e mostra a última tag
   forge release sync                           integração × produção depois da release: in-sync | behind | diverged,
                                                com a contagem left/right e o PR de sincronização
   forge board add URL                          GitHub Projects
@@ -81,6 +81,7 @@ async function main() {
     }
     case "start": {
       if (!a.type || a.type === true) fail("--type é obrigatório (feat, fix, chore…)", 2);
+      if (a.epic === true || (a.epic !== undefined && !/^[1-9]\d*$/.test(String(a.epic)))) fail("--epic pede o número do épico", 2);
       const r = start(ctx, f, { issue: verb ?? fail("número da issue", 2), type: a.type, worktree: Boolean(a.worktree), hotfix: Boolean(a.hotfix), epic: a.epic ?? null });
       return print(json ? r : [...r.steps, `branch ${r.branch} (base ${r.base})${r.worktree ? `: continue em ${r.worktree}` : ""}`].join("\n"), json);
     }
@@ -233,10 +234,18 @@ async function main() {
     }
     case "release watch": {
       const workflow = releaseWorkflow(ctx, a.workflow) ?? fail("sem .github/workflows/release.yml: informe --workflow <arquivo>", 2);
-      const sha = releaseSha(ctx, rest[0]);
+      if (a.pr === true) fail("--pr pede o número do PR", 2);
+      const merged = a.pr ? f.prView(a.pr).mergeCommit ?? fail(`PR #${a.pr} sem commit de merge (ainda não mesclado?)`) : null;
+      const sha = releaseSha(ctx, merged ?? rest[0]);
       const production = ctx.config.branches.production;
-      const deadline = Date.now() + Number(a.timeout ?? 1800) * 1000;
-      const appearBy = Date.now() + Number(a.appear ?? 300) * 1000;
+      const secs = (k, dflt) => {
+        const v = Number(a[k] ?? dflt);
+        if (!Number.isFinite(v) || v < 0) fail(`--${k} pede segundos (número ≥ 0): ${a[k]}`, 2);
+        return v;
+      };
+      const [timeout, appear, interval] = [secs("timeout", 1800), secs("appear", 300), secs("interval", 15)];
+      const deadline = Date.now() + timeout * 1000;
+      const appearBy = Date.now() + appear * 1000;
       let last = "";
       for (;;) {
         const run = f.runList({ workflow, branch: production }).find((r) => r.sha === sha);
@@ -253,7 +262,7 @@ async function main() {
           process.exit(run.status === "success" ? 0 : 1);
         }
         if (Date.now() > deadline) fail("timeout esperando o release");
-        await sleep(Number(a.interval ?? 15) * 1000);
+        await sleep(interval * 1000);
       }
     }
     case "release sync": {

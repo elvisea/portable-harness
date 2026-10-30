@@ -11,7 +11,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 /sdd:spec F03 ──► docs/features/F03-<slug>/{spec,plan,contract}.md
    │                (ou /sdd:spec #42 sem PRD; /sdd:spec onda 2 em batch)
    ▼
-/flow:start 42 (ou wt new 42)
+/flow:start 42 (ou forge start 42 --type feat --worktree)
    │
    ▼
 /sdd:implement F03 ──► 1 commit por fase, gates ao fim de cada fase

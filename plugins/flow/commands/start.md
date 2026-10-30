@@ -1,6 +1,6 @@
 ---
 description: Garante a issue e cria a branch de trabalho (na pasta atual ou num worktree irmão), a partir da branch de integração atualizada no remoto.
-argument-hint: "[número da issue | resumo do trabalho] [--worktree] [--hotfix]"
+argument-hint: "[número da issue | resumo do trabalho] [--worktree] [--hotfix] [--epic N]"
 ---
 
 # Start
@@ -37,7 +37,7 @@ Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 
 | Correção urgente (hotfix)   | `origin/<production>`                       | `<production>`, depois sincroniza a integração  |
 | Subissue de épico (`/flow:epic`) | `origin/<epicPrefix><nº>`              | `<epicPrefix><nº>`                              |
 
-O `forge start` parte **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada.
+O `forge start` parte **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada. Se a integração não existir no remoto, ele parte da produção.
 
 ## Workflow
 
@@ -69,10 +69,10 @@ O `forge start` parte **sempre do remoto** (`origin/...`) recém-buscado, nunca 
    forge start <nº> --type fix --hotfix           # parte da produção
    forge start <nº> --type <tipo> --epic <nº-épico>   # subissue: parte da epic branch
    ```
-   Use `--worktree` quando outro agente trabalha no checkout principal ou para um segundo dev server; na dúvida, veja `/flow:worktree`. Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
+   Se a ligação com a issue falhar, ele só avisa e segue. Use `--worktree` quando outro agente trabalha no checkout principal ou para um segundo dev server; na dúvida, veja `/flow:worktree`. Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
 
 ## Regras
 
 - Nada de commit direto em `develop` ou `main`. O hook do harness bloqueia.
-- Hotfix parte de `origin/<production>`, nunca da integração.
+- Hotfix usa `forge start <nº> --type fix --hotfix`, que parte de `origin/<production>`, nunca da integração.
 - Uma branch só pode estar em um worktree por vez.

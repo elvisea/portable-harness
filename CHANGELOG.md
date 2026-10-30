@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.3.3] — 2026-10-30
+
+### Alterado
+- `implement`, `loop` e `spec` indicam `forge start <issue> --type feat --worktree` no lugar do `wt new`, que não liga a branch à issue nem publica. O `implement` não pede mais o `push -u` no primeiro commit, porque o `forge start` já publica (#3).
+
 ## [flow 0.29.0] — 2026-10-30
 
 ### Adicionado
@@ -11,7 +16,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 - `forge release watch` e `forge release sync`: substituem o loop de `gh run` do `/flow:merge` e conferem a contagem `0 N` / `1 0` (#3).
 
 ### Alterado
-- `/flow:start`, `/flow:pr` e `/flow:merge` usam os comandos novos e ficam com o julgamento e a confirmação. O `/flow:merge` não chama mais `gh` direto (#3).
+- `/flow:start`, `/flow:pr`, `/flow:merge`, `/flow:epic` e `/flow:worktree` usam os comandos novos e ficam com o julgamento e a confirmação. O `/flow:merge` não chama mais `gh` direto (#3).
 
 ## [flow 0.28.0] — 2026-10-30
 

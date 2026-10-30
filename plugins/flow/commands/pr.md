@@ -13,7 +13,7 @@ argument-hint: "[base; padrão: branch de integração]"
 4. **Verificação no navegador**, quando houver mudança visual ou de rota: `qa:smoke` (plugin `qa`). Para feature com contrato: `sdd:evaluate`.
 5. **Branch atualizada** com a base: `git fetch origin && git merge origin/<base>`. Se entrou algo novo, rode `gates` de novo.
 
-O `forge pr create` confere sozinho os itens 2 e 5, além do título e do `Closes #N`, e recusa o PR listando o que falta. Corrija e repita. O `--skip-checks "motivo"` grava o motivo na descrição e só vale com OK do usuário.
+O `forge pr create` confere sozinho os itens 2 e 5, a branch publicada (`git push` antes), o título e o `Closes #N`. Se faltar algo, sai com 1 e lista os motivos: corrija e repita. O `--skip-checks "motivo"` grava o motivo na descrição e só vale com OK do usuário; no Claude Code, o hook pede a confirmação. A pré-checagem vale para o PR da branch atual. O PR de release (`integration → production`) também passa por ela, então rode `gates` na integração antes.
 
 ## Base
 
@@ -62,7 +62,7 @@ Mostre título e descrição ao usuário e **crie o PR só depois do OK**, a men
 ## Comandos
 
 ```bash
-git push -u origin "$(git branch --show-current)"
+git push                     # a branch já foi publicada pelo forge start; a pré-checagem exige o HEAD no remoto
 forge pr create --base <base> --title "feat(escopo): descrição" --body-file - <<'EOF'
 …
 EOF
