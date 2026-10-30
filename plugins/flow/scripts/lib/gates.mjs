@@ -109,13 +109,17 @@ export const STATE_FILE = join(".harness", "state", "last-gates.json");
 
 export function headState(root) {
   const sha = run("git", ["rev-parse", "HEAD"], { cwd: root });
-  const st = run("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd: root });
+  // O próprio estado não conta como mudança, mesmo antes de o .gitignore ganhar .harness/state/.
+  const st = run("git", ["status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).harness/state"], { cwd: root });
   return { sha: sha.code === 0 ? sha.stdout.trim() : null, dirty: st.code === 0 && st.stdout.trim() !== "" };
 }
 
-/** Grava o resultado. `complete` = rodou a seleção padrão (sem --fast/--only/--skip) até o fim ou com --keep-going. */
+/** Grava o resultado. `complete` = seleção padrão (sem --fast/--only/--skip), verde ou vermelha. */
 export function writeGatesState(root, { ok, complete, results, head = headState(root), now = new Date() }) {
   const file = join(root, STATE_FILE);
+  // Seleção parcial (o `gates --fast` do Stop hook) não apaga o resultado completo do mesmo SHA.
+  const prev = readGatesState(root);
+  if (!complete && prev?.complete && prev.sha === head.sha) return prev;
   mkdirSync(dirname(file), { recursive: true });
   const state = { sha: head.sha, dirty: head.dirty, ok, complete, results: results.map(({ name, ok, code, secs }) => ({ name, ok, code, secs })), at: now.toISOString() };
   writeFileSync(file, JSON.stringify(state, null, 2) + "\n");

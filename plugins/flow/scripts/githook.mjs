@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadContext } from "./lib/config.mjs";
+import { run } from "./lib/sh.mjs";
 import { checkCommitMsg, checkPush, parseScopes, protectedBranches } from "./lib/githooks.mjs";
 
 const [hook, ...args] = process.argv.slice(2);
@@ -16,10 +17,15 @@ try {
 
 let reason = null;
 if (hook === "pre-push") {
-  reason = checkPush(readFileSync(0, "utf8"), protectedBranches(ctx.config.branches));
+  // Só o remote da config (origin): push num fork ou espelho não passa pela regra.
+  const [remote, url] = args;
+  const stdin = readFileSync(0, "utf8");
+  if (remote === ctx.remote.name || (url && url === ctx.remote.url)) reason = checkPush(stdin, protectedBranches(ctx.config.branches));
 } else if (hook === "commit-msg") {
   const scopesFile = [ctx.root, ctx.mainRoot].map((d) => join(d, ".harness", "scopes.md")).find(existsSync);
-  reason = checkCommitMsg(readFileSync(args[0], "utf8"), parseScopes(scopesFile ? readFileSync(scopesFile, "utf8") : null));
+  const commentChar = run("git", ["config", "--get", "core.commentChar"], { cwd: ctx.root }).stdout.trim();
+  const scopes = parseScopes(scopesFile ? readFileSync(scopesFile, "utf8") : null);
+  reason = checkCommitMsg(readFileSync(args[0], "utf8"), scopes, commentChar && commentChar !== "auto" ? commentChar : "#");
 } else {
   process.stderr.write(`harness: hook desconhecido "${hook}"\n`);
   process.exit(1);

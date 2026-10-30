@@ -127,17 +127,18 @@ Quando o agente vai encerrar o turno com mudanças em código (`.ts`, `.tsx`, `.
 
 ## Git hooks: `pre-push` e `commit-msg`
 
-Os hooks acima só existem no Claude Code. Os git hooks valem para qualquer agente e para o terminal, porque quem recusa é o git ([ADR 0006](adr/0006-sync-no-projeto-e-regras-criticas-em-cli.md)). O `harness init` e o `harness sync --yes` instalam os dois na pasta de hooks efetiva do repo (`git rev-parse --git-path hooks`, que respeita `core.hooksPath` e vale para todos os worktrees). Ambos chamam `plugins/flow/scripts/githook.mjs` pelo caminho absoluto do harness.
+Os hooks acima só existem no Claude Code. Os git hooks valem para qualquer agente e para o terminal, porque quem recusa é o git ([ADR 0006](adr/0006-sync-no-projeto-e-regras-criticas-em-cli.md)). O `harness init` e o `harness sync --yes` instalam os dois em `.git/hooks`, que vale para todos os worktrees. Ambos chamam `plugins/flow/scripts/githook.mjs` pelo caminho absoluto do harness.
 
-- **`pre-push`:** recusa criar, atualizar (com ou sem `--force`) e apagar no remoto a branch de produção e a de integração (`branches.production` e `branches.integration`). Mudança entra por PR.
-- **`commit-msg`:** exige Conventional Commits, `tipo(escopo): descrição`, com os tipos de `/flow:commit`. O escopo é opcional, mas, se vier, precisa estar na tabela do `.harness/scopes.md`. Tabela com a linha `…` (lista aberta) ou sem o arquivo: o escopo não é conferido. Mensagens de merge, `Revert "…"` e `fixup!`/`squash!`/`amend!` passam.
-- **Hook do projeto:** um hook que já existia vira `<hook>.pre-harness` e roda depois do do harness, com os mesmos argumentos e o mesmo stdin. Se o do harness recusar, o do projeto nem roda.
+- **`pre-push`:** recusa criar, atualizar (com ou sem `--force`) e apagar a branch de produção e a de integração (`branches.production` e `branches.integration`) no remote da config (`remote`, padrão `origin`). Push num fork ou espelho passa. Mudança entra por PR. O `harness init --create-develop` cria a develop antes de instalar o hook.
+- **`commit-msg`:** exige Conventional Commits, `tipo(escopo): descrição`, com os tipos de `/flow:commit`. O escopo é opcional, mas, se vier, precisa estar na tabela do `.harness/scopes.md`. Tabela com a linha `…` (lista aberta) ou sem o arquivo: o escopo não é conferido. As mensagens que o próprio git gera (`Merge branch …`, `Merge pull request …`, `Revert "…"`, `fixup!`/`squash!`/`amend!`) passam. Os comentários seguem o `core.commentChar`.
+- **Hook do projeto:** um hook que já existia vira `<hook>.pre-harness` e roda depois do do harness, com os mesmos argumentos e o mesmo stdin. Se o do harness recusar, o do projeto nem roda. Se outra ferramenta regenerar o hook depois disso, o sync avisa e não sobrescreve nenhum dos dois.
+- **`core.hooksPath` (husky, pre-commit, lefthook, pasta global):** o harness não instala nada, porque a pasta é de outra ferramenta ou de outros repos. O `harness doctor` avisa; chame `githook.mjs pre-push "$@"` (com o stdin) e `githook.mjs commit-msg "$1"` a partir do hook dessa ferramenta.
 - **Conferência:** `harness doctor` aponta hook ausente, alheio ou desatualizado. Se o harness mudar de pasta, o hook falha avisando para rodar `harness sync --yes`.
 - **Atalho:** `git push --no-verify` e `git commit --no-verify` pulam os hooks. O `guard` nega o `--no-verify` no Claude Code; nos outros agentes, quem fecha esse atalho é a proteção da branch no GitHub ([github-rulesets.md](github-rulesets.md)).
 
 ### Estado do `gates` por SHA
 
-Cada execução do `gates` grava `.harness/state/last-gates.json` no worktree: SHA do HEAD, se a árvore estava suja, os passos com o resultado e a data. O `.harness/state/` fica no `.gitignore` (o `harness init`/`sync` acrescenta). O verde só vale para aquele SHA e só se a árvore estava limpa e a seleção era a padrão, sem `--fast`, `--only` ou `--skip`. O `harness doctor` mostra a situação no HEAD: `green`, `red`, `stale` (outro SHA), `dirty`, `partial` ou `missing`.
+Cada execução do `gates` grava `.harness/state/last-gates.json` no worktree: SHA do HEAD, se a árvore estava suja, os passos com o resultado e a data. O `.harness/state/` fica no `.gitignore` (o `harness init`/`sync` acrescenta). O verde só vale para aquele SHA e só se a árvore estava limpa e a seleção era a padrão, sem `--fast`, `--only` ou `--skip`. Uma seleção parcial (como o `gates --fast` do Stop hook) não apaga o resultado completo do mesmo SHA. O `harness doctor` mostra a situação no HEAD: `green`, `red`, `stale` (outro SHA), `dirty`, `partial` ou `missing`.
 
 ## Por que hooks, e não só regras em texto
 

@@ -6,7 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Adicionado
 - `gates` grava o resultado em `.harness/state/last-gates.json` (SHA do HEAD, árvore suja, passos, data). O verde vale só para aquele SHA, com a árvore limpa e a seleção padrão (#2).
-- Git hooks `pre-push` (recusa push e remoção da produção e da integração) e `commit-msg` (Conventional Commits com os escopos de `.harness/scopes.md`), instalados pelo `harness init`/`sync --yes`. Hook preexistente do projeto vira `<hook>.pre-harness` e continua rodando (#2).
+- Git hooks `pre-push` (recusa push e remoção da produção e da integração) e `commit-msg` (Conventional Commits com os escopos de `.harness/scopes.md`), instalados pelo `harness init`/`sync --yes`. Hook preexistente do projeto vira `<hook>.pre-harness` e continua rodando. Com `core.hooksPath` (husky, pasta global), o harness não instala e o doctor avisa. O `pre-push` vale só para o remote da config (#2).
 - `harness doctor` confere os git hooks e mostra o estado do `gates` no HEAD (#2).
 
 ### Alterado

@@ -35,11 +35,14 @@ export function parseScopes(md) {
   return scopes.length ? scopes : null;
 }
 
-/** Devolve o motivo da recusa ou null. Merge, revert do git e fixup!/squash!/amend! passam. */
-export function checkCommitMsg(text, scopes = null) {
-  const subject = (text ?? "").split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() ?? "";
+// Mensagens que o próprio git gera: merge, revert e fixup!/squash!/amend!.
+const GIT_GENERATED = /^(Merge (branch|branches|remote-tracking branch|tag|commit|pull request) |Merge '|Revert "|(fixup|squash|amend)! )/;
+
+/** Devolve o motivo da recusa ou null. `commentChar` = core.commentChar (o hook recebe a mensagem com os comentários). */
+export function checkCommitMsg(text, scopes = null, commentChar = "#") {
+  const subject = (text ?? "").split("\n").find((l) => l.trim() && !l.startsWith(commentChar))?.trim() ?? "";
   if (!subject) return "mensagem de commit vazia";
-  if (/^(Merge |Revert "|(fixup|squash|amend)! )/.test(subject)) return null;
+  if (GIT_GENERATED.test(subject)) return null;
   const m = subject.match(/^([a-z]+)(?:\(([^)]+)\))?(!)?: \S/);
   if (!m) return `"${subject}" não segue Conventional Commits: tipo(escopo): descrição`;
   if (!TYPES.includes(m[1])) return `tipo "${m[1]}" desconhecido; use um de: ${TYPES.join(", ")}`;
@@ -62,7 +65,16 @@ export function checkPush(stdin, protectedList) {
   return null;
 }
 
-/** Pasta de hooks efetiva: respeita core.hooksPath e é a mesma em todos os worktrees. */
+/**
+ * core.hooksPath configurado (husky, pre-commit, lefthook, pasta global): a pasta é de outra ferramenta ou de
+ * outros repos, e o harness não instala nada nela.
+ */
+export function foreignHooksPath(root) {
+  const r = run("git", ["config", "--get", "core.hooksPath"], { cwd: root });
+  return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+}
+
+/** Pasta de hooks do repo, a mesma em todos os worktrees. */
 export function hooksDir(root) {
   const r = run("git", ["rev-parse", "--git-path", "hooks"], { cwd: root });
   if (r.code !== 0) return null;
@@ -88,6 +100,8 @@ exit 0
 
 /** Instala (ou atualiza) os hooks. Hook alheio vira `<nome>.pre-harness` e continua rodando. */
 export function installHooks(root, { script = SCRIPT, dryRun = false } = {}) {
+  const hooksPath = foreignHooksPath(root);
+  if (hooksPath) return [{ name: "pre-push, commit-msg", action: "skip", reason: `core.hooksPath=${hooksPath}` }];
   const dir = hooksDir(root);
   if (!dir) return [];
   const out = [];
@@ -97,13 +111,15 @@ export function installHooks(root, { script = SCRIPT, dryRun = false } = {}) {
     const cur = existsSync(file) ? readFileSync(file, "utf8") : null;
     if (cur === want) continue;
     const foreign = cur !== null && !cur.includes(MARK);
+    // Outra ferramenta regenerou o hook depois do encadeamento: não sobrescreve nenhum dos dois.
+    if (foreign && existsSync(file + CHAINED)) {
+      out.push({ name, file, action: "conflict", reason: `${name} e ${name}${CHAINED} são do projeto: junte à mão e apague um deles` });
+      continue;
+    }
     out.push({ name, file, action: cur === null ? "create" : foreign ? "chain" : "update" });
     if (dryRun) continue;
     mkdirSync(dir, { recursive: true });
-    if (foreign) {
-      if (existsSync(file + CHAINED)) throw new Error(`${file}${CHAINED} já existe: resolva à mão antes do sync`);
-      renameSync(file, file + CHAINED);
-    }
+    if (foreign) renameSync(file, file + CHAINED);
     writeFileSync(file, want);
     chmodSync(file, 0o755);
   }
@@ -111,13 +127,16 @@ export function installHooks(root, { script = SCRIPT, dryRun = false } = {}) {
 }
 
 /** Linha do plano do `harness init`/`sync`. */
-export function hookLine({ name, action }) {
+export function hookLine({ name, action, reason }) {
+  if (reason) return `aviso: hooks ${name} não instalados (${reason})`;
   const verb = { create: "criar", update: "atualizar", chain: "encadear" }[action];
   return `${`hook ${verb}`.padEnd(9)} ${name}${action === "chain" ? ` (o atual vira ${name}${CHAINED})` : ""}`;
 }
 
 /** Para o doctor: [{ name, ok, detail }] de cada hook. */
 export function hooksStatus(root, script = SCRIPT) {
+  const hooksPath = foreignHooksPath(root);
+  if (hooksPath) return [{ name: "aviso: git hooks do harness", ok: false, detail: `core.hooksPath=${hooksPath} é de outra ferramenta: chame ${script} pre-push|commit-msg de lá (docs/hooks.md)` }];
   const dir = hooksDir(root);
   return HOOKS.map((hook) => {
     const name = `git hook ${hook}`;

@@ -72,8 +72,8 @@ for (const g of gates) {
   }
 }
 
-// Estado por SHA: só a seleção padrão rodada inteira (ou com --keep-going) conta como verde completo.
-const complete = !a.fast && !a.only && !a.skip && results.length === gates.length;
+// Estado por SHA: só a seleção padrão (sem --fast/--only/--skip) conta como verde completo.
+const complete = !a.fast && !a.only && !a.skip;
 try {
   writeGatesState(ctx.root, { ok: !failed, complete, results, head });
 } catch (e) {

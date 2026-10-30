@@ -13,7 +13,7 @@ import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/fo
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { gatesStatus, headState, readGatesState, resolveGates, selectGates, writeGatesState } from "../plugins/flow/scripts/lib/gates.mjs";
-import { CHAINED, checkCommitMsg, checkPush, hooksStatus, installHooks, parseScopes, protectedBranches } from "../plugins/flow/scripts/lib/githooks.mjs";
+import { CHAINED, checkCommitMsg, hookLine, checkPush, hooksStatus, installHooks, parseScopes, protectedBranches } from "../plugins/flow/scripts/lib/githooks.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
@@ -1496,12 +1496,12 @@ test("gates por SHA: verde, vermelho, SHA desatualizado, árvore suja e seleçã
   const head = headState(d);
   assert.equal(head.dirty, false);
   const pass = [{ name: "test", ok: true, code: 0, secs: 1 }];
-  writeGatesState(d, { ok: true, complete: true, results: pass });
-  assert.equal(gatesStatus(readGatesState(d), head.sha).status, "green");
-  writeGatesState(d, { ok: false, complete: false, results: [{ name: "lint", ok: false, code: 1, secs: 1 }] });
-  assert.match(gatesStatus(readGatesState(d), head.sha).detail, /falhou: lint/);
   writeGatesState(d, { ok: true, complete: false, results: pass });
   assert.equal(gatesStatus(readGatesState(d), head.sha).status, "partial");
+  writeGatesState(d, { ok: true, complete: true, results: pass });
+  assert.equal(gatesStatus(readGatesState(d), head.sha).status, "green");
+  writeGatesState(d, { ok: false, complete: true, results: [{ name: "lint", ok: false, code: 1, secs: 1 }] });
+  assert.match(gatesStatus(readGatesState(d), head.sha).detail, /falhou: lint/);
   writeGatesState(d, { ok: true, complete: true, results: pass });
   writeFileSync(join(d, "a.txt"), "x");
   git("add", ".");
@@ -1511,6 +1511,14 @@ test("gates por SHA: verde, vermelho, SHA desatualizado, árvore suja e seleçã
   writeGatesState(d, { ok: true, complete: true, results: pass });
   assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "dirty");
   assert.equal(gatesStatus(null, "abc").status, "missing");
+  // o --fast do Stop hook não apaga o verde completo do mesmo SHA
+  writeFileSync(join(d, ".gitignore"), "");
+  git("add", ".");
+  git("commit", "-q", "-m", "chore: sem gitignore");
+  writeGatesState(d, { ok: true, complete: true, results: pass });
+  assert.equal(headState(d).dirty, false, "o arquivo de estado não suja a árvore, mesmo fora do .gitignore");
+  writeGatesState(d, { ok: true, complete: false, results: [{ name: "typecheck", ok: true, code: 0, secs: 1 }] });
+  assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "green");
 });
 
 test("gates grava .harness/state/last-gates.json com o SHA do HEAD", () => {
@@ -1525,6 +1533,7 @@ test("gates grava .harness/state/last-gates.json com o SHA do HEAD", () => {
   assert.equal(st.sha, headState(d).sha);
   assert.deepEqual([st.ok, st.complete, st.dirty], [true, false, false]);
   assert.equal(gates().status, 1);
+  assert.equal(readGatesState(d).complete, true, "a seleção padrão que falha no meio substitui o verde");
   st = readGatesState(d);
   assert.equal(gatesStatus(st, headState(d).sha).status, "red");
   assert.equal(headState(d).dirty, false, "o estado fica fora do git");
@@ -1544,6 +1553,9 @@ test("commit-msg: Conventional Commits e escopos do .harness/scopes.md", () => {
   assert.match(checkCommitMsg("feat(api): x", scopes), /escopo "api"/);
   assert.equal(checkCommitMsg("feat(api): x", null), null);
   assert.match(checkCommitMsg("\n# só comentário\n", scopes), /vazia/);
+  assert.match(checkCommitMsg("Merge stuff", scopes), /Conventional Commits/, "só o merge que o git gera passa");
+  assert.equal(checkCommitMsg("Merge remote-tracking branch 'origin/main'", scopes), null);
+  assert.equal(checkCommitMsg("; comentário\nfeat: x", scopes, ";"), null, "core.commentChar");
 });
 
 test("pre-push: recusa criar, atualizar e apagar branch protegida", () => {
@@ -1595,4 +1607,25 @@ test("git hooks de verdade: recusam no git, encadeiam o hook do projeto e são i
   git("switch", "-q", "-c", "feat/2");
   r = git("push", "-q", "origin", "feat/2");
   assert.equal(r.status, 0, r.stderr);
+  // fork ou espelho: a regra vale só para o remote da config
+  const fork = mkdtempSync(join(tmpdir(), "githooks-fork-"));
+  spawnSync("git", ["init", "-q", "--bare", fork]);
+  git("remote", "add", "fork", fork);
+  r = git("push", "-q", "fork", "HEAD:main");
+  assert.equal(r.status, 0, r.stderr);
+  // outra ferramenta regenerou o hook encadeado: não sobrescreve, avisa
+  writeFileSync(join(hooks, "commit-msg"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const conflict = installHooks(d);
+  assert.deepEqual(conflict.map((h) => h.action), ["conflict"]);
+  assert.match(hookLine(conflict[0]), /aviso: hooks commit-msg não instalados/);
+  assert.equal(readFileSync(join(hooks, "commit-msg"), "utf8"), "#!/bin/sh\nexit 0\n");
+});
+
+test("git hooks: com core.hooksPath (husky, pasta global) o harness não instala nada", () => {
+  const { d, git } = gitRepo();
+  git("config", "core.hooksPath", ".husky/_");
+  const r = installHooks(d);
+  assert.deepEqual(r.map((h) => h.action), ["skip"]);
+  assert.equal(existsSync(join(d, ".husky")), false);
+  assert.match(hooksStatus(d)[0].name, /^aviso:/);
 });

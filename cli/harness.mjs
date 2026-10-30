@@ -230,9 +230,9 @@ function cmdInit({ managedOnly = false } = {}) {
   const settingsPath = join(ctx.root, ".claude/settings.json");
   plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
 
-  for (const h of installHooks(ctx.root, { dryRun: !a.yes })) print(hookLine(h)); // em .git, fora do plano de arquivos
   plan.apply(Boolean(a.yes));
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
+  for (const h of installHooks(ctx.root, { dryRun: !a.yes })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
