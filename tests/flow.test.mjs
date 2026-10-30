@@ -1517,7 +1517,9 @@ test("gates por SHA: verde, vermelho, SHA desatualizado, árvore suja e seleçã
   git("add", ".");
   git("commit", "-q", "-m", "chore: sem gitignore");
   writeGatesState(d, { ok: true, complete: true, results: pass });
-  assert.equal(headState(d).dirty, false, "o arquivo de estado não suja a árvore, mesmo fora do .gitignore");
+  mkdirSync(join(d, ".harness/journal"), { recursive: true });
+  writeFileSync(join(d, ".harness/journal/4.md"), "- nota\n");
+  assert.equal(headState(d).dirty, false, "estado e diário não sujam a árvore, mesmo fora do .gitignore");
   writeGatesState(d, { ok: true, complete: false, results: [{ name: "typecheck", ok: true, code: 0, secs: 1 }] });
   assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "green");
 });
@@ -1640,6 +1642,8 @@ test("issueFromBranch: padrão da config, sufixo e branch sem issue", () => {
   assert.equal(issueFromBranch("issue-33", "issue-{issue}"), 33);
   assert.equal(issueFromBranch("main"), null);
   assert.equal(issueFromBranch("chore/deps"), null);
+  assert.equal(issueFromBranch("release/2026-10-30"), null, "data não é issue");
+  assert.equal(issueFromBranch("chore/3-x", "issue-{issue}"), null, "fora do padrão da config");
   assert.equal(issueFromBranch(null), null);
 });
 

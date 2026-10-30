@@ -12,8 +12,9 @@ const MAX_JOURNAL = 20;
 /** Número da issue na branch, pelo `branches.pattern` (padrão `{type}/{issue}`). null se não houver. */
 export function issueFromBranch(branch, pattern = "{type}/{issue}") {
   if (!branch) return null;
+  // Sufixo opcional `-slug` que não começa por dígito: `release/2026-10-30` não é a issue 2026.
   const esc = pattern.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("{type}", "[^/]+").replace("{issue}", "(\\d+)").replace(/\{\w+\}/g, ".+?");
-  const m = branch.match(new RegExp(`^${esc}(?:-.*)?$`)) ?? branch.match(/(?:^|\/)(\d+)(?:-|$)/);
+  const m = branch.match(new RegExp(`^${esc}(?:-\\D.*)?$`));
   return m ? Number(m[1]) : null;
 }
 
@@ -48,7 +49,6 @@ export function resumeState(ctx) {
   const git = (...a) => run("git", a, { cwd: ctx.root });
   const commits = base ? git("log", "--oneline", `-${MAX_COMMITS}`, `${base}..HEAD`).stdout.trim().split("\n").filter(Boolean) : [];
   const ahead = base ? Number(git("rev-list", "--count", `${base}..HEAD`).stdout.trim() || 0) : null;
-  const changes = git("status", "--porcelain", "--", ".", ":(exclude).harness/state").stdout.split("\n").filter(Boolean);
   const jfile = issue ? journalPath(ctx.root, issue) : null;
   const journal = jfile && existsSync(jfile) ? readFileSync(jfile, "utf8").trim().split("\n") : null;
   return {
@@ -59,7 +59,7 @@ export function resumeState(ctx) {
     base,
     ahead,
     commits,
-    changes,
+    changes: head.changes,
     gates: gatesStatus(readGatesState(ctx.root), head.sha),
     progress: progressFor(ctx, issue),
     journal: journal ? { file: jfile, lines: journal.length, tail: journal.slice(-MAX_JOURNAL) } : null,

@@ -107,11 +107,15 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
 // SHA em que rodou: commit novo, árvore suja na hora da execução ou seleção parcial não contam como verde.
 export const STATE_FILE = join(".harness", "state", "last-gates.json");
 
+// Pastas locais do harness (fora do git): não contam como mudança, mesmo antes de o .gitignore ganhá-las.
+export const LOCAL_PATHS = [".harness/state", ".harness/journal"];
+
+/** SHA do HEAD e mudanças sem commit (linhas do `git status --porcelain`), sem as pastas locais do harness. */
 export function headState(root) {
   const sha = run("git", ["rev-parse", "HEAD"], { cwd: root });
-  // O próprio estado não conta como mudança, mesmo antes de o .gitignore ganhar .harness/state/.
-  const st = run("git", ["status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).harness/state"], { cwd: root });
-  return { sha: sha.code === 0 ? sha.stdout.trim() : null, dirty: st.code === 0 && st.stdout.trim() !== "" };
+  const st = run("git", ["status", "--porcelain", "--untracked-files=normal", "--", ".", ...LOCAL_PATHS.map((p) => `:(exclude)${p}`)], { cwd: root });
+  const changes = st.code === 0 ? st.stdout.split("\n").filter(Boolean) : [];
+  return { sha: sha.code === 0 ? sha.stdout.trim() : null, dirty: changes.length > 0, changes };
 }
 
 /** Grava o resultado. `complete` = seleção padrão (sem --fast/--only/--skip), verde ou vermelha. */

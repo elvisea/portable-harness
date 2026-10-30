@@ -48,11 +48,12 @@ Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness
 - **Commits** em Conventional Commits (`tipo(escopo): descrição`), com escopos em `.harness/scopes.md`.
 - **Forge:** GitHub (gh). Use `forge` (issue, pr, ci), nunca `gh`/curl direto: ele aplica o assignee, o board e a normalização de status.
 - **Pacotes:** **npm** (detectado por padrão (sem lockfile)). Use `pm install`, `pm run <script>`, `pm exec <bin>`. Nunca gere lockfile de outro gerenciador.
-- **Paralelo:** um agente por pasta. Trabalho simultâneo vai num worktree irmão (`wt new <issue>` → `../agent-harness-<issue>`), com porta própria. Porta nova na config: `wt sync` (não edite o env). Para parar o dev: `wt stop` ou o PID que você subiu, nunca `pkill`/`killall` por nome.
+- **Paralelo:** um agente por pasta. Trabalho simultâneo vai num worktree irmão (`wt new <issue>` → `../portable-harness-<issue>`), com porta própria. Porta nova na config: `wt sync` (não edite o env). Para parar o dev: `wt stop` ou o PID que você subiu, nunca `pkill`/`killall` por nome.
 - **Segredos:** não leia nem imprima `.env*`. Use `.env.example`. Nada de segredo em código, log, commit ou PR.
+- **Retomada e diário:** na branch da issue, rode `harness resume` ao começar. A cada passo relevante, acrescente 2–3 linhas em `.harness/journal/<nº da issue>.md` (fora do git): decisão, próximo passo, o que não deu certo.
 - **Review:** checklist do projeto em `.harness/review.md`, além deste arquivo.
 - **Onde registrar conhecimento:** o `AGENTS.md` da raiz entra inteiro em toda sessão e guarda só o que vale para o projeto todo. Regra ou gotcha de uma pasta vai no `AGENTS.md` dela, com um `CLAUDE.md` ao lado contendo `@AGENTS.md` e uma linha em "Instruções por pasta" na raiz. Decisão que muda um padrão vira ADR. Regra de um tipo de arquivo espalhado por várias pastas vai em `.claude/rules/` com `paths:`. Pendência vira issue.
 
-> Sem os plugins (outros agentes ou terminal): os comandos `forge`, `pm`, `gates` e `wt` são instalados com `harness install-bin`. A documentação completa está no repositório do harness (`docs/`).
+> Sem os plugins (outros agentes ou terminal): os comandos `forge`, `pm`, `gates`, `wt` e `harness` são instalados com `harness install-bin`. A documentação completa está no repositório do harness (`docs/`).
 
 <!-- END:agent-harness -->

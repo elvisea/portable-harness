@@ -8,7 +8,7 @@ import { loadContext } from "./lib/config.mjs";
 import { evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
 import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
-import { renderResume, resumeState } from "./lib/resume.mjs";
+import { issueFromBranch, renderResume, resumeState } from "./lib/resume.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,8 +85,7 @@ if (event === "session") {
   lines.push("Comandos: forge (issue/pr/ci), pm (install/run/exec), gates (pronto = gates verdes), wt (worktrees).");
   // Numa branch de issue, o estado para retomar a tarefa (git, gates, sdd, diário): a sessão anterior pode ter caído no meio.
   try {
-    const s = resumeState(ctx);
-    if (s.issue) lines.push("", renderResume(s));
+    if (issueFromBranch(ctx.branch, ctx.config.branches.pattern)) lines.push("", renderResume(resumeState(ctx)));
   } catch {}
   process.stdout.write(lines.join("\n") + "\n");
   process.exit(0);
