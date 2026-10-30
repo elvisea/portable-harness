@@ -51,6 +51,10 @@ O plugin transforma cada ferramenta (`bash`, `read`, `edit`, `write`, `glob`, `g
 - **Plugins do marketplace:** desligue no Claude Code (`/plugin`) os plugins do harness que estavam instalados no escopo do projeto. O sync já tira a declaração do `.claude/settings.json`.
 - **CI e release:** acrescente `.agents/**` e `.opencode/**` ao `paths-ignore`, para o diff de um sync não disparar a CI.
 - **`AGENTS.md`:** reescreva o que estiver fora do bloco gerenciado e citar os plugins.
-- **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, `harness install-bin` ou acrescente a pasta ao PATH.
+- **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, acrescente a pasta ao PATH.
+- **`harness` no PATH:** o `sync` e o `doctor` rodam do clone do harness (`node <clone>/cli/harness.mjs`). Na sessão de um agente, o `harness` da cópia vem primeiro: ele repassa o `resume` e recusa o resto, em vez de cair num CLI global de outra versão. No terminal, um `harness sync` global sem suporte a `distribution` religa os plugins no `.claude/settings.json`: confira o `which harness`.
+- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`.
+
+Na retomada, use `forge resume`: ele roda só com a cópia do repo, sem rede e sem `gh`.
 
 Codex (`.agents/skills`) e Cursor (regras por caminho) ficam para depois do piloto.

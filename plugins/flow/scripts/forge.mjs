@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
 import { finish, latestTag, prChecks, releaseSha, releaseWorkflow, skipNote, start, syncState } from "./lib/flow.mjs";
 import { CAUSES, closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
+import { renderResume, resumeState } from "./lib/resume.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
 const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
@@ -13,6 +14,8 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge start N --type T [--worktree] [--hotfix] [--epic E]
                                                confere a issue, busca a base, cria a branch (ou o worktree com
                                                wt new), liga à issue e publica com push -u
+  forge resume                                 estado da tarefa para retomar: branch, issue, commits, mudanças,
+                                               último gates, progress.json do sdd e o diário da issue
   forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N]
                                                --parent: liga como sub-issue de N (épico)
   forge issue view N                           título, estado, autor, labels, corpo e comentários
@@ -63,8 +66,13 @@ async function main() {
   const [area, verb, ...rest] = a._;
   if (!area || a.help) return print(HELP);
   const ctx = loadContext();
-  const f = getForge(ctx);
   const json = Boolean(a.json);
+  // Só lê o repo local: precisa funcionar sem gh e sem rede, numa sessão que acabou de assumir a tarefa.
+  if (area === "resume") {
+    const s = resumeState(ctx);
+    return print(json ? s : renderResume(s), json);
+  }
+  const f = getForge(ctx);
 
   const prRef = (x) => {
     if (x) return x;

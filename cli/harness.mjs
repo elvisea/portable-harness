@@ -16,7 +16,7 @@ import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
-import { gitignoreLines } from "./lib/gitignore.mjs";
+import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
 import { HOOK_SCRIPT, describePlan, distributionFor } from "./lib/distribute.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
@@ -190,13 +190,16 @@ function cmdInit({ managedOnly = false } = {}) {
   else if (!linked && !/^@AGENTS\.md\s*$/m.test(claudeCur)) plan.put("CLAUDE.md", `@AGENTS.md\n\n${claudeCur}`);
 
   if (!managedOnly || existsSync(join(ctx.root, ".cursor"))) {
-    plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
+    plan.put(".cursor/rules/agents-canonical.mdc", dist ? dist.cursor(T("cursor/agents-canonical.mdc")) : T("cursor/agents-canonical.mdc"));
   }
   const settingsPath = join(ctx.root, ".claude/settings.json");
   const settings = mergeSettings(readJson(settingsPath, {}), profile);
   plan.put(".claude/settings.json", formatJson(dist ? dist.settings(settings) : settings, jsonStyle(ctx.root)));
   if (dist?.targets.includes("opencode")) plan.put("opencode.json", formatJson(dist.opencode(readJson(join(ctx.root, "opencode.json"), {})), jsonStyle(ctx.root)));
 
+  const fmtIgnore = dist && usesPrettier(ctx.root) ? ensureLines(ctx.root, ".prettierignore", FORMAT_IGNORE) : null;
+  if (fmtIgnore) plan.put(".prettierignore", fmtIgnore, { raw: true });
+  if (dist && usesBiome(ctx.root)) print(`aviso: Biome: ignore ${FORMAT_IGNORE.join(", ")} em files.includes do biome.json (formatar a cópia faz o doctor acusar edição)`);
   const distPlan = dist?.plan(ctx.root);
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   plan.apply(Boolean(a.yes));

@@ -11,7 +11,7 @@ import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
-import { distributionFor, opencodeAgent } from "../cli/lib/distribute.mjs";
+import { distributionFor, opencodeAgent, syncBlock } from "../cli/lib/distribute.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -900,4 +900,50 @@ test("sync: hooks do git usam a cópia do repo (funcionam com o repo em outro ca
   const gi = readFileSync(join(moved, ".gitignore"), "utf8");
   assert.equal(gi.match(/# agent-harness/g).length, 1);
   assert.match(gi, /# agent-harness\n\.claude\/worktrees\/\n\.claude\/settings\.local\.json\n\.harness\/state\/\n\.harness\/journal\//);
+});
+
+test("sync: resume sem o harness global, comando harness do repo não cai no CLI errado", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow"] });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  execFileSync("git", ["switch", "-q", "-c", "feat/4"], { cwd: d });
+  const node = resolve(process.execPath, "..");
+  const bin = (name, ...args) => spawnSync(join(d, ".harness/plugins/flow/bin", name), args, { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${node}:/usr/bin:/bin`, HOME: d } });
+  let r = bin("forge", "resume");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /# Retomada: feat\/4 \(issue #4\)/);
+  assert.equal(JSON.parse(bin("forge", "resume", "--json").stdout).issue, 4);
+  r = bin("harness", "resume");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /# Retomada: feat\/4/);
+  r = bin("harness", "sync", "--yes");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /modo sync: rode pelo clone do harness/);
+  assert.match(readFileSync(join(d, "AGENTS.md"), "utf8"), /rode `forge resume` ao começar/);
+});
+
+test("sync: mantém os caminhos gerados no .prettierignore, sem duplicar; regra do Cursor sem plugins; Biome avisa", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow"] });
+  writeFileSync(join(d, ".prettierrc"), "{}\n");
+  writeFileSync(join(d, ".prettierignore"), "dist\n\n# agent-harness\n.claude/skills\n");
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const pi = readFileSync(join(d, ".prettierignore"), "utf8");
+  assert.equal(pi.match(/\.claude\/skills/g).length, 1);
+  assert.equal(pi.match(/# agent-harness/g).length, 1);
+  for (const l of [".opencode", ".harness/plugins", ".harness/manifest.json"]) assert.ok(pi.split("\n").includes(l), l);
+  assert.doesNotMatch(readFileSync(join(d, ".cursor/rules/agents-canonical.mdc"), "utf8"), /plugins `flow`|install-bin/);
+  assert.match(harness(d, "sync", "--yes").stdout, /nada a mudar/);
+  // sem Prettier, o arquivo não aparece; com Biome, só aviso
+  const b = syncRepo({ mode: "sync", plugins: ["flow"] });
+  writeFileSync(join(b, "biome.json"), "{}\n");
+  assert.match(harness(b, "init", "--yes").stdout, /aviso: Biome/);
+  assert.equal(existsSync(join(b, ".prettierignore")), false);
+});
+
+test("sync: o bloco cita o repo de onde o harness veio", () => {
+  const block = "<!-- BEGIN:agent-harness — gerado por `harness sync`; edite em github.com/a/velho (templates/AGENTS.block.md), não aqui -->\n\nEste repositório usa o [agent-harness](https://github.com/a/velho). Resto.\n";
+  const out = syncBlock(block, ["flow"], new Map(), { full: "b/novo", name: "novo" });
+  assert.match(out, /usa o \[novo\]\(https:\/\/github\.com\/b\/novo\)/);
+  assert.match(out, /edite em github\.com\/b\/novo \(templates/);
+  assert.match(out, /BEGIN:agent-harness/, "o marcador não muda");
+  assert.equal(syncBlock(block, ["flow"], new Map()), block, "sem remote, fica como está");
 });
