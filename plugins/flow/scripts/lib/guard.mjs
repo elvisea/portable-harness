@@ -389,6 +389,10 @@ function evaluateCore(toolName, input, ctx) {
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
     if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
+    // Pular a pré-checagem do PR (gates, base, título, Closes) é decisão do usuário, não do agente.
+    if ((["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+create\b/.test(joined) && /--skip-checks\b/.test(joined)) {
+      return { decision: "ask", reason: "forge pr create --skip-checks pula a pré-checagem do PR (gates no SHA, base, título, Closes)" };
+    }
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.

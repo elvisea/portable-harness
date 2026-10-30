@@ -37,7 +37,7 @@ Antes de começar, leia o contexto com `forge info` e `cat .harness/config.json 
 | Correção urgente (hotfix)   | `origin/<production>`                       | `<production>`, depois sincroniza a integração  |
 | Subissue de épico (`/flow:epic`) | `origin/<epicPrefix><nº>`              | `<epicPrefix><nº>`                              |
 
-Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada.
+O `forge start` parte **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local, que pode estar atrasada.
 
 ## Workflow
 
@@ -62,21 +62,14 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
 
 2. **Confirme o tipo** com o usuário quando ele não estiver óbvio pela issue.
 
-3. **Onde trabalhar.** Na dúvida, veja `/flow:worktree`.
-   - **Pasta atual**, uma tarefa por vez:
-     ```bash
-     git fetch origin <base>
-     git switch -c <tipo>/<nº> origin/<base>
-     ```
-   - **Worktree irmão** (`--worktree`, outro agente trabalhando no checkout principal, segundo dev server):
-     ```bash
-     wt new <nº> --type <tipo>        # cria ../<repo>-<nº> com deps, porta e env próprios
-     ```
-     Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
-
-4. Ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`.
-
-5. **Publique** no primeiro commit: `git push -u origin <branch>`.
+3. **Crie a branch** com o `forge start`. Ele confere se a issue existe e está aberta, busca a base no remoto, cria a branch pelo `branches.pattern`, liga à issue e publica com `push -u`:
+   ```bash
+   forge start <nº> --type <tipo>                 # na pasta atual (recusa com mudanças sem commit)
+   forge start <nº> --type <tipo> --worktree      # worktree irmão via wt new (deps, porta e env próprios)
+   forge start <nº> --type fix --hotfix           # parte da produção
+   forge start <nº> --type <tipo> --epic <nº-épico>   # subissue: parte da epic branch
+   ```
+   Use `--worktree` quando outro agente trabalha no checkout principal ou para um segundo dev server; na dúvida, veja `/flow:worktree`. Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
 
 ## Regras
 

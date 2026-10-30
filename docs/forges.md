@@ -5,6 +5,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Operação | `forge` | Por baixo |
 | --- | --- | --- |
 | Contexto | `forge info` | `gh repo view` (nome canônico: resolve owner renomeado) |
+| Começar a issue | `forge start N --type T [--worktree\|--hotfix\|--epic E]` | confere a issue, `git fetch` da base, `switch -c` (ou `wt new`), `gh issue develop`, `push -u` |
 | Criar issue | `forge issue create --title … --body-file -` | `gh issue create --assignee @me` + board (Projects) se configurado |
 | Ver issue | `forge issue view N` | `gh api` da issue e dos comentários (paginados) |
 | Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh issue list --json` |
@@ -12,7 +13,8 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh issue comment --body-file -` |
 | Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh issue close --reason` (padrão `completed`) |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development") |
-| Criar PR | `forge pr create --base … --title … --body-file -` | `gh pr create` + board se configurado |
+| Criar PR | `forge pr create --base … --title … --body-file - [--skip-checks "motivo"]` | pré-checagem (gates verde no SHA, branch no remoto e em dia com a base, título Conventional, `Closes #<issue>`) + `gh pr create` + board se configurado |
+| Pós-merge | `forge pr finish N [--close-body]` | volta à base com `pull --ff-only`, `wt rm`, `branch -d`, fecha issues pelas regras de `source`, atualiza o PR de release |
 | Listar PRs | `forge pr list [--author] [--base] [--state]` | `gh pr list --json` |
 | Fechar PR | `forge pr close N [--comment]` | `gh pr close` |
 | Ver PR | `forge pr view [N]` | `gh pr view --json …` |
@@ -23,6 +25,8 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Esperar CI | `forge ci wait [N]` | polling |
 | Log da falha | `forge ci logs RUN` | `gh run view --log-failed` |
 | Reexecutar | `forge ci rerun RUN` | `gh run rerun --failed` |
+| Acompanhar release | `forge release watch [SHA] [--workflow W]` | `gh run list --workflow` no commit da produção, polling, última tag |
+| Sincronizar integração | `forge release sync` | `git rev-list --left-right --count` + PR de sincronização (`in-sync`, `behind`, `diverged`) |
 | Board | `forge board add URL` | `gh project item-add` |
 
 Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece (uma anotação por run, mais o `gh run list --commit`; gh sem essa flag só avisa e o `startup_failure` fica como "sem CI"). Workflow que nem começou não tem check no PR: sem nenhum outro check, o exit 4 vem depois do prazo `--appear`. Check `cancelled` não impede o exit 4 quando as falhas são todas de infraestrutura.

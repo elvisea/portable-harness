@@ -8,10 +8,12 @@ argument-hint: "[base; padrão: branch de integração]"
 ## Pré-requisitos
 
 1. Branch de trabalho com commits em Conventional Commits (`/flow:commit`).
-2. **Gates verdes.** Rode `gates`, completo, com build.
+2. **Gates verdes no último commit.** Rode `gates`, completo, depois do último commit.
 3. **Review** sem crítico em aberto (`/flow:review` ou agente `code-reviewer`).
 4. **Verificação no navegador**, quando houver mudança visual ou de rota: `qa:smoke` (plugin `qa`). Para feature com contrato: `sdd:evaluate`.
 5. **Branch atualizada** com a base: `git fetch origin && git merge origin/<base>`. Se entrou algo novo, rode `gates` de novo.
+
+O `forge pr create` confere sozinho os itens 2 e 5, além do título e do `Closes #N`, e recusa o PR listando o que falta. Corrija e repita. O `--skip-checks "motivo"` grava o motivo na descrição e só vale com OK do usuário.
 
 ## Base
 

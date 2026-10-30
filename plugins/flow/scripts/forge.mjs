@@ -3,31 +3,45 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
+import { finish, latestTag, prChecks, releaseSha, releaseWorkflow, skipNote, start, syncState } from "./lib/flow.mjs";
 import { CAUSES, closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
 const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
 
   forge info                                   forge, repo canônico, branch padrão, usuário
+  forge start N --type T [--worktree] [--hotfix] [--epic E]
+                                               confere a issue, busca a base, cria a branch (ou o worktree com
+                                               wt new), liga à issue e publica com push -u
   forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N]
                                                --parent: liga como sub-issue de N (épico)
   forge issue view N                           título, estado, autor, labels, corpo e comentários
   forge issue list [--state open|closed|all] [--label L] [--assignee U] [--limit 50]
   forge issue close N [--comment C] [--reason completed|not-planned]
   forge issue comment N (--body B | --body-file F|-)
-  forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
+  forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft] [--skip-checks "motivo"]
+                                               recusa sem gates verde no HEAD, com branch fora do remoto ou atrás da
+                                               base, título fora de Conventional Commits ou sem "Closes #<issue>";
+                                               --skip-checks registra o motivo na descrição
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
   forge pr close N [--comment C]
   forge pr merge N [--method merge|squash|rebase] [--keep-branch] [--base B]
                                                --base: só mescla se a base do PR for B
   forge pr refs N                              issues que o PR resolve (número da branch + linhas "Closes #N")
+  forge pr finish N [--close-body]             depois do merge: volta à base (pull --ff-only), wt rm, branch -d,
+                                               fecha as issues pelas regras de source e atualiza o PR de release
   forge pr comment N (--body B | --body-file F|-)
   forge pr edit-body N (--body B | --body-file F|-)
   forge ci status [PR]                         checks normalizados: success|failure|pending|cancelled|skipped
   forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
   forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
   forge ci rerun RUN_ID
+  forge release watch [SHA] [--workflow W] [--timeout 1800] [--appear 300]
+                                               espera o run do workflow de release (padrão: release.yml) no commit
+                                               (padrão: topo da produção) e mostra a última tag
+  forge release sync                           integração × produção depois da release: in-sync | behind | diverged,
+                                               com a contagem left/right e o PR de sincronização
   forge board add URL                          GitHub Projects
   forge branch-link ISSUE BRANCH BASE          gh issue develop
 
@@ -59,11 +73,16 @@ async function main() {
     return pr.number;
   };
 
-  const key = ["info", "branch-link"].includes(area) ? area : `${area} ${verb ?? ""}`.trim();
+  const key = ["info", "branch-link", "start"].includes(area) ? area : `${area} ${verb ?? ""}`.trim();
   switch (key) {
     case "info": {
       const info = f.repoInfo();
       return print({ forge: f.name, repo: info.fullName, defaultBranch: info.defaultBranch, url: info.url, user: f.whoami(), branch: ctx.branch, pm: ctx.pm.name }, true);
+    }
+    case "start": {
+      if (!a.type || a.type === true) fail("--type é obrigatório (feat, fix, chore…)", 2);
+      const r = start(ctx, f, { issue: verb ?? fail("número da issue", 2), type: a.type, worktree: Boolean(a.worktree), hotfix: Boolean(a.hotfix), epic: a.epic ?? null });
+      return print(json ? r : [...r.steps, `branch ${r.branch} (base ${r.base})${r.worktree ? `: continue em ${r.worktree}` : ""}`].join("\n"), json);
     }
     case "issue create": {
       if (!a.title) fail("--title é obrigatório", 2);
@@ -96,7 +115,15 @@ async function main() {
       return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);
     case "pr create": {
       if (!a.title || !a.base) fail("--title e --base são obrigatórios", 2);
-      const r = f.prCreate({ title: a.title, base: a.base, head: a.head, body: await body(a), draft: Boolean(a.draft), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
+      if (a["skip-checks"] === true) fail("--skip-checks pede o motivo, que vai para a descrição do PR", 2);
+      let text = await body(a);
+      // Pré-checagem só para o PR da branch atual (o de sincronização de release usa --head de outra branch).
+      if (!a.head || a.head === ctx.branch) {
+        const problems = prChecks(ctx, { title: a.title, base: a.base, body: text ?? "" });
+        if (problems.length && !a["skip-checks"]) fail(`PR não criado:\n${problems.map((p) => `  - ${p}`).join("\n")}\n(com motivo real: --skip-checks "motivo", registrado na descrição)`);
+        if (problems.length) text = `${text ?? ""}${skipNote(a["skip-checks"], problems)}`;
+      }
+      const r = f.prCreate({ title: a.title, base: a.base, head: a.head, body: text, draft: Boolean(a.draft), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
       if (ctx.config.board) {
         const b = f.boardAdd(r.url);
         if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
@@ -119,6 +146,14 @@ async function main() {
       const keep = Boolean(a["keep-branch"]) || [ctx.config.branches.integration, ctx.config.branches.production].includes(pr.head);
       f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
       return print(`PR #${n} mesclado em ${pr.base}${keep ? " (branch de origem mantida)" : " e branch remota apagada"}`);
+    }
+    case "pr finish": {
+      const r = finish(ctx, f, rest[0] ?? fail("número do PR", 2), { closeBody: Boolean(a["close-body"]), defaultBranch: f.repoInfo().defaultBranch });
+      if (json) return print(r, true);
+      const lines = [...r.steps, r.closed.length ? `issues fechadas: ${r.closed.map((x) => `#${x}`).join(", ")}` : "nenhuma issue fechada aqui"];
+      for (const p of r.pending) lines.push(`pendente: #${p.number} (${p.reason})`);
+      if (r.release) lines.push(`PR de release #${r.release} atualizado`);
+      return print(lines.join("\n"));
     }
     case "pr refs": {
       const pr = f.prView(rest[0] ?? prRef());
@@ -195,6 +230,36 @@ async function main() {
       const r = f.ciRerun(rest[0] ?? fail("RUN_ID", 2));
       if (!r.ok) fail(r.hint);
       return print("rerun solicitado");
+    }
+    case "release watch": {
+      const workflow = releaseWorkflow(ctx, a.workflow) ?? fail("sem .github/workflows/release.yml: informe --workflow <arquivo>", 2);
+      const sha = releaseSha(ctx, rest[0]);
+      const production = ctx.config.branches.production;
+      const deadline = Date.now() + Number(a.timeout ?? 1800) * 1000;
+      const appearBy = Date.now() + Number(a.appear ?? 300) * 1000;
+      let last = "";
+      for (;;) {
+        const run = f.runList({ workflow, branch: production }).find((r) => r.sha === sha);
+        const line = run ? `${run.status} run ${run.id}` : `aguardando o run de ${workflow} para ${sha.slice(0, 7)}`;
+        if (line !== last) process.stderr.write(`${new Date().toISOString().slice(11, 19)} ${line}\n`);
+        last = line;
+        if (!run && Date.now() > appearBy) {
+          print(json ? { state: "none", workflow, sha } : `nenhum run de ${workflow} para ${sha.slice(0, 7)} em ${production} (paths-ignore, [skip ci] ou workflow ausente)`, json);
+          process.exit(3);
+        }
+        if (run && !["pending"].includes(run.status)) {
+          const tag = run.status === "success" ? latestTag(ctx) : null;
+          print(json ? { state: run.status, workflow, sha, run: run.id, url: run.url, tag } : run.status === "success" ? `release ok: ${workflow} run ${run.id}${tag ? `, última tag ${tag}` : ""}` : `release ${run.status}: forge ci logs ${run.id} (${run.url})`, json);
+          process.exit(run.status === "success" ? 0 : 1);
+        }
+        if (Date.now() > deadline) fail("timeout esperando o release");
+        await sleep(Number(a.interval ?? 15) * 1000);
+      }
+    }
+    case "release sync": {
+      const s = syncState(ctx, f);
+      print(json ? s : `${s.state}: ${s.left} ${s.right} (${s.integration}...${s.production}) — ${s.hint}${s.pr ? `\nPR de sincronização: #${s.pr.number} ${s.pr.url ?? ""}` : ""}`, json);
+      process.exit(s.state === "in-sync" ? 0 : 1);
     }
     case "board add": {
       const r = f.boardAdd(rest[0] ?? fail("URL", 2));
