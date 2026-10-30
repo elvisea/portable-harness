@@ -989,6 +989,8 @@ const hasOpencode = spawnSync("opencode", ["--version"], { encoding: "utf8" }).s
 test("sync: o carregador do OpenCode aceita o plugin gerado", { skip: !hasOpencode && "opencode não instalado" }, () => {
   const d = syncRepo({ mode: "sync", plugins: ["flow"] });
   assert.equal(harness(d, "init", "--yes").status, 0);
+  // O `debug agents` carrega o projeto (sem modelo). O ID só aparece se o carregador aceitou: recusado sai com `-`.
+  spawnSync("opencode", ["debug", "agents"], { cwd: d, encoding: "utf8", timeout: 60_000 });
   const r = spawnSync("opencode", ["plugin", "list"], { cwd: d, encoding: "utf8", timeout: 60_000 });
-  assert.match(r.stdout, /harness-guard\.js/, r.stdout + r.stderr);
+  assert.match(r.stdout, /agent-harness\.guard\s+local/, r.stdout + r.stderr);
 });
