@@ -1,4 +1,12 @@
-# agent-harness
+# portable-harness
+
+> **Piloto até 2026-11-06.** Este repo é um clone com histórico do [agent-harness](https://github.com/elvisea/agent-harness) para testar um harness que funcione igual em Claude Code, OpenCode, Codex e Cursor: o `harness sync` passa a materializar skills, agents, hooks e CLIs dentro de cada projeto, sem plugins do marketplace, e as regras críticas viram CLI ou git hook ([ADR 0006](docs/adr/0006-sync-no-projeto-e-regras-criticas-em-cli.md), épico #7).
+>
+> - **Remotes:** `origin` é este repo; `upstream` é o `agent-harness`. Correções feitas lá entram aqui com `git merge upstream/main`.
+> - **Escrita via `gh`:** sempre com `--repo elvisea/portable-harness`. Num clone com `upstream`, o `gh` escreve no upstream por padrão.
+> - **Durante o piloto,** os projetos consumidores continuam no marketplace do `agent-harness`, que fica intacto. Ao fim, este repo o substitui ou as mudanças voltam para lá.
+>
+> O restante deste README descreve o harness como ele é hoje, herdado do `agent-harness`.
 
 Um harness de agentes de IA (Claude Code, Cursor, Codex) compartilhado entre projetos. Ele é agnóstico em três eixos:
 
