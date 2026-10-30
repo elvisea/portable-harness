@@ -947,3 +947,29 @@ test("sync: o bloco cita o repo de onde o harness veio", () => {
   assert.match(out, /BEGIN:agent-harness/, "o marcador não muda");
   assert.equal(syncBlock(block, ["flow"], new Map()), block, "sem remote, fica como está");
 });
+
+test("sync: branch sem a cópia não trava commit; sem o flow, hooks usam o clone; origem vem do package.json", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow"] });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  // .git/hooks é de todas as branches; esta nasceu antes do sync e não tem a cópia
+  rmSync(join(d, ".harness/plugins"), { recursive: true });
+  execFileSync("git", ["add", "package.json"], { cwd: d });
+  const c = spawnSync("git", ["commit", "-q", "-m", "qualquer coisa"], { cwd: d, encoding: "utf8", env });
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stderr, /aviso: harness: esta branch ainda não tem/);
+
+  const s = syncRepo({ mode: "sync", plugins: ["sdd"] });
+  assert.equal(harness(s, "init", "--yes").status, 0);
+  assert.match(readFileSync(join(s, ".git/hooks/commit-msg"), "utf8"), /node '\/[^']*plugins\/flow\/scripts\/githook\.mjs' commit-msg/);
+
+  assert.match(readFileSync(join(d, "AGENTS.md"), "utf8"), /usa o \[portable-harness\]\(https:\/\/github\.com\/elvisea\/portable-harness\)/);
+  assert.doesNotMatch(readFileSync(join(d, "AGENTS.md"), "utf8"), /harness install-bin/);
+  const p = syncRepo({ mode: "sync", plugins: ["flow", "sdd"] });
+  writeFileSync(join(p, "prettier.config.ts"), "export default {}\n");
+  assert.equal(harness(p, "init", "--yes").status, 0);
+  assert.ok(existsSync(join(p, ".prettierignore")), "qualquer config do Prettier conta");
+  assert.ok(existsSync(join(p, ".claude/skills/sdd-loop/SKILL.md")));
+  assert.ok(existsSync(join(p, ".claude/skills/flow-debug/SKILL.md")));
+});
+

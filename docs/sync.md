@@ -22,8 +22,8 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.harness/manifest.json` | o que o sync gerou, com o hash de cada arquivo |
 
 - **Plugins:** `distribution.plugins` ou os do perfil. Plugin de overlay (`nome@outro-marketplace`) não está no harness: segue pelo marketplace, e o sync avisa.
-- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`). Nome de comando nativo do Claude Code também ganha o prefixo: `review` vira `flow-review`, e `security`, `qa-security`.
-- **Git hooks:** o `pre-push` e o `commit-msg` chamam a cópia do repo, `"$(git rev-parse --show-toplevel)/.harness/plugins/flow/scripts/githook.mjs"`, e não o clone do harness. Valem em qualquer máquina, caminho e worktree.
+- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`). Nome de comando nativo do Claude Code também ganha o prefixo: `review` vira `flow-review`, `security` vira `qa-security`, `loop` vira `sdd-loop` e `debug` vira `flow-debug`.
+- **Git hooks:** o `pre-push` e o `commit-msg` chamam a cópia do repo, `"$(git rev-parse --show-toplevel)/.harness/plugins/flow/scripts/githook.mjs"`, e não o clone do harness. Valem em qualquer máquina, caminho e worktree. Numa branch que ainda não tem a cópia, o hook avisa e deixa passar, porque o `.git/hooks` é o mesmo de todas as branches e bloquear travaria todo commit nela. Antes de mesclar o sync na branch de integração, a proteção vale só nas branches que já têm a cópia. Sem o `flow` em `plugins`, os hooks usam o clone do harness.
 - **Referências traduzidas:** `/flow:x` vira `/x`, `sdd:spec` vira `spec` e `${CLAUDE_PLUGIN_ROOT}` vira `.harness/plugins/<plugin>`. Referência a um plugin fora do perfil fica como está.
 - **Bloco do `AGENTS.md`:** no modo sync, ele diz que o harness está versionado no repo e onde ficam os CLIs.
 

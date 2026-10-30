@@ -1736,16 +1736,19 @@ function flowRepo(routes, config = {}) {
   const bin = mkdtempSync(join(tmpdir(), "flow-gh-"));
   const setRoutes = (r) => writeFileSync(join(bin, "routes.json"), JSON.stringify(r));
   setRoutes(routes);
+  const remote = mkdtempSync(join(tmpdir(), "flow-remote-"));
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
 const fs = require("fs");
 const args = process.argv.slice(2).join(" ");
+// Como o gh de verdade, o issue develop cria a branch no remoto, no topo da base.
+const dev = args.match(/^issue develop \\d+ .*--name (\\S+) --base (\\S+)/);
+if (dev) require("child_process").execFileSync("git", ["--git-dir", "${remote}", "branch", dev[1], dev[2]]);
 const stdin = (() => { try { return process.stdin.isTTY ? "" : fs.readFileSync(0, "utf8"); } catch { return ""; } })();
 fs.appendFileSync("${bin}/calls.jsonl", JSON.stringify({ args, stdin }) + "\\n");
 const hit = JSON.parse(fs.readFileSync("${bin}/routes.json", "utf8")).find(([k]) => args.includes(k));
 if (!hit) { console.error("rota inesperada: " + args); process.exit(1); }
 process.stdout.write(typeof hit[1] === "string" ? hit[1] : JSON.stringify(hit[1]));
 `, { mode: 0o755 });
-  const remote = mkdtempSync(join(tmpdir(), "flow-remote-"));
   spawnSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
   const d = mkdtempSync(join(tmpdir(), "flow-repo-"));
   const git = (...a) => spawnSync("git", a, { cwd: d, encoding: "utf8", env });

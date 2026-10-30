@@ -1,5 +1,5 @@
 // Linhas que o harness garante no .gitignore do projeto (acrescenta as que faltam, nunca remove).
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const WANT = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/", ".harness/journal/"];
@@ -29,7 +29,7 @@ export const gitignoreLines = (root) => ensureLines(root, ".gitignore", WANT);
 
 /** O projeto usa Prettier? Config, ignore próprio ou dependência no package.json. */
 export function usesPrettier(root) {
-  if ([".prettierignore", ".prettierrc", ".prettierrc.json", ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.yml", ".prettierrc.yaml", "prettier.config.js", "prettier.config.mjs", "prettier.config.cjs"].some((f) => existsSync(join(root, f)))) return true;
+  if (readdirSync(root).some((f) => /^(\.prettierignore|\.prettierrc(\..+)?|prettier\.config\..+)$/.test(f))) return true;
   try {
     const p = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     return Boolean(p.prettier || p.devDependencies?.prettier || p.dependencies?.prettier);
