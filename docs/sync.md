@@ -38,7 +38,7 @@ O `harness doctor` no modo sync confere a cópia (editada, desatualizada, arquiv
 
 ## Guard no OpenCode
 
-O plugin transforma cada ferramenta (`bash`, `read`, `edit`, `write`, `glob`, `grep`) no payload do `PreToolUse` e chama o mesmo `hooks.mjs guard` do Claude Code. A decisão é a mesma nos dois, e o teste `sync: o guard do OpenCode decide igual ao do Claude Code` garante isso.
+O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transforma cada ferramenta (a de shell, reconhecida pelo campo `command`, além de `read`, `edit`, `write`, `glob` e `grep`) no payload do `PreToolUse` e chama o mesmo `hooks.mjs guard` do Claude Code. Para conferir que ele carregou, rode `opencode plugin list` no repo: o `harness-guard.js` precisa aparecer; se aparecer `No plugins found`, o OpenCode recusou o arquivo (veja `~/.local/share/opencode/log/opencode.log`). A decisão é a mesma nos dois, e o teste `sync: o guard do OpenCode decide igual ao do Claude Code` garante isso.
 
 - **Ferramenta sem equivalente** no Claude Code (`patch`, por exemplo): bloqueia se os argumentos citarem o guard ou as permissões.
 - **Editar o próprio guard** (`.opencode/`, `opencode.json`, `.harness/plugins/`, manifesto, config, settings), pela edição ou pelo shell (`rm`, `mv`, `sed -i`, redirecionamento, `git checkout --`, `node -e`), pede confirmação; no OpenCode, bloqueia. Ler esses arquivos passa.
