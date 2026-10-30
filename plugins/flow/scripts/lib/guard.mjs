@@ -1,7 +1,7 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
 // autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
 import { basename, dirname, isAbsolute, resolve } from "node:path";
-import { CONTROL_FILE, RISKY_ENV, SHELLS, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
+import { CONTROL_FILE, GUARD_FILE, GUARD_PATH_IN_TEXT, RISKY_ENV, SHELLS, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -186,6 +186,25 @@ export function gitSub(t) {
   return { sub: t[i], args: t.slice(i + 1) };
 }
 
+// Editar o guard ou as permissões das ferramentas desliga ou muda a proteção. Sem esta regra, o OpenCode
+// deixaria passar: lá, o que o guard não decide não cai num prompt nativo como no Claude Code.
+const DESTRUCTIVE = /(^|[\s;&|(])(rm|mv|truncate|chmod|chown|ln|tee|unlink|shred)(\s|$)|(^|[\s;&|(])(sed|perl)\s+(-[a-zA-Z]*i|--in-place)|(^|[\s;&|(])git\s+(checkout|restore|rm|mv|clean|stash)\b|(^|[\s;&|(])(node|python3?|deno|bun|perl|ruby)\s+-[a-zA-Z]*[ec]\b/;
+const COPY_INTO = /(^|[\s;&|(])(cp|rsync|install)\s[^;&|]*\s(['"]?)[^\s'"]*(\.opencode|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings)[^\s'"]*\3\s*($|[;&|])/;
+
+/** O comando escreve, apaga ou move um arquivo do guard? Ler (cat, grep, jq, `2>/dev/null`) não conta. */
+export function writesGuardFile(command) {
+  if (!GUARD_PATH_IN_TEXT.test(command)) return false;
+  for (const m of command.matchAll(/(?:^|[^<0-9&>])>>?\s*(['"]?)([^\s'";&|]+)\1/g)) if (GUARD_PATH_IN_TEXT.test(` ${m[2]}`)) return true;
+  return DESTRUCTIVE.test(command) || COPY_INTO.test(command);
+}
+
+function guardFileVerdict(toolName, input, ctx) {
+  const target = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(toolName) ? input.file_path ?? input.notebook_path : null;
+  if (target && GUARD_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", target))) return { decision: "ask", guard: true, reason: `alterar ${target} muda o guard ou as permissões das ferramentas (o harness sync é quem gera)` };
+  if (toolName === "Bash" && writesGuardFile(input.command ?? "")) return { decision: "ask", guard: true, reason: "o comando escreve, apaga ou move um arquivo do guard ou das permissões das ferramentas" };
+  return null;
+}
+
 /**
  * Avalia uma chamada de ferramenta. ctx: { root, branch, protectedBranches[], allowEnvRead, autonomy, workspace[], mode }.
  * Devolve null (segue o fluxo normal de permissões) ou { decision: "deny" | "ask" | "allow", reason }.
@@ -193,7 +212,9 @@ export function gitSub(t) {
  */
 export function evaluate(toolName, input, ctx) {
   const v = evaluateCore(toolName, input, ctx);
-  return ctx.mode === "sandbox" ? sandboxVerdict(v, toolName, input, ctx) : v;
+  // Só sobe de null/allow para ask: um deny (push forçado na mesma linha, por exemplo) continua deny.
+  const out = (v?.decision === "deny" || v?.decision === "ask" ? null : guardFileVerdict(toolName, input, ctx)) ?? v;
+  return ctx.mode === "sandbox" ? sandboxVerdict(out, toolName, input, ctx) : out;
 }
 
 /**
@@ -208,7 +229,7 @@ const POLICY_FILE = /\.harness\/config\.json|\.claude\/settings[\w.-]*\.json|\.c
 const REACHES_GITHUB = /(^|[\s;&|(])(gh|hub|forge|git|eval|exec|xargs|env)(\s|$)|github\.com|\$\(|`|(^|[\s;&|(])(python3?|node|deno|bun|perl|ruby|php|bash|sh|zsh)\s+-[a-zA-Z]*[ce]\b|(^|[;&|]\s*)\$\{?\w/;
 
 export function sandboxVerdict(v, toolName, input, ctx) {
-  if (v?.decision === "deny" || v?.decision === "allow" || (v?.decision === "ask" && v.remote)) return v;
+  if (v?.decision === "deny" || v?.decision === "allow" || (v?.decision === "ask" && (v.remote || v.guard))) return v;
   if (toolName === "Bash" && !v && REACHES_GITHUB.test(stripHeredocs(input.command ?? ""))) {
     return { decision: "ask", remote: true, reason: "modo sandbox: o comando pode alcançar o GitHub e o guard não o reconhece como seguro" };
   }

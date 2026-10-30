@@ -11,6 +11,7 @@ import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
+import { distributionFor, opencodeAgent } from "../cli/lib/distribute.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -743,4 +744,131 @@ test("doctor: valida o .harness/config.json contra o schema", () => {
   const f = join(d, ".harness/config.json");
   writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), branches: { integracao: "develop" } }));
   assert.match(harness(d, "doctor", "--offline").stdout, /✗ \.harness\/config\.json segue o schema.*\$\.branches\.integracao: chave não prevista/);
+});
+
+// ---------- distribuição por sync (#5) ----------
+
+function syncRepo(distribution = { mode: "sync", plugins: ["flow", "sdd"] }, extra = {}) {
+  const d = repo();
+  mkdirSync(join(d, ".harness"), { recursive: true });
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ distribution, ...extra }));
+  return d;
+}
+const walkFiles = (dir) => (existsSync(dir) ? execFileSync("find", [dir, "-type", "f"], { encoding: "utf8" }).trim().split("\n").filter(Boolean) : []);
+
+test("sync: gera os arquivos de cada ferramenta, sem CLAUDE_PLUGIN_ROOT nem prefixo de plugin, e é idempotente", () => {
+  const d = syncRepo();
+  const r = harness(d, "init", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  for (const f of [".claude/skills/ship/SKILL.md", ".claude/skills/pr-watch/SKILL.md", ".claude/skills/spec/SKILL.md", ".claude/agents/code-reviewer.md", ".opencode/agents/evaluator.md", ".opencode/plugins/harness-guard.js", ".harness/plugins/flow/scripts/forge.mjs", ".harness/plugins/flow/bin/forge", ".harness/plugins/sdd/scripts/contract-check.mjs", ".harness/manifest.json", "opencode.json"]) {
+    assert.ok(existsSync(join(d, f)), f);
+  }
+  assert.match(readFileSync(join(d, ".claude/skills/ship/SKILL.md"), "utf8"), /^---\nname: ship\ndescription: [^\n]*\nargument-hint: [^\n]*\ndisable-model-invocation: true\n---/);
+  assert.doesNotMatch(readFileSync(join(d, ".claude/skills/pr-watch/SKILL.md"), "utf8"), /disable-model-invocation/, "skill segue invocável pelo modelo");
+  const generated = [...walkFiles(join(d, ".claude")), ...walkFiles(join(d, ".opencode"))].filter((f) => !f.endsWith("settings.json"));
+  for (const f of generated) {
+    const t = readFileSync(f, "utf8");
+    assert.doesNotMatch(t, /CLAUDE_PLUGIN_ROOT/, f);
+    assert.doesNotMatch(t, /(^|[\s`(])\/?(flow|sdd):[a-z]/m, f);
+  }
+  assert.match(readFileSync(join(d, ".claude/skills/evaluate/SKILL.md"), "utf8"), /\.harness\/plugins\/sdd\/scripts\/contract-check\.mjs/);
+  assert.match(readFileSync(join(d, ".opencode/agents/context-reader.md"), "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
+  const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins, undefined);
+  assert.equal(s.extraKnownMarketplaces, undefined);
+  assert.match(s.hooks.PreToolUse[0].hooks[0].command, /\$CLAUDE_PROJECT_DIR\/\.harness\/plugins\/flow\/scripts\/hooks\.mjs" guard/);
+  assert.equal(JSON.parse(readFileSync(join(d, "opencode.json"), "utf8")).permission.bash["git push --force*"], "deny");
+  assert.match(readFileSync(join(d, "AGENTS.md"), "utf8"), /ficam versionados neste repo pelo `harness sync`/);
+  assert.doesNotMatch(readFileSync(join(d, "AGENTS.md"), "utf8"), /\/flow:start/);
+  const again = harness(d, "sync", "--yes");
+  assert.match(again.stdout, /nada a mudar/);
+  assert.doesNotMatch(again.stdout, /harness {3}\d/);
+});
+
+test("sync: arquivo do projeto nunca é sobrescrito; editado à mão fica e o doctor acusa; fora do perfil é apagado", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow", "sdd"] }, { hooks: { guard: true } });
+  mkdirSync(join(d, ".claude/skills/ship"), { recursive: true });
+  writeFileSync(join(d, ".claude/skills/ship/SKILL.md"), "# o ship do projeto\n");
+  mkdirSync(join(d, ".claude/commands"), { recursive: true });
+  writeFileSync(join(d, ".claude/commands/scaffold-feature.md"), "# do projeto\n");
+  mkdirSync(join(d, ".claude"), { recursive: true });
+  writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(bun:*)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "echo projeto" }] }] }, enabledPlugins: { "flow@agent-harness": true, "outro@x": true } }));
+  let r = harness(d, "init", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /aviso: \.claude\/skills\/ship\/SKILL\.md é do projeto: não sobrescrito/);
+  assert.equal(readFileSync(join(d, ".claude/skills/ship/SKILL.md"), "utf8"), "# o ship do projeto\n");
+  assert.equal(readFileSync(join(d, ".claude/commands/scaffold-feature.md"), "utf8"), "# do projeto\n");
+  const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  assert.ok(s.permissions.allow.includes("Bash(bun:*)"));
+  assert.deepEqual(s.enabledPlugins, { "outro@x": true });
+  assert.equal(s.hooks.Stop.length, 2, "hook do projeto no mesmo evento fica");
+  assert.equal(JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).hooks.Stop.filter((e) => JSON.stringify(e).includes("hooks.mjs")).length, 1);
+
+  // editado à mão: o sync não sobrescreve e o doctor acusa
+  writeFileSync(join(d, ".claude/skills/pr/SKILL.md"), "editado\n");
+  r = harness(d, "sync", "--yes");
+  assert.match(r.stdout, /aviso: \.claude\/skills\/pr\/SKILL\.md foi editado à mão/);
+  assert.equal(readFileSync(join(d, ".claude/skills/pr/SKILL.md"), "utf8"), "editado\n");
+  const doc = spawnSync(process.execPath, [HARNESS, "doctor", "--offline"], { cwd: d, encoding: "utf8" });
+  assert.match(doc.stdout, /✗ cópia do harness sem edição à mão — editados: \.claude\/skills\/pr\/SKILL\.md/);
+  assert.doesNotMatch(doc.stdout, /plugin flow@agent-harness/);
+
+  // sdd sai do perfil: os arquivos dele somem, menos o editado
+  writeFileSync(join(d, ".claude/skills/spec/SKILL.md"), "mexi\n");
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8")), distribution: { mode: "sync", plugins: ["flow"] } }));
+  r = harness(d, "sync", "--yes");
+  assert.equal(existsSync(join(d, ".claude/skills/evaluate/SKILL.md")), false);
+  assert.equal(existsSync(join(d, ".harness/plugins/sdd")), false, "pastas vazias também saem");
+  assert.equal(existsSync(join(d, ".claude/skills/evaluate")), false);
+  assert.equal(readFileSync(join(d, ".claude/skills/spec/SKILL.md"), "utf8"), "mexi\n");
+});
+
+test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow"] });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const claude = (tool_name, tool_input) => {
+    const r = spawnSync(process.execPath, [join(d, ".harness/plugins/flow/scripts/hooks.mjs"), "guard"], { cwd: d, encoding: "utf8", input: JSON.stringify({ tool_name, tool_input, cwd: d }) });
+    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null;
+  };
+  const { HarnessGuard } = await import(join(d, ".opencode/plugins/harness-guard.js"));
+  const h = await HarnessGuard({ worktree: d, directory: d });
+  const opencode = async (tool, args) => {
+    try {
+      await h["tool.execute.before"]({ tool }, { args });
+      return "pass";
+    } catch {
+      return "block";
+    }
+  };
+  const cases = [
+    ["bash", { command: "git push --force origin main" }, "Bash", { command: "git push --force origin main" }],
+    ["bash", { command: "git commit --no-verify -m x" }, "Bash", { command: "git commit --no-verify -m x" }],
+    ["bash", { command: "forge pr merge 3" }, "Bash", { command: "forge pr merge 3" }],
+    ["read", { filePath: join(d, ".env") }, "Read", { file_path: join(d, ".env") }],
+    ["bash", { command: "git status" }, "Bash", { command: "git status" }],
+  ];
+  for (const [ot, oa, ct, ca] of cases) {
+    const c = claude(ct, ca);
+    const expected = c === "deny" || c === "ask" ? "block" : "pass";
+    assert.equal(await opencode(ot, oa), expected, `${ot} ${JSON.stringify(oa)} (claude: ${c})`);
+  }
+  assert.equal(await opencode("patch", { patchText: "*** Update File: opencode.json\n" }), "block", "ferramenta sem equivalente que cita o guard");
+  assert.equal(await opencode("patch", { patchText: "*** Update File: src/a.ts\n" }), "pass");
+  const env = { env: { PATH: "/usr/bin" } };
+  await h["shell.env"]({}, env);
+  assert.equal(env.env.PATH, `${join(d, ".harness/plugins/flow/bin")}:/usr/bin`);
+});
+
+test("sync: agent do OpenCode pelas tools (inline, lista ou ausente) e plugin de overlay só avisa", () => {
+  const agent = (fm) => opencodeAgent(`---\nname: a\ndescription: >\n  texto\n${fm}model: sonnet\n---\ncorpo\n`);
+  assert.match(agent("tools: Read, Grep\n"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny\n---\ncorpo/);
+  assert.match(agent("tools:\n  - Read\n  - Bash\n"), /mode: subagent\npermission:\n  edit: deny\n---/);
+  assert.doesNotMatch(agent(""), /permission:/, "sem tools: todas, como no Claude");
+  assert.match(agent(""), /description: >\n  texto\nmode: subagent/);
+  assert.doesNotMatch(agent("tools: Read\n"), /^(name|tools|model):/m);
+  const harnessRoot = resolve(import.meta.dirname, "..");
+  const dist = distributionFor(harnessRoot, { distribution: { mode: "sync" } }, ["flow", "review@acme", "nao-existe"]);
+  assert.deepEqual(dist.plugins, ["flow"]);
+  assert.match(dist.warnings[0], /review@acme é de overlay/);
+  assert.equal(distributionFor(harnessRoot, {}, ["flow"]), null, "fora do modo sync");
 });

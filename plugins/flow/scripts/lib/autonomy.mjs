@@ -82,8 +82,13 @@ export function workspaceMatcher(roots) {
   return test;
 }
 
+// O próprio guard e as permissões das ferramentas (Claude Code e OpenCode). O diário e o estado do gates
+// (.harness/journal, .harness/state) ficam de fora: o agente escreve neles o tempo todo.
+export const GUARD_FILE = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$|\.harness\/(plugins(\/|$)|manifest\.json$|config\.json$)|\.claude\/settings[\w.-]*\.json$)/;
+export const GUARD_PATH_IN_TEXT = /(^|[\s'"=/(])(\.opencode|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings[\w.-]*\.json)(?=$|[\s'"/);&|])/;
+
 // Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
-export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.harness\/manifest\.json$|\.harness\/plugins(\/|$)|\.opencode(\/|$)|opencode\.jsonc?$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
 // Prefixos de ambiente que mudam o que o comando carrega ou executa.
 export const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
 const LOCAL_HOST = /^([a-z][\w+.-]*:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;

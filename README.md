@@ -22,6 +22,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 | --- | --- | --- |
 | **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`, `monorepo`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
 | **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
+| **Sync no repo** (`distribution.mode: "sync"`) | o mesmo conteúdo dos plugins, versionado no projeto para Claude Code e OpenCode | `harness sync` materializa skills, agents, hooks, guard e CLIs ([docs/sync.md](docs/sync.md)) |
 | **`harness`** | `init`, `sync`, `doctor`, `ci`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, Dependabot, release |
 
 ```bash
