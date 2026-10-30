@@ -7,6 +7,20 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `implement`, `loop` e `spec` indicam `forge start <issue> --type feat --worktree` no lugar do `wt new`, que não liga a branch à issue nem publica. O `implement` não pede mais o `push -u` no primeiro commit, porque o `forge start` já publica (#3).
 
+## [flow 0.30.0] — 2026-10-30
+
+### Alterado
+- O guard pede confirmação para editar, ou escrever pelo shell, o próprio guard e as permissões das ferramentas: `.opencode/plugins/`, `opencode.json`, os scripts vendorizados em `.harness/plugins/`, o `.harness/manifest.json`, o `.harness/config.json` e o `.claude/settings*.json`. No OpenCode, onde o plugin não pergunta, isso bloqueia. A autonomia também não aprova sozinha esses caminhos (#5).
+
+## [CLI] — 2026-10-30 (distribuição por sync)
+
+### Adicionado
+- `distribution.mode: "sync"` no `.harness/config.json`: o `harness init`/`sync` materializa no repo os CLIs (`.harness/plugins/`), skills e commands como skills (`.claude/skills/`), agents para Claude Code e OpenCode, hooks no `.claude/settings.json`, o guard do OpenCode (`.opencode/plugins/harness-guard.js`) e as regras de bash do `opencode.json`. Tira o marketplace e os `enabledPlugins` do harness (#5, [docs/sync.md](docs/sync.md)).
+- `.harness/manifest.json` com o hash de cada arquivo gerado. O sync nunca sobrescreve arquivo do projeto nem arquivo gerado e editado à mão, e só apaga o que ele mesmo gerou. O `harness doctor` acusa cópia editada ou desatualizada (#5).
+
+### Alterado
+- `formatter`, `describeSource` e `mergeSettings` foram para `cli/lib/settings.mjs` (#5).
+
 ## [flow 0.29.0] — 2026-10-30
 
 ### Adicionado

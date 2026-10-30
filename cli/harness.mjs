@@ -17,6 +17,8 @@ import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { gitignoreLines } from "./lib/gitignore.mjs";
+import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
+import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -79,20 +81,6 @@ function loadProfile(nameOrPath) {
   };
 }
 
-/**
- * Formata com o Prettier do projeto (se instalado), para o arquivo gerado já nascer no estilo do
- * repo e o sync não brigar com o formatter. Sem Prettier, devolve o conteúdo intacto.
- */
-function formatter(root) {
-  const bin = join(root, "node_modules/.bin/prettier");
-  if (!existsSync(bin)) return (_, c) => c;
-  return (rel, content) => {
-    if (!/\.(md|mdc|json|ya?ml)$/.test(rel)) return content;
-    const r = run(bin, ["--stdin-filepath", rel], { cwd: root, input: content });
-    return r.code === 0 ? r.stdout : content;
-  };
-}
-
 /** Plano de escrita: lista de { path, content, action } aplicada só com --yes. */
 class Plan {
   constructor(root) {
@@ -147,26 +135,6 @@ function vars(ctx, profile, cfg) {
   };
 }
 
-function describeSource(s) {
-  if (!s) return "?";
-  if (s.source === "github") return `github.com/${s.repo}`;
-  return s.url ?? s.path ?? JSON.stringify(s);
-}
-
-function mergeSettings(cur, profile) {
-  const s = structuredClone(cur ?? {});
-  s.$schema ??= "https://json.schemastore.org/claude-code-settings.json";
-  s.extraKnownMarketplaces = { ...(s.extraKnownMarketplaces ?? {}) };
-  for (const [name, source] of Object.entries(profile.marketplaces)) s.extraKnownMarketplaces[name] = { source };
-  s.enabledPlugins = { ...(s.enabledPlugins ?? {}) };
-  for (const p of profile.plugins) s.enabledPlugins[p.includes("@") ? p : `${p}@${Object.keys(profile.marketplaces)[0]}`] = true;
-  s.worktree = { baseRef: "head", ...(s.worktree ?? {}) };
-  s.permissions = s.permissions ?? {};
-  s.permissions.allow = uniq([...(s.permissions.allow ?? []), "Bash(forge:*)", "Bash(pm:*)", "Bash(gates:*)", "Bash(wt:*)", "Bash(harness doctor:*)"]);
-  s.permissions.deny = uniq([...(s.permissions.deny ?? []), "Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git commit --no-verify:*)"]);
-  return s;
-}
-
 function detectConfig(ctx, profile, existing) {
   const hasRemoteBranch = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   const cfg = {
@@ -194,11 +162,13 @@ function cmdInit({ managedOnly = false } = {}) {
   const { createBranch } = cfg;
   delete cfg.createBranch;
   if (a.profile) cfg.profile = a.profile;
+  const dist = distributionFor(HARNESS, cfg, profile.plugins); // distribution.mode "sync": tudo no repo, sem plugins
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
   // As notas do perfil entram DENTRO dos marcadores; fora deles, cada sync as duplicaria.
   const rendered = fill(T("AGENTS.block.md"), v);
-  const block = profile.agentsNotes ? rendered.replace(END, `${profile.agentsNotes.trim()}\n\n${END}`) : rendered;
+  const noted = profile.agentsNotes ? rendered.replace(END, `${profile.agentsNotes.trim()}\n\n${END}`) : rendered;
+  const block = dist ? dist.block(noted) : noted;
 
   if (!managedOnly) {
     plan.put(".harness/config.json", formatJson(cfg, jsonStyle(ctx.root)));
@@ -223,12 +193,17 @@ function cmdInit({ managedOnly = false } = {}) {
     plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
   }
   const settingsPath = join(ctx.root, ".claude/settings.json");
-  plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
+  const settings = mergeSettings(readJson(settingsPath, {}), profile);
+  plan.put(".claude/settings.json", formatJson(dist ? dist.settings(settings) : settings, jsonStyle(ctx.root)));
+  if (dist?.targets.includes("opencode")) plan.put("opencode.json", formatJson(dist.opencode(readJson(join(ctx.root, "opencode.json"), {})), jsonStyle(ctx.root)));
 
+  const distPlan = dist?.plan(ctx.root);
+  for (const line of dist ? describePlan(distPlan) : []) print(line);
   plan.apply(Boolean(a.yes));
+  if (dist && a.yes) dist.apply(ctx.root, distPlan);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   for (const h of installHooks(ctx.root, { dryRun: !a.yes })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
-  if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
+  if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
 /** `.bun-version` ao lado do package.json, se existir (senão o setup-bun lê o packageManager do package.json). */
@@ -420,10 +395,12 @@ function cmdDoctor() {
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
   for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
-  ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
+  const dist = distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins);
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
-  if (!a.offline) refreshMarketplaces(ctx.root);
-  const ps = pluginStatus(ctx.root, ctx.mainRoot);
+  if (dist) for (const c of dist.checks(ctx.root)) ok(c.name, c.ok, c.detail); // modo sync: a cópia no repo, sem plugins
+  else ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
+  if (!a.offline && !dist) refreshMarketplaces(ctx.root);
+  const ps = dist ? { available: true, items: [] } : pluginStatus(ctx.root, ctx.mainRoot);
   if (!ps.available) ok("plugins instalados", false, ps.reason);
   else {
     for (const i of ps.items) ok(`plugin ${i.id}`, i.state === "ok", describePlugin(i));

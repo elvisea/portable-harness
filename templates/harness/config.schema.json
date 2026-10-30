@@ -12,6 +12,17 @@
       "type": "string",
       "description": "Perfil usado no harness init (nome ou caminho)."
     },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Como o harness chega ao projeto. Sem a chave: plugins do marketplace do Claude Code. mode \"sync\": o harness sync materializa skills, agents, hooks e CLIs no repo, para Claude Code e OpenCode (ADR 0006).",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["plugins", "sync"] },
+        "plugins": { "type": "array", "items": { "enum": ["flow", "sdd", "qa", "stack", "monorepo", "infra"] }, "description": "Plugins materializados; padrão: os do perfil." },
+        "targets": { "type": "array", "items": { "enum": ["claude", "opencode"] }, "description": "Ferramentas geradas; padrão: claude e opencode." }
+      }
+    },
     "release": {
       "type": "object",
       "additionalProperties": false,

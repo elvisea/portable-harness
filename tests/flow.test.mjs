@@ -1237,8 +1237,16 @@ test("guard: autonomia não aprova o que escapa do workspace (brechas da revisã
   ]) assert.equal(b(c)?.decision === "allow" || c.startsWith("bash scripts"), true, c);
   // ferramentas de arquivo: controle e padrões que saem
   for (const f of ["/repo/.harness/config.json", "/repo/.claude/settings.json", "/repo/.git/hooks/pre-commit", "/repo/.git/config"]) {
-    assert.equal(evaluate("Edit", { file_path: f }, A), null, f);
+    assert.notEqual(evaluate("Edit", { file_path: f }, A)?.decision, "allow", f);
   }
+  // guard e permissões das ferramentas: pede confirmação (no OpenCode, bloqueia), na edição e no shell
+  for (const f of ["/repo/.opencode/plugins/harness-guard.js", "/repo/opencode.json", "/repo/.harness/plugins/flow/scripts/lib/guard.mjs", "/repo/.harness/manifest.json"]) {
+    assert.equal(evaluate("Write", { file_path: f }, A)?.decision, "ask", f);
+  }
+  assert.equal(evaluate("Bash", { command: "sed -i 's/deny/allow/' opencode.json" }, A)?.decision, "ask");
+  assert.equal(evaluate("Bash", { command: "rm .opencode/plugins/harness-guard.js" }, A)?.decision, "ask");
+  assert.notEqual(evaluate("Bash", { command: "cat opencode.json" }, A)?.decision, "ask");
+  assert.notEqual(evaluate("Read", { file_path: "/repo/.opencode/plugins/harness-guard.js" }, A)?.decision, "ask");
   assert.equal(evaluate("Glob", { pattern: "/etc/**" }, A), null);
   assert.equal(evaluate("Glob", { pattern: "../../**" }, A), null);
   assert.equal(evaluate("Glob", { pattern: "src/**/*.ts" }, A).decision, "allow");

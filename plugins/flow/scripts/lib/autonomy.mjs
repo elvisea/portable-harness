@@ -83,7 +83,7 @@ export function workspaceMatcher(roots) {
 }
 
 // Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
-export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.harness\/manifest\.json$|\.harness\/plugins(\/|$)|\.opencode(\/|$)|opencode\.jsonc?$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
 // Prefixos de ambiente que mudam o que o comando carrega ou executa.
 export const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
 const LOCAL_HOST = /^([a-z][\w+.-]*:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;

@@ -191,7 +191,18 @@ export function gitSub(t) {
  * Devolve null (segue o fluxo normal de permissões) ou { decision: "deny" | "ask" | "allow", reason }.
  * `allow` só sai com ctx.autonomy e com tudo dentro das raízes de ctx.workspace (ou temporários), ou no modo sandbox.
  */
+// O próprio guard e as permissões das ferramentas: editar desliga ou muda a proteção. Sem esta regra, o
+// OpenCode deixaria passar (lá, o que o guard não decide não cai num prompt nativo como no Claude Code).
+const GUARD_FILE = /(^|\/)(\.opencode\/plugins\/|opencode\.jsonc?$|\.harness\/plugins\/[^/]+\/scripts\/|\.harness\/manifest\.json$|\.harness\/config\.json$|\.claude\/settings[\w.-]*\.json$)/;
+const GUARD_FILE_IN_CMD = /\.opencode\/plugins\/|opencode\.jsonc?\b|\.harness\/plugins\/[^/\s]+\/scripts\/|\.harness\/manifest\.json|\.harness\/config\.json|\.claude\/settings[\w.-]*\.json/;
+const WRITES = /(^|[\s;&|])(>|>>|tee|sed\s+-i|perl\s+-[a-z]*i|rm|mv|cp|truncate|chmod|ln)(\s|$)|>/;
+
 export function evaluate(toolName, input, ctx) {
+  const target = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(toolName) ? input.file_path ?? input.notebook_path : null;
+  if (target && GUARD_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", target))) return { decision: "ask", reason: `alterar ${target} muda o guard ou as permissões das ferramentas (o harness sync é quem gera)` };
+  if (toolName === "Bash" && GUARD_FILE_IN_CMD.test(input.command ?? "") && WRITES.test(input.command ?? "")) {
+    return { decision: "ask", reason: "o comando escreve num arquivo do guard ou das permissões das ferramentas" };
+  }
   const v = evaluateCore(toolName, input, ctx);
   return ctx.mode === "sandbox" ? sandboxVerdict(v, toolName, input, ctx) : v;
 }
