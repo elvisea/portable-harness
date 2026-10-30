@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
-import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { gatesCheck, resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { hookLine, hooksStatus, installHooks } from "../plugins/flow/scripts/lib/githooks.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
@@ -27,9 +28,9 @@ const HELP = `harness — agent-harness no projeto atual
   harness init [--profile <nome|caminho.json>] [--create-develop] [--yes]
         cria/atualiza: .harness/{config.json,review.md,scopes.md}, bloco do AGENTS.md, CLAUDE.md (@AGENTS.md),
         .cursor/rules/agents-canonical.mdc, .claude/settings.json (marketplace, plugins, worktree, permissões),
-        .worktreeinclude e .gitignore. Sem --yes, só mostra o plano. Sem origin/develop, avisa que fica de
+        .worktreeinclude, .gitignore e git hooks (pre-push, commit-msg; docs/hooks.md). Sem --yes, só mostra o plano. Sem origin/develop, avisa que fica de
         branch única; --create-develop cria a develop a partir da produção (git flow).
-  harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings)
+  harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings, git hooks)
   harness doctor             verifica ferramentas, autenticação, config e gates
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
                              estágios security → quality → test (test com services); runner: vars.CI_RUNNER
@@ -182,7 +183,7 @@ function detectConfig(ctx, profile, existing) {
 function gitignoreLines(root) {
   const f = join(root, ".gitignore");
   const cur = existsSync(f) ? readFileSync(f, "utf8") : "";
-  const want = [".claude/worktrees/", ".claude/settings.local.json"];
+  const want = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/"];
   const missing = want.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
   if (!missing.length) return null;
   return cur.replace(/\n*$/, "\n") + "\n# agent-harness\n" + missing.join("\n") + "\n";
@@ -209,9 +210,9 @@ function cmdInit({ managedOnly = false } = {}) {
     plan.put(".harness/review.md", T("harness/review.md"), { onlyIfMissing: true });
     plan.put(".harness/scopes.md", T("harness/scopes.md"), { onlyIfMissing: true });
     plan.put(".worktreeinclude", "# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).\n.env\n.env.local\n", { onlyIfMissing: true });
-    const gi = gitignoreLines(ctx.root);
-    if (gi) plan.put(".gitignore", gi);
   }
+  const gi = gitignoreLines(ctx.root);
+  if (gi) plan.put(".gitignore", gi);
 
   const agentsPath = join(ctx.root, "AGENTS.md");
   const agentsCur = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null;
@@ -229,6 +230,7 @@ function cmdInit({ managedOnly = false } = {}) {
   const settingsPath = join(ctx.root, ".claude/settings.json");
   plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
 
+  for (const h of installHooks(ctx.root, { dryRun: !a.yes })) print(hookLine(h)); // em .git, fora do plano de arquivos
   plan.apply(Boolean(a.yes));
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
@@ -450,6 +452,7 @@ function cmdDoctor() {
       ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
     }
   }
+  for (const c of [...hooksStatus(ctx.root), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {

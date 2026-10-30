@@ -1,8 +1,9 @@
 // Resolve a lista de gates (checagens determinísticas) a partir do package.json e do .harness/config.json.
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
+import { run } from "./sh.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
 export const CANDIDATES = {
@@ -99,4 +100,49 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
   if (only) out = out.filter((g) => only.includes(g.name));
   if (skip) out = out.filter((g) => !skip.includes(g.name));
   return out;
+}
+
+// ---------- estado por SHA ----------
+// O último resultado do gates fica em .harness/state/last-gates.json do worktree (fora do git). Ele vale para o
+// SHA em que rodou: commit novo, árvore suja na hora da execução ou seleção parcial não contam como verde.
+export const STATE_FILE = join(".harness", "state", "last-gates.json");
+
+export function headState(root) {
+  const sha = run("git", ["rev-parse", "HEAD"], { cwd: root });
+  const st = run("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd: root });
+  return { sha: sha.code === 0 ? sha.stdout.trim() : null, dirty: st.code === 0 && st.stdout.trim() !== "" };
+}
+
+/** Grava o resultado. `complete` = rodou a seleção padrão (sem --fast/--only/--skip) até o fim ou com --keep-going. */
+export function writeGatesState(root, { ok, complete, results, head = headState(root), now = new Date() }) {
+  const file = join(root, STATE_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  const state = { sha: head.sha, dirty: head.dirty, ok, complete, results: results.map(({ name, ok, code, secs }) => ({ name, ok, code, secs })), at: now.toISOString() };
+  writeFileSync(file, JSON.stringify(state, null, 2) + "\n");
+  return state;
+}
+
+export function readGatesState(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, STATE_FILE), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Situação do gates para o SHA atual: green | red | stale | dirty | partial | missing. */
+export function gatesStatus(state, sha) {
+  if (!state) return { status: "missing", detail: "gates nunca rodou neste worktree" };
+  const short = (s) => (s ?? "?").slice(0, 7);
+  if (state.sha !== sha) return { status: "stale", detail: `último gates em ${short(state.sha)}, HEAD em ${short(sha)}` };
+  if (!state.ok) return { status: "red", detail: `falhou: ${state.results.filter((r) => !r.ok).map((r) => r.name).join(", ")}` };
+  if (state.dirty) return { status: "dirty", detail: "rodou com mudanças não commitadas: commite e rode de novo" };
+  if (!state.complete) return { status: "partial", detail: `só ${state.results.map((r) => r.name).join(", ")}` };
+  return { status: "green", detail: `${state.results.map((r) => r.name).join(", ")} (${state.at})` };
+}
+
+/** Para o harness doctor: { name, ok, detail }. Gates fora do verde no HEAD é aviso, não erro. */
+export function gatesCheck(root) {
+  const { status, detail } = gatesStatus(readGatesState(root), headState(root).sha);
+  return { name: status === "green" ? "gates verde no HEAD" : `aviso: gates ${status} no HEAD`, ok: status === "green", detail };
 }

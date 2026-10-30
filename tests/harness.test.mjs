@@ -56,6 +56,19 @@ test("init --yes: cria arquivos, preserva o AGENTS.md e é idempotente", () => {
   assert.equal(readFileSync(join(d, "AGENTS.md"), "utf8").match(/BEGIN:agent-harness/g).length, 1);
 });
 
+test("init/sync: instalam os git hooks (só com --yes) e ignoram .harness/state/", () => {
+  const d = repo();
+  assert.match(harness(d, "init").stdout, /hook criar\s+pre-push/);
+  assert.equal(existsSync(join(d, ".git/hooks/pre-push")), false, "sem --yes não instala");
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  for (const h of ["pre-push", "commit-msg"]) assert.match(readFileSync(join(d, ".git/hooks", h), "utf8"), /agent-harness: hook gerado/);
+  assert.match(readFileSync(join(d, ".gitignore"), "utf8"), /^\.harness\/state\/$/m);
+  rmSync(join(d, ".git/hooks/commit-msg"));
+  const sync = harness(d, "sync", "--yes");
+  assert.match(sync.stdout, /hook criar\s+commit-msg/);
+  assert.doesNotMatch(sync.stdout, /pre-push/);
+});
+
 test("init: CLAUDE.md symlink para o AGENTS.md fica intacto e o bloco não se perde", () => {
   const d = repo();
   symlinkSync("AGENTS.md", join(d, "CLAUDE.md"));

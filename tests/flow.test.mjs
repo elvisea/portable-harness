@@ -12,7 +12,8 @@ import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
-import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { gatesStatus, headState, readGatesState, resolveGates, selectGates, writeGatesState } from "../plugins/flow/scripts/lib/gates.mjs";
+import { CHAINED, checkCommitMsg, checkPush, hooksStatus, installHooks, parseScopes, protectedBranches } from "../plugins/flow/scripts/lib/githooks.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
@@ -1476,4 +1477,122 @@ exit 1
   writeFileSync(join(bin, "calls.log"), "");
   assert.equal(forge("ci", "wait", "5", "--interval", "0").status, 0);
   assert.doesNotMatch(readFileSync(join(bin, "calls.log"), "utf8"), /annotations|run list|headRefOid/);
+});
+
+// ---------- gates por SHA e git hooks (#2) ----------
+
+const gitRepo = () => {
+  const d = mkdtempSync(join(tmpdir(), "githooks-"));
+  const git = (...a) => spawnSync("git", a, { cwd: d, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(d, ".gitignore"), ".harness/state/\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "chore: inicial");
+  return { d, git };
+};
+
+test("gates por SHA: verde, vermelho, SHA desatualizado, árvore suja e seleção parcial", () => {
+  const { d, git } = gitRepo();
+  const head = headState(d);
+  assert.equal(head.dirty, false);
+  const pass = [{ name: "test", ok: true, code: 0, secs: 1 }];
+  writeGatesState(d, { ok: true, complete: true, results: pass });
+  assert.equal(gatesStatus(readGatesState(d), head.sha).status, "green");
+  writeGatesState(d, { ok: false, complete: false, results: [{ name: "lint", ok: false, code: 1, secs: 1 }] });
+  assert.match(gatesStatus(readGatesState(d), head.sha).detail, /falhou: lint/);
+  writeGatesState(d, { ok: true, complete: false, results: pass });
+  assert.equal(gatesStatus(readGatesState(d), head.sha).status, "partial");
+  writeGatesState(d, { ok: true, complete: true, results: pass });
+  writeFileSync(join(d, "a.txt"), "x");
+  git("add", ".");
+  git("commit", "-q", "-m", "feat: a");
+  assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "stale");
+  writeFileSync(join(d, "b.txt"), "x");
+  writeGatesState(d, { ok: true, complete: true, results: pass });
+  assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "dirty");
+  assert.equal(gatesStatus(null, "abc").status, "missing");
+});
+
+test("gates grava .harness/state/last-gates.json com o SHA do HEAD", () => {
+  const { d, git } = gitRepo();
+  mkdirSync(join(d, ".harness"));
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ gates: { steps: [{ name: "ok", run: ["true"] }, { name: "ruim", run: ["false"] }] } }));
+  git("add", ".");
+  git("commit", "-q", "-m", "chore: config");
+  const gates = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(gates("--only", "ok").status, 0);
+  let st = readGatesState(d);
+  assert.equal(st.sha, headState(d).sha);
+  assert.deepEqual([st.ok, st.complete, st.dirty], [true, false, false]);
+  assert.equal(gates().status, 1);
+  st = readGatesState(d);
+  assert.equal(gatesStatus(st, headState(d).sha).status, "red");
+  assert.equal(headState(d).dirty, false, "o estado fica fora do git");
+});
+
+test("commit-msg: Conventional Commits e escopos do .harness/scopes.md", () => {
+  const scopes = parseScopes("| Escopo | Área |\n| --- | --- |\n| `flow` | x |\n| `docs` | y |\n");
+  assert.deepEqual(scopes, ["flow", "docs"]);
+  assert.equal(parseScopes("| `ci` | x |\n| `…` | módulos |\n"), null, "lista aberta não confere escopo");
+  assert.equal(parseScopes(null), null);
+  assert.equal(checkCommitMsg("feat(flow): algo\n\ncorpo", scopes), null);
+  assert.equal(checkCommitMsg("fix!: quebra", scopes), null);
+  assert.equal(checkCommitMsg("# comentário\ndocs(docs): x", scopes), null);
+  for (const ok of ["Merge branch 'main'", 'Revert "feat: x"', "fixup! feat: x"]) assert.equal(checkCommitMsg(ok, scopes), null, ok);
+  assert.match(checkCommitMsg("ajustes", scopes), /Conventional Commits/);
+  assert.match(checkCommitMsg("feature(flow): x", scopes), /tipo "feature"/);
+  assert.match(checkCommitMsg("feat(api): x", scopes), /escopo "api"/);
+  assert.equal(checkCommitMsg("feat(api): x", null), null);
+  assert.match(checkCommitMsg("\n# só comentário\n", scopes), /vazia/);
+});
+
+test("pre-push: recusa criar, atualizar e apagar branch protegida", () => {
+  const prot = protectedBranches({ production: "main", integration: "develop" });
+  assert.deepEqual(prot, ["main", "develop"]);
+  assert.deepEqual(protectedBranches({ production: "main", integration: null }), ["main"]);
+  const sha = "a".repeat(40);
+  const zero = "0".repeat(40);
+  assert.match(checkPush(`refs/heads/x ${sha} refs/heads/main ${zero}\n`, prot), /push direto em main/);
+  assert.match(checkPush(`(delete) ${zero} refs/heads/develop ${sha}\n`, prot), /apagar develop/);
+  assert.equal(checkPush(`refs/heads/feat/2 ${sha} refs/heads/feat/2 ${zero}\n`, prot), null);
+  assert.equal(checkPush(`refs/tags/v1 ${sha} refs/tags/v1 ${zero}\n`, prot), null);
+  assert.equal(checkPush("", prot), null);
+});
+
+test("git hooks de verdade: recusam no git, encadeiam o hook do projeto e são idempotentes", () => {
+  const { d, git } = gitRepo();
+  const remote = mkdtempSync(join(tmpdir(), "githooks-remote-"));
+  spawnSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  mkdirSync(join(d, ".harness"));
+  writeFileSync(join(d, ".harness/scopes.md"), "| `flow` | x |\n");
+  // hook preexistente do projeto: precisa continuar rodando depois do do harness
+  const hooks = join(d, ".git/hooks");
+  writeFileSync(join(hooks, "commit-msg"), `#!/bin/sh\necho projeto >> "${join(d, "marca")}"\n`, { mode: 0o755 });
+  const installed = installHooks(d);
+  assert.deepEqual(installed.map((h) => `${h.name}:${h.action}`), ["pre-push:create", "commit-msg:chain"]);
+  assert.ok(existsSync(join(hooks, "commit-msg" + CHAINED)));
+  assert.deepEqual(installHooks(d), [], "segunda instalação não muda nada");
+  assert.ok(hooksStatus(d).every((h) => h.ok));
+
+  writeFileSync(join(d, "x.txt"), "x");
+  git("add", ".");
+  let r = git("commit", "-m", "mudanças");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Conventional Commits/);
+  r = git("commit", "-m", "feat(api): x");
+  assert.match(r.stderr, /escopo "api"/);
+  assert.equal(existsSync(join(d, "marca")), false, "recusado pelo harness, o hook do projeto nem roda");
+  r = git("commit", "-q", "-m", "feat(flow): x");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(d, "marca"), "utf8"), "projeto\n");
+
+  r = git("push", "-q", "origin", "main");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /push direto em main é recusado/);
+  r = git("push", "-q", "--force", "origin", "HEAD:refs/heads/main");
+  assert.notEqual(r.status, 0);
+  git("switch", "-q", "-c", "feat/2");
+  r = git("push", "-q", "origin", "feat/2");
+  assert.equal(r.status, 0, r.stderr);
 });

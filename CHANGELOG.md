@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.27.0] — 2026-10-30
+
+### Adicionado
+- `gates` grava o resultado em `.harness/state/last-gates.json` (SHA do HEAD, árvore suja, passos, data). O verde vale só para aquele SHA, com a árvore limpa e a seleção padrão (#2).
+- Git hooks `pre-push` (recusa push e remoção da produção e da integração) e `commit-msg` (Conventional Commits com os escopos de `.harness/scopes.md`), instalados pelo `harness init`/`sync --yes`. Hook preexistente do projeto vira `<hook>.pre-harness` e continua rodando (#2).
+- `harness doctor` confere os git hooks e mostra o estado do `gates` no HEAD (#2).
+
+### Alterado
+- `harness sync` também acrescenta ao `.gitignore` as linhas do harness (agora com `.harness/state/`), e não só o `init` (#2).
+
 ## [flow 0.26.0] — 2026-10-28
 
 ### Adicionado

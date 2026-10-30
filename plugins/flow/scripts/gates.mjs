@@ -2,7 +2,7 @@
 // gates — a definição de "pronto": format → lint → typecheck → test → build (+ extras do .harness/config.json).
 import { spawnSync } from "node:child_process";
 import { loadContext } from "./lib/config.mjs";
-import { resolveGates, selectGates } from "./lib/gates.mjs";
+import { headState, resolveGates, selectGates, writeGatesState } from "./lib/gates.mjs";
 import { cmdLine, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
 
@@ -13,6 +13,8 @@ const HELP = `gates — checagens determinísticas antes de declarar trabalho pr
   gates --only lint,test   gates --skip build   gates --keep-going
   gates --list             mostra o plano sem rodar
   gates --json             relatório em JSON
+
+O resultado fica em .harness/state/last-gates.json (SHA do HEAD, árvore suja ou não, passos, data).
 
 Exit 0 = tudo verde; 1 = algum gate falhou; 2 = nada para rodar.`;
 
@@ -41,6 +43,8 @@ if (a.list) {
 if (!gates.length) fail("nenhum gate selecionado", 2);
 if (!a.json) for (const w of warnings) process.stderr.write(`aviso: ${w}\n`);
 
+// SHA e árvore antes de rodar: um build que deixe artefatos não ignorados não muda o que foi verificado.
+const head = headState(ctx.root);
 const results = [];
 let failed = false;
 for (const g of gates) {
@@ -66,6 +70,14 @@ for (const g of gates) {
     failed = true;
     if (!a["keep-going"]) break;
   }
+}
+
+// Estado por SHA: só a seleção padrão rodada inteira (ou com --keep-going) conta como verde completo.
+const complete = !a.fast && !a.only && !a.skip && results.length === gates.length;
+try {
+  writeGatesState(ctx.root, { ok: !failed, complete, results, head });
+} catch (e) {
+  if (!a.json) process.stderr.write(`aviso: não gravei o estado do gates: ${e.message}\n`);
 }
 
 if (a.json) print({ ok: !failed, results, skipped, warnings }, true);
