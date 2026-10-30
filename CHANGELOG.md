@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.28.0] — 2026-10-30
+
+### Adicionado
+- `harness resume [--json]`: monta o estado da tarefa para outro agente retomar. Junta branch e issue, commits desde a base, mudanças sem commit, último `gates` por SHA, a feature do `progress.json` do sdd e o fim do diário. Funciona sem diário e dentro de worktrees (#4).
+- Diário por issue em `.harness/journal/<issue>.md` (fora do git): o bloco do `AGENTS.md` pede 2–3 linhas por passo, e o `harness init`/`sync` acrescenta `.harness/journal/` ao `.gitignore` (#4).
+- O hook SessionStart injeta o `harness resume` numa branch de issue. O `/flow:pr` leva as decisões do diário para a seção `## Notas` do PR (#4).
+
 ## [flow 0.27.0] — 2026-10-30
 
 ### Adicionado

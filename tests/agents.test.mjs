@@ -109,7 +109,7 @@ test("doctor: raiz grande só avisa; AGENTS.md aninhado sem CLAUDE.md irmão é 
   writeFileSync(join(d, "AGENTS.md"), big);
   assert.ok(Buffer.byteLength(big) > 46_000);
   let out = doctor(d);
-  assert.match(out, /✗ aviso: AGENTS\.md da raiz grande — \d+ linhas, 4\d\.\d KB/);
+  assert.match(out, /✗ aviso: AGENTS\.md da raiz grande — \d+ linhas, \d+\.\d KB/);
   assert.match(out, /docs\/adoption\.md/);
 
   writeFileSync(join(d, "AGENTS.md"), root);

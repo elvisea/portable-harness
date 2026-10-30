@@ -116,6 +116,7 @@ Rode o Claude Code no modo normal de permissões ou no auto mode, nos quais os `
 - Coloca `plugins/flow/bin` no `PATH` da sessão (via `CLAUDE_ENV_FILE`). É assim que `forge`, `pm`, `gates` e `wt` ficam disponíveis no Bash do agente.
 - Injeta uma linha de contexto com forge, repo, gerenciador e branch. Dentro de um worktree, inclui também portas, banco e compose.
 - Mostra os avisos do `pm`, como dois lockfiles.
+- Numa branch de issue (`branches.pattern`, padrão `{type}/{issue}`), injeta o `harness resume`: commits da branch, mudanças sem commit, último `gates`, a feature do `progress.json` do sdd e o fim do diário `.harness/journal/<issue>.md`. Se a sessão anterior caiu no meio (limite, troca de agente), a nova começa de onde ela parou. Outros agentes rodam `harness resume` por instrução do bloco do `AGENTS.md`.
 
 ## Stop: `stop`
 

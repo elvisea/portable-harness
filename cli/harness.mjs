@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { gatesCheck, resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { hookLine, hooksStatus, installHooks } from "../plugins/flow/scripts/lib/githooks.mjs";
+import { renderResume, resumeState } from "../plugins/flow/scripts/lib/resume.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
@@ -15,6 +16,7 @@ import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
+import { gitignoreLines } from "./lib/gitignore.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -32,6 +34,8 @@ const HELP = `harness — agent-harness no projeto atual
         branch única; --create-develop cria a develop a partir da produção (git flow).
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings, git hooks)
   harness doctor             verifica ferramentas, autenticação, config e gates
+  harness resume [--json]    estado da tarefa para retomar com outro agente: branch, issue, commits, mudanças,
+                             último gates, progress.json do sdd e o diário .harness/journal/<issue>.md
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
                              estágios security → quality → test (test com services); runner: vars.CI_RUNNER
   harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
@@ -178,15 +182,6 @@ function detectConfig(ctx, profile, existing) {
   if (d.note) process.stderr.write(`aviso: ${d.note}\n`);
   if (!existing.app && !profile.config.app) cfg.app = { url: null };
   return cfg;
-}
-
-function gitignoreLines(root) {
-  const f = join(root, ".gitignore");
-  const cur = existsSync(f) ? readFileSync(f, "utf8") : "";
-  const want = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/"];
-  const missing = want.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
-  if (!missing.length) return null;
-  return cur.replace(/\n*$/, "\n") + "\n# agent-harness\n" + missing.join("\n") + "\n";
 }
 
 // ---------- comandos ----------
@@ -453,7 +448,7 @@ function cmdDoctor() {
     }
   }
   for (const c of [...hooksStatus(ctx.root), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
-  for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
+  for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
     const lsp = has("typescript-language-server");
@@ -462,6 +457,11 @@ function cmdDoctor() {
   const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
   ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
   report(checks);
+}
+
+function cmdResume() {
+  const s = resumeState(loadContext());
+  print(a.json ? s : renderResume(s), Boolean(a.json));
 }
 
 function report(checks) {
@@ -490,7 +490,7 @@ function cmdInstallBin() {
   if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, resume: cmdResume, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

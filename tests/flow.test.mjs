@@ -7,7 +7,8 @@ import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
-import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
+import { detectForge, loadContext, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
+import { issueFromBranch, journalPath, renderResume, resumeState } from "../plugins/flow/scripts/lib/resume.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
@@ -1628,4 +1629,76 @@ test("git hooks: com core.hooksPath (husky, pasta global) o harness não instala
   assert.deepEqual(r.map((h) => h.action), ["skip"]);
   assert.equal(existsSync(join(d, ".husky")), false);
   assert.match(hooksStatus(d)[0].name, /^aviso:/);
+});
+
+// ---------- harness resume e diário (#4) ----------
+
+test("issueFromBranch: padrão da config, sufixo e branch sem issue", () => {
+  assert.equal(issueFromBranch("feat/4"), 4);
+  assert.equal(issueFromBranch("fix/12-login"), 12);
+  assert.equal(issueFromBranch("epic/7", "{type}/{issue}"), 7);
+  assert.equal(issueFromBranch("issue-33", "issue-{issue}"), 33);
+  assert.equal(issueFromBranch("main"), null);
+  assert.equal(issueFromBranch("chore/deps"), null);
+  assert.equal(issueFromBranch(null), null);
+});
+
+test("resume: só git e gates sem diário, com diário, branch sem issue e worktree", () => {
+  const { d, git } = gitRepo();
+  const remote = mkdtempSync(join(tmpdir(), "resume-remote-"));
+  spawnSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "origin", "main");
+  git("fetch", "-q", "origin");
+
+  // branch sem issue
+  let s = resumeState(loadContext(d));
+  assert.equal(s.issue, null);
+  assert.equal(s.base, "origin/main");
+  assert.match(renderResume(s), /sem issue na branch/);
+  assert.doesNotMatch(renderResume(s), /## Diário/);
+
+  // branch de issue, sem diário: git + gates
+  git("switch", "-q", "-c", "feat/4");
+  writeFileSync(join(d, "a.txt"), "a");
+  git("add", ".");
+  git("commit", "-q", "-m", "feat: a");
+  writeFileSync(join(d, "b.txt"), "b");
+  s = resumeState(loadContext(d));
+  assert.deepEqual([s.issue, s.ahead, s.commits.length, s.changes.length], [4, 1, 1, 1]);
+  assert.equal(s.gates.status, "missing");
+  assert.equal(s.journal, null);
+  let txt = renderResume(s);
+  assert.match(txt, /issue #4/);
+  assert.match(txt, /1 commit\(s\) à frente de origin\/main/);
+  assert.match(txt, /\?\? b\.txt/);
+  assert.match(txt, /ausente: registre/);
+
+  // com diário e gates
+  mkdirSync(join(d, ".harness/journal"), { recursive: true });
+  writeFileSync(journalPath(d, 4), "- decidi X\n- próximo: Y\n");
+  writeGatesState(d, { ok: true, complete: true, results: [{ name: "test", ok: true, code: 0, secs: 1 }] });
+  s = resumeState(loadContext(d));
+  assert.equal(s.journal.lines, 2);
+  txt = renderResume(s);
+  assert.match(txt, /- próximo: Y/);
+  assert.match(txt, /## Gates: dirty/);
+
+  // worktree irmão: o mesmo estado, a partir da pasta do worktree
+  const wt = join(mkdtempSync(join(tmpdir(), "resume-wt-")), "app-9");
+  git("worktree", "add", "-q", "-b", "fix/9", wt, "origin/main");
+  s = resumeState(loadContext(wt));
+  assert.deepEqual([s.issue, s.worktree, s.ahead, s.journal], [9, wt, 0, null]);
+  assert.match(renderResume(s), /worktree: /);
+});
+
+test("resume: liga a issue à feature do progress.json do sdd", () => {
+  const { d, git } = gitRepo();
+  git("switch", "-q", "-c", "feat/42");
+  mkdirSync(join(d, "docs/features"), { recursive: true });
+  writeFileSync(join(d, "docs/features/progress.json"), JSON.stringify({ features: [{ id: "F03", issue: 42, status: "eval-failed", cycles: 2 }] }));
+  const s = resumeState(loadContext(d));
+  assert.deepEqual(s.progress, { id: "F03", status: "eval-failed", cycles: 2 });
+  assert.equal(s.base, null);
+  assert.match(renderResume(s), /F03: eval-failed, ciclo 2/);
 });
