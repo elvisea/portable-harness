@@ -22,7 +22,8 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.harness/manifest.json` | o que o sync gerou, com o hash de cada arquivo |
 
 - **Plugins:** `distribution.plugins` ou os do perfil. Plugin de overlay (`nome@outro-marketplace`) não está no harness: segue pelo marketplace, e o sync avisa.
-- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`).
+- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`). Nome de comando nativo do Claude Code também ganha o prefixo: `review` vira `flow-review`, e `security`, `qa-security`.
+- **Git hooks:** o `pre-push` e o `commit-msg` chamam a cópia do repo, `"$(git rev-parse --show-toplevel)/.harness/plugins/flow/scripts/githook.mjs"`, e não o clone do harness. Valem em qualquer máquina, caminho e worktree.
 - **Referências traduzidas:** `/flow:x` vira `/x`, `sdd:spec` vira `spec` e `${CLAUDE_PLUGIN_ROOT}` vira `.harness/plugins/<plugin>`. Referência a um plugin fora do perfil fica como está.
 - **Bloco do `AGENTS.md`:** no modo sync, ele diz que o harness está versionado no repo e onde ficam os CLIs.
 

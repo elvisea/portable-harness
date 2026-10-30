@@ -56,27 +56,33 @@ export function start(ctx, f, { issue, type, worktree = false, hotfix = false, e
   if (!hasRemote(ctx, base)) throw new Error(`${remote}/${base} não existe`);
   if (ctx.branch === branch) throw new Error(`já está na branch ${branch}`);
   if (git(ctx.root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).code === 0) throw new Error(`a branch ${branch} já existe localmente: git switch ${branch}`);
+  if (!worktree && headState(ctx.root).dirty) throw new Error("há mudanças sem commit: commite, guarde (git stash) ou use --worktree");
   // Branch que já existe no remoto (outra máquina, outro agente, "Create branch" do GitHub): continua dela.
-  const existing = git(ctx.root, "fetch", "--quiet", remote, `${branch}:refs/remotes/${remote}/${branch}`).code === 0;
+  const fetchBranch = () => git(ctx.root, "fetch", "--quiet", remote, `${branch}:refs/remotes/${remote}/${branch}`).code === 0;
+  let existing = fetchBranch();
+  // Sem branch remota, o `gh issue develop` cria e liga (ele só liga criando). Depois, a branch local parte
+  // da remota que ele criou: se a base andou entre o fetch e o develop, não há push recusado.
+  if (!existing) {
+    const link = f.branchFromIssue(issue, branch, base);
+    steps.push(link.ok ? `branch criada e ligada à #${issue}` : `aviso: branch não ligada à #${issue} (${link.hint})`);
+    existing = link.ok && fetchBranch();
+  } else steps.push(`aviso: ${remote}/${branch} já existia: continua dela, sem ligar à #${issue} (o gh só liga criando)`);
 
   let dir = ctx.root;
   if (worktree) {
+    // O wt new usa a branch remota quando ela existe.
     const r = run(process.execPath, [WT, "new", String(issue), "--type", type, "--from", `${remote}/${base}`, ...(hotfix ? ["--hotfix"] : [])], { cwd: ctx.root });
     if (r.code !== 0) throw new Error(`wt new falhou: ${(r.stderr || r.stdout).trim()}`);
     dir = worktreeOf(ctx.root, branch);
     if (!dir) throw new Error(`wt new terminou, mas não achei o worktree da ${branch}`);
     steps.push(`wt new → ${dir}`);
   } else {
-    if (headState(ctx.root).dirty) throw new Error("há mudanças sem commit: commite, guarde (git stash) ou use --worktree");
     if (existing) must(ctx.root, "switch", "--quiet", "-c", branch, "--track", `${remote}/${branch}`);
     else must(ctx.root, "switch", "--quiet", "-c", branch, `${remote}/${base}`);
-    steps.push(existing ? `switch -c ${branch} --track ${remote}/${branch} (já existia no remoto)` : `switch -c ${branch} ${remote}/${base}`);
+    steps.push(existing ? `switch -c ${branch} --track ${remote}/${branch}` : `switch -c ${branch} ${remote}/${base}`);
   }
-  // Publica antes de ligar: o `gh issue develop` criaria a branch remota no topo atual da base, que pode ter andado.
   must(dir, "push", "--quiet", "-u", remote, `${branch}:${branch}`);
   steps.push(`push -u ${remote} ${branch}`);
-  const link = f.branchFromIssue(issue, branch, base);
-  steps.push(link.ok ? `branch ligada à #${issue}` : `aviso: branch não ligada à #${issue} (${link.hint})`);
   return { branch, base, worktree: worktree ? dir : null, steps };
 }
 

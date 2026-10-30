@@ -1947,7 +1947,7 @@ test("forge release sync: behind (0 N), diverged e in-sync (1 0) com o PR de sin
 });
 
 test("forge start continua de uma branch que já existe no remoto; pr create recusa base inexistente; watch valida números", () => {
-  const { d, git, forge } = flowRepo([["issues/5", issueJson(5)], ["issue develop", ""], ["run list", []]]);
+  const { d, git, forge, calls } = flowRepo([["issues/5", issueJson(5)], ["issue develop", ""], ["run list", []]]);
   git("switch", "-q", "-c", "feat/5");
   git("commit", "-q", "--allow-empty", "-m", "feat: de outra máquina");
   git("push", "-q", "origin", "feat/5");
@@ -1957,7 +1957,8 @@ test("forge start continua de uma branch que já existe no remoto; pr create rec
   git("update-ref", "-d", "refs/remotes/origin/feat/5");
   const r = forge("start", "5", "--type", "feat");
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /já existia no remoto/);
+  assert.match(r.stdout, /origin\/feat\/5 já existia: continua dela/);
+  assert.ok(!calls().some((c) => c.args.startsWith("issue develop")), "não tenta ligar uma branch que já existe");
   assert.equal(git("rev-parse", "HEAD").stdout.trim(), remoteSha);
   writeGatesState(d, { ok: true, complete: true, results: [{ name: "test", ok: true, code: 0, secs: 1 }] });
   assert.match(forge("pr", "create", "--base", "mian", "--title", "feat: x", "--body", "Closes #5").stderr, /a base mian não existe em origin/);

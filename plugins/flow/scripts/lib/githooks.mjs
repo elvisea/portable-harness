@@ -82,9 +82,13 @@ export function hooksDir(root) {
   return isAbsolute(p) ? p : resolve(root, p);
 }
 
-/** Wrapper em sh: roda o githook.mjs do harness e, se passar, o hook que o projeto já tinha. */
+/**
+ * Wrapper em sh: roda o githook.mjs do harness e, se passar, o hook que o projeto já tinha. `script` absoluto
+ * aponta para o clone do harness (modo plugins); relativo, para a cópia versionada no repo (modo sync), achada
+ * pela raiz do checkout: vale em qualquer máquina, caminho e worktree.
+ */
 export function renderHook(name, script = SCRIPT) {
-  const q = `'${script.replace(/'/g, `'\\''`)}'`;
+  const q = isAbsolute(script) ? `'${script.replace(/'/g, `'\\''`)}'` : `"$(git rev-parse --show-toplevel)/${script}"`;
   const chained = `"$(dirname "$0")/${name}${CHAINED}"`;
   const body =
     name === "pre-push"
@@ -92,7 +96,7 @@ export function renderHook(name, script = SCRIPT) {
       : `node ${q} ${name} "$@" || exit $?\n[ -x ${chained} ] && { ${chained} "$@" || exit $?; }`;
   return `#!/bin/sh
 ${MARK} por \`harness init\`/\`harness sync\`; não edite. O hook anterior do projeto, se havia, está em ${name}${CHAINED}.
-[ -f ${q} ] || { echo "harness: ${script} não existe; rode harness sync" >&2; exit 1; }
+[ -f ${q} ] || { echo "harness: ${script} não existe; rode harness sync --yes" >&2; exit 1; }
 ${body}
 exit 0
 `;
