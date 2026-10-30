@@ -5,6 +5,7 @@
   "description": "Harness de agentes compartilhado (plugins do Claude Code + CLIs forge, pm, gates, wt, harness)",
   "type": "module",
   "license": "MIT",
+  "repository": "https://github.com/elvisea/portable-harness",
   "engines": { "node": ">=22" },
   "bin": {
     "harness": "bin/harness",

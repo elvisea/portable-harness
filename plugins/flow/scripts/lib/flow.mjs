@@ -58,15 +58,25 @@ export function start(ctx, f, { issue, type, worktree = false, hotfix = false, e
   if (git(ctx.root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).code === 0) throw new Error(`a branch ${branch} já existe localmente: git switch ${branch}`);
   if (!worktree && headState(ctx.root).dirty) throw new Error("há mudanças sem commit: commite, guarde (git stash) ou use --worktree");
   // Branch que já existe no remoto (outra máquina, outro agente, "Create branch" do GitHub): continua dela.
-  const fetchBranch = () => git(ctx.root, "fetch", "--quiet", remote, `${branch}:refs/remotes/${remote}/${branch}`).code === 0;
-  let existing = fetchBranch();
+  const fetchBranch = () => must(ctx.root, "fetch", "--quiet", remote, `+${branch}:refs/remotes/${remote}/${branch}`);
+  // ls-remote sai com 2 quando a branch não existe; outro código é rede ou permissão, e aí nada foi criado.
+  const probe = git(ctx.root, "ls-remote", "--exit-code", "--heads", remote, `refs/heads/${branch}`);
+  if (probe.code !== 0 && probe.code !== 2) throw new Error(`não consegui consultar ${remote}: ${probe.stderr.trim()}`);
+  let existing = probe.code === 0;
   // Sem branch remota, o `gh issue develop` cria e liga (ele só liga criando). Depois, a branch local parte
   // da remota que ele criou: se a base andou entre o fetch e o develop, não há push recusado.
   if (!existing) {
     const link = f.branchFromIssue(issue, branch, base);
     steps.push(link.ok ? `branch criada e ligada à #${issue}` : `aviso: branch não ligada à #${issue} (${link.hint})`);
-    existing = link.ok && fetchBranch();
-  } else steps.push(`aviso: ${remote}/${branch} já existia: continua dela, sem ligar à #${issue} (o gh só liga criando)`);
+    // Ligou: a branch remota existe de verdade, e um erro aqui precisa aparecer, não virar push recusado.
+    if (link.ok) {
+      fetchBranch();
+      existing = true;
+    }
+  } else {
+    fetchBranch();
+    steps.push(`aviso: ${remote}/${branch} já existia: continua dela. Se ela não estiver ligada à #${issue}, ligue pelo GitHub (o gh só liga criando)`);
+  }
 
   let dir = ctx.root;
   if (worktree) {

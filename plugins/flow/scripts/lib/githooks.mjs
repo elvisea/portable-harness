@@ -90,13 +90,18 @@ export function hooksDir(root) {
 export function renderHook(name, script = SCRIPT) {
   const q = isAbsolute(script) ? `'${script.replace(/'/g, `'\\''`)}'` : `"$(git rev-parse --show-toplevel)/${script}"`;
   const chained = `"$(dirname "$0")/${name}${CHAINED}"`;
+  // Sem a cópia nesta branch (ainda não recebeu o sync), .git/hooks é o mesmo de todas as branches: bloquear
+  // aqui travaria todo commit nela. Avisa e segue, porque a proteção volta quando a cópia chega por merge.
+  const missing = isAbsolute(script)
+    ? `[ -f ${q} ] || { echo "harness: ${script} não existe; rode harness sync --yes" >&2; exit 1; }`
+    : `[ -f ${q} ] || { echo "aviso: harness: esta branch ainda não tem ${script}; hook ${name} do harness não rodou" >&2; exit 0; }`;
   const body =
     name === "pre-push"
       ? `input=$(cat)\nprintf '%s\\n' "$input" | node ${q} ${name} "$@" || exit $?\n[ -x ${chained} ] && { printf '%s\\n' "$input" | ${chained} "$@" || exit $?; }`
       : `node ${q} ${name} "$@" || exit $?\n[ -x ${chained} ] && { ${chained} "$@" || exit $?; }`;
   return `#!/bin/sh
 ${MARK} por \`harness init\`/\`harness sync\`; não edite. O hook anterior do projeto, se havia, está em ${name}${CHAINED}.
-[ -f ${q} ] || { echo "harness: ${script} não existe; rode harness sync --yes" >&2; exit 1; }
+${missing}
 ${body}
 exit 0
 `;

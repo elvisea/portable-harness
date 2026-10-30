@@ -22,8 +22,8 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.harness/manifest.json` | o que o sync gerou, com o hash de cada arquivo |
 
 - **Plugins:** `distribution.plugins` ou os do perfil. Plugin de overlay (`nome@outro-marketplace`) não está no harness: segue pelo marketplace, e o sync avisa.
-- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`). Nome de comando nativo do Claude Code também ganha o prefixo: `review` vira `flow-review`, e `security`, `qa-security`.
-- **Git hooks:** o `pre-push` e o `commit-msg` chamam a cópia do repo, `"$(git rev-parse --show-toplevel)/.harness/plugins/flow/scripts/githook.mjs"`, e não o clone do harness. Valem em qualquer máquina, caminho e worktree.
+- **Nomes:** nome repetido entre plugins selecionados vira `<plugin>-<nome>` nos dois (por exemplo, `review` do `flow` e do `infra`). Nome de comando nativo do Claude Code também ganha o prefixo: `review` vira `flow-review`, `security` vira `qa-security`, `loop` vira `sdd-loop` e `debug` vira `flow-debug`.
+- **Git hooks:** o `pre-push` e o `commit-msg` chamam a cópia do repo, `"$(git rev-parse --show-toplevel)/.harness/plugins/flow/scripts/githook.mjs"`, e não o clone do harness. Valem em qualquer máquina, caminho e worktree. Numa branch que ainda não tem a cópia, o hook avisa e deixa passar, porque o `.git/hooks` é o mesmo de todas as branches e bloquear travaria todo commit nela. Antes de mesclar o sync na branch de integração, a proteção vale só nas branches que já têm a cópia. Sem o `flow` em `plugins`, os hooks usam o clone do harness.
 - **Referências traduzidas:** `/flow:x` vira `/x`, `sdd:spec` vira `spec` e `${CLAUDE_PLUGIN_ROOT}` vira `.harness/plugins/<plugin>`. Referência a um plugin fora do perfil fica como está.
 - **Bloco do `AGENTS.md`:** no modo sync, ele diz que o harness está versionado no repo e onde ficam os CLIs.
 
@@ -51,6 +51,10 @@ O plugin transforma cada ferramenta (`bash`, `read`, `edit`, `write`, `glob`, `g
 - **Plugins do marketplace:** desligue no Claude Code (`/plugin`) os plugins do harness que estavam instalados no escopo do projeto. O sync já tira a declaração do `.claude/settings.json`.
 - **CI e release:** acrescente `.agents/**` e `.opencode/**` ao `paths-ignore`, para o diff de um sync não disparar a CI.
 - **`AGENTS.md`:** reescreva o que estiver fora do bloco gerenciado e citar os plugins.
-- **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, `harness install-bin` ou acrescente a pasta ao PATH.
+- **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, acrescente a pasta ao PATH.
+- **`harness` no PATH:** o `sync` e o `doctor` rodam do clone do harness (`node <clone>/cli/harness.mjs`). Na sessão de um agente, o `harness` da cópia vem primeiro: ele repassa o `resume` e recusa o resto, em vez de cair num CLI global de outra versão. No terminal, um `harness sync` global sem suporte a `distribution` religa os plugins no `.claude/settings.json`: confira o `which harness`.
+- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`.
+
+Na retomada, use `forge resume`: ele roda só com a cópia do repo, sem rede e sem `gh`.
 
 Codex (`.agents/skills`) e Cursor (regras por caminho) ficam para depois do piloto.

@@ -7,6 +7,24 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `implement`, `loop` e `spec` indicam `forge start <issue> --type feat --worktree` no lugar do `wt new`, que não liga a branch à issue nem publica. O `implement` não pede mais o `push -u` no primeiro commit, porque o `forge start` já publica (#3).
 
+## [flow 0.31.0] — 2026-10-30
+
+### Adicionado
+- `forge start` distingue "a branch não existe" de falha de rede (#15).
+- `forge resume [--json]`: o mesmo estado do `harness resume`, a partir de um CLI que está na cópia do repo. Não usa rede nem `gh`. O bloco do `AGENTS.md` passa a indicar esse comando (#15).
+
+## [CLI] — 2026-10-30 (ajustes do piloto no sync, 2)
+
+### Corrigido
+- O sync mantém os caminhos gerados no `.prettierignore` (com Prettier no projeto) e avisa com Biome. Formatar a cópia faria o doctor acusar edição (#15).
+- `.cursor/rules/agents-canonical.mdc` no modo sync não cita plugins nem `harness install-bin` (#15).
+- O bloco do `AGENTS.md` no modo sync cita o repo de onde o harness veio, pelo `repository` do `package.json` dele, para o resultado não variar entre clones (#15).
+- Numa branch sem a cópia do harness, os git hooks avisam e deixam passar, em vez de travar todo commit e push. Sem o `flow` em `distribution.plugins`, usam o clone do harness (#15).
+- Nomes reservados incluem `loop` e `debug`, e qualquer arquivo de config do Prettier conta para o `.prettierignore` (#15).
+
+### Adicionado
+- `harness` na pasta `bin` da cópia: repassa o `resume` e recusa o resto, para uma sessão de agente não cair num CLI global de outra versão (#15).
+
 ## [flow 0.30.1] — 2026-10-30
 
 ### Corrigido

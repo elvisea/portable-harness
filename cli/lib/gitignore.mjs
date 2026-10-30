@@ -1,14 +1,17 @@
 // Linhas que o harness garante no .gitignore do projeto (acrescenta as que faltam, nunca remove).
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const WANT = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/", ".harness/journal/"];
 
-/** Conteúdo novo do .gitignore, ou null se já tem tudo. */
-export function gitignoreLines(root) {
-  const f = join(root, ".gitignore");
+/** Caminhos gerados no modo sync: formatá-los faria o doctor acusar edição à mão. */
+export const FORMAT_IGNORE = [".claude/skills", ".claude/agents", ".opencode", ".harness/plugins", ".harness/manifest.json"];
+
+/** Conteúdo novo de um arquivo de ignore com as linhas de `want`, ou null se já tem tudo. */
+export function ensureLines(root, file, want) {
+  const f = join(root, file);
   const cur = existsSync(f) ? readFileSync(f, "utf8") : "";
-  const missing = WANT.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
+  const missing = want.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
   if (!missing.length) return null;
   // Bloco do harness que já existe: as linhas novas entram no fim dele, sem um segundo cabeçalho.
   const lines = cur.split("\n");
@@ -19,5 +22,20 @@ export function gitignoreLines(root) {
     lines.splice(end, 0, ...missing);
     return lines.join("\n");
   }
-  return cur.replace(/\n*$/, "\n") + "\n# agent-harness\n" + missing.join("\n") + "\n";
+  return `${cur ? cur.replace(/\n*$/, "\n\n") : ""}# agent-harness\n${missing.join("\n")}\n`;
 }
+
+export const gitignoreLines = (root) => ensureLines(root, ".gitignore", WANT);
+
+/** O projeto usa Prettier? Config, ignore próprio ou dependência no package.json. */
+export function usesPrettier(root) {
+  if (readdirSync(root).some((f) => /^(\.prettierignore|\.prettierrc(\..+)?|prettier\.config\..+)$/.test(f))) return true;
+  try {
+    const p = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    return Boolean(p.prettier || p.devDependencies?.prettier || p.dependencies?.prettier);
+  } catch {
+    return false;
+  }
+}
+
+export const usesBiome = (root) => ["biome.json", "biome.jsonc"].some((f) => existsSync(join(root, f)));

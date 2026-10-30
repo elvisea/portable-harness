@@ -16,9 +16,9 @@ import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
-import { gitignoreLines } from "./lib/gitignore.mjs";
+import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
-import { HOOK_SCRIPT, describePlan, distributionFor } from "./lib/distribute.mjs";
+import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -190,19 +190,22 @@ function cmdInit({ managedOnly = false } = {}) {
   else if (!linked && !/^@AGENTS\.md\s*$/m.test(claudeCur)) plan.put("CLAUDE.md", `@AGENTS.md\n\n${claudeCur}`);
 
   if (!managedOnly || existsSync(join(ctx.root, ".cursor"))) {
-    plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
+    plan.put(".cursor/rules/agents-canonical.mdc", dist ? dist.cursor(T("cursor/agents-canonical.mdc")) : T("cursor/agents-canonical.mdc"));
   }
   const settingsPath = join(ctx.root, ".claude/settings.json");
   const settings = mergeSettings(readJson(settingsPath, {}), profile);
   plan.put(".claude/settings.json", formatJson(dist ? dist.settings(settings) : settings, jsonStyle(ctx.root)));
   if (dist?.targets.includes("opencode")) plan.put("opencode.json", formatJson(dist.opencode(readJson(join(ctx.root, "opencode.json"), {})), jsonStyle(ctx.root)));
 
+  const fmtIgnore = dist && usesPrettier(ctx.root) ? ensureLines(ctx.root, ".prettierignore", FORMAT_IGNORE) : null;
+  if (fmtIgnore) plan.put(".prettierignore", fmtIgnore, { raw: true });
+  if (dist && usesBiome(ctx.root)) print(`aviso: Biome: ignore ${FORMAT_IGNORE.join(", ")} em files.includes do biome.json (formatar a cópia faz o doctor acusar edição)`);
   const distPlan = dist?.plan(ctx.root);
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   plan.apply(Boolean(a.yes));
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
-  for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist ? HOOK_SCRIPT : undefined })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
+  for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist?.hookScript })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
@@ -424,8 +427,8 @@ function cmdDoctor() {
       ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
     }
   }
-  for (const c of [...hooksStatus(ctx.root, dist ? HOOK_SCRIPT : undefined), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
-  for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
+  for (const c of [...hooksStatus(ctx.root, dist?.hookScript), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
+  for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : dist ? "opcional: acrescente .harness/plugins/flow/bin ao PATH" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
     const lsp = has("typescript-language-server");

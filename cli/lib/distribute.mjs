@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { detectForge, parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
 export const VENDOR = ".harness/plugins";
@@ -13,7 +14,7 @@ export const TARGETS = ["claude", "opencode"];
 // Script dos git hooks no modo sync: a cópia versionada, relativa à raiz do checkout (não o clone do harness).
 export const HOOK_SCRIPT = `${VENDOR}/flow/scripts/githook.mjs`;
 // Nomes de comandos nativos do Claude Code: skill com um deles ganha o prefixo do plugin (flow-review).
-export const RESERVED = new Set(["review", "security-review", "init", "help", "clear", "compact", "config", "cost", "doctor", "login", "logout", "memory", "model", "permissions", "pr-comments", "status", "agents", "hooks", "mcp", "resume", "export", "context", "plugin", "ide", "upgrade", "bug", "vim", "add-dir", "release-notes", "terminal-setup", "security"]);
+export const RESERVED = new Set(["review", "security-review", "init", "help", "clear", "compact", "config", "cost", "doctor", "login", "logout", "memory", "model", "permissions", "pr-comments", "status", "agents", "hooks", "mcp", "resume", "export", "context", "plugin", "ide", "upgrade", "bug", "vim", "add-dir", "release-notes", "terminal-setup", "security", "loop", "debug"]);
 const PLUGIN_REF = /(^|[^\w@/.-])(\/?)(flow|sdd|qa|stack|monorepo|infra):([a-z0-9-]+)/g;
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -135,8 +136,35 @@ export function claudeHooks(harness) {
   return JSON.parse(JSON.stringify(src).replaceAll("${CLAUDE_PLUGIN_ROOT}", `$CLAUDE_PROJECT_DIR/${VENDOR}/flow`));
 }
 
+/**
+ * `harness` na pasta bin da cópia: dentro de uma sessão de agente ele vem antes do CLI global, que pode ser o de
+ * outra versão do harness. Só o `resume` funciona a partir do repo; o resto (sync, doctor) precisa do clone.
+ */
+export function harnessShim(source) {
+  return `#!/bin/sh
+# Gerado pelo harness sync (.harness/manifest.json); não edite.
+if [ "$1" = resume ]; then shift; exec "$(dirname "$(readlink -f "$0")")/forge" resume "$@"; fi
+echo "harness: este repo está em modo sync: rode pelo clone do harness${source ? ` (${source})` : ""}: node <clone>/cli/harness.mjs $*" >&2
+exit 1
+`;
+}
+
+/**
+ * owner/nome do harness, pelo `repository` do package.json dele: é versionado, então o resultado do sync não
+ * varia com o remote de cada clone. null fora do GitHub.
+ */
+export function sourceRepo(harness) {
+  try {
+    const { repository } = JSON.parse(readFileSync(join(harness, "package.json"), "utf8"));
+    const p = parseRemoteUrl(typeof repository === "string" ? repository : repository?.url);
+    return p && detectForge(p.host) ? { full: `${p.owner}/${p.name}`, name: p.name } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Arquivos desejados: Map caminho → { content, mode? }. */
-export function desiredFiles(harness, { plugins, targets = TARGETS }) {
+export function desiredFiles(harness, { plugins, targets = TARGETS, source = null }) {
   const { items, names } = planNames(harness, plugins);
   const out = new Map();
   const put = (p, content, mode) => out.set(p, { content, mode });
@@ -171,6 +199,7 @@ export function desiredFiles(harness, { plugins, targets = TARGETS }) {
     }
   }
   if (targets.includes("opencode")) put(".opencode/plugins/harness-guard.js", opencodePlugin());
+  if (plugins.includes("flow")) put(`${VENDOR}/flow/bin/harness`, harnessShim(source?.full), 0o755);
   return out;
 }
 
@@ -296,11 +325,17 @@ export function distributionChecks(root, desired) {
   ];
 }
 
+/** Regra do Cursor no modo sync: sem plugins, com os CLIs do repo. */
+export function syncCursorRule(text) {
+  return text.replace(/^Os commands e skills do harness ficam no Claude Code.*$/m, `As skills e os agents do harness ficam versionados em \`.claude/\`. Siga as regras do \`AGENTS.md\` e use os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` de \`${VENDOR}/flow/bin\`.`);
+}
+
 /** Texto do bloco do AGENTS.md no modo sync: sem marketplace, com os nomes das skills sem prefixo de plugin. */
-export function syncBlock(block, plugins, names) {
-  return translate(block, "flow", names)
+export function syncBlock(block, plugins, names, source = null) {
+  const origin = (b) => (source ? b.replace(/usa o \[[^\]]+\]\(https:\/\/github\.com\/[^)]+\)/, `usa o [${source.name}](https://github.com/${source.full})`).replace(/edite em github\.com\/[\w.-]+\/[\w.-]+/, `edite em github.com/${source.full}`) : b);
+  return origin(translate(block, "flow", names))
     .replace(/Os plugins do Claude Code \(`[^`]*`\) vêm do marketplace `[^`]*`, declarado em `\.claude\/settings\.json`\./, `Skills, agents, hooks e CLIs (\`${plugins.join(", ")}\`) ficam versionados neste repo pelo \`harness sync\`: Claude Code em \`.claude/\`, OpenCode em \`.opencode/\`, CLIs em \`${VENDOR}/\`. O \`.harness/manifest.json\` lista o que é gerado: não edite esses arquivos à mão.`)
-    .replace(/^> Sem os plugins.*$/m, `> Os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` ficam em \`${VENDOR}/flow/bin\`: o hook de sessão do Claude Code e o plugin do OpenCode os põem no PATH. No terminal, use \`harness install-bin\` ou acrescente essa pasta ao PATH.`);
+    .replace(/^> Sem os plugins.*$/m, `> Os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` ficam em \`${VENDOR}/flow/bin\`: o hook de sessão do Claude Code e o plugin do OpenCode os põem no PATH. No terminal, acrescente essa pasta ao PATH.`);
 }
 
 /**
@@ -315,7 +350,8 @@ export function distributionFor(harness, cfg, profilePlugins = []) {
   const plugins = (d.plugins ?? profilePlugins.filter((p) => !overlay.includes(p)).map((p) => p.split("@")[0])).filter((p) => existsSync(join(harness, "plugins", p)));
   const targets = d.targets ?? TARGETS;
   const { names } = planNames(harness, plugins);
-  const desired = desiredFiles(harness, { plugins, targets });
+  const source = sourceRepo(harness);
+  const desired = desiredFiles(harness, { plugins, targets, source });
   const version = (() => {
     try {
       return JSON.parse(readFileSync(join(harness, "plugins", "flow", ".claude-plugin", "plugin.json"), "utf8")).version;
@@ -327,8 +363,10 @@ export function distributionFor(harness, cfg, profilePlugins = []) {
     plugins,
     targets,
     desired,
+    hookScript: plugins.includes("flow") ? HOOK_SCRIPT : undefined, // sem o flow na cópia, o do clone do harness
     warnings: overlay.map((p) => `aviso: ${p} é de overlay e não entra no sync: continua pelo marketplace (.claude/settings.json)`),
-    block: (b) => syncBlock(b, plugins, names),
+    block: (b) => syncBlock(b, plugins, names, source),
+    cursor: (t) => syncCursorRule(t),
     settings: (s) => claudeSettingsForSync(s, claudeHooks(harness)),
     opencode: (cur) => opencodeConfigForSync(cur),
     plan: (root) => planDistribution(root, desired),
