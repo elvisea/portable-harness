@@ -2,7 +2,7 @@
 // Cada regra vale off | warn | error: architecture.<stack>.rules.<regra> vence architecture.<stack>.mode.
 import { readFileSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
-import { globToRegExp, walk } from "./layers.mjs";
+import { globToRegExp, ORM_BUILDER, walk } from "./layers.mjs";
 
 export const NEST_DEFAULTS = { mode: "off", roots: ["src"], rules: {}, allow: [], supportServices: [] };
 export const NEXT_DEFAULTS = { mode: "off", roots: ["."], rules: {}, allow: [] };
@@ -17,23 +17,54 @@ const LEVELS = new Set(["atoms", "molecules", "organisms", "templates", "ui"]);
 const LIFECYCLE = /^(on(Module|Application)|before(Application|Module))/;
 const TS_OR_TSX = /\.[cm]?tsx?$/;
 
+/** Stack ligada: `mode` diferente de off, ou alguma regra ligada em `rules`. */
+export const structureOn = (cfg) => !!cfg && ((cfg.mode ?? "off") !== "off" || Object.values(cfg.rules ?? {}).some((v) => v !== "off"));
+
 const levelOf = (rule, cfg) => cfg.rules[rule] ?? (cfg.mode === "error" && WARN_ONLY.has(rule) ? "warn" : cfg.mode);
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 const allowed = (rel, cfg) => cfg.allow.some((g) => globToRegExp(g).test(rel));
 
-/** Apaga comentários de bloco e de linha inteira, mantendo as posições. URL em string não é comentário. */
+/**
+ * Apaga comentários, mantendo as posições. Aspas simples e duplas valem só até o fim da linha, porque texto de JSX
+ * tem apóstrofo; template literal pode ter várias linhas. Regex literal não é entendido.
+ */
 function stripComments(text) {
-  const blank = (m) => m.replace(/[^\n]/g, " ");
-  return text.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/^\s*\/\/.*$/gm, blank);
+  let out = "";
+  let quote = null;
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") {
+        out += text.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+      out += c;
+      i++;
+    } else if (c === "/" && (text[i + 1] === "/" || text[i + 1] === "*")) {
+      const close = text[i + 1] === "/" ? text.indexOf("\n", i) : text.indexOf("*/", i + 2) + 2;
+      const end = close < (text[i + 1] === "/" ? 0 : 2) ? text.length : close;
+      out += text.slice(i, end).replace(/[^\n]/g, " ");
+      i = end;
+    } else {
+      if (c === "'" || c === '"' || c === "`") quote = c;
+      out += c;
+      i++;
+    }
+  }
+  return out;
 }
 
 /** `import`/`export ... from`, com `type` quando só traz tipos. */
 function imports(text) {
   const out = [];
-  const re = /(?:^|\n)\s*(import|export)\b([^'"]*?)from\s*['"]([^'"]+)['"]/g;
+  const re = /(?:^|\n)\s*(import|export)\b([^'";=]*?)\bfrom\s*['"]([^'"]+)['"]/g;
   let m;
   while ((m = re.exec(text))) {
-    const clause = m[2].trim();
+    // `export function f() {}` sem `from` pode emendar no import seguinte: vale o último statement.
+    const clause = m[2].split(/\n\s*(?:import|export)\b/).pop().trim();
     const named = clause.match(/^\{([\s\S]*)\}$/);
     const allTypes = named && named[1].split(",").map((s) => s.trim()).filter(Boolean).every((s) => s.startsWith("type "));
     out.push({ spec: m[3], line: lineOf(text, m.index + m[0].indexOf(m[3])), typeOnly: clause.startsWith("type ") || !!allTypes });
@@ -41,17 +72,25 @@ function imports(text) {
   return out;
 }
 
-/** Métodos no primeiro nível de uma classe, fora de parênteses (parâmetros do construtor não contam). */
+/**
+ * Métodos no primeiro nível de uma classe, fora de parênteses (parâmetros do construtor não contam), um por nome
+ * (sobrecarga não repete). Limites conhecidos: decorator na mesma linha do método e propriedade arrow não são vistos.
+ */
 function classMethods(text) {
   const out = [];
   let braces = 0;
   let parens = 0;
   let inClass = false;
+  let opened = false;
   let offset = 0;
+  const seen = new Set();
   for (const line of text.split("\n")) {
     if (inClass && braces === 1 && parens === 0) {
-      const m = line.match(/^\s*((?:(?:public|protected|private|static|abstract|override|async)\s+)*)([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\(/);
-      if (m && m[2] !== "constructor") out.push({ name: m[2], modifiers: m[1], index: offset });
+      const m = line.match(/^\s*((?:(?:public|protected|private|static|abstract|override|async|get|set)\s+)*)([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\(/);
+      if (m && m[2] !== "constructor" && !seen.has(m[2])) {
+        seen.add(m[2]);
+        out.push({ name: m[2], modifiers: m[1], index: offset });
+      }
     }
     if (!inClass && /\bclass\s+\w+/.test(line)) inClass = true;
     for (const c of line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, "")) {
@@ -59,6 +98,8 @@ function classMethods(text) {
       else if (c === "}") braces--;
       else if (c === "(") parens++;
       else if (c === ")") parens--;
+      if (inClass && c === "{") opened = true;
+      if (inClass && opened && braces === 0) inClass = opened = false;
     }
     offset += line.length + 1;
   }
@@ -90,13 +131,13 @@ export function checkNestFile(rel, raw, config = {}) {
   }
 
   if (/(^|\/)(services|mappers)\//.test(rel)) {
-    for (const { spec, line } of imports(text)) {
-      if (/\.(select|sql)(\.[cm]?js)?$|-prisma\.builder(\.[cm]?js)?$/.test(spec)) at("service-importa-camada-dados", line, `importa ${spec}; select, builder e sql são internos da camada de dados`);
+    for (const { spec, line, typeOnly } of imports(text)) {
+      if (!typeOnly && (/\.(select|sql)(\.[cm]?js)?$/.test(spec) || ORM_BUILDER.test(spec))) at("service-importa-camada-dados", line, `importa ${spec}; select, builder e sql são internos da camada de dados`);
     }
   }
 
   if (/\.repository\.[cm]?ts$/.test(rel)) {
-    for (const m of text.matchAll(/\.\.\.\(|\bwhere\.\w+\s*=(?!=)/g)) at("repository-sem-builder", lineOf(text, m.index), "where com regra no repository; monte em <entidade>-prisma.builder.ts");
+    for (const m of text.matchAll(/\.\.\.\([^()\n]*(?:\?|&&)|\bwhere\.\w+\s*=(?!=)/g)) at("repository-sem-builder", lineOf(text, m.index), "where com regra no repository; monte em <entidade>-prisma.builder.ts");
   }
   return out;
 }
@@ -134,7 +175,7 @@ export function checkNextFile(rel, raw, config = {}) {
     }
     if (!/(^|\/)components\/templates\//.test(rel)) {
       for (const m of text.matchAll(/<main[\s>]|max-w-(?:screen|xs|sm|md|lg|[0-9]?xl|\[)/g)) {
-        at("layout-fora-do-template", lineOf(text, m.index), `${m[0].trim()} fora de components/templates; página e largura vêm do template`);
+        at("layout-fora-do-template", lineOf(text, m.index), `${m[0].startsWith("<") ? "<main>" : m[0]} fora de components/templates; página e largura vêm do template`);
       }
     }
   }
@@ -149,7 +190,7 @@ export function checkComponentLevels(rels, config = {}) {
   const hits = new Map();
   for (const rel of rels) {
     if (allowed(rel, cfg) || !/\.tsx$/.test(rel)) continue;
-    const m = rel.match(/^(.*?(?:^|\/)components)\/([^/]+)(\/|$)/) ?? rel.match(/^(components)\/([^/]+)(\/|$)/);
+    const m = rel.match(/^(.*?(?:^|\/)components)\/([^/]+)(\/|$)/);
     if (m && !LEVELS.has(m[2]) && !hits.has(m[1])) hits.set(m[1], rel);
   }
   return [...hits].map(([dir, rel]) => ({ file: rel, line: 1, level, rule: "componentes-sem-niveis", message: `${dir}/ sem pastas de nível (atoms, molecules, organisms); variante "pastas por área" pede ADR e esta regra em off` }));
@@ -166,11 +207,11 @@ function scan(dir, roots) {
 
 export function checkStructure(dir, { nest, next } = {}) {
   const findings = [];
-  if (nest && (nest.mode ?? "off") !== "off") {
+  if (structureOn(nest)) {
     const cfg = { ...NEST_DEFAULTS, ...nest };
     for (const rel of scan(dir, cfg.roots)) findings.push(...checkNestFile(rel, readFileSync(join(dir, rel), "utf8"), cfg));
   }
-  if (next && (next.mode ?? "off") !== "off") {
+  if (structureOn(next)) {
     const cfg = { ...NEXT_DEFAULTS, ...next };
     const rels = scan(dir, cfg.roots);
     for (const rel of rels) findings.push(...checkNextFile(rel, readFileSync(join(dir, rel), "utf8"), cfg));

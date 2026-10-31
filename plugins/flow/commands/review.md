@@ -82,7 +82,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** código repetido pela terceira vez em vez de extraído (`utils/` do módulo → `src/common` → pacote compartilhado);
   - **Aviso:** controller ou service novo sem spec ao lado;
   - **Aviso:** rota fixa (`/export`) registrada depois da rota `/:id` do mesmo prefixo no array `controllers`, ou módulo com as duas sem `<domínio>.module.spec.ts` (`shadowedRoutes`).
-  - Conferência rápida: os greps de `references/architecture.md` §10.
+  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.nest`; senão, os greps de `references/architecture.md` §10.
 - **NestJS, camadas de dados** (qualquer ORM) (padrão em `stack:nestjs` → `references/architecture.md`; ADR do projeto pode mudar; módulo ainda não migrado, numa migração declarada em ADR, não é achado):
   - **Crítico:** service, guard, checker, listener ou job injetando o client do banco (`PrismaService`, `@Inject(DB)` do Drizzle); só `repositories/` e a infra nomeada no `AGENTS.md`;
   - **Crítico:** em projeto multi-tenant, método de repository sem o tenant no `where`, inclusive em `update` e `delete`;
@@ -93,7 +93,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec;
   - **Aviso:** `where` ou `data` com regra montado no repository (spread condicional, `if` acrescentando chave), em vez de `<entidade>-prisma.builder.ts`; soft delete sem `ACTIVE_X_WHERE` em alguma leitura; escopo de acesso que, vazio, vira "sem filtro" em vez de não casar nada;
   - **Aviso:** SQL cru com `$queryRawUnsafe`/string interpolada, ou fora de um `<entidade>.sql.ts`.
-  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer` ou `.nest`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
+  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
 - **Next.js, camadas** (padrão em `stack:nextjs` → `references/architecture.md`; ADR do projeto pode mudar; feature ainda não migrada, numa migração declarada em ADR, não é achado):
   - **Crítico:** página ou Server Action protegida sem conferir sessão e papel no servidor (o proxy/middleware não basta);
   - **Crítico:** módulo com segredo, cookie ou client do servidor sem `import "server-only"`, ou importado por arquivo `"use client"`;
@@ -103,7 +103,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** view acima de cerca de 250 linhas ou componente com mais de um estado interativo independente, sem motivo registrado (extrair organismo);
   - **Aviso:** código repetido pela terceira vez em vez de extraído (`features/<f>/domain` → `lib/` → `components/`), ou repository com o próprio try/catch de resultado quando o `lib/api` já tem o helper;
   - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
-  - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
+  - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import; `gates --only architecture` quando o projeto liga `architecture.next`.
 - **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR ou variante do §11, como pastas por área, muda o que é achado):
   - **Aviso:** elemento nativo cru (`<button>`, `<select>`, `<input type="date">`/`"time"`, `<table>`) ou componente próprio onde o shadcn tem equivalente, fora das exceções listadas no `AGENTS.md`;
   - **Aviso:** outra biblioteca de UI, ou átomo do shadcn reimplementado em vez de adicionado pelo CLI;

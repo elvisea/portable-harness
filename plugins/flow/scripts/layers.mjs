@@ -3,7 +3,7 @@
 import { loadContext } from "./lib/config.mjs";
 import { checkDataLayer, formatFinding } from "./lib/layers.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
-import { checkStructure } from "./lib/structure.mjs";
+import { checkStructure, structureOn } from "./lib/structure.mjs";
 
 const HELP = `layers — regras de arquitetura do .harness/config.json → architecture
 
@@ -29,7 +29,7 @@ try {
 const arch = ctx.config.architecture ?? {};
 const dataLayer = arch.dataLayer;
 const on = (c) => (c?.mode ?? "off") !== "off";
-if (!on(dataLayer) && !on(arch.nest) && !on(arch.next)) {
+if (!on(dataLayer) && !structureOn(arch.nest) && !structureOn(arch.next)) {
   print("layers: nada ligado em architecture no .harness/config.json");
   process.exit(0);
 }
@@ -37,7 +37,9 @@ if (!on(dataLayer) && !on(arch.nest) && !on(arch.next)) {
 const data = on(dataLayer) ? checkDataLayer(ctx.pkgDir, dataLayer) : { findings: [], ok: true };
 const structure = checkStructure(ctx.pkgDir, arch);
 // Em dataLayer.mode warn, o achado continua marcado "error", mas não falha: quem decide é `data.ok`.
-const findings = [...data.findings, ...structure.findings];
+// Com nest ligado, service-importa-camada-dados cobre o mesmo import.
+const dataFindings = structureOn(arch.nest) ? data.findings.filter((f) => f.rule !== "service-importa-select-builder") : data.findings;
+const findings = [...dataFindings, ...structure.findings];
 const ok = data.ok && structure.ok;
 if (a.json) print({ ok, findings }, true);
 else {

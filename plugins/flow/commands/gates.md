@@ -35,6 +35,15 @@ Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` →
   ```json
   { "architecture": { "dataLayer": { "mode": "error", "client": ["PrismaService"], "allow": ["src/prisma/**", "src/modules/health/**"] } } }
   ```
+- **`architecture.nest` e `architecture.next`** checam a estrutura (`stack:nestjs` e `stack:nextjs` → `references/architecture.md` §10). `mode` dá o nível padrão e `rules` vence por regra, com `off`, `warn` ou `error`. Só `error` falha o gate. `rules` sem `mode` liga só as regras citadas. `allow` tira arquivos por glob; `roots` diz onde varrer (padrão `src` no Nest, `.` no Next; em monorepo, `apps/api/src` e `apps/web`).
+  - Nest: `controller-um-handler`, `controller-sem-docs`, `service-metodo-publico`, `service-importa-camada-dados`, `repository-sem-builder`. Service de apoio entra em `supportServices`.
+  - Next: `view-importa-repository`, `feature-importa-interno`, `elemento-nativo`, `layout-fora-do-template`, `componentes-sem-niveis`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
+  - `service-metodo-publico` e `componentes-sem-niveis` são sinal: com `mode: "error"`, ficam em `warn`, salvo se `rules` disser outra coisa.
+  - São regex, não análise de tipos: `import()` dinâmico, `require`, barrel, decorator na mesma linha do método e arquivos `.js` não são vistos. Projeto existente: entre com `warn`.
+
+  ```json
+  { "architecture": { "nest": { "mode": "warn", "roots": ["apps/api/src"], "supportServices": ["apps/api/src/**/token.service.ts"] }, "next": { "mode": "warn", "roots": ["apps/web"], "rules": { "elemento-nativo": "error" } } } }
+  ```
 - O comando é sempre o do gerenciador do projeto (`pm which`).
 
 ## Quando falhar

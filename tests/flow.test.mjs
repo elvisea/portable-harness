@@ -1620,3 +1620,45 @@ test("gates: next em error falha com arquivo:linha", () => {
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /features\/o\/list\/view\/v\.tsx:1 — <main> fora de components\/templates/);
 });
+
+test("structure: comentário no fim da linha não conta; URL em string continua", () => {
+  const c = "src/modules/o/controllers/a.controller.ts";
+  assert.deepEqual(checkNestFile(c, "@Get() // @Post()\n@XDocs()", { mode: "error" }), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "const y = 1; // <button>\n<button />", { mode: "error" })).length, 1);
+  assert.deepEqual(checkNextFile("features/o/v.tsx", "const y = 1; // <button>", { mode: "error" }), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", 'const u = "http://x"; const z = "<main>";\n<main />', { mode: "error" })), ["layout-fora-do-template", "layout-fora-do-template"]);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<p>don't</p> // ok\n<button />", { mode: "error" })), ["elemento-nativo"], "apóstrofo do JSX não abre string");
+});
+
+test("structure: import type depois de export não vira falso positivo", () => {
+  const f = "features/o/list/view/v.tsx";
+  assert.deepEqual(checkNextFile(f, 'export const revalidate = 60;\nimport type { T } from "../../repository/x";', { mode: "error" }), []);
+  assert.deepEqual(checkNextFile(f, 'export function f() {}\nimport type { T } from "../../repository/x";', { mode: "error" }), []);
+});
+
+test("structure nest: o que vem depois da classe não é método; sobrecarga conta uma vez", () => {
+  const f = "src/modules/o/services/a.service.ts";
+  const src = ["export class A {", "  execute() {}", "  over(a: string): void;", "  over(a: number): void;", "  over(a: unknown) {}", "}", "function helper() {", "  doThing(1);", "}"].join("\n");
+  assert.deepEqual(checkNestFile(f, src, { mode: "error" }).map((x) => x.message.split(" ")[2]), ["over()"]);
+  assert.deepEqual(rulesOf(checkNestFile(f, "class A {\n  get x() { return 1; }\n}", { mode: "error" })), ["service-metodo-publico"]);
+});
+
+test("structure nest: drizzle, import type e spread sem condição", () => {
+  const cfg = { mode: "error" };
+  const s = "src/modules/o/services/a.service.ts";
+  assert.deepEqual(rulesOf(checkNestFile(s, 'import { b } from "../repositories/o-drizzle.builder";', cfg)), ["service-importa-camada-dados"]);
+  assert.deepEqual(checkNestFile(s, 'import type { S } from "../repositories/o.select";', cfg), []);
+  const repo = "src/modules/o/repositories/o.repository.ts";
+  assert.deepEqual(checkNestFile(repo, "const a = [...(await y())];", cfg), []);
+  assert.deepEqual(rulesOf(checkNestFile(repo, "const w = { ...(a && { b }) };", cfg)), ["repository-sem-builder"]);
+});
+
+test("structure: rules sem mode liga a stack; symlink quebrado não derruba", () => {
+  const d = tree({ "features/o/v.tsx": "<button />\n<main />" });
+  symlinkSync("nada", join(d, "quebrado"));
+  const r = checkStructure(d, { next: { rules: { "elemento-nativo": "error" } } });
+  assert.deepEqual(r.findings.map((f) => [f.rule, f.level]), [["elemento-nativo", "error"]]);
+  assert.equal(r.ok, false);
+  const g = resolveGates(d, { name: "npm" }, {}, { next: { rules: { "elemento-nativo": "error" } } }).gates.find((x) => x.name === "architecture");
+  assert.equal(g.display, "layers (error)");
+});
