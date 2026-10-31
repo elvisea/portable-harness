@@ -2,7 +2,7 @@
 
 Padrão do harness: o SDK do Sentry (`@sentry/nextjs`) apontando para qualquer servidor compatível (Sentry, GlitchTip, Bugsink). O servidor é escolha do projeto; o código não muda. Confira a API na versão instalada antes de copiar: o SDK muda entre majors.
 
-As regras são as da API, em [`stack:nestjs` → `references/error-tracking.md`](../../nestjs/references/error-tracking.md): no-op sem DSN, `tracesSampleRate: 0`, sem PII, sem breadcrumbs e `scrubEvent` com teste (no front, o tipo vem de `@sentry/nextjs`).
+As regras são as da API, em [`stack:nestjs` → `references/error-tracking.md`](../../nestjs/references/error-tracking.md): no-op sem DSN, `tracesSampleRate: 0`, sem PII, sem breadcrumbs e `scrubEvent` com teste, com o mesmo código em `lib/observability/`.
 
 ## Inicialização
 
@@ -15,7 +15,7 @@ Sentry.init({
   dsn: process.env.SENTRY_DSN,
   enabled: Boolean(process.env.SENTRY_DSN),
   release: process.env.SENTRY_RELEASE, // SHA da imagem
-  environment: process.env.NODE_ENV,
+  environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV, // staging também roda com NODE_ENV=production
   tracesSampleRate: 0,
   sendDefaultPii: false,
   beforeSend: scrubEvent,
@@ -39,7 +39,7 @@ No navegador, `instrumentation-client.ts` faz o mesmo `init` com `NEXT_PUBLIC_SE
 
 ## O que capturar
 
-Erro esperado vira `status` no model (`architecture.md` §4) e não chega ao Sentry. Sobra o que é falha de verdade:
+Erro esperado vira `status` no view-model ([architecture.md §4](architecture.md#4-view-model)) e não chega ao Sentry. Sobra o que é falha de verdade:
 
 - erro de Server Component, rota e proxy, pelo `onRequestError`;
 - erro de render no cliente, com `Sentry.captureException(error)` em `app/global-error.tsx` e nos `error.tsx`;
@@ -49,6 +49,8 @@ Erro esperado vira `status` no model (`architecture.md` §4) e não chega ao Sen
 
 ```ts
 // next.config.ts
+import { withSentryConfig } from "@sentry/nextjs";
+
 export default withSentryConfig(nextConfig, { sourcemaps: { disable: true }, telemetry: false, silent: true });
 ```
 
