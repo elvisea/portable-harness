@@ -15,7 +15,39 @@ O modelo completo está em [`templates/biome/biome.json`](../../../templates/bio
 | override `apps/api/src/**` menos `repositories/` | ninguém além do repository importa o `PrismaService` |
 | override `apps/web/**` | domínios `react` e `next` só no front |
 | overrides `apps/web/features/**`, view/components, `lib/` | fronteiras do MVVM do `stack:nextjs` ([layers.md](layers.md)) |
-| override de testes | testes podem importar qualquer camada (mock, fixture) |
+| `linter.rules.complexity` | complexidade cognitiva até 15 e até 60 linhas por função (veja "Complexidade") |
+| override de testes | testes podem importar qualquer camada (mock, fixture) e ficam fora dos limites de complexidade |
+| override `apps/web/components/ui/**` | código do shadcn fica fora dos limites de complexidade |
+
+## Complexidade
+
+`noExcessiveCognitiveComplexity` e `noExcessiveLinesPerFunction` ficam fora do preset `recommended`, por isso estão explícitas. Elas transformam em lint o limiar por função da responsabilidade única (`stack:nestjs` e `stack:nextjs`). O limiar por arquivo e por dependências injetadas continua no review.
+
+O template desliga as duas em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro.
+
+- **Cognitiva e ciclomática:** a ciclomática conta caminhos independentes. A cognitiva mede a dificuldade de leitura: pesa aninhamento e não pune um `switch` plano. Por isso o Biome usa a cognitiva, e o ESLint, que só tem a ciclomática (`complexity`), pede também `max-depth`.
+- **Contagem de linhas:** `skipBlankLines` ignora linhas em branco. O Biome não tem opção para ignorar comentários, então eles contam.
+- **Exceção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue no arquivo ou no projeto.
+- **Projeto existente:** entre com as duas regras em `warn`, corrija aos poucos e suba para `error` quando zerar. Mudar para `error` de uma vez trava todo PR.
+
+## Duplicação
+
+O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do projeto, no script `dup:check`, que o `gates` roda como gate `duplication` (`/flow:gates`).
+
+```json
+{
+  "scripts": {
+    "dup:check": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**,**/.claude/**,**/.opencode/**,**/.harness/**\"",
+    "dup:baseline": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**,**/.claude/**,**/.opencode/**,**/.harness/**\""
+  }
+}
+```
+
+- **Clones novos:** rode `dup:baseline` uma vez e versione `.jscpd-baseline.json`. O `dup:check` passa a acusar só o que não está nela, marcado com `[NEW]`. As duas linhas usam as mesmas opções: baseline gerada com outras opções acusa clone que já existia.
+- **Limiar:** para limitar o total, troque `--baseline` e `--fail-on-new-clones` por `--threshold <n>`, a porcentagem máxima de linhas duplicadas. Comece pelo valor atual do projeto.
+- **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar: só exit 1 vira aviso. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
+- **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2, que reprova o gate mesmo em `warn`.
+- **Ajuste:** adapte `--ignore` ao layout do projeto. Testes, código gerado, seeds e `components/ui` ficam de fora porque a repetição ali é esperada.
 
 ## `$schema`
 

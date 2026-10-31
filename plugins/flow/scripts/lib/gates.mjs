@@ -4,18 +4,20 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
 import { run } from "./sh.mjs";
+import { structureOn } from "./structure.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
 export const CANDIDATES = {
   security: ["security:check", "audit:check"],
   format: ["format:check", "prettier:check", "fmt:check", "check:format"],
   lint: ["lint:check", "lint"],
+  duplication: ["dup:check"],
   typecheck: ["typecheck", "type-check", "types", "tsc", "check:types"],
   // test:run/test:ci rodam uma vez; "test" às vezes é watch (vitest), por isso vem por último.
   test: ["test:unit", "test:run", "test:ci", "test"],
   build: ["build"],
 };
-export const ORDER = ["security", "format", "lint", "architecture", "typecheck", "test", "build"];
+export const ORDER = ["security", "format", "lint", "architecture", "duplication", "typecheck", "test", "build"];
 
 // Gate embutido: roda o layers.mjs do próprio harness pelo node, sem depender de binário no PATH.
 const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs");
@@ -29,8 +31,11 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
  * gate que pode passar onde a CI falha entra com aviso em `warnings`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
- * architecture (opcional): `.harness/config.json → architecture`; com dataLayer.mode error|warn, entra o gate
- * `architecture` (camadas de dados). Sem a chave, o gate não aparece nem como pulado.
+ * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
+ * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
+ * duplication (opcional): script `dup:check`; sem ele, só aparece como pulado se estiver em cfg.steps.
+ * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
+ * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
  */
 export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
@@ -43,9 +48,14 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
 
   const detect = (name) => {
     if (name === "architecture") {
-      const mode = architecture?.dataLayer?.mode ?? "off";
-      return mode === "off" ? null : { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: "architecture.dataLayer" };
+      const on = ["dataLayer", "nest", "next"].filter((k) => (architecture?.[k]?.mode ?? "off") !== "off" || (k !== "dataLayer" && structureOn(architecture?.[k])));
+      if (!on.length) return null;
+      const mode = on.some((k) => architecture[k].mode === "error" || Object.values(architecture[k].rules ?? {}).includes("error")) ? "error" : "warn";
+      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + ") };
     }
+    const dupMode = cfg.duplication?.mode ?? "warn";
+    if (name === "duplication" && dupMode === "off") return null;
+    if (name === "duplication" && !["warn", "error"].includes(dupMode)) warnings.push(`gates.duplication.mode "${dupMode}" é inválido: vale warn`);
     const names = CANDIDATES[name] ?? [name];
     const usable = (s) => scripts[s] && !(name === "test" && NPM_PLACEHOLDER_TEST.test(scripts[s]));
     // Gate nunca altera arquivos: script com --fix/--write (ex.: "lint" padrão do NestJS) não serve.
@@ -55,6 +65,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
         warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
       }
+      if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
     }
     if (mutating.length) {
@@ -73,6 +84,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       }
       return { name, cmd: tsc, source: "tsc --noEmit (sem script)" };
     }
+    if (name === "duplication" && !cfg.steps) return null;
     skipped.push({ name, reason: `nenhum script entre ${(CANDIDATES[name] ?? [name]).join(", ")}` });
     return null;
   };
@@ -105,6 +117,7 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
 // ---------- estado por SHA ----------
 // O último resultado do gates fica em .harness/state/last-gates.json do worktree (fora do git). Ele vale para o
 // SHA em que rodou: commit novo, árvore suja na hora da execução ou seleção parcial não contam como verde.
+// Gate warnOnly com exit 1 fica `ok` com `warned`: conta como verde e continua visível; qualquer outro exit reprova.
 export const STATE_FILE = join(".harness", "state", "last-gates.json");
 
 // Pastas locais do harness (fora do git): não contam como mudança, mesmo antes de o .gitignore ganhá-las.
@@ -125,7 +138,7 @@ export function writeGatesState(root, { ok, complete, results, head = headState(
   const prev = readGatesState(root);
   if (!complete && prev?.complete && prev.sha === head.sha) return prev;
   mkdirSync(dirname(file), { recursive: true });
-  const state = { sha: head.sha, dirty: head.dirty, ok, complete, results: results.map(({ name, ok, code, secs }) => ({ name, ok, code, secs })), at: now.toISOString() };
+  const state = { sha: head.sha, dirty: head.dirty, ok, complete, results: results.map(({ name, ok, warned, code, secs }) => ({ name, ok, ...(warned && { warned }), code, secs })), at: now.toISOString() };
   writeFileSync(file, JSON.stringify(state, null, 2) + "\n");
   return state;
 }
@@ -146,7 +159,7 @@ export function gatesStatus(state, sha) {
   if (!state.ok) return { status: "red", detail: `falhou: ${state.results.filter((r) => !r.ok).map((r) => r.name).join(", ")}` };
   if (state.dirty) return { status: "dirty", detail: "rodou com mudanças não commitadas: commite e rode de novo" };
   if (!state.complete) return { status: "partial", detail: `só ${state.results.map((r) => r.name).join(", ")}` };
-  return { status: "green", detail: `${state.results.map((r) => r.name).join(", ")} (${state.at})` };
+  return { status: "green", detail: `${state.results.map((r) => `${r.name}${r.warned ? " (aviso)" : ""}`).join(", ")} (${state.at})` };
 }
 
 /** Para o harness doctor: { name, ok, detail }. Gates fora do verde no HEAD é aviso, não erro. */

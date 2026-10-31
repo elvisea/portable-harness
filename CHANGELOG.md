@@ -2,6 +2,119 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.32.0, sdd 0.6.0] — 2026-10-31
+
+### Alterado
+- Paridade com o `agent-harness` em `549ee17` (#19): vêm de lá as melhorias de 31/10 registradas abaixo, com `stack` 0.15.0 e `monorepo` 0.4.2. As versões `flow` 0.26.1 a 0.28.0 e `sdd` 0.4.0 a 0.5.0 das entradas de 31/10 são as daquela linha; as duas linhas se juntam aqui.
+- `gates` por SHA: gate `warnOnly` com exit 1 fica gravado com `warned` e conta como verde, aparecendo como `(aviso)` no `forge resume`, no `harness doctor` e na pré-checagem do `forge pr create`. Qualquer outro exit, ou morte por sinal do processo do gate, reprova e deixa o estado vermelho (#19).
+- `monorepo:biome`: o `dup:check` de exemplo ignora `.claude`, `.opencode` e `.harness`, cópias que o sync gera (#19).
+- `sdd` evaluator: o aviso do relatório também vale com `não determinado` (#19).
+
+## [flow 0.28.0, monorepo 0.4.2] — 2026-10-31
+
+### Adicionado
+- `gates` reconhece o script opcional `dup:check` como gate `duplication`, depois de `architecture`. Sem o script, o gate não aparece nem como pulado (#117).
+- `gates.duplication.mode` no `.harness/config.json`: `warn` (padrão) mostra `⚠` e a saída no exit 1 sem reprovar e fica fora do CI gerado, e qualquer outro exit reprova; `error` reprova e entra no CI; `off` desliga (#117).
+- `monorepo:biome` → `references/config.md`: `jscpd` com `--min-tokens 60`, baseline para acusar só clones novos, `--threshold` como alternativa e o que ignorar (#117).
+
+**Adoção em projeto existente:** é opcional. Quem já tem um script `dup:check` ganha o gate em `warn`; `off` desliga. Para adotar, instale o `jscpd` como devDependency, crie `dup:check` e `dup:baseline`, rode `dup:baseline` e versione `.jscpd-baseline.json`. Comece em `warn`. Ao passar para `error`, regenere o CI com `harness ci`.
+
+## [CLI] — 2026-10-31 (convenções no doctor e no sync)
+
+### Adicionado
+- `harness doctor` lista as regras canônicas com checagem barata que o projeto não adota: níveis e complexidade no Biome, limites no ESLint, `components/templates`, referência do Next com níveis e `architecture.nest`/`.next` ligados. É só aviso (#115).
+- `harness sync` termina com a mesma lista. `conventions.ignore` no `.harness/config.json` cala o que não se aplica (#115).
+- O `sync` lista todas as regras não adotadas, não só as novas desde a versão anterior: o projeto não guarda essa versão. Limites da checagem em `docs/adoption.md` (#115).
+
+## [sdd 0.5.0] — 2026-10-31
+
+### Adicionado
+- `sdd:spec`: spec que contraria o PRD, o contexto ou um ADR propõe o ADR e a edição da fonte na mesma entrega (#120).
+- `sdd:prd`: a entrevista pergunta por dado pessoal sensível ou regulado, e o PRD ganha a subseção "Dados sensíveis", com requisitos `RNF-D..` (#120).
+- `sdd:evaluate`: o relatório informa no cabeçalho as dependências externas simuladas (#120).
+
+## [flow 0.27.1] — 2026-10-31
+
+### Alterado
+- `/flow:review`: cobra ADR e edição da fonte quando o spec contraria o PRD, o contexto ou um ADR (#120).
+
+## [stack 0.15.0] — 2026-10-31
+
+### Adicionado
+- `stack:nestjs` e `stack:nextjs`: `references/error-tracking.md` com o SDK do Sentry para qualquer servidor compatível, no-op sem DSN, captura só de 5xx e exceção não tratada, sem PII, `scrubEvent` com teste e sourcemaps desligados (#119).
+
+## [monorepo 0.4.1] — 2026-10-31
+
+### Alterado
+- `monorepo:deploy`: variáveis do rastreio de erros no servidor e no build (#119).
+
+## [monorepo 0.4.0] — 2026-10-31
+
+### Adicionado
+- `monorepo:workspace` §1: o que entra e o que não entra no pacote compartilhado, com o critério de mudança (#118).
+
+### Alterado
+- `monorepo:contracts`: a regra de dependências aceita recurso da plataforma, como `Intl`; validação pura entra pelo `.refine`; `code` no schema de erro quando há catálogo (#118).
+
+## [flow 0.27.0] — 2026-10-31
+
+### Adicionado
+- Gate `architecture`: regras de estrutura do Nest (`architecture.nest`: um handler por controller, `@<X>Docs()`, só `execute()` público, service sem select/builder/sql, where com regra no repository) e do Next (`architecture.next`: view sem valor de `repository/`, feature sem `view/` ou `view-model/` de outra, elemento nativo fora de `components/ui`, `<main>` e `max-w-*` fora de `components/templates`, `components/` sem níveis), cada uma com `off`, `warn` ou `error` (#114).
+
+**Adoção em projeto existente:** ligue `architecture.nest` e `architecture.next` com `mode: "warn"`, corrija e suba por regra em `rules`.
+
+### Alterado
+- `layers --json` devolve `{ ok, findings }`, sem `mode` (#114).
+- `layers` não cai com symlink quebrado e deixa de varrer `*.stories.*` e pastas com ponto (#114).
+
+## [stack 0.14.1] — 2026-10-31
+
+### Alterado
+- `stack:nestjs` e `stack:nextjs` §10 apontam para o gate `architecture` (#114).
+
+## [monorepo 0.3.0] — 2026-10-31
+
+### Adicionado
+- `biome.json` canônico: `noExcessiveCognitiveComplexity` (15) e `noExcessiveLinesPerFunction` (60, sem linhas em branco) em `error`, desligadas em testes e em `components/ui/**`. `monorepo:biome` explica a regra de exceção e a adoção por `warn` em projeto existente (#122).
+
+**Adoção em projeto existente:** copie as duas regras para o `biome.json` em `warn`, corrija e suba para `error`.
+
+## [stack 0.14.0] — 2026-10-31
+
+### Adicionado
+- `next-layers.mjs`: `nextLimits()` com `complexity`, `max-depth` e `max-lines-per-function` para projeto com ESLint (#122).
+
+**Adoção em projeto existente:** `nextLimits({ level: "warn" })`, corrija e suba para `error`.
+
+## [stack 0.13.0] — 2026-10-31
+
+### Adicionado
+- `stack:nestjs` e `stack:nextjs`: responsabilidade única com limiares de alerta (service ~300 linhas ou 8 dependências; view ~250 linhas) e regra de três com o lugar de centralizar por camada (#116).
+- `stack:nextjs` §3: repository que devolve resultado usa um helper do `lib/api` (#116).
+
+## [flow 0.26.2] — 2026-10-31
+
+### Alterado
+- `/flow:review`: checklist com os limiares de responsabilidade única e a regra de três do Nest e do Next (#116).
+
+## [stack 0.12.0] — 2026-10-31
+
+### Alterado
+- `stack:scaffold`: referência Next sem níveis atômicos, ou com `<main>` e largura fora de `components/templates`, e sem ADR faz parar e perguntar; o padrão é gerar por nível. `<main>` ou largura fora do template fazem parar mesmo com ADR (#113).
+
+**Adoção em projeto existente:** migre a feature de `stack.reference` para os níveis atômicos, ou registre a variante "pastas por área" em ADR.
+
+## [sdd 0.4.0] — 2026-10-31
+
+### Alterado
+- `sdd:spec`: o plan.md de feature de front lista os componentes por nível e o template de página; a skill vence a referência também nos níveis atômicos do Next (#113).
+- `sdd:implement`: componente usado por duas features ou padrão repetido (regra de três) sobe para `components/` (#113).
+
+## [flow 0.26.1] — 2026-10-31
+
+### Alterado
+- `/flow:review`: componente de duas features que não subiu para `components/`, ou padrão repetido três vezes que não virou componente, passa a ser aviso (#113).
+
 ## [sdd 0.3.3] — 2026-10-30
 
 ### Alterado

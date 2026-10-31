@@ -1,6 +1,6 @@
 ---
 name: workspace
-description: Estrutura e operação de monorepo JS/TS com pnpm workspaces e Turborepo — onde fica cada coisa (apps/ × packages/), criar app ou pacote interno, ligar pacotes com workspace:*, alinhar versões com catálogo (catalog:), tarefas, cache e variáveis de ambiente do Turborepo, rodar só o afetado (--filter, --affected), fronteiras entre workspaces e o checador workspace-check. Use quando pedirem "cria um pacote novo no monorepo", "adiciona um app", "a api precisa usar o pacote X", "versões diferentes do zod entre os apps", "roda só o web", "o turbo não está cacheando", "o build do shared não roda antes", "variável de ambiente sumiu no build", ou ao mexer em pnpm-workspace.yaml, turbo.json ou no package.json de um workspace. NÃO use para contratos Zod entre API e front (use monorepo:contracts), para gerar uma feature (use monorepo:scaffold), para lint e formatação (use monorepo:biome) para Docker e deploy (use monorepo:deploy) nem para triagem de PR do Dependabot ou do Renovate (use qa:deps-update).
+description: Estrutura e operação de monorepo JS/TS com pnpm workspaces e Turborepo — onde fica cada coisa (apps/ × packages/), criar app ou pacote interno, ligar pacotes com workspace:*, alinhar versões com catálogo (catalog:), tarefas, cache e variáveis de ambiente do Turborepo, rodar só o afetado (--filter, --affected), fronteiras entre workspaces e o checador workspace-check. Use quando pedirem "cria um pacote novo no monorepo", "adiciona um app", "a api precisa usar o pacote X", "versões diferentes do zod entre os apps", "roda só o web", "o turbo não está cacheando", "o build do shared não roda antes", "variável de ambiente sumiu no build", "onde coloco o formatador de preço", "a mesma função está nos dois apps", ou ao mexer em pnpm-workspace.yaml, turbo.json ou no package.json de um workspace. NÃO use para contratos Zod entre API e front (use monorepo:contracts), para gerar uma feature (use monorepo:scaffold), para lint e formatação (use monorepo:biome) para Docker e deploy (use monorepo:deploy) nem para triagem de PR do Dependabot ou do Renovate (use qa:deps-update).
 argument-hint: "[tópico: layout | new | deps | catalog | turbo | check]"
 ---
 
@@ -22,6 +22,30 @@ packages/<pkg>/    # código compartilhado (contratos, ui, config): nunca depend
 - Sem ciclo entre pacotes. Ciclo é sinal de fronteira errada: extraia a parte comum.
 
 Detalhes, formatos de `package.json` e a escolha entre pacote compilado e pacote-fonte: [references/layout.md](references/layout.md).
+
+### O que entra no pacote compartilhado
+
+Critério: duplicado entre os apps vai para o pacote; usado por um app só fica no app, mesmo com previsão de uso no outro. Fica em `packages/shared`, em subpastas por assunto (`money/`, `limits/`), não em `utils/`.
+
+**Entra** o código puro que os dois apps usam e que precisa dar o mesmo resultado nos dois:
+
+- formatação de domínio: dinheiro, duração, datas no fuso do produto;
+- constantes e limites de domínio (tamanho de arquivo, quantidade);
+- derivação de estado (status calculado);
+- validação pura (documento, telefone);
+- catálogo de códigos de erro;
+- modelos de texto do sistema, gerados pela API e iguais nos dois lados (e-mail, notificação);
+- fábricas de teste dos contratos, no subpath `/testing` (`exports` em [references/layout.md](references/layout.md)), fora do bundle. Lib de teste que elas usem é `devDependency` ou `peerDependency`.
+
+**Não entra:**
+
+- texto de tela, rótulo e copy. A exceção é a mensagem de validação, que fica no schema (`monorepo:contracts` §2);
+- componentes de UI;
+- I/O: `fetch`, ORM, `process.env`;
+- regra de autorização: o front só esconde o botão, quem decide é a API;
+- o que só um app usa.
+
+Schemas e tipos entre API e front: `monorepo:contracts`.
 
 ## 2. Checagem determinística: `workspace-check`
 

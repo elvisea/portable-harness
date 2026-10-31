@@ -1,6 +1,6 @@
 ---
 name: nestjs
-description: Regras para escrever ou revisar código NestJS — estrutura por caso de uso (um controller com handle(), um service com execute() e um docs com applyDecorators por rota, spec por controller e por service), arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao criar ou alterar módulo, rota, caso de uso, controller, service, docs do Swagger, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs), para schema Zod compartilhado com o front (use monorepo:contracts), para gerar a estrutura de um módulo novo (use stack:scaffold) nem para gerar o guia de testes do projeto (use stack:test-guide).
+description: Regras para escrever ou revisar código NestJS — estrutura por caso de uso (um controller com handle(), um service com execute() e um docs com applyDecorators por rota, spec por controller e por service), arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao ligar Sentry ou GlitchTip, e ao criar ou alterar módulo, rota, caso de uso, controller, service, docs do Swagger, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs), para schema Zod compartilhado com o front (use monorepo:contracts), para gerar a estrutura de um módulo novo (use stack:scaffold) nem para gerar o guia de testes do projeto (use stack:test-guide).
 argument-hint: "[tópico, ex.: architecture | dto | errors | config | prisma | tests]"
 ---
 
@@ -42,11 +42,12 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 - **Um** lugar mapeia domínio → HTTP (404, 409, 422) e erros conhecidos do Prisma (`P2002` → 409, `P2025` → 404; com mais de um campo único na tabela, `P2002` se distingue pelo campo violado, para o código de erro dizer qual): o filtro de exceção (`@Catch()`) ou um util chamado pelo service, conforme o `AGENTS.md`. O repository não traduz erro.
 - Resposta de erro sem stack nem mensagem interna; detalhe vai para o log com contexto (o valor recebido e o formato esperado).
 - Nada de `try/catch` que engole erro e devolve `null`.
+- **Rastreio de erros** (SDK do Sentry, servidor compatível, sem PII e no-op sem DSN): [references/error-tracking.md](references/error-tracking.md).
 
 ## 5. Configuração
 
 - `@nestjs/config` com schema validado na inicialização (zod ou Joi): app não sobe com config inválida.
-- Acesso por `ConfigService` tipado ou por objetos de config com `registerAs`. **Nada de `process.env` fora do módulo de config.**
+- Acesso por `ConfigService` tipado ou por objetos de config com `registerAs`. **Nada de `process.env` fora do módulo de config**, exceto no `instrument.ts` ([references/error-tracking.md](references/error-tracking.md)).
 - Segredo só em env/cofre; `.env.example` com placeholders.
 
 ## 6. Prisma

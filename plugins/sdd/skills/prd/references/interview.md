@@ -19,7 +19,7 @@ Use como base, não como questionário fixo. **Uma pergunta por vez.** Pule o qu
 4. **Escopo.** O que obrigatoriamente entra nesta versão e o que fica de fora.
 5. **Funcionalidades.** Para cada uma: nome, o que faz em uma frase, fluxo principal passo a passo, variações e erros, limites concretos (tamanho, quantidade, prazo), prioridade (1 a 3). Pergunte de quais outras features ela depende e que dado consome.
 6. **Critérios de aceite.** Frases verificáveis, de sucesso e de falha. Ruim: "funciona bem". Bom: "toda alteração de preço grava auditoria com quem alterou, preço anterior e data".
-7. **Requisitos não funcionais.** Performance, disponibilidade, segurança, observabilidade, acessibilidade, compliance. Peça números.
+7. **Requisitos não funcionais.** Performance, disponibilidade, segurança, observabilidade, acessibilidade, compliance. Peça números. Pergunte sempre se o produto trata **dado pessoal sensível ou regulado** (saúde, finanças, biometria, menores). Se trata, levante classificação dos dados, retenção por categoria, fornecedores, transferência internacional e ameaças principais, para a subseção "Dados sensíveis" do § 8.
 8. **Riscos e hipóteses.** Probabilidade, impacto, mitigação (pode ter vários itens) e contingência.
 
 ## Defaults (só quando a pessoa não souber; sempre com [hipótese])
@@ -27,7 +27,7 @@ Use como base, não como questionário fixo. **Uma pergunta por vez.** Pule o qu
 - p95 de API síncrona abaixo de 150 ms.
 - Disponibilidade 99,9% para cliente externo, 99,5% para uso interno.
 - Observabilidade mínima: logs estruturados e métrica de erro por rota.
-- Segurança mínima: autenticação, autorização por papel, auditoria de alterações sensíveis.
+- Segurança mínima: autenticação, autorização por papel, auditoria de alterações sensíveis. Não vale como default para dado sensível, que sempre pede resposta.
 - Atualização crítica (estoque, saldo) é transacional.
 - Acessibilidade: WCAG 2.1 AA nas telas públicas.
 
@@ -56,6 +56,7 @@ Use como base, não como questionário fixo. **Uma pergunta por vez.** Pule o qu
 - [ ] Ondas batem com a fórmula; toda feature está em exatamente uma onda.
 - [ ] Todo "Consome" tem critério de integração; todo "Fornece (usado por Fxx)" tem o "Consome" correspondente.
 - [ ] Hipóteses marcadas como **[hipótese]** e listadas no § 9.
+- [ ] Produto com dado sensível tem a subseção "Dados sensíveis" do § 8 completa, com todo item identificado (`RNF-D01`).
 
 Se algo falhar, corrija e cheque de novo (até 3 vezes). Persistindo, mostre o problema e pergunte.
 

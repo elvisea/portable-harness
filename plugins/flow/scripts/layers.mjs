@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-// layers — checa as camadas de dados (architecture.dataLayer no .harness/config.json). Rodado pelo `gates`.
+// layers — checa a arquitetura (architecture.dataLayer, .nest e .next no .harness/config.json). Rodado pelo `gates`.
 import { loadContext } from "./lib/config.mjs";
 import { checkDataLayer, formatFinding } from "./lib/layers.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
+import { checkStructure, structureOn } from "./lib/structure.mjs";
 
-const HELP = `layers — client do banco só na camada de dados; imports na direção certa
+const HELP = `layers — regras de arquitetura do .harness/config.json → architecture
 
-  layers            checa conforme .harness/config.json → architecture.dataLayer
+  layers            checa dataLayer, nest e next, os que estiverem ligados
   layers --json     relatório em JSON
 
-Modo error: client do banco fora da camada falha (exit 1); o resto é aviso.
-Modo warn: tudo é aviso (exit 0). Modo off ou sem config: não roda.`;
+dataLayer: client do banco só na camada de dados; imports na direção certa.
+nest e next: estrutura de controller, service, repository, view e componentes.
+Achado em error falha (exit 1); achado em warn só avisa. Sem nada ligado, não roda.`;
 
 const a = parseArgs(process.argv.slice(2));
 if (a.help) {
@@ -24,18 +26,25 @@ try {
 } catch (e) {
   fail(e.message);
 }
-const cfg = ctx.config.architecture?.dataLayer;
-if (!cfg || (cfg.mode ?? "off") === "off") {
-  print("layers: architecture.dataLayer desligado no .harness/config.json");
+const arch = ctx.config.architecture ?? {};
+const dataLayer = arch.dataLayer;
+const on = (c) => (c?.mode ?? "off") !== "off";
+if (!on(dataLayer) && !structureOn(arch.nest) && !structureOn(arch.next)) {
+  print("layers: nada ligado em architecture no .harness/config.json");
   process.exit(0);
 }
 
-const r = checkDataLayer(ctx.pkgDir, cfg);
-if (a.json) print(r, true);
+const data = on(dataLayer) ? checkDataLayer(ctx.pkgDir, dataLayer) : { findings: [], ok: true };
+const structure = checkStructure(ctx.pkgDir, arch);
+// Em dataLayer.mode warn, o achado continua marcado "error", mas não falha: quem decide é `data.ok`.
+// Com nest ligado, service-importa-camada-dados cobre o mesmo import.
+const dataFindings = structureOn(arch.nest) ? data.findings.filter((f) => f.rule !== "service-importa-select-builder") : data.findings;
+const findings = [...dataFindings, ...structure.findings];
+const ok = data.ok && structure.ok;
+if (a.json) print({ ok, findings }, true);
 else {
-  for (const f of r.findings) print(formatFinding(f));
-  const errors = r.findings.filter((f) => f.level === "error").length;
-  const warns = r.findings.length - errors;
-  print(`layers (${r.mode}): ${errors} erro(s) de client fora da camada, ${warns} aviso(s)${r.mode === "warn" && errors ? " — modo warn, não falha" : ""}`);
+  for (const f of findings) print(formatFinding(f));
+  const errors = findings.filter((f) => f.level === "error").length;
+  print(`layers: ${errors} erro(s), ${findings.length - errors} aviso(s)${ok && errors ? " — modo warn, não falha" : ""}`);
 }
-process.exit(r.ok ? 0 : 1);
+process.exit(ok ? 0 : 1);

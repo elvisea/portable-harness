@@ -14,6 +14,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
+import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
@@ -204,6 +205,7 @@ function cmdInit({ managedOnly = false } = {}) {
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   plan.apply(Boolean(a.yes));
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
+  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist?.hookScript })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
@@ -428,6 +430,7 @@ function cmdDoctor() {
     }
   }
   for (const c of [...hooksStatus(ctx.root, dist?.hookScript), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
+  for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
   for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : dist ? "opcional: acrescente .harness/plugins/flow/bin ao PATH" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
