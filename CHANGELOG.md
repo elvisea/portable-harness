@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-10-31 (convenções no doctor e no sync)
+
+### Adicionado
+- `harness doctor` lista as regras canônicas com checagem barata que o projeto não adota: níveis e complexidade no Biome, limites no ESLint, `components/templates`, referência do Next com níveis e `architecture.nest`/`.next` ligados. É só aviso (#115).
+- `harness sync` termina com a mesma lista. `conventions.ignore` no `.harness/config.json` cala o que não se aplica (#115).
+
 ## [sdd 0.5.0] — 2026-10-31
 
 ### Adicionado
@@ -37,6 +43,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Adicionado
 - Gate `architecture`: regras de estrutura do Nest (`architecture.nest`: um handler por controller, `@<X>Docs()`, só `execute()` público, service sem select/builder/sql, where com regra no repository) e do Next (`architecture.next`: view sem valor de `repository/`, feature sem `view/` ou `view-model/` de outra, elemento nativo fora de `components/ui`, `<main>` e `max-w-*` fora de `components/templates`, `components/` sem níveis), cada uma com `off`, `warn` ou `error` (#114).
 
+**Adoção em projeto existente:** ligue `architecture.nest` e `architecture.next` com `mode: "warn"`, corrija e suba por regra em `rules`.
+
 ### Alterado
 - `layers --json` devolve `{ ok, findings }`, sem `mode` (#114).
 - `layers` não cai com symlink quebrado e deixa de varrer `*.stories.*` e pastas com ponto (#114).
@@ -51,10 +59,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Adicionado
 - `biome.json` canônico: `noExcessiveCognitiveComplexity` (15) e `noExcessiveLinesPerFunction` (60, sem linhas em branco) em `error`, desligadas em testes e em `components/ui/**`. `monorepo:biome` explica a regra de exceção e a adoção por `warn` em projeto existente (#122).
 
+**Adoção em projeto existente:** copie as duas regras para o `biome.json` em `warn`, corrija e suba para `error`.
+
 ## [stack 0.14.0] — 2026-10-31
 
 ### Adicionado
 - `next-layers.mjs`: `nextLimits()` com `complexity`, `max-depth` e `max-lines-per-function` para projeto com ESLint (#122).
+
+**Adoção em projeto existente:** `nextLimits({ level: "warn" })`, corrija e suba para `error`.
 
 ## [stack 0.13.0] — 2026-10-31
 
@@ -71,6 +83,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Alterado
 - `stack:scaffold`: referência Next sem níveis atômicos, ou com `<main>` e largura fora de `components/templates`, e sem ADR faz parar e perguntar; o padrão é gerar por nível. `<main>` ou largura fora do template fazem parar mesmo com ADR (#113).
+
+**Adoção em projeto existente:** migre a feature de `stack.reference` para os níveis atômicos, ou registre a variante "pastas por área" em ADR.
 
 ## [sdd 0.4.0] — 2026-10-31
 

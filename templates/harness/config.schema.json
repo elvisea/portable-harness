@@ -326,6 +326,14 @@
         }
       }
     },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Regras canônicas que o `harness doctor` e o `harness sync` conferem.",
+      "properties": {
+        "ignore": { "type": "array", "items": { "type": "string" }, "default": [], "description": "IDs de regra que não se aplicam a este projeto, ex.: [\"biome-levels\"]. Registre o motivo em ADR." }
+      }
+    },
     "architecture": {
       "type": "object",
       "additionalProperties": false,
