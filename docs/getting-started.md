@@ -179,6 +179,7 @@ Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json)
 | `branches.integration` | repo sem `develop`: `null` |
 | `gates.steps` / `gates.extra` | incluir `test:e2e`, `knip`, `depcruise`… |
 | `architecture.dataLayer` | gate `architecture`: client do banco só na camada de dados (APIs NestJS) |
+| `architecture.nest`, `architecture.next` | gate `architecture`: estrutura do Nest e do Next, com `off`, `warn` ou `error` por regra |
 | `worktree.ports`, `db.perWorktree` | portas e banco próprios por worktree |
 | `board` | adicionar PRs a um GitHub Project automaticamente |
 | `stack.reference` | módulo de referência para o `stack:scaffold` |

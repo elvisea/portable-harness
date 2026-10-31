@@ -13,8 +13,8 @@ export const LAYER_DEFAULTS = {
 
 // Builder de query do ORM (`<entidade>-prisma.builder`, `<entidade>-drizzle.builder`). Builder de outra coisa
 // (mensagem, e-mail, relatório) não é da camada de dados.
-const ORM_BUILDER = /[.-](prisma|drizzle)\.builder(\.[cm]?js)?$/;
-const TEST_FILE = /\.(spec|test|e2e-spec)\.[cm]?ts$/;
+export const ORM_BUILDER = /[.-](prisma|drizzle)\.builder(\.[cm]?js)?$/;
+const TEST_FILE = /\.(spec|test|e2e-spec|stories)\.[cm]?tsx?$/;
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".next", "coverage", "testing", "__tests__", "test"]);
 
 /** Converte glob simples (`**`, `*`, `?`) em RegExp sobre caminho com `/`. */
@@ -32,7 +32,7 @@ export function globToRegExp(glob) {
   return new RegExp(`^${re}$`);
 }
 
-function* walk(dir) {
+export function* walk(dir, ext = /\.[cm]?ts$/) {
   let entries;
   try {
     entries = readdirSync(dir);
@@ -41,10 +41,15 @@ function* walk(dir) {
   }
   for (const name of entries) {
     const full = join(dir, name);
-    const st = statSync(full);
+    let st;
+    try {
+      st = statSync(full);
+    } catch {
+      continue; // symlink quebrado
+    }
     if (st.isDirectory()) {
-      if (!SKIP_DIRS.has(name)) yield* walk(full);
-    } else if (/\.[cm]?ts$/.test(name) && !name.endsWith(".d.ts") && !TEST_FILE.test(name)) yield full;
+      if (!SKIP_DIRS.has(name) && !name.startsWith(".")) yield* walk(full, ext);
+    } else if (ext.test(name) && !name.endsWith(".d.ts") && !TEST_FILE.test(name)) yield full;
   }
 }
 
