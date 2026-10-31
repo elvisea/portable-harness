@@ -7,6 +7,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Adicionado
 - `harness doctor` lista as regras canônicas com checagem barata que o projeto não adota: níveis e complexidade no Biome, limites no ESLint, `components/templates`, referência do Next com níveis e `architecture.nest`/`.next` ligados. É só aviso (#115).
 - `harness sync` termina com a mesma lista. `conventions.ignore` no `.harness/config.json` cala o que não se aplica (#115).
+- O `sync` lista todas as regras não adotadas, não só as novas desde a versão anterior: o projeto não guarda essa versão. Limites da checagem em `docs/adoption.md` (#115).
 
 ## [sdd 0.5.0] — 2026-10-31
 

@@ -4,7 +4,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripJsonc } from "./json.mjs";
 
-const readText = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
+// Pasta no lugar do arquivo vale como ausente: checagem opcional não derruba o doctor nem o sync.
+function readText(f) {
+  try {
+    return readFileSync(f, "utf8");
+  } catch {
+    return null;
+  }
+}
 
 function parse(text) {
   try {
@@ -17,8 +24,11 @@ function parse(text) {
 /** Pastas de app: a raiz e cada `apps/*` com package.json. */
 function appDirs(root) {
   const dirs = [root];
-  const apps = join(root, "apps");
-  if (existsSync(apps)) for (const n of readdirSync(apps)) dirs.push(join(apps, n));
+  try {
+    for (const n of readdirSync(join(root, "apps"))) dirs.push(join(root, "apps", n));
+  } catch {
+    // sem apps/, ou apps é arquivo: só a raiz
+  }
   return dirs.filter((d) => existsSync(join(d, "package.json")));
 }
 
@@ -31,30 +41,35 @@ const componentsOf = (dir) => [join(dir, "components"), join(dir, "src/component
 const on = (cfg) => (cfg?.mode ?? "off") !== "off" || Object.values(cfg?.rules ?? {}).some((v) => v !== "off");
 const levels = ["atoms", "molecules", "organisms"];
 
-/** Regra no biome.json em qualquer nível diferente de off. Valor pode ser string ou { level }. */
+/** Regra no biome.json, na raiz do arquivo ou em `overrides`, em nível diferente de off. Valor pode ser string ou { level }. */
 function biomeRuleOn(biome, rule) {
-  const v = biome?.linter?.rules?.complexity?.[rule];
-  const level = typeof v === "string" ? v : v?.level;
-  return level !== undefined && level !== "off";
+  return [biome, ...[biome.overrides].flat()].some((b) => {
+    const v = b?.linter?.rules?.complexity?.[rule];
+    const level = typeof v === "string" ? v : v?.level;
+    return level !== undefined && level !== "off";
+  });
 }
+
+const eslintOf = (dir) => ["eslint.config.mjs", "eslint.config.js", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"].map((f) => readText(join(dir, f))).find(Boolean) ?? null;
 
 export function checkConventions(root, config = {}) {
   const apps = appDirs(root);
   const next = apps.filter((d) => hasDep(d, "next"));
   const nest = apps.filter((d) => hasDep(d, "@nestjs/core"));
-  const biomeText = readText(join(root, "biome.json")) ?? readText(join(root, "biome.jsonc"));
-  const biome = biomeText ? parse(biomeText) : null;
-  const eslintText = ["eslint.config.mjs", "eslint.config.js", "eslint.config.ts"].flatMap((f) => apps.map((d) => readText(join(d, f)))).find(Boolean) ?? null;
+  const biomes = [root, ...apps.filter((d) => d !== root)].flatMap((d) => ["biome.json", "biome.jsonc"].map((f) => readText(join(d, f)))).filter(Boolean).map(parse);
+  // Biome presente com JSON inválido não dá para verificar: nem regra de Biome, nem de ESLint.
+  const biomeOk = biomes.length > 0 && biomes.every(Boolean);
+  const eslints = next.map((d) => eslintOf(d) ?? eslintOf(root)).filter(Boolean);
   const reference = config.stack?.reference?.["next-feature"];
   const out = [];
   const add = (id, since, rule, adopted, fix) => out.push({ id, since, rule, adopted, fix });
 
-  if (next.length && biome) add("biome-levels", "monorepo 0.2", "fronteiras por nível atômico no Biome", /components\/organisms/.test(biomeText), "overrides de monorepo:biome → references/layers.md");
-  if (biome) {
-    const adopted = biomeRuleOn(biome, "noExcessiveCognitiveComplexity") && biomeRuleOn(biome, "noExcessiveLinesPerFunction");
+  if (next.length && biomeOk) add("biome-levels", "monorepo 0.2", "fronteiras por nível atômico no Biome", /components\/organisms/.test(JSON.stringify(biomes)), "overrides de monorepo:biome → references/layers.md");
+  if (biomeOk) {
+    const adopted = ["noExcessiveCognitiveComplexity", "noExcessiveLinesPerFunction"].every((r) => biomes.some((b) => biomeRuleOn(b, r)));
     add("biome-complexity", "monorepo 0.3.0", "limites de complexidade por função no Biome", adopted, "entre com warn e suba para error (monorepo:biome → references/config.md)");
   }
-  if (next.length && eslintText && !biome) add("eslint-limits", "stack 0.14.0", "limites por função no ESLint", /nextLimits|max-lines-per-function/.test(eslintText), "nextLimits({ level: \"warn\" }) do template next-layers.mjs");
+  if (eslints.length && !biomes.length) add("eslint-limits", "stack 0.14.0", "limites por função no ESLint", eslints.every((t) => /nextLimits|max-lines-per-function/.test(t)), "nextLimits({ level: \"warn\" }) do template next-layers.mjs");
   if (next.length) {
     const adopted = next.every((d) => componentsOf(d).some((c) => existsSync(join(c, "templates"))));
     add("next-templates", "stack 0.11", "página montada por components/templates", adopted, "crie PageTemplate (stack:nextjs → references/architecture.md §5)");
@@ -66,7 +81,7 @@ export function checkConventions(root, config = {}) {
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 
-  const ignore = new Set(config.conventions?.ignore ?? []);
+  const ignore = new Set([config.conventions?.ignore ?? []].flat());
   return out.filter((c) => !ignore.has(c.id));
 }
 

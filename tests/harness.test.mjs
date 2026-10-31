@@ -789,6 +789,44 @@ test("conventions: projeto sem Next, Nest nem Biome não recebe nada; ESLint no 
   assert.match(conventionsNotice(list).join("\n"), /limites por função no ESLint \(stack 0\.14\.0, eslint-limits\)/);
 });
 
+test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {
+  const { checkConventions } = await import("../cli/lib/conventions.mjs");
+  assert.deepEqual(checkConventions(conventionsProject({ "package.json": {}, apps: "não é pasta" })), []);
+  assert.deepEqual(checkConventions(conventionsProject({ "package.json": {}, "apps/docs/README.md": "x", "apps/leia.txt": "x" })), []);
+  assert.deepEqual(checkConventions(conventionsProject({ "package.json": {}, "biome.json/x": "x", "apps/web/package.json/x": "x" })), []);
+});
+
+test("conventions: biome.json inválido não vira aviso de Biome nem de ESLint; JSONC é lido", async () => {
+  const { checkConventions } = await import("../cli/lib/conventions.mjs");
+  const next = { "package.json": { dependencies: { next: "16" } }, "src/components/templates/p.tsx": "", "eslint.config.mjs": "export default []" };
+  const invalid = byId(checkConventions(conventionsProject({ ...next, "biome.json": "{ quebrado" })));
+  assert.deepEqual(invalid, { "next-templates": true, "architecture-next": false });
+  const jsonc = conventionsProject({ ...next, "biome.jsonc": '// components/organisms só no comentário\n{ "linter": {} }' });
+  assert.equal(byId(checkConventions(jsonc))["biome-levels"], false);
+});
+
+test("conventions: Biome em app e em overrides; ESLint julga cada app Next; ignore em string", async () => {
+  const { checkConventions } = await import("../cli/lib/conventions.mjs");
+  const limits = { complexity: { noExcessiveCognitiveComplexity: "warn", noExcessiveLinesPerFunction: "warn" } };
+  const web = { "apps/web/package.json": { dependencies: { next: "16" } } };
+  const inApp = conventionsProject({ "package.json": {}, ...web, "apps/web/biome.json": { linter: { rules: limits } } });
+  assert.equal(byId(checkConventions(inApp))["biome-complexity"], true);
+  const inOverride = conventionsProject({ "package.json": {}, ...web, "biome.json": { overrides: [{ linter: { rules: limits } }] } });
+  assert.equal(byId(checkConventions(inOverride))["biome-complexity"], true);
+  assert.ok(!("biome-complexity" in byId(checkConventions(inOverride, { conventions: { ignore: "biome-complexity" } }))));
+
+  const two = conventionsProject({
+    "package.json": {},
+    ...web,
+    "apps/admin/package.json": { dependencies: { next: "16" } },
+    "apps/web/eslint.config.cjs": "nextLimits()",
+    "apps/admin/eslint.config.mts": "export default []",
+  });
+  assert.equal(byId(checkConventions(two))["eslint-limits"], false);
+  writeFileSync(join(two, "apps/admin/eslint.config.mts"), "nextLimits()");
+  assert.equal(byId(checkConventions(two))["eslint-limits"], true);
+});
+
 test("doctor e sync avisam sobre convenção sem reprovar", () => {
   const d = conventionsProject({ "package.json": { dependencies: { next: "16" } }, ".harness/config.json": {} });
   execFileSync("git", ["init", "-q"], { cwd: d });
