@@ -2009,7 +2009,14 @@ test("gates por SHA: warnOnly com exit 1 fica verde com aviso; outro exit deixa 
   assert.match(warned.detail, /duplication \(aviso\)/);
   assert.equal(readGatesState(d).results[0].warned, true);
   assert.equal(runGates(2).status, "red");
-  assert.equal(runGates(0).detail.includes("(aviso)"), false);
+  const clean = runGates(0);
+  assert.equal(clean.status, "green");
+  assert.doesNotMatch(clean.detail, /aviso/);
+  // Gerenciador morto por sinal não mediu nada: status null não pode virar exit 1 de aviso.
+  const bin = mkdtempSync(join(tmpdir(), "gates-sig-"));
+  writeFileSync(join(bin, "npm"), "#!/bin/sh\nkill -KILL $$\n", { mode: 0o755 });
+  spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.equal(gatesStatus(readGatesState(d), headState(d).sha).status, "red");
 });
 
 test("templates de lint: limites por função no Biome e no ESLint", async () => {

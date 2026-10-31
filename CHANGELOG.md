@@ -6,7 +6,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Alterado
 - Paridade com o `agent-harness` em `549ee17` (#19): vêm de lá as melhorias de 31/10 registradas abaixo, com `stack` 0.15.0 e `monorepo` 0.4.2. As versões `flow` 0.26.1 a 0.28.0 e `sdd` 0.4.0 a 0.5.0 das entradas de 31/10 são as daquela linha; as duas linhas se juntam aqui.
-- `gates` por SHA: gate `warnOnly` com exit 1 fica gravado com `warned` e conta como verde, aparecendo como `(aviso)` no `forge resume`, no `harness doctor` e na pré-checagem do `forge pr create`. Qualquer outro exit reprova e deixa o estado vermelho (#19).
+- `gates` por SHA: gate `warnOnly` com exit 1 fica gravado com `warned` e conta como verde, aparecendo como `(aviso)` no `forge resume`, no `harness doctor` e na pré-checagem do `forge pr create`. Qualquer outro exit, ou morte por sinal do processo do gate, reprova e deixa o estado vermelho (#19).
+- `monorepo:biome`: o `dup:check` de exemplo ignora `.claude`, `.opencode` e `.harness`, cópias que o sync gera (#19).
+- `sdd` evaluator: o aviso do relatório também vale com `não determinado` (#19).
 
 ## [flow 0.28.0, monorepo 0.4.2] — 2026-10-31
 

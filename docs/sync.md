@@ -53,7 +53,7 @@ O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transfor
 - **`AGENTS.md`:** reescreva o que estiver fora do bloco gerenciado e citar os plugins.
 - **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, acrescente a pasta ao PATH.
 - **`harness` no PATH:** o `sync` e o `doctor` rodam do clone do harness (`node <clone>/cli/harness.mjs`). Na sessão de um agente, o `harness` da cópia vem primeiro: ele repassa o `resume` e recusa o resto, em vez de cair num CLI global de outra versão. No terminal, um `harness sync` global sem suporte a `distribution` religa os plugins no `.claude/settings.json`: confira o `which harness`.
-- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`.
+- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`. Com `jscpd` no `dup:check`, ignore `.claude`, `.opencode` e `.harness`: as cópias do mesmo agent contam como clones, e um sync reprovaria o gate.
 
 Na retomada, use `forge resume`: ele roda só com a cópia do repo, sem rede e sem `gh`.
 

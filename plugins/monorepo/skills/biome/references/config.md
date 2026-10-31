@@ -37,8 +37,8 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 ```json
 {
   "scripts": {
-    "dup:check": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\"",
-    "dup:baseline": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\""
+    "dup:check": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**,**/.claude/**,**/.opencode/**,**/.harness/**\"",
+    "dup:baseline": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**,**/.claude/**,**/.opencode/**,**/.harness/**\""
   }
 }
 ```

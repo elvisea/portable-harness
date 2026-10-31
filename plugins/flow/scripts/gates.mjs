@@ -61,8 +61,8 @@ for (const g of gates) {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const code = r.error?.code === "ENOENT" ? 127 : (r.status ?? 1);
   const output = (`${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`).replace(/\x1b\[[0-9;]*m/g, "");
-  // Só exit 1 é achado. Binário ausente (127) ou erro de uso (2) reprova: em aviso, o gate passaria sem medir nada.
-  const warned = code === 1 && Boolean(g.warnOnly);
+  // Só exit 1 é achado. Binário ausente (127), erro de uso (2) ou morte por sinal reprova: em aviso, o gate passaria sem medir nada.
+  const warned = r.status === 1 && !r.error && Boolean(g.warnOnly);
   const ok = code === 0 || warned;
   const tail = code === 0 ? undefined : output.trim().split("\n").slice(-60).join("\n");
   results.push({ name: g.name, ok, ...(warned && { warned }), code, secs: Number(secs), tail });
