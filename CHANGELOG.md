@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.12.0] — 2026-10-31
+
+### Alterado
+- `stack:scaffold`: referência Next sem níveis atômicos, ou com `<main>` e largura fora de `components/templates`, e sem ADR faz parar e perguntar; o padrão é gerar por nível (#113).
+
+## [sdd 0.4.0] — 2026-10-31
+
+### Alterado
+- `sdd:spec`: o plan.md de feature de front lista os componentes por nível e o template de página; a skill vence a referência também nos níveis atômicos do Next (#113).
+- `sdd:implement`: componente usado por duas features ou padrão repetido (regra de três) sobe para `components/` (#113).
+
+## [flow 0.26.1] — 2026-10-31
+
+### Alterado
+- `/flow:review`: componente de duas features ou padrão repetido três vezes que não subiu para `components/` passa a ser aviso (#113).
+
 ## [flow 0.26.0] — 2026-10-28
 
 ### Adicionado
