@@ -7,6 +7,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Adicionado
 - `monorepo:workspace` §1: o que entra e o que não entra no pacote compartilhado, com o critério de mudança (#118).
 
+### Alterado
+- `monorepo:contracts`: a regra de dependências aceita recurso da plataforma, como `Intl`; validação pura entra pelo `.refine`; `code` no schema de erro quando há catálogo (#118).
+
 ## [flow 0.27.0] — 2026-10-31
 
 ### Adicionado

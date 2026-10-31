@@ -24,8 +24,8 @@ packages/shared/src/
   index.ts                          # reexporta o público
 ```
 
-- O pacote depende **só de `zod`**. Nada de Nest, React, Prisma ou API do Node: ele roda na API, no servidor do Next e no navegador.
-- O schema não tem regra de negócio além da validação de formato; sem segredo; sem texto que dependa de ambiente. O que mais cabe no pacote está em `monorepo:workspace` §1.
+- O pacote não tem dependência de runtime além de `zod`. Recurso da plataforma comum aos dois lados, como `Intl`, é permitido. Nada de Nest, React, Prisma ou API do Node: ele roda na API, no servidor do Next e no navegador. Outra dependência de runtime pede decisão registrada.
+- O schema não tem regra de negócio além da validação de formato; sem segredo; sem texto que dependa de ambiente. Validação pura, como a de documento, é uma função do pacote que o schema chama em `.refine`. O que mais cabe no pacote está em `monorepo:workspace` §1.
 - Nomes: `createUserSchema` / `CreateUserInput`, `updateUserSchema`, `listUsersQuerySchema` / `ListUsersQuery`, `userResponseSchema` / `UserResponse`. O tipo vem sempre de `z.infer` (ou `z.input` quando o schema transforma; veja §2).
 
 ## 2. Regras do schema
@@ -60,7 +60,7 @@ Resumo; código completo em [references/next.md](references/next.md).
 
 ## 5. Formato de erro
 
-Um schema de erro no pacote, igual ao que a API devolve, para o front ler sem adivinhar. Os erros de validação seguem o formato do `ZodValidationPipe`; os de domínio (404, 409) saem do filtro de exceção no mesmo formato. Modelo em [references/nest.md](references/nest.md#erros).
+Um schema de erro no pacote, igual ao que a API devolve, para o front ler sem adivinhar. Os erros de validação seguem o formato do `ZodValidationPipe`; os de domínio (404, 409) saem do filtro de exceção no mesmo formato. Modelo em [references/nest.md](references/nest.md#erros). Com catálogo de códigos de erro no pacote, acrescente `code: z.enum(ERROR_CODES)` a esse schema.
 
 ## 6. Evoluir sem quebrar
 
