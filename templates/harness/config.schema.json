@@ -342,6 +342,39 @@
             "roots": { "type": "array", "items": { "type": "string" }, "default": ["src"], "description": "Pastas varridas, relativas ao packageDir." },
             "layerDirs": { "type": "array", "items": { "type": "string" }, "default": ["repositories"], "description": "Nomes de pasta da camada de dados." }
           }
+        },
+        "nest": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Estrutura por caso de uso (stack:nestjs → references/architecture.md §10).",
+          "properties": {
+            "mode": { "enum": ["error", "warn", "off"], "default": "off", "description": "Nível padrão das regras. error ainda deixa em aviso as regras de sinal (service-metodo-publico), salvo se `rules` disser outra coisa." },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Nível por regra; vence `mode`.",
+              "properties": { "controller-um-handler": { "enum": ["error", "warn", "off"] }, "controller-sem-docs": { "enum": ["error", "warn", "off"] }, "service-metodo-publico": { "enum": ["error", "warn", "off"] }, "service-importa-camada-dados": { "enum": ["error", "warn", "off"] }, "repository-sem-builder": { "enum": ["error", "warn", "off"] } }
+            },
+            "allow": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de arquivos fora destas regras." },
+            "supportServices": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de services de apoio, que podem ter vários métodos públicos." },
+            "roots": { "type": "array", "items": { "type": "string" }, "default": ["src"], "description": "Pastas varridas, relativas ao packageDir." }
+          }
+        },
+        "next": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Estrutura do front (stack:nextjs → references/architecture.md §10).",
+          "properties": {
+            "mode": { "enum": ["error", "warn", "off"], "default": "off", "description": "Nível padrão das regras. error ainda deixa em aviso as regras de sinal (componentes-sem-niveis), salvo se `rules` disser outra coisa." },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Nível por regra; vence `mode`.",
+              "properties": { "view-importa-repository": { "enum": ["error", "warn", "off"] }, "feature-importa-interno": { "enum": ["error", "warn", "off"] }, "elemento-nativo": { "enum": ["error", "warn", "off"] }, "layout-fora-do-template": { "enum": ["error", "warn", "off"] }, "componentes-sem-niveis": { "enum": ["error", "warn", "off"] } }
+            },
+            "allow": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de arquivos fora destas regras." },
+            "roots": { "type": "array", "items": { "type": "string" }, "default": ["."], "description": "Pastas varridas, relativas ao packageDir." }
+          }
         }
       }
     },

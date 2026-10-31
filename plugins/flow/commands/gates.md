@@ -25,7 +25,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` →
 | typecheck | `typecheck`, `type-check`, `types`, `tsc`, `check:types`      | `tsc --noEmit` se houver `tsconfig.json` (em Next: `next typegen` antes) |
 | test      | `test:unit`, `test:run`, `test:ci`, `test`                    | pulado                     |
 | build     | `build`                                                       | pulado                     |
-| architecture | embutido (`layers`), só com `architecture.dataLayer.mode` `error` ou `warn` | não aparece                |
+| architecture | embutido (`layers`), só com `architecture.dataLayer`, `.nest` ou `.next` em `error` ou `warn` | não aparece                |
 
 - Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
 - Com Biome, `lint:check` é `biome check .`: o `biome lint` não confere a ordem dos imports, que o `biome ci` da CI confere. O `gates` avisa quando encontra `biome lint` no `lint:check`.

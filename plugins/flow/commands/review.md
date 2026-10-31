@@ -93,7 +93,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec;
   - **Aviso:** `where` ou `data` com regra montado no repository (spread condicional, `if` acrescentando chave), em vez de `<entidade>-prisma.builder.ts`; soft delete sem `ACTIVE_X_WHERE` em alguma leitura; escopo de acesso que, vazio, vira "sem filtro" em vez de não casar nada;
   - **Aviso:** SQL cru com `$queryRawUnsafe`/string interpolada, ou fora de um `<entidade>.sql.ts`.
-  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
+  - Conferência rápida: `gates --only architecture` quando o projeto liga `architecture.dataLayer` ou `.nest`; senão, `grep -rln "PrismaService" src/modules | grep -v /repositories/`.
 - **Next.js, camadas** (padrão em `stack:nextjs` → `references/architecture.md`; ADR do projeto pode mudar; feature ainda não migrada, numa migração declarada em ADR, não é achado):
   - **Crítico:** página ou Server Action protegida sem conferir sessão e papel no servidor (o proxy/middleware não basta);
   - **Crítico:** módulo com segredo, cookie ou client do servidor sem `import "server-only"`, ou importado por arquivo `"use client"`;

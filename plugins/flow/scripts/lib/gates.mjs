@@ -28,8 +28,8 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
  * gate que pode passar onde a CI falha entra com aviso em `warnings`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
- * architecture (opcional): `.harness/config.json → architecture`; com dataLayer.mode error|warn, entra o gate
- * `architecture` (camadas de dados). Sem a chave, o gate não aparece nem como pulado.
+ * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
+ * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
  */
 export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
@@ -42,8 +42,10 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
 
   const detect = (name) => {
     if (name === "architecture") {
-      const mode = architecture?.dataLayer?.mode ?? "off";
-      return mode === "off" ? null : { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: "architecture.dataLayer" };
+      const on = ["dataLayer", "nest", "next"].filter((k) => (architecture?.[k]?.mode ?? "off") !== "off");
+      if (!on.length) return null;
+      const mode = on.some((k) => architecture[k].mode === "error") ? "error" : "warn";
+      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + ") };
     }
     const names = CANDIDATES[name] ?? [name];
     const usable = (s) => scripts[s] && !(name === "test" && NPM_PLACEHOLDER_TEST.test(scripts[s]));

@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.27.0] — 2026-10-31
+
+### Adicionado
+- Gate `architecture`: regras de estrutura do Nest (`architecture.nest`: um handler por controller, `@<X>Docs()`, só `execute()` público, service sem select/builder/sql, where com regra no repository) e do Next (`architecture.next`: view sem valor de `repository/`, feature sem `view/` ou `view-model/` de outra, elemento nativo fora de `components/ui`, `<main>` e `max-w-*` fora de `components/templates`, `components/` sem níveis), cada uma com `off`, `warn` ou `error` (#114).
+
+## [stack 0.14.1] — 2026-10-31
+
+### Alterado
+- `stack:nestjs` e `stack:nextjs` §10 apontam para o gate `architecture` (#114).
+
 ## [monorepo 0.3.0] — 2026-10-31
 
 ### Adicionado
