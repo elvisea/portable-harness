@@ -101,7 +101,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** view ou componente que importa valor de `repository/` ou do client HTTP; view-model ou view de outra feature importado;
   - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
   - **Aviso:** view acima de cerca de 250 linhas ou componente com mais de um estado interativo independente, sem motivo registrado (extrair organismo);
-  - **Aviso:** helper repetido pela terceira vez em vez de extraído (`features/<f>/domain` → `lib/`), ou repository com o próprio try/catch de resultado em vez do helper do `lib/api`;
+  - **Aviso:** código repetido pela terceira vez em vez de extraído (`features/<f>/domain` → `lib/` → `components/`), ou repository com o próprio try/catch de resultado quando o `lib/api` já tem o helper;
   - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
   - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
 - **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR ou variante do §11, como pastas por área, muda o que é achado):

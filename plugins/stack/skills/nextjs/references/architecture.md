@@ -50,7 +50,7 @@ lib/api/                            # client HTTP do servidor
   }
   ```
 - Valida a resposta externa com zod na borda; devolve o tipo validado.
-- Repository que devolve resultado em vez de lançar usa um helper do `lib/api` (try/catch → `{ ok, value | errorCode }`). Cada repository não define o seu.
+- Repository que devolve resultado em vez de lançar usa um helper do `lib/api` (try/catch → `{ ok, value | errorCode }`); cada repository não define o seu. O view-model converte esse resultado em `status` (§4).
 - Decide cache e revalidação da chamada (`revalidate`, `no-store`, `force-static` na rota quando é tudo estático).
 - `import "server-only"` em todo repository e client que usa segredo, cookie de sessão ou rede no servidor.
 - **Server Action** de mutação mora aqui, fina: lê a entrada, valida (zod), confere autorização e delega a uma função pura que recebe as dependências por parâmetro. Depois de mutar, `revalidatePath`/`revalidateTag` do que mudou.
