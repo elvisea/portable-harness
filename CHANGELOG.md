@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.13.0] — 2026-10-31
+
+### Adicionado
+- `stack:nestjs` e `stack:nextjs`: responsabilidade única com limiares de alerta (service ~300 linhas ou 8 dependências; view ~250 linhas) e regra de três com o lugar de centralizar por camada (#116).
+- `stack:nextjs` §3: repository que devolve resultado usa um helper do `lib/api` (#116).
+
+## [flow 0.26.2] — 2026-10-31
+
+### Alterado
+- `/flow:review`: checklist com os limiares de responsabilidade única e a regra de três do Nest e do Next (#116).
+
 ## [stack 0.12.0] — 2026-10-31
 
 ### Alterado

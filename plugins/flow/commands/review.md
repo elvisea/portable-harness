@@ -78,6 +78,8 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
 - **NestJS, estrutura por caso de uso** (padrão em `stack:nestjs` → `references/architecture.md` §2; ADR do projeto pode mudar; só módulos que o diff cria ou altera, e módulo ainda não migrado, numa migração declarada em ADR, não é achado):
   - **Aviso:** controller com mais de uma rota, ou service com mais de um caso de uso público (`OrdersController`/`OrdersService` por módulo); o esperado é `controllers/<acao>-<recurso>.controller.ts` com `handle()` e `services/<acao>-<recurso>.service.ts` com `execute()`;
   - **Aviso:** `@ApiOperation` ou `@Api*Response` solto no controller, em vez de `docs/<acao>-<recurso>.docs.ts` com `applyDecorators`; docs sem os erros que o service lança;
+  - **Aviso:** service acima de cerca de 300 linhas ou 8 dependências injetadas, sem motivo registrado (extrair service de apoio);
+  - **Aviso:** código repetido pela terceira vez em vez de extraído (`utils/` do módulo → `src/common` → pacote compartilhado);
   - **Aviso:** controller ou service novo sem spec ao lado;
   - **Aviso:** rota fixa (`/export`) registrada depois da rota `/:id` do mesmo prefixo no array `controllers`, ou módulo com as duas sem `<domínio>.module.spec.ts` (`shadowedRoutes`).
   - Conferência rápida: os greps de `references/architecture.md` §10.
@@ -98,6 +100,8 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** `page.tsx` que busca dados ou tem regra, em vez de `await` do view-model e `<View model />`;
   - **Aviso:** view ou componente que importa valor de `repository/` ou do client HTTP; view-model ou view de outra feature importado;
   - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
+  - **Aviso:** view acima de cerca de 250 linhas ou componente com mais de um estado interativo independente, sem motivo registrado (extrair organismo);
+  - **Aviso:** código repetido pela terceira vez em vez de extraído (`features/<f>/domain` → `lib/` → `components/`), ou repository com o próprio try/catch de resultado quando o `lib/api` já tem o helper;
   - **Aviso:** view-model ou repository novo sem teste; teste com `vi.mock` de módulo do projeto em vez de dependência injetada.
   - Conferência: o lint, com o template `stack/templates/eslint/next-layers.mjs`, cobre as fronteiras de import.
 - **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR ou variante do §11, como pastas por área, muda o que é achado):

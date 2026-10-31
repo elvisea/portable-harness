@@ -50,6 +50,7 @@ lib/api/                            # client HTTP do servidor
   }
   ```
 - Valida a resposta externa com zod na borda; devolve o tipo validado.
+- Repository que devolve resultado em vez de lançar usa um helper do `lib/api` (try/catch → `{ ok, value | errorCode }`); cada repository não define o seu. O view-model converte esse resultado em `status` (§4).
 - Decide cache e revalidação da chamada (`revalidate`, `no-store`, `force-static` na rota quando é tudo estático).
 - `import "server-only"` em todo repository e client que usa segredo, cookie de sessão ou rede no servidor.
 - **Server Action** de mutação mora aqui, fina: lê a entrada, valida (zod), confere autorização e delega a uma função pura que recebe as dependências por parâmetro. Depois de mutar, `revalidatePath`/`revalidateTag` do que mudou.
@@ -80,6 +81,8 @@ lib/api/                            # client HTTP do servidor
 - A view recebe `model` (e, se preciso, callbacks do hook) e compõe componentes. Sem `fetch`, sem client HTTP, sem import de valor de `repository/` (import de **tipo** é permitido).
 - `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
 - Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view nem view-model.
+- **Responsabilidade única (limiares de alerta, não gate):** view com mais de cerca de 250 linhas, ou componente com mais de um estado interativo independente, está fazendo demais. Ao passar, extraia um organismo da feature. O review cobra o motivo de quem fica acima.
+- **Regra de três:** na terceira repetição, extraia. O lugar segue o que se repete: regra em `features/<f>/domain`, helper do client HTTP em `lib/`, padrão visual em `components/`.
 
 ### Design atômico e layout
 
