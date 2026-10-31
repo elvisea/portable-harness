@@ -7,6 +7,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Alterado
 - `implement`, `loop` e `spec` indicam `forge start <issue> --type feat --worktree` no lugar do `wt new`, que não liga a branch à issue nem publica. O `implement` não pede mais o `push -u` no primeiro commit, porque o `forge start` já publica (#3).
 
+## [CLI] — 2026-10-30 (plugin do OpenCode na API v2)
+
+### Corrigido
+- `.opencode/plugins/harness-guard.js` usa a API v2 (`export default { id, setup }`, `ctx.tool.hook`, `ctx.shell.hook`). Na API v1, o OpenCode 2.0.31 recusava o arquivo, e o guard e o PATH não valiam. A ferramenta de shell é reconhecida pelo `command`, e a raiz do repo sai do caminho do plugin, não do `cwd` do processo (#17).
+
 ## [flow 0.31.0] — 2026-10-30
 
 ### Adicionado

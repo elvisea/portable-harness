@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { GUARD_PATH_IN_TEXT } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { detectForge, parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
@@ -86,46 +87,75 @@ export function opencodeAgent(text) {
 
 /** Plugin do OpenCode: o mesmo guard do Claude (hooks.mjs guard) e o PATH com os CLIs do repo. */
 export function opencodePlugin() {
-  const GUARD_PATH_SRC = /(\.opencode\/plugins|opencode\.jsonc?|\.harness\/(plugins|manifest\.json|config\.json)|\.claude\/settings)/.toString();
   return `// Gerado pelo harness sync (.harness/manifest.json); não edite. Fonte: cli/lib/distribute.mjs do harness.
+// API v2 de plugins do OpenCode: default export com id e setup.
 // O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa por hooks.mjs guard.
 // deny e ask bloqueiam: o OpenCode não pergunta a partir de um plugin, então o que pede confirmação o usuário
 // roda ele mesmo (\`!comando\`) ou autoriza fora do agente.
-import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const TOOLS = { bash: "Bash", read: "Read", edit: "Edit", write: "Write", multiedit: "Edit", glob: "Glob", grep: "Grep" };
+// .opencode/plugins/harness-guard.js → raiz do repo. Com o serviço em segundo plano, o cwd do processo é outro.
+const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const HOOKS = join(ROOT, "${VENDOR}/flow/scripts/hooks.mjs");
+const BIN = join(ROOT, "${VENDOR}/flow/bin");
+const FILE_TOOLS = { read: "Read", edit: "Edit", write: "Write", multiedit: "Edit" };
+const TIMEOUT_MS = 15_000;
 // Ferramenta sem equivalente no Claude (patch, apply_patch…): bloqueia se citar o guard ou as permissões.
-const GUARD_PATH = ${GUARD_PATH_SRC};
+const GUARD_PATH = ${GUARD_PATH_IN_TEXT.toString()};
 
-function claudeInput(tool, args) {
-  if (tool === "bash") return { command: args.command };
-  if (tool === "glob" || tool === "grep") return { pattern: args.pattern, path: args.path };
-  return { file_path: args.filePath ?? args.path };
+/** [ferramenta do Claude, entrada]. Primeiro pelo nome: um \`command\` a mais não tira um write da regra de arquivo. */
+function claudeCall(tool, input) {
+  if (FILE_TOOLS[tool]) return [FILE_TOOLS[tool], { file_path: input.filePath ?? input.path }];
+  if (tool === "glob") return ["Glob", { pattern: input.pattern, path: input.path }];
+  if (tool === "grep") return ["Grep", { pattern: input.pattern, path: input.path }];
+  return typeof input.command === "string" ? ["Bash", { command: input.command }] : null;
 }
 
-export const HarnessGuard = async ({ worktree, directory }) => {
-  const root = worktree ?? directory;
-  const hooks = join(root, "${VENDOR}/flow/scripts/hooks.mjs");
-  return {
-    "tool.execute.before": async (input, output) => {
-      const name = TOOLS[input.tool];
-      if (!name) {
-        if (GUARD_PATH.test(JSON.stringify(output.args ?? {}))) throw new Error(\`agent-harness: \${input.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
-        return;
-      }
-      const payload = JSON.stringify({ tool_name: name, tool_input: claudeInput(input.tool, output.args ?? {}), cwd: directory });
-      const r = spawnSync("node", [hooks, "guard"], { input: payload, encoding: "utf8", cwd: directory });
-      if (r.status !== 0 && !r.stdout) throw new Error(\`agent-harness: guard falhou (\${(r.stderr || "").trim()})\`);
-      if (!r.stdout.trim()) return;
-      const out = JSON.parse(r.stdout).hookSpecificOutput ?? {};
-      if (out.permissionDecision === "deny") throw new Error(out.permissionDecisionReason);
-      if (out.permissionDecision === "ask") throw new Error(\`\${out.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando ou autorizar\`);
-    },
-    "shell.env": async (_input, output) => {
-      output.env.PATH = \`\${join(root, "${VENDOR}/flow/bin")}:\${output.env.PATH ?? process.env.PATH}\`;
-    },
-  };
+/** Assíncrono: o serviço do OpenCode atende várias sessões num processo só, e um spawnSync travaria todas. */
+function runGuard(payload, cwd) {
+  return new Promise((done, fail) => {
+    const child = spawn("node", [HOOKS, "guard"], { cwd, stdio: ["pipe", "pipe", "pipe"], timeout: TIMEOUT_MS });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", fail);
+    child.on("close", (code) => (code === 0 ? done(out) : fail(new Error(err.trim() || \`saiu com \${code}\`))));
+    child.stdin.end(payload);
+  });
+}
+
+async function guard(event, base) {
+  const input = event.input ?? {};
+  const call = claudeCall(event.tool, input);
+  if (!call) {
+    if (GUARD_PATH.test(JSON.stringify(input).replaceAll("\\\\n", "\\n"))) throw new Error(\`agent-harness: \${event.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
+    return;
+  }
+  const asked = input.workdir ? resolve(base, input.workdir) : base;
+  const cwd = existsSync(asked) ? asked : base; // pasta inexistente: o erro é da ferramenta, não do guard
+  const out = await runGuard(JSON.stringify({ tool_name: call[0], tool_input: call[1], cwd }), cwd).catch((e) => {
+    throw new Error(\`agent-harness: guard falhou (\${e.message})\`);
+  });
+  if (!out.trim()) return;
+  const verdict = JSON.parse(out).hookSpecificOutput ?? {};
+  if (verdict.permissionDecision === "deny") throw new Error(verdict.permissionDecisionReason);
+  if (verdict.permissionDecision === "ask") throw new Error(\`\${verdict.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando ou autorizar\`);
+}
+
+export default {
+  id: "agent-harness.guard",
+  async setup(ctx) {
+    // A sessão pode começar numa subpasta: caminhos relativos valem a partir dela, não da raiz do repo.
+    const base = ctx.location?.directory ?? ROOT;
+    await ctx.tool.hook("execute.before", (event) => guard(event, base));
+    await ctx.shell.hook("create.before", (event) => {
+      event.env.PATH = \`\${BIN}:\${event.env.PATH ?? process.env.PATH}\`;
+    });
+  },
 };
 `;
 }
