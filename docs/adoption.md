@@ -51,6 +51,10 @@ Antes de apagar, compare. Regra específica do projeto que estiver num desses ar
 - `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings quando o harness muda.
 - Os plugins atualizam pelo marketplace (`/plugin` → Marketplaces → update, ou auto-update).
 
+Quando um plugin ganha uma regra canônica, o projeto antigo não fica sabendo sozinho. O `harness doctor` lista as regras com checagem barata que o projeto não adota, e o `harness sync` repete a lista no fim. É só aviso. Regra que não se aplica vai em `conventions.ignore` no `.harness/config.json`, com o motivo em ADR. O `CHANGELOG.md` traz os passos em "**Adoção em projeto existente:**".
+
+A checagem é heurística e tem limites conhecidos: procura apps na raiz e em `apps/*`, então app em outra pasta de workspace não é visto; não segue `extends` do Biome; e `next-templates` espera `components/templates`, então app organizado de outro jeito usa `conventions.ignore`. O `sync` lista todas as regras não adotadas, não só as novas desde a versão anterior: o projeto não guarda essa versão, e o aviso se repete até a regra ser adotada ou ignorada.
+
 ## 4. AGENTS.md grande
 
 O `AGENTS.md` da raiz entra inteiro no contexto de toda sessão, e o `@import` não economiza nada, porque o arquivo importado também entra no início. A doc do Claude Code recomenda menos de 200 linhas por arquivo de memória. O `harness doctor` avisa acima de ~200 linhas ou ~15 KB.

@@ -12,6 +12,7 @@ import { keepNewerPins } from "./lib/actions.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
+import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
@@ -230,6 +231,7 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
 
   plan.apply(Boolean(a.yes));
+  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
@@ -450,6 +452,7 @@ function cmdDoctor() {
       ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
     }
   }
+  for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
