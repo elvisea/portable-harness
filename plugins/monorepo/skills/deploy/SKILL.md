@@ -42,6 +42,7 @@ Modelo completo: [references/ci.md](references/ci.md).
 - O compose lê a tag de cada app de variável (`${API_TAG:-nenhuma}`), gravada no `.env` do servidor pelo script.
 - `deploy.sh <serviço> <tag>`: trava contra deploys simultâneos, grava a tag, `docker compose pull`, `up -d --wait` (espera o healthcheck) e, se não ficar saudável, **volta para a tag anterior** (sem depender do registry) e falha o job. Modelo em [`templates/deploy/deploy.sh`](../../templates/deploy/deploy.sh).
 - Segredos do app: secrets do GitHub (ou do ambiente `production`) → `.env` no servidor. Nunca na imagem, nunca no repo.
+- Rastreio de erros: `SENTRY_DSN` no `.env` do servidor e `SENTRY_RELEASE` com o SHA da imagem. No front, as `NEXT_PUBLIC_SENTRY_*` entram por build arg (`stack:nestjs` e `stack:nextjs` → `references/error-tracking.md`).
 - Portas dos apps só na rede interna do compose; só o proxy publica 80/443.
 
 Compose, proxy, preparação do servidor e rollback manual: [references/vps.md](references/vps.md).
