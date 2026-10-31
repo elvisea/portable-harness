@@ -116,6 +116,8 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;
   - imagens pinadas.
+- **Specs** (o diff toca `docs/features/`):
+  - **Aviso:** `spec.md` que contraria o PRD, o documento de contexto ou um ADR sem ADR novo e sem editar a fonte no mesmo PR.
 - **Commits:** Conventional Commits coerentes com a branch.
 
 ## Formato

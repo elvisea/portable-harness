@@ -5,10 +5,13 @@
 **Execução:** `<2026-05-02T14-30-00Z>` · **Ciclo:** <0 | N>
 **Branch:** `<branch>` · **Commit:** `<sha curto>`
 **Ambiente:** API `<url>` · Web `<url>` · banco `<nome, sem credenciais>` (origem: `wt env` | `app.url` | `.env`)
+**Dependências simuladas:** <nenhuma | modelo de IA (stub), PSP (sandbox)>
 **Status:** `success | failure`
 **Itens:** <P> PASS · <F> FAIL · <B> BLOCKED · <M> MANUAL · <S> SKIPPED (de <total>)
 **Critérios:** <V> ✓ · <X> ✗ · <U> ⊘ (de <total>)
 
+> <Com dependência simulada: "PASS aqui não é validação de ponta a ponta: `<dependência>` foi simulada." Omita com `nenhuma`.>
+>
 > <Linha opcional: "A maioria dos itens falha com `<padrão>`; a implementação pode não estar no lugar." Só quando ≥ 80% dos itens executados falham pelo mesmo motivo.>
 
 ## Gates

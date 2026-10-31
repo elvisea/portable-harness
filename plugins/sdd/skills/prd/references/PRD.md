@@ -88,6 +88,17 @@
 | Observabilidade | <logs estruturados, métricas de erro> | <…> |
 | Acessibilidade | <…> | <ex.: WCAG 2.1 AA> |
 
+### Dados sensíveis
+
+<Só se o produto trata dado pessoal sensível ou regulado; senão, omita a subseção. Cada item é um requisito não funcional rastreável: o ID entra nos critérios de aceite da feature que o atende.>
+
+| ID | Tema | Requisito | Meta |
+| -- | ---- | --------- | ---- |
+| `RNF-D01` | Classificação | <categoria de dado, base legal, quem acessa> | <…> |
+| `RNF-D02` | Retenção | <prazo por categoria e como descarta> | <…> |
+| `RNF-D03` | Fornecedores | <quem recebe o dado e transferência internacional> | <…> |
+| `RNF-D04` | Ameaças | <ameaça principal e mitigação> | <…> |
+
 ## 9. Riscos e hipóteses
 
 ### Riscos
