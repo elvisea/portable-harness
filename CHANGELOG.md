@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.4.0] — 2026-10-31
+
+### Adicionado
+- `monorepo:workspace` §1: o que entra e o que não entra no pacote compartilhado, com o critério de mudança (#118).
+
 ## [flow 0.27.0] — 2026-10-31
 
 ### Adicionado

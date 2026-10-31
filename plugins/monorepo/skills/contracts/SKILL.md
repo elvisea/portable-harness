@@ -25,7 +25,7 @@ packages/shared/src/
 ```
 
 - O pacote depende **só de `zod`**. Nada de Nest, React, Prisma ou API do Node: ele roda na API, no servidor do Next e no navegador.
-- Sem regra de negócio além da validação de formato; sem segredo; sem texto que dependa de ambiente.
+- O schema não tem regra de negócio além da validação de formato; sem segredo; sem texto que dependa de ambiente. O que mais cabe no pacote está em `monorepo:workspace` §1.
 - Nomes: `createUserSchema` / `CreateUserInput`, `updateUserSchema`, `listUsersQuerySchema` / `ListUsersQuery`, `userResponseSchema` / `UserResponse`. O tipo vem sempre de `z.infer` (ou `z.input` quando o schema transforma; veja §2).
 
 ## 2. Regras do schema

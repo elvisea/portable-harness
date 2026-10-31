@@ -23,6 +23,30 @@ packages/<pkg>/    # código compartilhado (contratos, ui, config): nunca depend
 
 Detalhes, formatos de `package.json` e a escolha entre pacote compilado e pacote-fonte: [references/layout.md](references/layout.md).
 
+### O que entra no pacote compartilhado
+
+Critério: duplicado entre os apps vai para o pacote; usado por um app só fica no app.
+
+**Entra** o código puro que os dois apps usam e que precisa dar o mesmo resultado nos dois:
+
+- formatação de domínio: dinheiro, duração, datas no fuso do produto;
+- constantes e limites de domínio (tamanho de arquivo, quantidade);
+- derivação de estado (status calculado);
+- validação pura (documento, telefone);
+- catálogo de códigos de erro;
+- modelos de texto do sistema;
+- fábricas de teste dos contratos, no subpath `/testing`, fora do bundle.
+
+**Não entra:**
+
+- texto de interface;
+- componentes de UI;
+- I/O: `fetch`, ORM, `process.env`;
+- regra de autorização: o front só esconde, quem decide é a API;
+- o que só um app usa.
+
+Schemas e tipos entre API e front: `monorepo:contracts`.
+
 ## 2. Checagem determinística: `workspace-check`
 
 O plugin traz um checador sem dependências (só lê arquivos):
