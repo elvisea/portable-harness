@@ -1477,3 +1477,22 @@ exit 1
   assert.equal(forge("ci", "wait", "5", "--interval", "0").status, 0);
   assert.doesNotMatch(readFileSync(join(bin, "calls.log"), "utf8"), /annotations|run list|headRefOid/);
 });
+
+test("templates de lint: limites por função no Biome e no ESLint", async () => {
+  const biome = JSON.parse(readFileSync("plugins/monorepo/templates/biome/biome.json", "utf8"));
+  const c = biome.linter.rules.complexity;
+  assert.equal(c.noExcessiveCognitiveComplexity.level, "error");
+  assert.equal(c.noExcessiveCognitiveComplexity.options.maxAllowedComplexity, 15);
+  assert.equal(c.noExcessiveLinesPerFunction.level, "error");
+  assert.equal(c.noExcessiveLinesPerFunction.options.maxLines, 60);
+  const off = (needle) => biome.overrides.find((o) => o.includes.some((i) => i.includes(needle)) && o.linter?.rules?.complexity);
+  assert.equal(off(".spec.ts").linter.rules.complexity.noExcessiveLinesPerFunction, "off");
+  assert.equal(off("components/ui").linter.rules.complexity.noExcessiveCognitiveComplexity, "off");
+
+  const { nextLimits } = await import("../plugins/stack/templates/eslint/next-layers.mjs");
+  const [block] = nextLimits({ root: "src/", level: "warn" });
+  assert.deepEqual(block.rules.complexity, ["warn", 15]);
+  assert.equal(block.rules["max-depth"][1], 4);
+  assert.equal(block.rules["max-lines-per-function"][1].max, 60);
+  assert.ok(block.ignores.includes("src/components/ui/**"));
+});
