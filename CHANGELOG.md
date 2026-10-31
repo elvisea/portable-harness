@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.3.0] — 2026-10-31
+
+### Adicionado
+- `biome.json` canônico: `noExcessiveCognitiveComplexity` (15) e `noExcessiveLinesPerFunction` (60, sem linhas em branco) em `error`, desligadas em testes e em `components/ui/**`. `monorepo:biome` explica a regra de exceção e a adoção por `warn` em projeto existente (#122).
+
+## [stack 0.14.0] — 2026-10-31
+
+### Adicionado
+- `next-layers.mjs`: `nextLimits()` com `complexity`, `max-depth` e `max-lines-per-function` para projeto com ESLint (#122).
+
 ## [stack 0.13.0] — 2026-10-31
 
 ### Adicionado

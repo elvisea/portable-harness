@@ -12,7 +12,13 @@
   },
   "linter": {
     "enabled": true,
-    "rules": { "preset": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 15 } },
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 60, "skipBlankLines": true } }
+      }
+    },
     "domains": { "test": "recommended" }
   },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } },
@@ -108,7 +114,18 @@
     },
     {
       "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
-      "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+      "linter": {
+        "rules": {
+          "style": { "noRestrictedImports": "off" },
+          "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/components/ui/**"],
+      "linter": {
+        "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" } }
+      }
     }
   ]
 }
