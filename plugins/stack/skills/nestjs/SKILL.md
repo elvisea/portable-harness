@@ -47,7 +47,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 ## 5. Configuração
 
 - `@nestjs/config` com schema validado na inicialização (zod ou Joi): app não sobe com config inválida.
-- Acesso por `ConfigService` tipado ou por objetos de config com `registerAs`. **Nada de `process.env` fora do módulo de config.**
+- Acesso por `ConfigService` tipado ou por objetos de config com `registerAs`. **Nada de `process.env` fora do módulo de config**, exceto no `instrument.ts` ([references/error-tracking.md](references/error-tracking.md)).
 - Segredo só em env/cofre; `.env.example` com placeholders.
 
 ## 6. Prisma
