@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.5.0] — 2026-10-31
+
+### Adicionado
+- `sdd:spec`: spec que contraria o PRD, o contexto ou um ADR propõe o ADR e a edição da fonte na mesma entrega (#120).
+- `sdd:prd`: a entrevista pergunta por dado pessoal sensível ou regulado, e o PRD ganha a subseção "Dados sensíveis", com requisitos `RNF-D..` (#120).
+- `sdd:evaluate`: o relatório informa no cabeçalho as dependências externas simuladas (#120).
+
+## [flow 0.27.1] — 2026-10-31
+
+### Alterado
+- `/flow:review`: cobra ADR e edição da fonte quando o spec contraria o PRD, o contexto ou um ADR (#120).
+
 ## [stack 0.15.0] — 2026-10-31
 
 ### Adicionado

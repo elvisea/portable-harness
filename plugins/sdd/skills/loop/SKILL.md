@@ -75,7 +75,7 @@ Com `--no-pr`, pare em success e informe.
    - Merge limpo com novidades: rode `gates` e **uma** avaliação a mais (não conta no orçamento). Falhou: volte para § 3 como um ciclo normal.
    - **Conflito**: `git merge --abort`, pare com status `pr-blocked` e liste os arquivos. Resolver conflito é decisão humana (ou `/flow:pr` depois de resolver).
 3. **Abrir o PR**: invoque `/flow:pr` e siga o command. Na descrição:
-   - **Verificação**: `gates` OK; "Contrato: X/X itens PASS, Y/Y critérios ✓ — `<último eval-report>`"; ciclos usados.
+   - **Verificação**: `gates` OK; "Contrato: X/X itens PASS, Y/Y critérios ✓ — `<último eval-report>`"; ciclos usados; dependências simuladas do relatório, se houver.
    - **Para revisar**: itens `MANUAL`, desvios e hipóteses da spec.
    - `Closes #<issue>` com o `issue` do `progress.json`.
 4. Depois de abrir, o `/flow:pr` passa para a skill `pr-watch`.

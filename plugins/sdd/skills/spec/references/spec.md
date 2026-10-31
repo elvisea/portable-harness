@@ -79,6 +79,8 @@ graph TD
 | ------- | ------- | ----------- | --------- | ------ |
 | <tema> | <escolha> | <alternativa> | <o que se aceita> | PRD / código / entrevista / [hipótese] / ADR-000N |
 
+Decisão que contraria o PRD, o contexto ou um ADR leva o ADR novo em "Origem", e a fonte é editada na mesma entrega.
+
 Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
 
 ## 9. Estratégia de testes
