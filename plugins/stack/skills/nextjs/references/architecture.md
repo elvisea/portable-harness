@@ -93,7 +93,7 @@ lib/api/                            # client HTTP do servidor
 
 - **Dependência só para baixo:** átomo → nada acima; molécula → átomos; organismo → moléculas e átomos; template → moléculas e átomos. **Template não importa organismo:** recebe por `children` ou slots (`actions`, `aside`), e a view compõe os dois. `components/` nunca importa `features/`.
 - **Pasta por nível**, não por área: a fronteira vira glob de lint (§10). Área entra como subpasta quando o nível cresce (`components/molecules/form/`).
-- **Componente usado por mais de uma feature** sobe para `components/`. Padrão visual repetido vira componente, nunca classe copiada.
+- **Componente usado por mais de uma feature** sobe para `components/`. Padrão visual repetido em três lugares (regra de três) vira componente, na feature ou em `components/` se for entre features; nunca classe copiada.
 - Átomo e molécula recebem tudo por props: sem view-model, sem conteúdo, sem dado.
 
 **Templates.** Toda view monta a página por um template; a view não escreve `<main>`, container nem `h1` de página.
