@@ -30,6 +30,25 @@ O template desliga as duas em `apps/web/components/ui/**`: ajuste o caminho se o
 - **Exceção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue no arquivo ou no projeto.
 - **Projeto existente:** entre com as duas regras em `warn`, corrija aos poucos e suba para `error` quando zerar. Mudar para `error` de uma vez trava todo PR.
 
+## Duplicação
+
+O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do projeto, no script `dup:check`, que o `gates` roda como gate `duplication` (`/flow:gates`).
+
+```json
+{
+  "scripts": {
+    "dup:check": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\"",
+    "dup:baseline": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\""
+  }
+}
+```
+
+- **Clones novos:** rode `dup:baseline` uma vez e versione `.jscpd-baseline.json`. O `dup:check` passa a acusar só o que não está nela, marcado com `[NEW]`. As duas linhas usam as mesmas opções: baseline gerada com outras opções acusa clone que já existia.
+- **Limiar:** para limitar o total, troque `--baseline` e `--fail-on-new-clones` por `--threshold <n>`, a porcentagem máxima de linhas duplicadas. Comece pelo valor atual do projeto.
+- **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar: só exit 1 vira aviso. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
+- **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2, que reprova o gate mesmo em `warn`.
+- **Ajuste:** adapte `--ignore` ao layout do projeto. Testes, código gerado, seeds e `components/ui` ficam de fora porque a repetição ali é esperada.
+
 ## `$schema`
 
 `./node_modules/@biomejs/biome/configuration_schema.json` acompanha a versão instalada, sem URL para atualizar. Depois de subir a major do Biome: `pm exec biome migrate --write` e revisar o diff.

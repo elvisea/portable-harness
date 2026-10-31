@@ -10,12 +10,13 @@ export const CANDIDATES = {
   security: ["security:check", "audit:check"],
   format: ["format:check", "prettier:check", "fmt:check", "check:format"],
   lint: ["lint:check", "lint"],
+  duplication: ["dup:check"],
   typecheck: ["typecheck", "type-check", "types", "tsc", "check:types"],
   // test:run/test:ci rodam uma vez; "test" às vezes é watch (vitest), por isso vem por último.
   test: ["test:unit", "test:run", "test:ci", "test"],
   build: ["build"],
 };
-export const ORDER = ["security", "format", "lint", "architecture", "typecheck", "test", "build"];
+export const ORDER = ["security", "format", "lint", "architecture", "duplication", "typecheck", "test", "build"];
 
 // Gate embutido: roda o layers.mjs do próprio harness pelo node, sem depender de binário no PATH.
 const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs");
@@ -31,6 +32,9 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
  * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
  * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
+ * duplication (opcional): script `dup:check`; sem ele, só aparece como pulado se estiver em cfg.steps.
+ * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
+ * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
  */
 export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
@@ -48,6 +52,9 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       const mode = on.some((k) => architecture[k].mode === "error" || Object.values(architecture[k].rules ?? {}).includes("error")) ? "error" : "warn";
       return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + ") };
     }
+    const dupMode = cfg.duplication?.mode ?? "warn";
+    if (name === "duplication" && dupMode === "off") return null;
+    if (name === "duplication" && !["warn", "error"].includes(dupMode)) warnings.push(`gates.duplication.mode "${dupMode}" é inválido: vale warn`);
     const names = CANDIDATES[name] ?? [name];
     const usable = (s) => scripts[s] && !(name === "test" && NPM_PLACEHOLDER_TEST.test(scripts[s]));
     // Gate nunca altera arquivos: script com --fix/--write (ex.: "lint" padrão do NestJS) não serve.
@@ -57,6 +64,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
         warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
       }
+      if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
     }
     if (mutating.length) {
@@ -75,6 +83,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       }
       return { name, cmd: tsc, source: "tsc --noEmit (sem script)" };
     }
+    if (name === "duplication" && !cfg.steps) return null;
     skipped.push({ name, reason: `nenhum script entre ${(CANDIDATES[name] ?? [name]).join(", ")}` });
     return null;
   };

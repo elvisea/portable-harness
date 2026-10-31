@@ -1,5 +1,5 @@
 ---
-description: Roda os gates determinísticos do projeto (format, lint, typecheck, test, build e extras) — a definição de "pronto".
+description: Roda os gates determinísticos do projeto (format, lint, architecture, duplicação, typecheck, test, build e extras) — a definição de "pronto".
 argument-hint: "[--fast | --only lint,test | --skip build | --list]"
 ---
 
@@ -15,7 +15,7 @@ gates --fast      # só os rápidos (padrão: typecheck), o mesmo que o hook Sto
 
 ## Como os gates são escolhidos
 
-Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` → `test` → `build`, mais os `gates.extra` do `.harness/config.json` (ex.: `depcruise src`, `madge --circular src`, `knip`).
+Ordem: `security` → `format` → `lint` → `architecture` → `duplication` → `typecheck` → `test` → `build`, mais os `gates.extra` do `.harness/config.json` (ex.: `depcruise src`, `madge --circular src`, `knip`).
 
 | Gate      | Scripts aceitos (em ordem)                                   | Sem script                 |
 | --------- | ------------------------------------------------------------ | -------------------------- |
@@ -26,6 +26,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` →
 | test      | `test:unit`, `test:run`, `test:ci`, `test`                    | pulado                     |
 | build     | `build`                                                       | pulado                     |
 | architecture | embutido (`layers`), só com `architecture.dataLayer`, `.nest` ou `.next` em `error` ou `warn` | não aparece                |
+| duplication | `dup:check`                                                 | não aparece                |
 
 - Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
 - Com Biome, `lint:check` é `biome check .`: o `biome lint` não confere a ordem dos imports, que o `biome ci` da CI confere. O `gates` avisa quando encontra `biome lint` no `lint:check`.
@@ -44,6 +45,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `typecheck` →
   ```json
   { "architecture": { "nest": { "mode": "warn", "roots": ["apps/api/src"], "supportServices": ["apps/api/src/**/token.service.ts"] }, "next": { "mode": "warn", "roots": ["apps/web"], "rules": { "elemento-nativo": "error" } } } }
   ```
+- **`duplication`** roda o script `dup:check` do projeto; o `jscpd` é devDependency dele. `gates.duplication.mode` no `.harness/config.json` vale `warn` (padrão), `error` ou `off`. Em `warn`, exit 1 mostra `⚠` e a saída sem reprovar, e o gate não entra no CI gerado. Outro exit, como binário ausente ou flag errada, reprova: em aviso, o gate passaria sem medir nada. Em `error`, reprova e entra no CI depois de `harness ci`. Em `gates.steps`, use `"duplication"`: `"script:dup:check"` ignora o modo. Configuração: `monorepo:biome` → `references/config.md`.
 - O comando é sempre o do gerenciador do projeto (`pm which`).
 
 ## Quando falhar

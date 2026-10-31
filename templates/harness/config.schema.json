@@ -234,6 +234,21 @@
             ]
           },
           "description": "Binários extras via pm exec, ex.: \"knip\", \"madge --circular src\"."
+        },
+        "duplication": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "warn",
+                "error"
+              ],
+              "default": "warn",
+              "description": "Gate `duplication` (script `dup:check`): warn lista os clones sem reprovar e fica fora do CI gerado; error reprova e entra no CI."
+            }
+          }
         }
       }
     },
