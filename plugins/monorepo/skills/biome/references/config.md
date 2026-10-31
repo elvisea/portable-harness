@@ -23,6 +23,8 @@ O modelo completo está em [`templates/biome/biome.json`](../../../templates/bio
 
 `noExcessiveCognitiveComplexity` e `noExcessiveLinesPerFunction` ficam fora do preset `recommended`, por isso estão explícitas. Elas transformam em lint o limiar por função da responsabilidade única (`stack:nestjs` e `stack:nextjs`). O limiar por arquivo e por dependências injetadas continua no review.
 
+O template desliga as duas em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro.
+
 - **Cognitiva e ciclomática:** a ciclomática conta caminhos independentes. A cognitiva mede a dificuldade de leitura: pesa aninhamento e não pune um `switch` plano. Por isso o Biome usa a cognitiva, e o ESLint, que só tem a ciclomática (`complexity`), pede também `max-depth`.
 - **Contagem de linhas:** `skipBlankLines` ignora linhas em branco. O Biome não tem opção para ignorar comentários, então eles contam.
 - **Exceção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue no arquivo ou no projeto.
