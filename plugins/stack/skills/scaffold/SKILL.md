@@ -59,9 +59,11 @@ O padrão é **o do projeto**, materializado num módulo de referência. Esta sk
 - Diferença entre o gerado e a referência que não seja nome ou TODO precisa de motivo explícito.
 - Não toque em `prisma/schema.prisma`, migrations, nem em conteúdo publicado.
 - Não preencha com texto de exemplo que possa ir para produção: dado real ou `TODO` explícito.
-- Se a referência tiver um padrão que parece errado, siga-o e aponte no resumo; não "melhore" no scaffold. As únicas exceções são as duas regras seguintes.
+- Se a referência tiver um padrão que parece errado, siga-o e aponte no resumo; não "melhore" no scaffold. As exceções são as regras abaixo.
 - Exceção: referência Nest com um controller e um service por módulo (fora do padrão do `stack:nestjs`) e sem ADR em `docs/adr/` que a autorize. Pare e pergunte se gera por caso de uso (o padrão) ou como a referência; se ficar a referência, sugira registrar o ADR (`sdd:adr`).
-- Exceção: referência Next sem os níveis atômicos (`features/<f>/components/{atoms,molecules,organisms}`, `components/templates`), ou com `<main>` e largura fora de `components/templates` (`stack:nextjs` → `references/architecture.md` §5), e sem ADR em `docs/adr/` que a autorize (variante "pastas por área", §11). Pare e pergunte se gera por nível (o padrão) ou como a referência; se ficar a referência, sugira registrar o ADR (`sdd:adr`).
+- Exceção: referência Next sem os níveis atômicos (`features/<f>/components/{atoms,molecules,organisms}`, `components/templates`) e sem ADR em `docs/adr/` que a autorize (variante "pastas por área", `stack:nextjs` → `references/architecture.md` §11). Pare e pergunte se gera por nível (o padrão) ou como a referência; se ficar a referência, sugira registrar o ADR (`sdd:adr`).
+- Exceção: referência Next com `<main>` ou largura fora de `components/templates`. Pare e pergunte sempre, mesmo com aquele ADR: a regra de templates e larguras (§5) vale em qualquer variante.
+- Projeto Next sem `components/templates`: crie o template conforme o §5 antes da view, ou pergunte.
 - Pasta destino já existe: pare e pergunte.
 - Regra ou gotcha que só vale para o módulo novo vai no `AGENTS.md` dele, nunca no da raiz.
 

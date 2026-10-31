@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [stack 0.12.0] — 2026-10-31
 
 ### Alterado
-- `stack:scaffold`: referência Next sem níveis atômicos, ou com `<main>` e largura fora de `components/templates`, e sem ADR faz parar e perguntar; o padrão é gerar por nível (#113).
+- `stack:scaffold`: referência Next sem níveis atômicos, ou com `<main>` e largura fora de `components/templates`, e sem ADR faz parar e perguntar; o padrão é gerar por nível. `<main>` ou largura fora do template fazem parar mesmo com ADR (#113).
 
 ## [sdd 0.4.0] — 2026-10-31
 
@@ -16,7 +16,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [flow 0.26.1] — 2026-10-31
 
 ### Alterado
-- `/flow:review`: componente de duas features ou padrão repetido três vezes que não subiu para `components/` passa a ser aviso (#113).
+- `/flow:review`: componente de duas features que não subiu para `components/`, ou padrão repetido três vezes que não virou componente, passa a ser aviso (#113).
 
 ## [flow 0.26.0] — 2026-10-28
 

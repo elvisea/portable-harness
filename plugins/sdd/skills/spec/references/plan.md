@@ -15,7 +15,7 @@
 
 **Arquivos (~N):** `<caminho>`, `<caminho>`
 
-**Componentes por nível (front):** `features/<f>/components/{atoms,molecules,organisms}/<nome>`, `components/<nível>/<nome>` quando compartilhado; template: `<PageTemplate>` (omita fora do front)
+**Componentes por nível (front):** `features/<f>/components/{atoms,molecules,organisms}/<nome>`, `components/<nível>/<nome>` quando compartilhado; template: `<template de página>` (omita fora do front)
 
 **Arquivos de registro:** `<índice de seed, catálogo de erros, schema, módulo raiz que a fase edita>` (ou "nenhum")
 
