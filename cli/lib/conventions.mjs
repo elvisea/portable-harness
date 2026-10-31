@@ -70,6 +70,13 @@ export function checkConventions(root, config = {}) {
   return out.filter((c) => !ignore.has(c.id));
 }
 
+/** Linhas do `harness doctor`: um aviso por regra não adotada e o resumo. */
+export function conventionsChecks(list) {
+  if (!list.length) return [];
+  const missing = list.filter((c) => !c.adopted).map((c) => ({ name: `aviso: convenção ${c.id}`, pass: false, detail: `${c.rule} (${c.since}): ${c.fix}` }));
+  return [...missing, { name: "convenções adotadas", pass: true, detail: `${list.length - missing.length} de ${list.length}` }];
+}
+
 /** Linhas de aviso para o fim do `harness sync`; vazio quando não falta nada. */
 export function conventionsNotice(list) {
   const missing = list.filter((c) => !c.adopted);
