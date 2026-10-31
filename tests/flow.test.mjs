@@ -1713,9 +1713,15 @@ test("gates: gate warnOnly morto por sinal reprova", () => {
   mkdirSync(join(d, ".harness"));
   writeFileSync(join(d, ".harness/config.json"), "{}");
   execFileSync("git", ["init", "-q"], { cwd: d });
-  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const r = run();
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /GATES FALHARAM: ✗ duplication/);
+  assert.match(r.stderr, /✗ duplication \(.*\) morto por SIGKILL/);
+  assert.doesNotMatch(r.stderr, /só aviso/);
+  const json = JSON.parse(run("--json").stdout);
+  assert.equal(json.ok, false);
+  assert.equal(json.results[0].signal, "SIGKILL");
 });
 
 test("gates: duplication em steps explícito, modo inválido e warnOnly no --list", () => {

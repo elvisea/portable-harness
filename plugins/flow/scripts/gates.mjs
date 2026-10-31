@@ -62,9 +62,10 @@ for (const g of gates) {
   const warned = r.status === 1 && !r.error && Boolean(g.warnOnly);
   const ok = code === 0 || warned;
   const tail = code === 0 ? undefined : output.trim().split("\n").slice(-60).join("\n");
-  results.push({ name: g.name, ok, ...(warned && { warned }), code, secs: Number(secs), tail });
+  results.push({ name: g.name, ok, ...(warned && { warned }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
   if (!a.json) {
-    process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` exit ${code}${warned ? " (só aviso)" : ""}`}\n`);
+    const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
+    process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}\n`);
     if (tail) process.stderr.write(tail + "\n");
   }
   if (!ok) {
