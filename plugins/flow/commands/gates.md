@@ -1,5 +1,5 @@
 ---
-description: Roda os gates determinísticos do projeto (format, lint, typecheck, test, build e extras) — a definição de "pronto".
+description: Roda os gates determinísticos do projeto (format, lint, architecture, duplicação, typecheck, test, build e extras) — a definição de "pronto".
 argument-hint: "[--fast | --only lint,test | --skip build | --list]"
 ---
 
@@ -45,7 +45,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
   ```json
   { "architecture": { "nest": { "mode": "warn", "roots": ["apps/api/src"], "supportServices": ["apps/api/src/**/token.service.ts"] }, "next": { "mode": "warn", "roots": ["apps/web"], "rules": { "elemento-nativo": "error" } } } }
   ```
-- **`duplication`** roda o script `dup:check` do projeto; o `jscpd` é devDependency dele. `gates.duplication.mode` no `.harness/config.json` vale `warn` (padrão), `error` ou `off`. Em `warn`, exit diferente de 0 mostra `⚠` e a saída, não reprova e não entra no CI gerado. Em `error`, reprova e entra no CI depois de `harness ci`. Configuração: `monorepo:biome` → `references/config.md`.
+- **`duplication`** roda o script `dup:check` do projeto; o `jscpd` é devDependency dele. `gates.duplication.mode` no `.harness/config.json` vale `warn` (padrão), `error` ou `off`. Em `warn`, exit 1 mostra `⚠` e a saída sem reprovar, e o gate não entra no CI gerado. Outro exit, como binário ausente ou flag errada, reprova: em aviso, o gate passaria sem medir nada. Em `error`, reprova e entra no CI depois de `harness ci`. Em `gates.steps`, use `"duplication"`: `"script:dup:check"` ignora o modo. Configuração: `monorepo:biome` → `references/config.md`.
 - O comando é sempre o do gerenciador do projeto (`pm which`).
 
 ## Quando falhar

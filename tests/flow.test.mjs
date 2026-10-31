@@ -1683,9 +1683,9 @@ test("gates: duplication é opcional, warn por padrão e fora do CI gerado", asy
 });
 
 test("gates: duplication em warn mostra a saída sem reprovar; em error reprova", () => {
-  const script = `node -e "console.log('clone [NEW] a.ts');process.exit(1)"`;
-  const run = (config) => {
-    const d = dir({ "package.json": pkg({ scripts: { "dup:check": script, typecheck: "node -e 0" } }) });
+  const script = (code) => `node -e "console.log('clone [NEW] a.ts');process.exit(${code})"`;
+  const run = (config, code = 1) => {
+    const d = dir({ "package.json": pkg({ scripts: { "dup:check": script(code), typecheck: "node -e 0" } }) });
     mkdirSync(join(d, ".harness"));
     writeFileSync(join(d, ".harness/config.json"), JSON.stringify(config));
     execFileSync("git", ["init", "-q"], { cwd: d });
@@ -1699,4 +1699,21 @@ test("gates: duplication em warn mostra a saída sem reprovar; em error reprova"
   const error = run({ gates: { duplication: { mode: "error" } } });
   assert.equal(error.status, 1);
   assert.match(error.stdout, /GATES FALHARAM: ✗ duplication/);
+  for (const code of [2, 127]) {
+    const broken = run({}, code);
+    assert.equal(broken.status, 1, `exit ${code} não pode virar aviso`);
+    assert.match(broken.stdout, /GATES FALHARAM: ✗ duplication/);
+  }
+});
+
+test("gates: duplication em steps explícito, modo inválido e warnOnly no --list", () => {
+  const none = dir({ "package.json": pkg({ scripts: { lint: "eslint ." } }) });
+  assert.ok(resolveGates(none, { name: "npm" }, { steps: ["lint", "duplication"] }).skipped.some((s) => s.name === "duplication"));
+  const d = dir({ "package.json": pkg({ scripts: { "dup:check": "jscpd ." } }) });
+  const invalid = resolveGates(d, { name: "npm" }, { duplication: { mode: "erro" } });
+  assert.equal(invalid.gates[0].warnOnly, true);
+  assert.match(invalid.warnings.join("\n"), /gates\.duplication\.mode "erro" é inválido/);
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const list = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--list"], { cwd: d, encoding: "utf8" });
+  assert.equal(JSON.parse(list.stdout).gates[0].warnOnly, true);
 });

@@ -35,7 +35,7 @@ const { gates: all, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.c
 const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: ctx.config.gates.fast });
 
 if (a.list) {
-  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source })), skipped, warnings }, true);
+  print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source, ...(g.warnOnly && { warnOnly: true }) })), skipped, warnings }, true);
   process.exit(0);
 }
 if (!gates.length) fail("nenhum gate selecionado", 2);
@@ -57,7 +57,8 @@ for (const g of gates) {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const code = r.error?.code === "ENOENT" ? 127 : (r.status ?? 1);
   const output = (`${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`).replace(/\x1b\[[0-9;]*m/g, "");
-  const warned = code !== 0 && Boolean(g.warnOnly);
+  // Só exit 1 é achado. Binário ausente (127) ou erro de uso (2) reprova: em aviso, o gate passaria sem medir nada.
+  const warned = code === 1 && Boolean(g.warnOnly);
   const ok = code === 0 || warned;
   const tail = code === 0 ? undefined : output.trim().split("\n").slice(-60).join("\n");
   results.push({ name: g.name, ok, ...(warned && { warned }), code, secs: Number(secs), tail });

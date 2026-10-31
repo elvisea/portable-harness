@@ -32,8 +32,9 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
  * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
  * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
- * duplication (opcional): script `dup:check`; sem ele, também não aparece. cfg.duplication.mode: warn (padrão) marca o
- * gate com `warnOnly`, que lista os clones sem reprovar e fica fora do CI gerado; error reprova; off desliga.
+ * duplication (opcional): script `dup:check`; sem ele, só aparece como pulado se estiver em cfg.steps.
+ * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
+ * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
  */
 export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
@@ -53,6 +54,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     }
     const dupMode = cfg.duplication?.mode ?? "warn";
     if (name === "duplication" && dupMode === "off") return null;
+    if (name === "duplication" && !["warn", "error"].includes(dupMode)) warnings.push(`gates.duplication.mode "${dupMode}" é inválido: vale warn`);
     const names = CANDIDATES[name] ?? [name];
     const usable = (s) => scripts[s] && !(name === "test" && NPM_PLACEHOLDER_TEST.test(scripts[s]));
     // Gate nunca altera arquivos: script com --fix/--write (ex.: "lint" padrão do NestJS) não serve.
@@ -62,7 +64,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
         warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
       }
-      if (name === "duplication" && dupMode === "warn") return { ...fromScript(name, script), warnOnly: true };
+      if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
     }
     if (mutating.length) {
@@ -81,7 +83,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       }
       return { name, cmd: tsc, source: "tsc --noEmit (sem script)" };
     }
-    if (name === "duplication") return null;
+    if (name === "duplication" && !cfg.steps) return null;
     skipped.push({ name, reason: `nenhum script entre ${(CANDIDATES[name] ?? [name]).join(", ")}` });
     return null;
   };

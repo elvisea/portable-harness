@@ -45,8 +45,8 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 
 - **Clones novos:** rode `dup:baseline` uma vez e versione `.jscpd-baseline.json`. O `dup:check` passa a acusar só o que não está nela, marcado com `[NEW]`. As duas linhas usam as mesmas opções: baseline gerada com outras opções acusa clone que já existia.
 - **Limiar:** para limitar o total, troque `--baseline` e `--fail-on-new-clones` por `--threshold <n>`, a porcentagem máxima de linhas duplicadas. Comece pelo valor atual do projeto.
-- **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
-- **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2. Em `warn`, isso aparece como aviso: leia a saída.
+- **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar: só exit 1 vira aviso. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
+- **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2, que reprova o gate mesmo em `warn`.
 - **Ajuste:** adapte `--ignore` ao layout do projeto. Testes, código gerado, seeds e `components/ui` ficam de fora porque a repetição ali é esperada.
 
 ## `$schema`

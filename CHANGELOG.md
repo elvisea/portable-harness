@@ -6,10 +6,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Adicionado
 - `gates` reconhece o script opcional `dup:check` como gate `duplication`, depois de `architecture`. Sem o script, o gate não aparece nem como pulado (#117).
-- `gates.duplication.mode` no `.harness/config.json`: `warn` (padrão) mostra `⚠` e a saída sem reprovar e fica fora do CI gerado; `error` reprova e entra no CI; `off` desliga (#117).
+- `gates.duplication.mode` no `.harness/config.json`: `warn` (padrão) mostra `⚠` e a saída no exit 1 sem reprovar e fica fora do CI gerado, e qualquer outro exit reprova; `error` reprova e entra no CI; `off` desliga (#117).
 - `monorepo:biome` → `references/config.md`: `jscpd` com `--min-tokens 60`, baseline para acusar só clones novos, `--threshold` como alternativa e o que ignorar (#117).
 
-**Adoção em projeto existente:** é opcional. Instale o `jscpd` como devDependency, crie `dup:check` e `dup:baseline`, rode `dup:baseline` e versione `.jscpd-baseline.json`. Comece em `warn`. Ao passar para `error`, regenere o CI com `harness ci`.
+**Adoção em projeto existente:** é opcional. Quem já tem um script `dup:check` ganha o gate em `warn`; `off` desliga. Para adotar, instale o `jscpd` como devDependency, crie `dup:check` e `dup:baseline`, rode `dup:baseline` e versione `.jscpd-baseline.json`. Comece em `warn`. Ao passar para `error`, regenere o CI com `harness ci`.
 
 ## [CLI] — 2026-10-31 (convenções no doctor e no sync)
 
