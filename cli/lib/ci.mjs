@@ -103,7 +103,9 @@ const trivySteps = () => [
  *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null,
  *   ci?: { services?: object, env?: object, qualityEnv?: object, test?: string[], preSteps?: string[], trivy?: boolean } }} o
  */
-export function renderCi(o) {
+export function renderCi(input) {
+  // Gate só de aviso não reprova, então não vira passo de CI.
+  const o = { ...input, gates: input.gates.filter((g) => !g.warnOnly) };
   const prBranches = [o.branches.integration, o.branches.production].filter(Boolean);
   // Push só na integração: na produção o merge dispara o release.yml. Repo de branch única fica com a produção.
   const pushBranch = o.branches.integration ?? o.branches.production;

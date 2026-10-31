@@ -41,6 +41,7 @@ if (a.list) {
 if (!gates.length) fail("nenhum gate selecionado", 2);
 if (!a.json) for (const w of warnings) process.stderr.write(`aviso: ${w}\n`);
 
+const mark = (r) => (r.warned ? "⚠" : r.ok ? "✓" : "✗");
 const results = [];
 let failed = false;
 for (const g of gates) {
@@ -56,11 +57,13 @@ for (const g of gates) {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const code = r.error?.code === "ENOENT" ? 127 : (r.status ?? 1);
   const output = (`${r.stdout ?? ""}${r.stderr ?? ""}${r.error && code === 127 ? `${g.cmd[0]}: comando não encontrado` : ""}`).replace(/\x1b\[[0-9;]*m/g, "");
-  const ok = code === 0;
-  results.push({ name: g.name, ok, code, secs: Number(secs), tail: ok ? undefined : output.trim().split("\n").slice(-60).join("\n") });
+  const warned = code !== 0 && Boolean(g.warnOnly);
+  const ok = code === 0 || warned;
+  const tail = code === 0 ? undefined : output.trim().split("\n").slice(-60).join("\n");
+  results.push({ name: g.name, ok, ...(warned && { warned }), code, secs: Number(secs), tail });
   if (!a.json) {
-    process.stderr.write(`${ok ? "✓" : "✗"} ${g.name} (${secs}s)${ok ? "" : ` exit ${code}`}\n`);
-    if (!ok) process.stderr.write(output.trim().split("\n").slice(-60).join("\n") + "\n");
+    process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` exit ${code}${warned ? " (só aviso)" : ""}`}\n`);
+    if (tail) process.stderr.write(tail + "\n");
   }
   if (!ok) {
     failed = true;
@@ -70,7 +73,7 @@ for (const g of gates) {
 
 if (a.json) print({ ok: !failed, results, skipped, warnings }, true);
 else {
-  const ran = results.map((r) => `${r.ok ? "✓" : "✗"} ${r.name}`).join("  ");
+  const ran = results.map((r) => `${mark(r)} ${r.name}`).join("  ");
   print(`${failed ? "GATES FALHARAM" : "GATES OK"}: ${ran}${skipped.length ? `  (sem: ${skipped.map((s) => s.name).join(", ")})` : ""}`);
 }
 process.exit(failed ? 1 : 0);

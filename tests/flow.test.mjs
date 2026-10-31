@@ -1662,3 +1662,41 @@ test("structure: rules sem mode liga a stack; symlink quebrado não derruba", ()
   const g = resolveGates(d, { name: "npm" }, {}, { next: { rules: { "elemento-nativo": "error" } } }).gates.find((x) => x.name === "architecture");
   assert.equal(g.display, "layers (error)");
 });
+
+test("gates: duplication é opcional, warn por padrão e fora do CI gerado", async () => {
+  const { renderCi } = await import("../cli/lib/ci.mjs");
+  const none = dir({ "package.json": pkg({ scripts: { lint: "eslint ." } }) });
+  assert.deepEqual(resolveGates(none, { name: "npm" }, {}).gates.map((g) => g.name), ["lint"]);
+  assert.ok(!resolveGates(none, { name: "npm" }, {}).skipped.some((s) => s.name === "duplication"));
+
+  const d = dir({ "package.json": pkg({ scripts: { lint: "eslint .", "dup:check": "jscpd .", typecheck: "tsc" } }) });
+  const warn = resolveGates(d, { name: "npm" }, {}).gates;
+  assert.deepEqual(warn.map((g) => g.name), ["lint", "duplication", "typecheck"]);
+  assert.equal(warn[1].warnOnly, true);
+  const error = resolveGates(d, { name: "npm" }, { duplication: { mode: "error" } }).gates;
+  assert.ok(!error[1].warnOnly);
+  assert.deepEqual(resolveGates(d, { name: "npm" }, { duplication: { mode: "off" } }).gates.map((g) => g.name), ["lint", "typecheck"]);
+
+  const ci = (gates) => renderCi({ pm: { name: "npm" }, gates, branches: { integration: null, production: "main" } });
+  assert.doesNotMatch(ci(warn), /dup:check/);
+  assert.match(ci(error), /dup:check/);
+});
+
+test("gates: duplication em warn mostra a saída sem reprovar; em error reprova", () => {
+  const script = `node -e "console.log('clone [NEW] a.ts');process.exit(1)"`;
+  const run = (config) => {
+    const d = dir({ "package.json": pkg({ scripts: { "dup:check": script, typecheck: "node -e 0" } }) });
+    mkdirSync(join(d, ".harness"));
+    writeFileSync(join(d, ".harness/config.json"), JSON.stringify(config));
+    execFileSync("git", ["init", "-q"], { cwd: d });
+    return spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8" });
+  };
+  const warn = run({});
+  assert.equal(warn.status, 0, warn.stderr);
+  assert.match(warn.stderr, /⚠ duplication \(.*\) exit 1 \(só aviso\)/);
+  assert.match(warn.stderr, /clone \[NEW\] a\.ts/);
+  assert.match(warn.stdout, /GATES OK: ⚠ duplication {2}✓ typecheck/);
+  const error = run({ gates: { duplication: { mode: "error" } } });
+  assert.equal(error.status, 1);
+  assert.match(error.stdout, /GATES FALHARAM: ✗ duplication/);
+});
