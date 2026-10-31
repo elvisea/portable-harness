@@ -8,7 +8,7 @@
 │  ├─ api/                 # NestJS: Dockerfile, src/, test/
 │  └─ web/                 # Next.js: Dockerfile, app/, features/
 ├─ packages/
-│  ├─ shared/              # contratos (schemas Zod + tipos) — veja monorepo:contracts
+│  ├─ shared/              # contratos e código puro comum aos apps — veja monorepo:contracts e o SKILL.md §1
 │  └─ <outro>/             # ui, config, utilitários: só quando dois apps precisam
 ├─ deploy/                 # compose, proxy, scripts que rodam no servidor
 ├─ docs/adr/               # decisões do projeto
@@ -76,7 +76,7 @@ Pacote compilado (CommonJS, que o Nest e o Next consomem sem configuração extr
 ```
 
 - `types` **antes** de `default` em cada condição do `exports`.
-- Subcaminho público (`@escopo/shared/users`) só se declarado no `exports`; o resto é privado.
+- Subcaminho público (`@escopo/shared/users`) só se declarado no `exports`; o resto é privado. Fábricas de teste: `"./testing": { "types": "./dist/testing/index.d.ts", "default": "./dist/testing/index.js" }`, importadas só por testes.
 - `tsconfig` do pacote: `"module": "NodeNext"`, `"moduleResolution": "NodeNext"`, `declaration: true`, `rootDir: "src"`, `outDir: "dist"`. Sem `"type": "module"` no `package.json`, a saída é CommonJS.
 - Pacote-fonte: `"exports": { ".": "./src/index.ts" }` e, no Next, `transpilePackages: ["@escopo/ui"]`.
 

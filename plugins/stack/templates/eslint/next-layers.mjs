@@ -14,7 +14,24 @@
 // Atenção ao flat config: quando dois blocos casam o mesmo arquivo com a mesma regra, o último SUBSTITUI as
 // opções do anterior (não soma). Por isso cada bloco já leva todos os padrões que valem para aqueles arquivos
 // (camada + entre features), e os blocos mais específicos vêm por último.
+//
+// Limites por função (responsabilidade única, architecture.md §5): espalhe também `...nextLimits()`. Em projeto
+// existente, entre com "warn" (`nextLimits({ level: "warn" })`) e suba para "error" quando zerar.
 import { readdirSync } from "node:fs";
+
+export function nextLimits({ root = "", level = "error" } = {}) {
+  return [
+    {
+      files: [`${root}**/*.{ts,tsx}`],
+      ignores: ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", `${root}components/ui/**`],
+      rules: {
+        complexity: [level, 15],
+        "max-depth": [level, 4],
+        "max-lines-per-function": [level, { max: 60, skipBlankLines: true, skipComments: true }],
+      },
+    },
+  ];
+}
 
 export function nextLayers({ root = "", alias = "@", extra = {} } = {}) {
   const at = (p) => `${alias}/${p}`;

@@ -66,6 +66,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 ```
 F03 Upload de vídeo — failure (ciclo 1)
 Itens: 9 PASS · 2 FAIL · 1 BLOCKED · 0 MANUAL · Critérios: 5 ✓ · 1 ✗ · 1 ⊘
+Simuladas: modelo de IA (stub)
 FAIL
 - API-UPLOAD-02 — esperado 413, observado 500
 - UI-UPLOAD-03 — "Vídeo enviado" não aparece

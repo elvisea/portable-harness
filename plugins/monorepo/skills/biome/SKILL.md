@@ -1,6 +1,6 @@
 ---
 name: biome
-description: Biome (formatação, lint e organização de imports) num monorepo TypeScript com NestJS e Next.js — um biome.json na raiz com overrides por app, as regras que quebram o Nest (useImportType com decorators e injeção de dependência), fronteiras de camadas com noRestrictedImports, scripts que o gates reconhece (format:check, lint:check), pre-commit e migração de ESLint + Prettier. Use quando pedirem "configura o biome", "o biome quebrou a injeção do Nest", "a validação parou depois do lint --write", "trava import do repository na view", "migra do eslint para o biome", "lint do monorepo", ou ao mexer em biome.json. NÃO use em projeto com ESLint + Prettier que não vai migrar (siga o lint do projeto e o template de camadas do stack:nextjs), para as regras de arquitetura em si (use stack:nestjs e stack:nextjs) nem para dependências entre workspaces (use monorepo:workspace).
+description: Biome (formatação, lint e organização de imports) num monorepo TypeScript com NestJS e Next.js — um biome.json na raiz com overrides por app, as regras que quebram o Nest (useImportType com decorators e injeção de dependência), fronteiras de camadas com noRestrictedImports, scripts que o gates reconhece (format:check, lint:check, dup:check), pre-commit e migração de ESLint + Prettier. Use quando pedirem "configura o biome", "configura o jscpd", "gate de código duplicado", "o biome quebrou a injeção do Nest", "a validação parou depois do lint --write", "trava import do repository na view", "migra do eslint para o biome", "lint do monorepo", ou ao mexer em biome.json. NÃO use em projeto com ESLint + Prettier que não vai migrar (siga o lint do projeto e o template de camadas do stack:nextjs), para as regras de arquitetura em si (use stack:nestjs e stack:nextjs) nem para dependências entre workspaces (use monorepo:workspace).
 argument-hint: "[tópico: setup | nest | layers | migrate]"
 ---
 
@@ -13,6 +13,7 @@ Confira a versão (`pm exec biome --version`): o `biome.json` aponta o `$schema`
 - `biome.json` único, com `vcs.useIgnoreFile: true` (respeita o `.gitignore`) e `files.includes` excluindo lockfile e arquivos gerados (`next-env.d.ts`).
 - Domínio `test` na raiz; `react` e `next` no override do front (`apps/web/**`), para regra de Next não valer na API (verificado: domínio em override só vale naqueles arquivos).
 - Diferenças por app vão em `overrides`, não em `biome.json` dentro do app. Configuração base completa: [references/config.md](references/config.md).
+- O Biome não mede código duplicado: o script `dup:check` com `jscpd` está na seção "Duplicação" da mesma referência.
 
 ## 2. NestJS: o que não pode ligar
 

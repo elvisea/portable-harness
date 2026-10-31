@@ -16,6 +16,7 @@ import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { gatesStatus, headState, readGatesState, resolveGates, selectGates, writeGatesState } from "../plugins/flow/scripts/lib/gates.mjs";
 import { CHAINED, checkCommitMsg, hookLine, checkPush, hooksStatus, installHooks, parseScopes, protectedBranches } from "../plugins/flow/scripts/lib/githooks.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
+import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure } from "../plugins/flow/scripts/lib/structure.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
@@ -1991,4 +1992,261 @@ test("forge pr finish: release PR recebe Closes por linha inteira e falha de pul
   const patch = calls().find((c) => c.args.startsWith("api -X PATCH"));
   assert.match(patch.stdin, /- #20 feat: um\nCloses #1\n$/, "Closes #12 não esconde o Closes #1");
   assert.ok(d);
+});
+
+test("gates por SHA: warnOnly com exit 1 fica verde com aviso; outro exit deixa vermelho", () => {
+  const d = mkdtempSync(join(tmpdir(), "gates-warn-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: d });
+  writeFileSync(join(d, ".git/info/exclude"), "/package.json\n/.harness/\n");
+  const runGates = (code) => {
+    writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { "dup:check": `exit ${code}` } }));
+    spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8" });
+    return gatesStatus(readGatesState(d), headState(d).sha);
+  };
+  const warned = runGates(1);
+  assert.equal(warned.status, "green");
+  assert.match(warned.detail, /duplication \(aviso\)/);
+  assert.equal(readGatesState(d).results[0].warned, true);
+  assert.equal(runGates(2).status, "red");
+  assert.equal(runGates(0).detail.includes("(aviso)"), false);
+});
+
+test("templates de lint: limites por função no Biome e no ESLint", async () => {
+  const biome = JSON.parse(readFileSync("plugins/monorepo/templates/biome/biome.json", "utf8"));
+  const c = biome.linter.rules.complexity;
+  assert.equal(c.noExcessiveCognitiveComplexity.level, "error");
+  assert.equal(c.noExcessiveCognitiveComplexity.options.maxAllowedComplexity, 15);
+  assert.equal(c.noExcessiveLinesPerFunction.level, "error");
+  assert.equal(c.noExcessiveLinesPerFunction.options.maxLines, 60);
+  const off = (needle) => biome.overrides.find((o) => o.includes.some((i) => i.includes(needle)) && o.linter?.rules?.complexity);
+  assert.equal(off(".spec.ts").linter.rules.complexity.noExcessiveLinesPerFunction, "off");
+  assert.equal(off("components/ui").linter.rules.complexity.noExcessiveCognitiveComplexity, "off");
+
+  const { nextLimits } = await import("../plugins/stack/templates/eslint/next-layers.mjs");
+  const [block] = nextLimits({ root: "src/", level: "warn" });
+  assert.deepEqual(block.rules.complexity, ["warn", 15]);
+  assert.equal(block.rules["max-depth"][1], 4);
+  assert.equal(block.rules["max-lines-per-function"][1].max, 60);
+  assert.ok(block.ignores.includes("src/components/ui/**"));
+});
+
+// ---------- structure (architecture.nest e architecture.next) ----------
+const rulesOf = (fs_) => fs_.map((f) => f.rule);
+
+test("structure nest: controller com um handler e docs", () => {
+  const cfg = { mode: "error" };
+  const f = "src/modules/o/controllers/a.controller.ts";
+  assert.deepEqual(checkNestFile(f, "@Get()\n@ListDocs()\nhandle() {}", cfg), []);
+  assert.deepEqual(rulesOf(checkNestFile(f, "@Get()\n@Post()\n@XDocs()", cfg)), ["controller-um-handler"]);
+  const noDocs = checkNestFile(f, "@Get()\nhandle() {}", cfg);
+  assert.deepEqual(rulesOf(noDocs), ["controller-sem-docs"]);
+  assert.equal(noDocs[0].level, "error");
+  assert.deepEqual(checkNestFile(f, "// @Post()\n@Get()\n@XDocs()", cfg), [], "comentário não conta");
+});
+
+test("structure nest: service só com execute público; supportServices e regra em warn", () => {
+  const f = "src/modules/o/services/a.service.ts";
+  const src = [
+    "export class A {",
+    "  constructor(",
+    "    @Inject(X) private readonly x: X,",
+    "    private readonly y: Y,",
+    "  ) {}",
+    "  async execute(i: I): Promise<O> {",
+    "    if (i) foo(i);",
+    "    return this.helper(i);",
+    "  }",
+    "  private helper(i: I) { return i; }",
+    "  onModuleInit() {}",
+    "  async outro(): Promise<void> {}",
+    "}",
+  ].join("\n");
+  const found = checkNestFile(f, src, { mode: "error" });
+  assert.deepEqual(rulesOf(found), ["service-metodo-publico"]);
+  assert.equal(found[0].level, "warn", "regra de sinal fica em aviso com mode error");
+  assert.equal(found[0].line, 12);
+  assert.equal(checkNestFile(f, src, { mode: "warn", rules: { "service-metodo-publico": "error" } })[0].level, "error");
+  assert.deepEqual(checkNestFile(f, src, { mode: "error", supportServices: ["src/modules/o/services/*"] }), []);
+  assert.deepEqual(checkNestFile(f, src, { mode: "error", rules: { "service-metodo-publico": "off" } }), []);
+});
+
+test("structure nest: camada de dados e builder faltando", () => {
+  const cfg = { mode: "error" };
+  const r = (src, f = "src/modules/o/services/a.service.ts") => rulesOf(checkNestFile(f, src, cfg));
+  assert.deepEqual(r('import { s } from "../repositories/o.select";'), ["service-importa-camada-dados"]);
+  assert.deepEqual(r('import { b } from "../repositories/o-prisma.builder";'), ["service-importa-camada-dados"]);
+  assert.deepEqual(r('import { q } from "../repositories/o.sql";', "src/modules/o/mappers/a.mapper.ts"), ["service-importa-camada-dados"]);
+  const repo = "src/modules/o/repositories/o.repository.ts";
+  assert.deepEqual(r("const w = { ...(a ? { b } : {}) };", repo), ["repository-sem-builder"]);
+  assert.deepEqual(r("where.status = 1;", repo), ["repository-sem-builder"]);
+  assert.deepEqual(r("if (where.status === 1) {}", repo), []);
+});
+
+test("structure next: imports de view, componente e entre features", () => {
+  const cfg = { mode: "error" };
+  const view = "features/orders/list/view/list-view.tsx";
+  const r = (src, f = view) => rulesOf(checkNextFile(f, src, cfg));
+  assert.deepEqual(r('import { fetchOrders } from "@/features/orders/repository/orders";'), ["view-importa-repository"]);
+  assert.deepEqual(r('import { x } from "../../repository/orders";'), ["view-importa-repository"]);
+  assert.deepEqual(r('import type { Order } from "@/features/orders/repository/orders";'), []);
+  assert.deepEqual(r('import { type Order } from "@/features/orders/repository/orders";'), []);
+  assert.deepEqual(r('import { x } from "@/features/orders/repository/orders";', "features/orders/list/view-model/get.ts"), [], "view-model chama o repository");
+  assert.deepEqual(r('import { V } from "@/features/users/list/view/v";'), ["feature-importa-interno"]);
+  assert.deepEqual(r('import { V } from "../../../users/list/view-model/get";'), ["feature-importa-interno"]);
+  assert.deepEqual(r('import { V } from "../other/view/v";'), [], "mesma feature");
+});
+
+test("structure next: elementos nativos, layout e exceções", () => {
+  const cfg = { mode: "error" };
+  const r = (src, f = "features/o/list/view/v.tsx") => rulesOf(checkNextFile(f, src, cfg));
+  assert.deepEqual(r("<button>ok</button>"), ["elemento-nativo"]);
+  assert.deepEqual(r('<input type="date" />'), ["elemento-nativo"]);
+  assert.deepEqual(r("<Button>ok</Button>"), []);
+  assert.deepEqual(r("<button>ok</button>", "components/ui/button.tsx"), []);
+  assert.deepEqual(r("<main>x</main>"), ["layout-fora-do-template"]);
+  assert.deepEqual(r('<div className="max-w-screen-lg" />'), ["layout-fora-do-template"]);
+  assert.deepEqual(r("<main>x</main>", "components/templates/page-template.tsx"), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", allow: ["features/o/**"] })), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", rules: { "layout-fora-do-template": "off" } })), []);
+});
+
+test("structure next: components sem pastas de nível dá um aviso por pasta", () => {
+  const found = checkComponentLevels(["components/card.tsx", "components/list.tsx", "features/o/components/x.tsx", "components/ui/button.tsx", "components/atoms/a.tsx"], { mode: "error" });
+  assert.deepEqual(found.map((f) => [f.file, f.level]), [["components/card.tsx", "warn"], ["features/o/components/x.tsx", "warn"]]);
+  assert.deepEqual(checkComponentLevels(["components/ui/b.tsx", "features/o/components/atoms/a.tsx"], { mode: "error" }), []);
+  assert.deepEqual(checkComponentLevels(["components/card.tsx"], { mode: "error", rules: { "componentes-sem-niveis": "off" } }), []);
+});
+
+test("structure: varre tsx, ignora teste e respeita as roots", () => {
+  const d = tree({
+    "apps/web/features/o/list/view/v.tsx": "<main />",
+    "apps/web/features/o/list/view/v.test.tsx": "<main />",
+    "apps/api/src/modules/o/controllers/a.controller.ts": "@Get()\n@Post()\n@XDocs()",
+  });
+  const r = checkStructure(d, { next: { mode: "error", roots: ["apps/web"] }, nest: { mode: "warn", roots: ["apps/api/src"] } });
+  assert.deepEqual(r.findings.map((f) => [f.file, f.level]).sort(), [
+    ["apps/api/src/modules/o/controllers/a.controller.ts", "warn"],
+    ["apps/web/features/o/list/view/v.tsx", "error"],
+  ]);
+  assert.equal(r.ok, false);
+  assert.equal(checkStructure(d, { next: { mode: "off" }, nest: { mode: "warn", roots: ["apps/api/src"] } }).ok, true);
+  assert.deepEqual(checkStructure(d, {}).findings, []);
+});
+
+test("gates: gate architecture também com nest ou next, e o modo mais forte aparece", () => {
+  const d = dir({ "package.json": pkg({ scripts: { lint: "eslint ." } }) });
+  const g = resolveGates(d, { name: "npm" }, {}, { dataLayer: { mode: "warn" }, next: { mode: "error" } }).gates.find((x) => x.name === "architecture");
+  assert.equal(g.display, "layers (error)");
+  assert.equal(g.source, "architecture.dataLayer + architecture.next");
+  assert.ok(!resolveGates(d, { name: "npm" }, {}, { nest: { mode: "off" } }).gates.some((x) => x.name === "architecture"));
+});
+
+test("gates: next em error falha com arquivo:linha", () => {
+  const d = tree({
+    "package.json": pkg(),
+    "features/o/list/view/v.tsx": "<main>x</main>",
+    ".harness/config.json": JSON.stringify({ architecture: { next: { mode: "error" } } }),
+  });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /features\/o\/list\/view\/v\.tsx:1 — <main> fora de components\/templates/);
+});
+
+test("structure: comentário no fim da linha não conta; URL em string continua", () => {
+  const c = "src/modules/o/controllers/a.controller.ts";
+  assert.deepEqual(checkNestFile(c, "@Get() // @Post()\n@XDocs()", { mode: "error" }), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "const y = 1; // <button>\n<button />", { mode: "error" })).length, 1);
+  assert.deepEqual(checkNextFile("features/o/v.tsx", "const y = 1; // <button>", { mode: "error" }), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", 'const u = "http://x"; const z = "<main>";\n<main />', { mode: "error" })), ["layout-fora-do-template", "layout-fora-do-template"]);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<p>don't</p> // ok\n<button />", { mode: "error" })), ["elemento-nativo"], "apóstrofo do JSX não abre string");
+});
+
+test("structure: import type depois de export não vira falso positivo", () => {
+  const f = "features/o/list/view/v.tsx";
+  assert.deepEqual(checkNextFile(f, 'export const revalidate = 60;\nimport type { T } from "../../repository/x";', { mode: "error" }), []);
+  assert.deepEqual(checkNextFile(f, 'export function f() {}\nimport type { T } from "../../repository/x";', { mode: "error" }), []);
+});
+
+test("structure nest: o que vem depois da classe não é método; sobrecarga conta uma vez", () => {
+  const f = "src/modules/o/services/a.service.ts";
+  const src = ["export class A {", "  execute() {}", "  over(a: string): void;", "  over(a: number): void;", "  over(a: unknown) {}", "}", "function helper() {", "  doThing(1);", "}"].join("\n");
+  assert.deepEqual(checkNestFile(f, src, { mode: "error" }).map((x) => x.message.split(" ")[2]), ["over()"]);
+  assert.deepEqual(rulesOf(checkNestFile(f, "class A {\n  get x() { return 1; }\n}", { mode: "error" })), ["service-metodo-publico"]);
+});
+
+test("structure nest: drizzle, import type e spread sem condição", () => {
+  const cfg = { mode: "error" };
+  const s = "src/modules/o/services/a.service.ts";
+  assert.deepEqual(rulesOf(checkNestFile(s, 'import { b } from "../repositories/o-drizzle.builder";', cfg)), ["service-importa-camada-dados"]);
+  assert.deepEqual(checkNestFile(s, 'import type { S } from "../repositories/o.select";', cfg), []);
+  const repo = "src/modules/o/repositories/o.repository.ts";
+  assert.deepEqual(checkNestFile(repo, "const a = [...(await y())];", cfg), []);
+  assert.deepEqual(rulesOf(checkNestFile(repo, "const w = { ...(a && { b }) };", cfg)), ["repository-sem-builder"]);
+});
+
+test("structure: rules sem mode liga a stack; symlink quebrado não derruba", () => {
+  const d = tree({ "features/o/v.tsx": "<button />\n<main />" });
+  symlinkSync("nada", join(d, "quebrado"));
+  const r = checkStructure(d, { next: { rules: { "elemento-nativo": "error" } } });
+  assert.deepEqual(r.findings.map((f) => [f.rule, f.level]), [["elemento-nativo", "error"]]);
+  assert.equal(r.ok, false);
+  const g = resolveGates(d, { name: "npm" }, {}, { next: { rules: { "elemento-nativo": "error" } } }).gates.find((x) => x.name === "architecture");
+  assert.equal(g.display, "layers (error)");
+});
+
+test("gates: duplication é opcional, warn por padrão e fora do CI gerado", async () => {
+  const { renderCi } = await import("../cli/lib/ci.mjs");
+  const none = dir({ "package.json": pkg({ scripts: { lint: "eslint ." } }) });
+  assert.deepEqual(resolveGates(none, { name: "npm" }, {}).gates.map((g) => g.name), ["lint"]);
+  assert.ok(!resolveGates(none, { name: "npm" }, {}).skipped.some((s) => s.name === "duplication"));
+
+  const d = dir({ "package.json": pkg({ scripts: { lint: "eslint .", "dup:check": "jscpd .", typecheck: "tsc" } }) });
+  const warn = resolveGates(d, { name: "npm" }, {}).gates;
+  assert.deepEqual(warn.map((g) => g.name), ["lint", "duplication", "typecheck"]);
+  assert.equal(warn[1].warnOnly, true);
+  const error = resolveGates(d, { name: "npm" }, { duplication: { mode: "error" } }).gates;
+  assert.ok(!error[1].warnOnly);
+  assert.deepEqual(resolveGates(d, { name: "npm" }, { duplication: { mode: "off" } }).gates.map((g) => g.name), ["lint", "typecheck"]);
+
+  const ci = (gates) => renderCi({ pm: { name: "npm" }, gates, branches: { integration: null, production: "main" } });
+  assert.doesNotMatch(ci(warn), /dup:check/);
+  assert.match(ci(error), /dup:check/);
+});
+
+test("gates: duplication em warn mostra a saída sem reprovar; em error reprova", () => {
+  const script = (code) => `node -e "console.log('clone [NEW] a.ts');process.exit(${code})"`;
+  const run = (config, code = 1) => {
+    const d = dir({ "package.json": pkg({ scripts: { "dup:check": script(code), typecheck: "node -e 0" } }) });
+    mkdirSync(join(d, ".harness"));
+    writeFileSync(join(d, ".harness/config.json"), JSON.stringify(config));
+    execFileSync("git", ["init", "-q"], { cwd: d });
+    return spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs")], { cwd: d, encoding: "utf8" });
+  };
+  const warn = run({});
+  assert.equal(warn.status, 0, warn.stderr);
+  assert.match(warn.stderr, /⚠ duplication \(.*\) exit 1 \(só aviso\)/);
+  assert.match(warn.stderr, /clone \[NEW\] a\.ts/);
+  assert.match(warn.stdout, /GATES OK: ⚠ duplication {2}✓ typecheck/);
+  const error = run({ gates: { duplication: { mode: "error" } } });
+  assert.equal(error.status, 1);
+  assert.match(error.stdout, /GATES FALHARAM: ✗ duplication/);
+  for (const code of [2, 127]) {
+    const broken = run({}, code);
+    assert.equal(broken.status, 1, `exit ${code} não pode virar aviso`);
+    assert.match(broken.stdout, /GATES FALHARAM: ✗ duplication/);
+  }
+});
+
+test("gates: duplication em steps explícito, modo inválido e warnOnly no --list", () => {
+  const none = dir({ "package.json": pkg({ scripts: { lint: "eslint ." } }) });
+  assert.ok(resolveGates(none, { name: "npm" }, { steps: ["lint", "duplication"] }).skipped.some((s) => s.name === "duplication"));
+  const d = dir({ "package.json": pkg({ scripts: { "dup:check": "jscpd ." } }) });
+  const invalid = resolveGates(d, { name: "npm" }, { duplication: { mode: "erro" } });
+  assert.equal(invalid.gates[0].warnOnly, true);
+  assert.match(invalid.warnings.join("\n"), /gates\.duplication\.mode "erro" é inválido/);
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const list = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--list"], { cwd: d, encoding: "utf8" });
+  assert.equal(JSON.parse(list.stdout).gates[0].warnOnly, true);
 });

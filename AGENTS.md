@@ -19,7 +19,7 @@ Este repo é o **harness** que outros projetos consomem: o marketplace de plugin
 - **Conteúdo em pt-BR** com acentuação correta. Nomes de arquivos, commands e identificadores em inglês ([docs/naming.md](docs/naming.md)).
 - **Descrição de skill** com gatilhos e anti-gatilhos ([docs/writing-skills.md](docs/writing-skills.md)).
 - **Mudou script:** acrescente ou ajuste o teste em `tests/`. Mudou plugin: `npm run validate`.
-- **Versão:** mudança visível suba a `version` do plugin e a entrada no `marketplace.json`, e registre no `CHANGELOG.md`. Renomear command ou mudar o formato da config = major.
+- **Versão:** mudança visível suba a `version` do plugin e a entrada no `marketplace.json`, e registre no `CHANGELOG.md`. Regra canônica nova ganha a linha "**Adoção em projeto existente:**" com os passos e, se a checagem for barata, uma entrada em `cli/lib/conventions.mjs`. Renomear command ou mudar o formato da config = major.
 
 ## Antes de declarar pronto
 
