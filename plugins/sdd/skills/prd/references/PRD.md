@@ -90,7 +90,7 @@
 
 ### Dados sensíveis
 
-<Só se o produto trata dado pessoal sensível ou regulado; senão, omita a subseção. Cada item é um requisito não funcional rastreável: o ID entra nos critérios de aceite da feature que o atende.>
+<Só se o produto trata dado pessoal sensível ou regulado; senão, omita a subseção. Cada item é um requisito não funcional rastreável: a feature que o atende tem um critério `AC-Fxx-n` que cita o ID.>
 
 | ID | Tema | Requisito | Meta |
 | -- | ---- | --------- | ---- |
