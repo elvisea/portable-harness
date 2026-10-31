@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.15.0] — 2026-10-31
+
+### Adicionado
+- `stack:nestjs` e `stack:nextjs`: `references/error-tracking.md` com o SDK do Sentry para qualquer servidor compatível, no-op sem DSN, captura só de 5xx e exceção não tratada, sem PII, `scrubEvent` com teste e sourcemaps desligados (#119).
+
+## [monorepo 0.4.1] — 2026-10-31
+
+### Alterado
+- `monorepo:deploy`: variáveis do rastreio de erros no servidor e no build (#119).
+
 ## [monorepo 0.4.0] — 2026-10-31
 
 ### Adicionado
