@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1704,6 +1704,24 @@ test("gates: duplication em warn mostra a saída sem reprovar; em error reprova"
     assert.equal(broken.status, 1, `exit ${code} não pode virar aviso`);
     assert.match(broken.stdout, /GATES FALHARAM: ✗ duplication/);
   }
+});
+
+test("gates: gate warnOnly morto por sinal reprova", () => {
+  const bin = dir({ npm: "#!/bin/sh\nkill -9 $$\n" });
+  chmodSync(join(bin, "npm"), 0o755);
+  const d = dir({ "package.json": pkg({ scripts: { "dup:check": "jscpd ." } }) });
+  mkdirSync(join(d, ".harness"));
+  writeFileSync(join(d, ".harness/config.json"), "{}");
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const r = run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /GATES FALHARAM: ✗ duplication/);
+  assert.match(r.stderr, /✗ duplication \(.*\) morto por SIGKILL/);
+  assert.doesNotMatch(r.stderr, /só aviso/);
+  const json = JSON.parse(run("--json").stdout);
+  assert.equal(json.ok, false);
+  assert.equal(json.results[0].signal, "SIGKILL");
 });
 
 test("gates: duplication em steps explícito, modo inválido e warnOnly no --list", () => {

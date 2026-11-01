@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.28.1, sdd 0.5.1] — 2026-10-31
+
+### Corrigido
+- `gates`: gate `warnOnly` morto por sinal reprova. Antes virava exit 1 e passava como aviso (#131).
+- `sdd:evaluate`: o relatório traz o aviso do modelo também com dependências `não determinado` (#131).
+
 ## [flow 0.28.0, monorepo 0.4.2] — 2026-10-31
 
 ### Adicionado
