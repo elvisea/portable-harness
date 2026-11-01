@@ -13,9 +13,10 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | Destino | Conteúdo |
 | --- | --- |
 | `.harness/plugins/<plugin>/{scripts,bin}` | CLIs (`forge`, `pm`, `gates`, `wt`, `contract-check`…) e as bibliotecas, na versão do harness que gerou |
-| `.claude/skills/<nome>/` | skills e commands dos plugins como skills (`/flow:ship` → `/ship`). Claude Code, OpenCode e Cursor leem daqui. Command convertido leva `disable-model-invocation: true`: como antes, só o usuário dispara `/ship`, `/pr` e `/commit` |
+| `.claude/skills/<nome>/` | skills e commands dos plugins como skills (`/flow:ship` → `/ship`). Claude Code, OpenCode e Cursor leem daqui. Command convertido leva `disable-model-invocation: true`: como antes, só o usuário dispara `/ship`, `/pr` e `/commit` No OpenCode, isso só tira a skill da lista do modelo: ele ainda pode carregá-la pela ferramenta `skill`, e o guard segue valendo nas ações. |
 | `.claude/agents/<nome>.md` | agents do Claude Code |
 | `.opencode/agents/<nome>.md` | os mesmos agents para o OpenCode (`mode: subagent`; sem `Edit`/`Bash` nas tools → `permission: deny`) |
+| `.opencode/commands/<nome>.md` | os commands como `/nome` no OpenCode |
 | `.opencode/plugins/harness-guard.js` | guard do OpenCode e PATH com os CLIs |
 | `.claude/settings.json` → `hooks` | guard, session e stop apontando para `.harness/plugins/flow/scripts/hooks.mjs` |
 | `opencode.json` → `permission.bash` | os denies do harness (`--force`, `--no-verify`) e `ask` para `forge pr merge` e `--skip-checks` |
@@ -40,10 +41,10 @@ O `harness doctor` no modo sync confere a cópia (editada, desatualizada, arquiv
 
 O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transforma cada ferramenta (a de shell, reconhecida pelo campo `command`, além de `read`, `edit`, `write`, `glob` e `grep`) no payload do `PreToolUse` e chama o mesmo `hooks.mjs guard` do Claude Code. Para conferir que ele carregou, rode `opencode debug agents` e depois `opencode plugin list` no repo: a linha do `harness-guard.js` precisa ter o ID `agent-harness.guard`. Com ID `-`, o OpenCode achou o arquivo e recusou (veja `~/.local/share/opencode/log/opencode.log`). `No plugins found` só quer dizer que o serviço ainda não carregou o projeto: repita o comando antes de investigar. A decisão é a mesma nos dois, e o teste `sync: o guard do OpenCode decide igual ao do Claude Code` garante isso.
 
-- **Ferramenta sem equivalente** no Claude Code (`patch`, por exemplo): bloqueia se os argumentos citarem o guard ou as permissões.
+- **Ferramenta sem equivalente** no Claude Code (`patch`, por exemplo): bloqueia se os argumentos citarem o guard ou as permissões. As que só carregam texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) ficam de fora: o prompt de um subagent pode citar `.harness/review.md`, e as ferramentas que ele chamar passam pelo guard.
 - **Editar o próprio guard** (`.opencode/`, `opencode.json`, `.harness/plugins/`, manifesto, config, settings), pela edição ou pelo shell (`rm`, `mv`, `sed -i`, redirecionamento, `git checkout --`, `node -e`), pede confirmação; no OpenCode, bloqueia. Ler esses arquivos passa.
 - **`deny`:** o plugin lança o erro com o motivo, e a ferramenta não roda.
-- **`ask`:** também bloqueia, porque um plugin do OpenCode não abre confirmação. O que precisa de OK (merge, push forçado fora da proteção, `--skip-checks`) o usuário roda ele mesmo (`!comando`) ou autoriza fora do agente.
+- **`ask`:** também bloqueia, porque um plugin do OpenCode não abre confirmação. O que precisa de OK (merge, push forçado fora da proteção, `--skip-checks`) o usuário roda ele mesmo num terminal fora do OpenCode. No 2.0.31, `!comando` não vai direto ao shell: chega ao modelo como mensagem, então não serve para isso nem para `forge resume`.
 - **`opencode --auto`:** aprova tudo que não é negado. As regras `deny` do `opencode.json` e o guard continuam valendo.
 
 ## Ajuste manual na troca

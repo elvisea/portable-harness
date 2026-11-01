@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
@@ -772,6 +772,10 @@ test("sync: gera os arquivos de cada ferramenta, sem CLAUDE_PLUGIN_ROOT nem pref
     assert.doesNotMatch(t, /(^|[\s`(])\/?(flow|sdd):[a-z]/m, f);
   }
   assert.match(readFileSync(join(d, ".claude/skills/evaluate/SKILL.md"), "utf8"), /\.harness\/plugins\/sdd\/scripts\/contract-check\.mjs/);
+  const cmd = readFileSync(join(d, ".opencode/commands/ship.md"), "utf8");
+  assert.match(cmd, /^---\ndescription: ".+"\n---\n/, "command do OpenCode só com description");
+  for (const f of readdirSync(join(d, ".opencode/commands"))) assert.doesNotMatch(readFileSync(join(d, ".opencode/commands", f), "utf8"), /!`/, `${f}: bloco !\` roda fora do guard`);
+  assert.doesNotMatch(cmd, /disable-model-invocation|^name:/m);
   assert.match(readFileSync(join(d, ".opencode/agents/context-reader.md"), "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
   const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
   assert.equal(s.enabledPlugins, undefined);
@@ -857,6 +861,8 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
     const expected = c === "deny" || c === "ask" ? "block" : "pass";
     assert.equal(await opencode(ot, oa), expected, `${ot} ${JSON.stringify(oa)} (claude: ${c})`);
   }
+  assert.notEqual(await opencode("subagent", { description: "review", prompt: "Use o checklist de .harness/review.md" }), "block", "prompt que cita caminho não é escrita");
+  assert.equal(await opencode("apply_diff", { text: "use .harness/review.md" }), "block", "ferramenta desconhecida continua bloqueada");
   assert.equal(await opencode("patch", { patchText: "*** Update File: opencode.json\n" }), "block", "ferramenta sem equivalente que cita o guard");
   assert.equal(await opencode("patch", { patchText: "*** Update File: src/a.ts\n" }), "pass");
   assert.equal(await opencode("patch", { patchText: "*** Update File: .opencode/agents/evaluator.md\n" }), "block", "toda a pasta .opencode");
@@ -1008,6 +1014,8 @@ test("sync: o carregador do OpenCode aceita o plugin gerado", (t) => {
   }
   if (!out.includes("harness-guard.js")) return t.skip("o serviço do OpenCode não carregou o projeto a tempo");
   assert.match(out, /agent-harness\.guard\s+local/, out);
+  const cmds = spawnSync("opencode", ["api", "-H", `x-opencode-directory:${d}`, "command.list"], { cwd: d, encoding: "utf8", timeout: 30_000 }).stdout ?? "";
+  for (const f of readdirSync(join(d, ".opencode/commands"))) assert.match(cmds, new RegExp(`"name":"${f.slice(0, -3)}"`), `o OpenCode descobre ${f}`);
 });
 
 // ---------- conventions ----------

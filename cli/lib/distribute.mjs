@@ -91,7 +91,7 @@ export function opencodePlugin() {
 // API v2 de plugins do OpenCode: default export com id e setup.
 // O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa por hooks.mjs guard.
 // deny e ask bloqueiam: o OpenCode não pergunta a partir de um plugin, então o que pede confirmação o usuário
-// roda ele mesmo (\`!comando\`) ou autoriza fora do agente.
+// roda ele mesmo num terminal fora do OpenCode: lá, \`!comando\` chega ao modelo como mensagem.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -105,6 +105,8 @@ const FILE_TOOLS = { read: "Read", edit: "Edit", write: "Write", multiedit: "Edi
 const TIMEOUT_MS = 15_000;
 // Ferramenta sem equivalente no Claude (patch, apply_patch…): bloqueia se citar o guard ou as permissões.
 const GUARD_PATH = ${GUARD_PATH_IN_TEXT.toString()};
+// Só carregam texto, sem escrever arquivo: citar um caminho não é mexer nele. As ferramentas do subagent passam pelo guard.
+const TEXT_TOOLS = new Set(["subagent", "skill", "question", "webfetch", "websearch"]);
 
 /** [ferramenta do Claude, entrada]. Primeiro pelo nome: um \`command\` a mais não tira um write da regra de arquivo. */
 function claudeCall(tool, input) {
@@ -132,7 +134,7 @@ async function guard(event, base) {
   const input = event.input ?? {};
   const call = claudeCall(event.tool, input);
   if (!call) {
-    if (GUARD_PATH.test(JSON.stringify(input).replaceAll("\\\\n", "\\n"))) throw new Error(\`agent-harness: \${event.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
+    if (!TEXT_TOOLS.has(event.tool) && GUARD_PATH.test(JSON.stringify(input).replaceAll("\\\\n", "\\n"))) throw new Error(\`agent-harness: \${event.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
     return;
   }
   const asked = input.workdir ? resolve(base, input.workdir) : base;
@@ -143,7 +145,7 @@ async function guard(event, base) {
   if (!out.trim()) return;
   const verdict = JSON.parse(out).hookSpecificOutput ?? {};
   if (verdict.permissionDecision === "deny") throw new Error(verdict.permissionDecisionReason);
-  if (verdict.permissionDecision === "ask") throw new Error(\`\${verdict.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando ou autorizar\`);
+  if (verdict.permissionDecision === "ask") throw new Error(\`\${verdict.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando num terminal fora do OpenCode\`);
 }
 
 export default {
@@ -222,6 +224,9 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
       const lines = head.filter((l) => !l.startsWith("name:"));
       if (!lines.some((l) => l.startsWith("disable-model-invocation:"))) lines.push("disable-model-invocation: true");
       put(`.claude/skills/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${lines.join("\n")}\n---\n${body}`);
+      // Frontmatter inválido faz o OpenCode descartar o command em silêncio: a descrição vai sempre entre aspas.
+      const description = lines.find((l) => l.startsWith("description:"))?.slice(12).trim() ?? i.final;
+      if (targets.includes("opencode")) put(`.opencode/commands/${i.final}.md`, `---\ndescription: ${JSON.stringify(description)}\n---\n${body}`);
     } else {
       const text = translate(readFileSync(join(dir, "agents", `${i.name}.md`), "utf8"), i.plugin, names).replace(/^name: .*$/m, `name: ${i.final}`);
       if (targets.includes("claude")) put(`.claude/agents/${i.final}.md`, text);

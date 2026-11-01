@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.32.1] — 2026-10-31
+
+### Corrigido
+- `forge resume` termina dizendo que o estado é para consulta e que o próximo passo do diário não é um pedido, e vale o que o dono pediu na sessão: um modelo seguiu o diário até o PR sem ninguém pedir (#22).
+
+## [CLI] — 2026-10-31 (ciclo do piloto no OpenCode)
+
+### Adicionado
+- `harness sync` gera `.opencode/commands/<nome>.md`: `/flow-review`, `/pr` e os demais commands existem no OpenCode (#22).
+
+### Corrigido
+- Plugin do guard no OpenCode: ferramenta que só carrega texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) não é bloqueada por citar um caminho, o que travava o `code-reviewer` no prompt com `.harness/review.md`. Ferramenta desconhecida continua bloqueada (#22).
+- O plugin do guard e `docs/sync.md` mandam rodar fora do OpenCode o que precisa de confirmação: no 2.0.31, `!comando` chega ao modelo como mensagem (#22).
+
 ## [flow 0.32.0, sdd 0.6.0] — 2026-10-31
 
 ### Alterado

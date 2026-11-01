@@ -1679,6 +1679,7 @@ test("resume: só git e gates sem diário, com diário, branch sem issue e workt
   assert.equal(s.issue, null);
   assert.equal(s.base, "origin/main");
   assert.match(renderResume(s), /sem issue na branch/);
+  assert.match(renderResume(s), /não é um pedido/);
   assert.doesNotMatch(renderResume(s), /## Diário/);
 
   // branch de issue, sem diário: git + gates
