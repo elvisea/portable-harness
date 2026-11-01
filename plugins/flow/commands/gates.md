@@ -40,6 +40,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
   - Nest: `controller-um-handler`, `controller-sem-docs`, `service-metodo-publico`, `service-importa-camada-dados`, `repository-sem-builder`. Service de apoio entra em `supportServices`.
   - Next: `view-importa-repository`, `feature-importa-interno`, `elemento-nativo`, `layout-fora-do-template`, `componentes-sem-niveis`, `componente-importa-view-model`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
   - `service-metodo-publico`, `componentes-sem-niveis` e `componente-importa-view-model` são sinal: com `mode: "error"`, ficam em `warn`, salvo se `rules` disser outra coisa.
+  - `componente-importa-view-model` acusa átomo, molécula ou template que importa view-model e qualquer componente que importa algo além do hook `use-*`, inclusive barrel. Componente fora das pastas de nível só é cobrado por este segundo caso.
   - São regex, não análise de tipos: `import()` dinâmico, `require`, barrel, decorator na mesma linha do método e arquivos `.js` não são vistos. Projeto existente: entre com `warn`.
 
   ```json

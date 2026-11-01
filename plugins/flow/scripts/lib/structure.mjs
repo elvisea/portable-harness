@@ -159,7 +159,7 @@ export function checkNextFile(rel, raw, config = {}) {
   const isUi = /(^|\/)components\/ui\//.test(rel);
   const isViewOrComponent = /(^|\/)(view|components)\//.test(rel);
   const isComponent = /(^|\/)components\//.test(rel) && !isUi;
-  const isLowLevel = /(^|\/)components\/(atoms|molecules)\//.test(rel);
+  const isLowLevel = /(^|\/)components\/(atoms|molecules|templates)\//.test(rel);
   const own = featureOf(rel);
 
   for (const { spec, line, typeOnly } of imports(text)) {

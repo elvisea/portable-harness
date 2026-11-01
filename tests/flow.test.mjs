@@ -1585,6 +1585,10 @@ test("structure next: só organismo chama view-model, e só o hook use-*", () =>
   assert.deepEqual(r("features/o/components/organisms/form.tsx", "../../list/view-model/get-list-view-model"), found);
   assert.deepEqual(r("features/o/components/molecules/item.tsx", "../../list/view-model/use-list-view-model"), found);
   assert.deepEqual(r("features/o/components/atoms/mark.tsx", "../../list/view-model/use-list-view-model"), found);
+  assert.deepEqual(r("components/templates/page.tsx", "@/features/o/list/view-model/use-list-view-model"), found);
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "@/features/o/list/view-model/use-list-view-model"), []);
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "@/features/o/list/view-model"), found);
+  assert.deepEqual(r("features/o/components/por-area/form.tsx", "../../list/view-model/use-list-view-model"), []);
   assert.deepEqual(r("features/o/list/view/list-view.tsx", "../view-model/use-list-view-model"), []);
   assert.deepEqual(rulesOf(checkNextFile("features/o/components/molecules/item.tsx", 'import type { M } from "../../list/view-model/get-list-view-model";', { mode: "error" })), []);
   assert.deepEqual(r("features/o/components/molecules/item.tsx", "../../list/view-model/use-list-view-model", { mode: "error", rules: { "componente-importa-view-model": "error" } }), [["componente-importa-view-model", "error"]]);
