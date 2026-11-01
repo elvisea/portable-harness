@@ -105,6 +105,8 @@ const FILE_TOOLS = { read: "Read", edit: "Edit", write: "Write", multiedit: "Edi
 const TIMEOUT_MS = 15_000;
 // Ferramenta sem equivalente no Claude (patch, apply_patch…): bloqueia se citar o guard ou as permissões.
 const GUARD_PATH = ${GUARD_PATH_IN_TEXT.toString()};
+// Só carregam texto, sem escrever arquivo: citar um caminho não é mexer nele. As ferramentas do subagent passam pelo guard.
+const TEXT_TOOLS = new Set(["subagent", "task", "skill", "todowrite", "question", "webfetch", "websearch"]);
 
 /** [ferramenta do Claude, entrada]. Primeiro pelo nome: um \`command\` a mais não tira um write da regra de arquivo. */
 function claudeCall(tool, input) {
@@ -132,7 +134,7 @@ async function guard(event, base) {
   const input = event.input ?? {};
   const call = claudeCall(event.tool, input);
   if (!call) {
-    if (GUARD_PATH.test(JSON.stringify(input).replaceAll("\\\\n", "\\n"))) throw new Error(\`agent-harness: \${event.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
+    if (!TEXT_TOOLS.has(event.tool) && GUARD_PATH.test(JSON.stringify(input).replaceAll("\\\\n", "\\n"))) throw new Error(\`agent-harness: \${event.tool} mexe no guard ou nas permissões das ferramentas (o harness sync é quem gera)\`);
     return;
   }
   const asked = input.workdir ? resolve(base, input.workdir) : base;
@@ -222,6 +224,7 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
       const lines = head.filter((l) => !l.startsWith("name:"));
       if (!lines.some((l) => l.startsWith("disable-model-invocation:"))) lines.push("disable-model-invocation: true");
       put(`.claude/skills/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${lines.join("\n")}\n---\n${body}`);
+      if (targets.includes("opencode")) put(`.opencode/commands/${i.final}.md`, `---\n${lines.filter((l) => l.startsWith("description:")).join("\n")}\n---\n${body}`);
     } else {
       const text = translate(readFileSync(join(dir, "agents", `${i.name}.md`), "utf8"), i.plugin, names).replace(/^name: .*$/m, `name: ${i.final}`);
       if (targets.includes("claude")) put(`.claude/agents/${i.final}.md`, text);
