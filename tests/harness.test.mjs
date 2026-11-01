@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
@@ -773,7 +773,8 @@ test("sync: gera os arquivos de cada ferramenta, sem CLAUDE_PLUGIN_ROOT nem pref
   }
   assert.match(readFileSync(join(d, ".claude/skills/evaluate/SKILL.md"), "utf8"), /\.harness\/plugins\/sdd\/scripts\/contract-check\.mjs/);
   const cmd = readFileSync(join(d, ".opencode/commands/ship.md"), "utf8");
-  assert.match(cmd, /^---\ndescription: .+\n---\n/, "command do OpenCode só com description");
+  assert.match(cmd, /^---\ndescription: ".+"\n---\n/, "command do OpenCode só com description");
+  for (const f of readdirSync(join(d, ".opencode/commands"))) assert.doesNotMatch(readFileSync(join(d, ".opencode/commands", f), "utf8"), /!`/, `${f}: bloco !\` roda fora do guard`);
   assert.doesNotMatch(cmd, /disable-model-invocation|^name:/m);
   assert.match(readFileSync(join(d, ".opencode/agents/context-reader.md"), "utf8"), /mode: subagent\npermission:\n  edit: deny\n  bash: deny/);
   const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
@@ -1014,7 +1015,7 @@ test("sync: o carregador do OpenCode aceita o plugin gerado", (t) => {
   if (!out.includes("harness-guard.js")) return t.skip("o serviço do OpenCode não carregou o projeto a tempo");
   assert.match(out, /agent-harness\.guard\s+local/, out);
   const cmds = spawnSync("opencode", ["api", "-H", `x-opencode-directory:${d}`, "command.list"], { cwd: d, encoding: "utf8", timeout: 30_000 }).stdout ?? "";
-  assert.match(cmds, /"name":"ship"/, "o OpenCode descobre os commands gerados");
+  for (const f of readdirSync(join(d, ".opencode/commands"))) assert.match(cmds, new RegExp(`"name":"${f.slice(0, -3)}"`), `o OpenCode descobre ${f}`);
 });
 
 // ---------- conventions ----------

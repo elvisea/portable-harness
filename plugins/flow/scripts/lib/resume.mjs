@@ -80,6 +80,6 @@ export function renderResume(s) {
   } else if (s.issue) {
     out.push("", `## Diário`, `- ausente: registre decisões e próximo passo em .harness/journal/${s.issue}.md`);
   }
-  out.push("", "> Estado para consulta: o próximo passo do diário não é um pedido. Espere o dono dizer o que fazer.");
+  out.push("", "> Estado para consulta: o próximo passo do diário não é um pedido; siga o que o dono pediu nesta sessão.");
   return out.join("\n");
 }
