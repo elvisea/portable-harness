@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.32.2, infra 0.1.2] — 2026-11-01
+
+### Alterado
+- `/flow:gates` documenta o limite do `warnOnly`: com npm e bun, script morto por sinal sai como exit 1 pelo gerenciador (#20).
+- `infra:review` não cita o nome de campo do Claude Code ao delegar ao `infra-reviewer` (#20).
+
+## [CLI] — 2026-11-01 (lacunas do sync)
+
+### Corrigido
+- `harness sync` copia `templates` de cada plugin para `.harness/plugins/<plugin>/templates` e traduz as referências das skills, que antes ficavam quebradas. Template de teste leva `.txt`, para o runner do projeto não executá-lo (#20).
+- `harness sync` e `harness doctor`, em modo sync, imprimem nas convenções os nomes de skill da cópia (`/gates`, `nextjs`). As regras de arquitetura mostram `flow 0.32.0`, versão em que chegaram nesta linha (#20).
+
 ## [flow 0.32.1] — 2026-10-31
 
 ### Corrigido

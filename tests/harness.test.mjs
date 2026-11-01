@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
@@ -755,6 +755,26 @@ function syncRepo(distribution = { mode: "sync", plugins: ["flow", "sdd"] }, ext
   return d;
 }
 const walkFiles = (dir) => (existsSync(dir) ? execFileSync("find", [dir, "-type", "f"], { encoding: "utf8" }).trim().split("\n").filter(Boolean) : []);
+
+test("sync: copia os templates, sem rodar modelo de teste, e nenhuma referência das skills fica quebrada", () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow", "stack", "monorepo"] }, { conventions: {} });
+  writeFileSync(join(d, "package.json"), JSON.stringify({ dependencies: { next: "15.0.0" } }));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const tpl = join(d, ".harness/plugins/stack/templates");
+  assert.ok(existsSync(join(tpl, "eslint/next-layers.mjs")));
+  assert.ok(existsSync(join(tpl, "nest/route-order.spec.ts.txt")));
+  assert.ok(!existsSync(join(tpl, "nest/route-order.spec.ts")), "o runner do projeto varreria o modelo");
+  assert.notEqual(statSync(join(d, ".harness/plugins/monorepo/templates/deploy/deploy.sh")).mode & 0o111, 0);
+  const skills = walkFiles(join(d, ".claude/skills")).filter((f) => f.endsWith(".md"));
+  const text = skills.map((f) => readFileSync(f, "utf8")).join("\n");
+  assert.doesNotMatch(text, /\.\.\/templates\//);
+  const refs = [...text.matchAll(/\.harness\/plugins\/\w+\/templates\/[\w./-]*\w/g)].map((m) => m[0]);
+  assert.ok(refs.some((r) => r.endsWith("next-layers.mjs")));
+  for (const r of refs) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);
+  const doctor = harness(d, "doctor", "--offline").stdout;
+  assert.match(doctor, /\(\/gates\)/);
+  assert.doesNotMatch(doctor, /\/flow:gates|stack:nextjs/);
+});
 
 test("sync: gera os arquivos de cada ferramenta, sem CLAUDE_PLUGIN_ROOT nem prefixo de plugin, e é idempotente", () => {
   const d = syncRepo();
