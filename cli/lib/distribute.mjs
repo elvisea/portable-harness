@@ -91,7 +91,7 @@ export function opencodePlugin() {
 // API v2 de plugins do OpenCode: default export com id e setup.
 // O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa por hooks.mjs guard.
 // deny e ask bloqueiam: o OpenCode não pergunta a partir de um plugin, então o que pede confirmação o usuário
-// roda ele mesmo (\`!comando\`) ou autoriza fora do agente.
+// roda ele mesmo num terminal fora do OpenCode: lá, \`!comando\` chega ao modelo como mensagem.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -145,7 +145,7 @@ async function guard(event, base) {
   if (!out.trim()) return;
   const verdict = JSON.parse(out).hookSpecificOutput ?? {};
   if (verdict.permissionDecision === "deny") throw new Error(verdict.permissionDecisionReason);
-  if (verdict.permissionDecision === "ask") throw new Error(\`\${verdict.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando ou autorizar\`);
+  if (verdict.permissionDecision === "ask") throw new Error(\`\${verdict.permissionDecisionReason} — precisa de confirmação do usuário: peça para ele rodar o comando num terminal fora do OpenCode\`);
 }
 
 export default {

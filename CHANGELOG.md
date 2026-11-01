@@ -14,6 +14,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Corrigido
 - Plugin do guard no OpenCode: ferramenta que só carrega texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) não é bloqueada por citar um caminho, o que travava o `code-reviewer` no prompt com `.harness/review.md`. Ferramenta desconhecida continua bloqueada (#22).
+- O plugin do guard e `docs/sync.md` mandam rodar fora do OpenCode o que precisa de confirmação: no 2.0.31, `!comando` chega ao modelo como mensagem (#22).
 
 ## [flow 0.32.0, sdd 0.6.0] — 2026-10-31
 

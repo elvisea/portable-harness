@@ -44,7 +44,7 @@ O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transfor
 - **Ferramenta sem equivalente** no Claude Code (`patch`, por exemplo): bloqueia se os argumentos citarem o guard ou as permissões. As que só carregam texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) ficam de fora: o prompt de um subagent pode citar `.harness/review.md`, e as ferramentas que ele chamar passam pelo guard.
 - **Editar o próprio guard** (`.opencode/`, `opencode.json`, `.harness/plugins/`, manifesto, config, settings), pela edição ou pelo shell (`rm`, `mv`, `sed -i`, redirecionamento, `git checkout --`, `node -e`), pede confirmação; no OpenCode, bloqueia. Ler esses arquivos passa.
 - **`deny`:** o plugin lança o erro com o motivo, e a ferramenta não roda.
-- **`ask`:** também bloqueia, porque um plugin do OpenCode não abre confirmação. O que precisa de OK (merge, push forçado fora da proteção, `--skip-checks`) o usuário roda ele mesmo (`!comando`) ou autoriza fora do agente.
+- **`ask`:** também bloqueia, porque um plugin do OpenCode não abre confirmação. O que precisa de OK (merge, push forçado fora da proteção, `--skip-checks`) o usuário roda ele mesmo num terminal fora do OpenCode. No 2.0.31, `!comando` não vai direto ao shell: chega ao modelo como mensagem, então não serve para isso nem para `forge resume`.
 - **`opencode --auto`:** aprova tudo que não é negado. As regras `deny` do `opencode.json` e o guard continuam valendo.
 
 ## Ajuste manual na troca
