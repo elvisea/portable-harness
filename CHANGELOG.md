@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.28.2, stack 0.15.1] — 2026-11-01
+
+### Alterado
+- `stack:nextjs`: a view chama o hook de view-model por padrão. Organismo pode chamar o hook `use-*` da interação que é dele, nunca `get-*`; átomo e molécula só por props. A regra `next-features` diz o mesmo (#135).
+
+### Adicionado
+- `architecture.next`: regra `componente-importa-view-model`. É sinal: com `mode: "error"`, fica em `warn`, salvo se `rules` disser outra coisa (#135).
+
+**Adoção em projeto existente:** atualize `.claude/rules/next-features.md` com o texto novo. A regra nova só avisa. Em cada aviso, mova a chamada para a view ou passe o componente para `organisms/`. Depois, se quiser, ponha `componente-importa-view-model` em `error` em `rules`.
+
 ## [flow 0.28.1, sdd 0.5.1] — 2026-10-31
 
 ### Corrigido

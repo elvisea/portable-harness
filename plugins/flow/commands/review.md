@@ -98,7 +98,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Crítico:** página ou Server Action protegida sem conferir sessão e papel no servidor (o proxy/middleware não basta);
   - **Crítico:** módulo com segredo, cookie ou client do servidor sem `import "server-only"`, ou importado por arquivo `"use client"`;
   - **Aviso:** `page.tsx` que busca dados ou tem regra, em vez de `await` do view-model e `<View model />`;
-  - **Aviso:** view ou componente que importa valor de `repository/` ou do client HTTP; view-model ou view de outra feature importado;
+  - **Aviso:** view ou componente que importa valor de `repository/` ou do client HTTP; view-model ou view de outra feature importado; átomo, molécula ou template que chama view-model, ou componente que chama `get-*`;
   - **Aviso:** erro esperado lançado como exceção em vez de virar `status` no model; repository sem validar a resposta externa;
   - **Aviso:** view acima de cerca de 250 linhas ou componente com mais de um estado interativo independente, sem motivo registrado (extrair organismo);
   - **Aviso:** código repetido pela terceira vez em vez de extraído (`features/<f>/domain` → `lib/` → `components/`), ou repository com o próprio try/catch de resultado quando o `lib/api` já tem o helper;

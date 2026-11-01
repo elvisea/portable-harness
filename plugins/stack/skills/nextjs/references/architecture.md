@@ -73,14 +73,14 @@ lib/api/                            # client HTTP do servidor
   ```
   - Separe a transformação pura (`toOrdersViewModel(dados)`) da orquestração async: a pura ganha teste com números conhecidos.
   - Erro esperado vira estado de tela (`status: "ok" | "empty" | "error" | "invalid"`), não exceção. Recurso inexistente: devolve `null` e a página chama `notFound()`.
-- **Estado interativo:** `use-<fluxo>-view-model.ts`, hook `"use client"` chamado pela view ou pelo componente que precisa dele. Mutação pelo hook: `useActionState(action)` com a Server Action do repository, e a ação injetável para teste.
+- **Estado interativo:** `use-<fluxo>-view-model.ts`, hook `"use client"` chamado pela view, que passa props aos componentes. Organismo pode chamar o hook da interação que é dele (§5). Mutação pelo hook: `useActionState(action)` com a Server Action do repository, e a ação injetável para teste.
 - Textos de interface entram pelo view-model (ou pelo módulo de conteúdo do projeto), não fixos na view.
 
 ## 5. View e componentes
 
 - A view recebe `model` (e, se preciso, callbacks do hook) e compõe componentes. Sem `fetch`, sem client HTTP, sem import de valor de `repository/` (import de **tipo** é permitido).
 - `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
-- Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view nem view-model.
+- Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view. Só organismo importa view-model, e só o hook `use-*` da interação que é dele, nunca `get-*`.
 - **Responsabilidade única (limiares de alerta, não gate):** view com mais de cerca de 250 linhas, ou componente com mais de um estado interativo independente, está fazendo demais. Ao passar, extraia um organismo da feature. O review cobra o motivo de quem fica acima. Por função, o limite é do lint (§10).
 - **Regra de três:** na terceira repetição, extraia. O lugar segue o que se repete: regra em `features/<f>/domain`, helper do client HTTP em `lib/`, padrão visual em `components/`.
 
@@ -203,7 +203,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 - **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Ele cobre as camadas (§1, §6) e os níveis do design atômico (§5). Como o lint já é gate, a fronteira passa a ser determinística. Com Biome, veja `monorepo:biome` → `references/layers.md`.
 - **Limites por função:** o `nextLimits()` do mesmo template liga `complexity`, `max-depth` e `max-lines-per-function` (15, 4 e 60). Em monorepo com Biome, o `biome.json` (`monorepo:biome`) tem limites aproximados: usa complexidade cognitiva, não ciclomática, e conta comentários nas linhas. Em projeto existente, entre com `warn` e suba para `error` quando zerar.
 - **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)". Largura e template não têm lint: ficam com o gate abaixo, ou com o review e os greps quando ele está desligado.
-- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features e `components/` sem pastas de nível. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
+- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível e componente importando view-model fora do que a §5 permite. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
 - Conferência rápida:
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio

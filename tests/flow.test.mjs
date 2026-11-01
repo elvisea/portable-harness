@@ -1578,6 +1578,22 @@ test("structure next: elementos nativos, layout e exceções", () => {
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", rules: { "layout-fora-do-template": "off" } })), []);
 });
 
+test("structure next: só organismo chama view-model, e só o hook use-*", () => {
+  const r = (f, spec, cfg = { mode: "error" }) => checkNextFile(f, `import { x } from "${spec}";`, cfg).map((x) => [x.rule, x.level]);
+  const found = [["componente-importa-view-model", "warn"]];
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "../../list/view-model/use-list-view-model"), []);
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "../../list/view-model/get-list-view-model"), found);
+  assert.deepEqual(r("features/o/components/molecules/item.tsx", "../../list/view-model/use-list-view-model"), found);
+  assert.deepEqual(r("features/o/components/atoms/mark.tsx", "../../list/view-model/use-list-view-model"), found);
+  assert.deepEqual(r("components/templates/page.tsx", "@/features/o/list/view-model/use-list-view-model"), found);
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "@/features/o/list/view-model/use-list-view-model"), []);
+  assert.deepEqual(r("features/o/components/organisms/form.tsx", "@/features/o/list/view-model"), found);
+  assert.deepEqual(r("features/o/components/por-area/form.tsx", "../../list/view-model/use-list-view-model"), []);
+  assert.deepEqual(r("features/o/list/view/list-view.tsx", "../view-model/use-list-view-model"), []);
+  assert.deepEqual(rulesOf(checkNextFile("features/o/components/molecules/item.tsx", 'import type { M } from "../../list/view-model/get-list-view-model";', { mode: "error" })), []);
+  assert.deepEqual(r("features/o/components/molecules/item.tsx", "../../list/view-model/use-list-view-model", { mode: "error", rules: { "componente-importa-view-model": "error" } }), [["componente-importa-view-model", "error"]]);
+});
+
 test("structure next: components sem pastas de nível dá um aviso por pasta", () => {
   const found = checkComponentLevels(["components/card.tsx", "components/list.tsx", "features/o/components/x.tsx", "components/ui/button.tsx", "components/atoms/a.tsx"], { mode: "error" });
   assert.deepEqual(found.map((f) => [f.file, f.level]), [["components/card.tsx", "warn"], ["features/o/components/x.tsx", "warn"]]);
