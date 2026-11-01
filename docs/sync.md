@@ -16,6 +16,7 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.claude/skills/<nome>/` | skills e commands dos plugins como skills (`/flow:ship` → `/ship`). Claude Code, OpenCode e Cursor leem daqui. Command convertido leva `disable-model-invocation: true`: como antes, só o usuário dispara `/ship`, `/pr` e `/commit` No OpenCode, isso só tira a skill da lista do modelo: ele ainda pode carregá-la pela ferramenta `skill`, e o guard segue valendo nas ações. |
 | `.claude/agents/<nome>.md` | agents do Claude Code |
 | `.opencode/agents/<nome>.md` | os mesmos agents para o OpenCode (`mode: subagent`; sem `Edit`/`Bash` nas tools → `permission: deny`) |
+| `.harness/plugins/<plugin>/templates/` | modelos citados pelas skills; template de teste e `biome.json` levam `.txt`: tire o sufixo ao copiar para o projeto |
 | `.opencode/commands/<nome>.md` | os commands como `/nome` no OpenCode |
 | `.opencode/plugins/harness-guard.js` | guard do OpenCode e PATH com os CLIs |
 | `.claude/settings.json` → `hooks` | guard, session e stop apontando para `.harness/plugins/flow/scripts/hooks.mjs` |

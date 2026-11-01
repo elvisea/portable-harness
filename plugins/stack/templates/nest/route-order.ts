@@ -1,5 +1,5 @@
 // Ordem das rotas com um controller por caso de uso (stack:nestjs → references/architecture.md §2).
-// Copie para src/common/testing/ (com a spec) e, no <domínio>.module.spec.ts:
+// Copie para src/common/testing/ (com a spec, sem o .txt que ela tem em modo sync) e, no <domínio>.module.spec.ts:
 //
 //   it("rota fixa antes da rota com parâmetro", () => {
 //     expect(shadowedRoutes(moduleControllers(OrdersModule))).toEqual([]);

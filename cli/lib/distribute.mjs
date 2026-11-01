@@ -57,11 +57,18 @@ export function planNames(harness, plugins) {
   return { items, names };
 }
 
+// Na cópia, leva `.txt` o modelo que uma ferramenta do projeto acharia sozinha: o runner varre pastas com ponto e rodaria
+// a spec, e um segundo biome.json de raiz faz o `biome check .` abortar.
+const vendorName = (f) => (/\.(spec|test)\.\w+$|(^|\/)biome\.jsonc?$/.test(f) ? `${f}.txt` : f);
+
 /** Traduz referências de plugin no texto: `/flow:ship` → `/ship`, `${CLAUDE_PLUGIN_ROOT}` → pasta vendorizada. */
 export function translate(text, plugin, names) {
   return text
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z0-9-]+)\//g, (_, s) => `.claude/skills/${names.get(`${plugin}:${s}`) ?? s}/`)
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, `${VENDOR}/${plugin}`)
+    .replace(/(?:\.\.\/)+templates\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/templates/${vendorName(f)}`)
+    .replace(/`templates\/([\w.-][\w./-]*)/g, (_, f) => `\`${VENDOR}/${plugin}/templates/${vendorName(f)}`)
+    .replace(/`(?:plugins\/)?(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
     .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash}${names.get(`${p}:${n}`)}` : m));
 }
 
@@ -202,10 +209,10 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
   const put = (p, content, mode) => out.set(p, { content, mode });
   for (const p of plugins) {
     const dir = join(harness, "plugins", p);
-    for (const sub of ["scripts", "bin"]) {
+    for (const sub of ["scripts", "bin", "templates"]) {
       for (const f of walk(join(dir, sub))) {
         const abs = join(dir, sub, f);
-        put(`${VENDOR}/${p}/${sub}/${f}`, readFileSync(abs, isText(f) ? "utf8" : undefined), statSync(abs).mode & 0o111 ? 0o755 : undefined);
+        put(`${VENDOR}/${p}/${sub}/${vendorName(f)}`, readFileSync(abs, isText(f) ? "utf8" : undefined), statSync(abs).mode & 0o111 ? 0o755 : undefined);
       }
     }
   }
@@ -402,6 +409,7 @@ export function distributionFor(harness, cfg, profilePlugins = []) {
     warnings: overlay.map((p) => `aviso: ${p} é de overlay e não entra no sync: continua pelo marketplace (.claude/settings.json)`),
     block: (b) => syncBlock(b, plugins, names, source),
     cursor: (t) => syncCursorRule(t),
+    text: (t) => translate(t, "flow", names),
     settings: (s) => claudeSettingsForSync(s, claudeHooks(harness)),
     opencode: (cur) => opencodeConfigForSync(cur),
     plan: (root) => planDistribution(root, desired),

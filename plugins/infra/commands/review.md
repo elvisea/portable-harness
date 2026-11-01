@@ -17,7 +17,7 @@ Revisão de infraestrutura **antes do PR**. Para varrer o repo inteiro (não só
 
 1. **Contexto:** `cat .harness/config.json 2>/dev/null`. A base vem de `$ARGUMENTS` ou de `origin/<branches.production>` (padrão `main`; repos de infra costumam ter só a `main`).
 2. **Confira que há diff:** `git fetch origin <base> && git diff --stat origin/<base>...HEAD`. Vazio: diga e pare. Na própria `main` sem branch de trabalho: lembre que mudança estrutural ou arriscada deve ir por branch + PR, salvo regra diferente no `AGENTS.md`.
-3. **Delegue** ao agente `infra-reviewer` (Agent tool, `subagent_type: infra-reviewer`), passando a base e a lista de arquivos tocados. Ele lê o diff, aplica as regras e roda os validadores só leitura que existirem.
+3. **Delegue** ao agente `infra-reviewer`, passando a base e a lista de arquivos tocados. Ele lê o diff, aplica as regras e roda os validadores só leitura que existirem.
 4. **Apresente o relatório** sem aplicar correções.
 5. **Crítico** bloqueia o PR: corrija antes de seguir para `/flow:pr`. Aviso e Sugestão: decida com o usuário.
 

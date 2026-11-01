@@ -205,7 +205,7 @@ function cmdInit({ managedOnly = false } = {}) {
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   plan.apply(Boolean(a.yes));
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
-  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(line);
+  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(dist ? dist.text(line) : line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist?.hookScript })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
@@ -401,6 +401,7 @@ function cmdDoctor() {
   for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins) : null;
+  const skillText = (t) => (dist ? dist.text(t) : t);
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
   if (dist) for (const c of dist.checks(ctx.root)) ok(c.name, c.ok, c.detail); // modo sync: a cópia no repo, sem plugins
   else ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
@@ -426,11 +427,11 @@ function cmdDoctor() {
     if (dl && (dl.mode ?? "off") !== "off") ok("camadas de dados no gates (architecture.dataLayer)", true, `${dl.mode}, client: ${(dl.client ?? ["PrismaService"]).join(", ")}`);
     else {
       const client = deps["drizzle-orm"] ? '["<token do client Drizzle, ex.: DB>"]' : '["PrismaService"]';
-      ok("aviso: camadas de dados sem gate", false, `adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`);
+      ok("aviso: camadas de dados sem gate", false, skillText(`adicione ao .harness/config.json: "architecture": { "dataLayer": { "mode": "warn", "client": ${client}, "allow": [<infra>] } } (stack:nestjs → references/architecture.md)`));
     }
   }
   for (const c of [...hooksStatus(ctx.root, dist?.hookScript), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
-  for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
+  for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, skillText(c.detail));
   for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : dist ? "opcional: acrescente .harness/plugins/flow/bin ao PATH" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {

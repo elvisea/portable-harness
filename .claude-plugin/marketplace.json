@@ -34,14 +34,14 @@
       "name": "infra",
       "source": "./plugins/infra",
       "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS) e auditoria de segurança de configuração.",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "category": "development"
     },
     {
       "name": "stack",
       "source": "./plugins/stack",
       "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência, checagem de documentação da versão instalada e LSP de TypeScript.",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "category": "development"
     },
     {
