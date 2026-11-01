@@ -8,10 +8,10 @@ export const NEST_DEFAULTS = { mode: "off", roots: ["src"], rules: {}, allow: []
 export const NEXT_DEFAULTS = { mode: "off", roots: ["."], rules: {}, allow: [] };
 
 // Sinal, não violação certa: mesmo com mode "error" ficam em aviso, salvo regra explícita em `rules`.
-const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis"]);
+const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis", "componente-importa-view-model"]);
 
 export const NEST_RULES = ["controller-um-handler", "controller-sem-docs", "service-metodo-publico", "service-importa-camada-dados", "repository-sem-builder"];
-export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "componentes-sem-niveis"];
+export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "componentes-sem-niveis", "componente-importa-view-model"];
 
 const LEVELS = new Set(["atoms", "molecules", "organisms", "templates", "ui"]);
 const LIFECYCLE = /^(on(Module|Application)|before(Application|Module))/;
@@ -158,12 +158,17 @@ export function checkNextFile(rel, raw, config = {}) {
 
   const isUi = /(^|\/)components\/ui\//.test(rel);
   const isViewOrComponent = /(^|\/)(view|components)\//.test(rel);
+  const isComponent = /(^|\/)components\//.test(rel) && !isUi;
+  const isLowLevel = /(^|\/)components\/(atoms|molecules)\//.test(rel);
   const own = featureOf(rel);
 
   for (const { spec, line, typeOnly } of imports(text)) {
     const target = resolveSpec(rel, spec);
     if (isViewOrComponent && !isUi && !typeOnly && /(^|\/)repository(\/|$)/.test(target)) {
       at("view-importa-repository", line, `importa valor de ${spec}; a view recebe tudo por props (import de tipo é permitido)`);
+    }
+    if (isComponent && !typeOnly && /(^|\/)view-model(\/|$)/.test(target) && (isLowLevel || !/(^|\/)use-[^/]*$/.test(target))) {
+      at("componente-importa-view-model", line, `importa ${spec}; só organismo chama view-model, e só o hook use-* da interação dele`);
     }
     const other = target.match(/(?:^|\/)features\/([^/]+)\/(?:[^/]+\/)*(view|view-model)(\/|$)/);
     if (own && other && other[1] !== own) at("feature-importa-interno", line, `importa ${other[2]}/ da feature ${other[1]}; entre features só repository, domain, routes e components`);
