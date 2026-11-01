@@ -764,10 +764,12 @@ test("sync: copia os templates, sem rodar modelo de teste, e nenhuma referência
   assert.ok(existsSync(join(tpl, "eslint/next-layers.mjs")));
   assert.ok(existsSync(join(tpl, "nest/route-order.spec.ts.txt")));
   assert.ok(!existsSync(join(tpl, "nest/route-order.spec.ts")), "o runner do projeto varreria o modelo");
+  assert.ok(existsSync(join(d, ".harness/plugins/monorepo/templates/biome/biome.json.txt")));
+  assert.ok(!existsSync(join(d, ".harness/plugins/monorepo/templates/biome/biome.json")), "segundo biome.json de raiz aborta o biome check .");
   assert.notEqual(statSync(join(d, ".harness/plugins/monorepo/templates/deploy/deploy.sh")).mode & 0o111, 0);
   const skills = walkFiles(join(d, ".claude/skills")).filter((f) => f.endsWith(".md"));
   const text = skills.map((f) => readFileSync(f, "utf8")).join("\n");
-  assert.doesNotMatch(text, /\.\.\/templates\//);
+  assert.doesNotMatch(text, /\.\.\/templates\/|`plugins\/\w+\/templates\//);
   const refs = [...text.matchAll(/\.harness\/plugins\/\w+\/templates\/[\w./-]*\w/g)].map((m) => m[0]);
   assert.ok(refs.some((r) => r.endsWith("next-layers.mjs")));
   for (const r of refs) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);

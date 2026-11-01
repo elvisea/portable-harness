@@ -57,8 +57,9 @@ export function planNames(harness, plugins) {
   return { items, names };
 }
 
-// Template de teste na cópia leva `.txt`: o runner do projeto varre pastas com ponto e rodaria o modelo como teste.
-const vendorName = (f) => f.replace(/\.(spec|test)\.(\w+)$/, ".$1.$2.txt");
+// Na cópia, leva `.txt` o modelo que uma ferramenta do projeto acharia sozinha: o runner varre pastas com ponto e rodaria
+// a spec, e um segundo biome.json de raiz faz o `biome check .` abortar.
+const vendorName = (f) => (/\.(spec|test)\.\w+$|(^|\/)biome\.jsonc?$/.test(f) ? `${f}.txt` : f);
 
 /** Traduz referências de plugin no texto: `/flow:ship` → `/ship`, `${CLAUDE_PLUGIN_ROOT}` → pasta vendorizada. */
 export function translate(text, plugin, names) {
@@ -67,7 +68,7 @@ export function translate(text, plugin, names) {
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, `${VENDOR}/${plugin}`)
     .replace(/(?:\.\.\/)+templates\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/templates/${vendorName(f)}`)
     .replace(/`templates\/([\w.-][\w./-]*)/g, (_, f) => `\`${VENDOR}/${plugin}/templates/${vendorName(f)}`)
-    .replace(/`(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
+    .replace(/`(?:plugins\/)?(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
     .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash}${names.get(`${p}:${n}`)}` : m));
 }
 
