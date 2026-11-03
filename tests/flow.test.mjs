@@ -467,6 +467,100 @@ test("forge issue create: assignee descartado pela REST vira aviso", () => {
   assert.equal(g.forge("issue", "create", "--title", "T", "--body", "b", "--assignee", "bia").stderr, "");
 });
 
+test("forge --repo: issue em outro repo sem board nem assignee do projeto, --label e --search (#144)", () => {
+  const g = fakeGh();
+  mkdirSync(join(g.dir, ".harness"));
+  writeFileSync(join(g.dir, ".harness", "config.json"), JSON.stringify({ assignee: "bia", board: { type: "github-project", owner: "acme", number: 2 } }));
+  const H = "repos/org/harness";
+  g.route(`POST ${H}/issues`, { number: 31, html_url: "https://github.com/org/harness/issues/31" });
+  const c = g.forge("issue", "create", "--repo", "org/harness", "--title", "fix(flow): x", "--body", "b", "--label", "from-project");
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /#31 https:\/\/github.com\/org\/harness/);
+  assert.deepEqual(g.inputs().at(-1), { call: `api -X POST ${H}/issues --input -`, input: { title: "fix(flow): x", body: "b", labels: ["from-project"] } });
+  // Nem board (project item-add) nem GET user (@me): só o POST no repo pedido.
+  assert.deepEqual(g.calls(), [`api -X POST ${H}/issues --input -`]);
+  // --assignee explícito vale; várias labels por vírgula.
+  g.route(`POST ${H}/issues`, { number: 32, html_url: "u32", assignees: [{ login: "ana" }] });
+  assert.equal(g.forge("issue", "create", "--repo=org/harness", "--title", "T", "--assignee", "ana", "--label", "from-project, bug").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "T", body: "", assignees: ["ana"], labels: ["from-project", "bug"] });
+  // No próprio repo, --repo igual (sem diferenciar caixa) segue o fluxo normal: assignee e board do projeto.
+  g.route(`POST ${R}/issues`, { number: 9, html_url: "https://github.com/acme/app/issues/9", assignees: [{ login: "bia" }] });
+  g.route("project item-add", "");
+  g.clearCalls();
+  assert.equal(g.forge("issue", "create", "--repo", "Acme/App", "--title", "T", "--body", "b").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "T", body: "b", assignees: ["bia"] });
+  assert.ok(g.calls().some((x) => x.startsWith("project item-add")));
+  // list e comment no outro repo; --search filtra título ou corpo no cliente.
+  const it = (n, title, body) => ({ number: n, title, body, state: "open", labels: [{ name: "from-project" }], user: { login: "ana" }, html_url: `u${n}` });
+  g.route(`GET ${H}/issues?state=all&labels=from-project&per_page=100&page=1`, [it(1, "guard nega wt stop", "x"), it(2, "outra", "cita plugins/flow/scripts/wt.mjs"), it(3, "nada", null)]);
+  const l = g.forge("issue", "list", "--repo", "org/harness", "--state", "all", "--label", "from-project", "--search", "WT", "--json");
+  assert.equal(l.status, 0, l.stderr);
+  assert.deepEqual(JSON.parse(l.stdout).map((i) => i.number), [1, 2]);
+  g.route(`POST ${H}/issues/1/comments`, {});
+  const cm = g.forge("issue", "comment", "1", "--repo", "org/harness", "--body", "+1 app");
+  assert.equal(cm.status, 0, cm.stderr);
+  assert.match(cm.stdout, /comentário em org\/harness#1/);
+  g.route(`GET ${H}/issues/1`, it(1, "guard nega wt stop", "x"));
+  g.route(`GET ${H}/issues/1/comments?per_page=100&page=1`, []);
+  assert.equal(JSON.parse(g.forge("issue", "view", "1", "--repo", "org/harness").stdout).title, "guard nega wt stop");
+  // --repo inválido ou sem valor: uso incorreto, nada sai.
+  const before = g.calls();
+  for (const bad of [["--repo", "harness"], ["--repo"], ["--repo", "a/b/c"], ["--repo", "../.."], ["--repo", "org/.."]]) assert.equal(g.forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  assert.match(g.forge("issue", "create", "--title", "T", "--repo").stderr, /--repo pede um valor/);
+  assert.equal(g.forge("issue", "create", "--title", "T", "--label").status, 2);
+  assert.equal(g.forge("issue", "list", "--label").status, 2);
+  // Verbo que não respeita --repo falha antes de agir no repo da sessão.
+  for (const cmd of [["issue", "close", "3"], ["pr", "merge", "3"], ["pr", "comment", "3", "--body", "x"], ["ci", "status", "3"]]) {
+    const r = g.forge(...cmd, "--repo", "org/harness");
+    assert.equal(r.status, 2, cmd.join(" "));
+    assert.match(r.stderr, /--repo não vale/);
+  }
+  assert.deepEqual(g.calls(), before);
+  // --parent em outro repo: épico de lá, e o aviso cita o repo.
+  g.route(`POST ${H}/issues`, { number: 33, html_url: "u33" });
+  g.route(`GET ${H}/issues/33`, { $error: "HTTP 404: Not Found" });
+  assert.match(g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--repo", "org/harness", "--title", "T", "--parent", "7").stderr, /sub-issue de org\/harness#7 não ligada/);
+});
+
+test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", () => {
+  const g = fakeGh();
+  const settings = (s, f = "settings.json") => {
+    mkdirSync(join(g.dir, ".claude"), { recursive: true });
+    writeFileSync(join(g.dir, ".claude", f), JSON.stringify(s));
+  };
+  const hr = (...a) => g.forge("harness-repo", ...a);
+  const none = hr();
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /nenhum marketplace declarado/);
+  // O marketplace do plugin flow decide, mesmo com outros declarados (overlay).
+  settings({
+    extraKnownMarketplaces: { overlay: { source: { source: "github", repo: "org/overlay" } }, base: { source: { source: "git", url: "https://github.com/org/harness.git" } } },
+    enabledPlugins: { "flow@base": true, "ui@overlay": true },
+  });
+  assert.equal(hr().stdout.trim(), "org/harness");
+  assert.deepEqual(JSON.parse(hr("--plugin", "ui", "--json").stdout), { repo: "org/overlay", marketplace: "overlay" });
+  assert.equal(g.calls().length, 0, "harness-repo não chama o gh");
+  // Overlay que publica o próprio flow: o settings.local.json sobrepõe.
+  settings({ enabledPlugins: { "flow@base": false, "flow@overlay": true } }, "settings.local.json");
+  assert.equal(hr().stdout.trim(), "org/overlay");
+  rmSync(join(g.dir, ".claude", "settings.local.json"));
+  // Plugin fora do enabledPlugins com vários marketplaces: erro claro; com um só, vale ele.
+  const amb = hr("--plugin", "sdd");
+  assert.equal(amb.status, 1);
+  assert.match(amb.stderr, /use --plugin/);
+  settings({ extraKnownMarketplaces: { solo: { source: { source: "github", repo: "org/solo" } } } });
+  assert.equal(hr().stdout.trim(), "org/solo");
+  // Fonte fora do GitHub.
+  settings({ extraKnownMarketplaces: { local: { source: { source: "directory", path: "/x" } } } });
+  assert.match(hr().stderr, /não aponta para um repo do GitHub/);
+  // Marketplace no GHE com remote no github.com: o forge não alcança, erro em vez de homônimo.
+  settings({ extraKnownMarketplaces: { ent: { source: { source: "git", url: "https://acme.ghe.com/org/harness.git" } } } });
+  const ghe = hr();
+  assert.equal(ghe.status, 1);
+  assert.match(ghe.stderr, /está em acme\.ghe\.com, mas o remote da sessão é github\.com/);
+  assert.equal(hr("--plugin").status, 2);
+});
+
 test("forge info pela REST: nome canônico e branch padrão", () => {
   const g = fakeGh();
   g.route(`GET ${R}`, { full_name: "acme-corp/app", default_branch: "develop", html_url: "https://github.com/acme-corp/app" });
@@ -1074,6 +1168,27 @@ test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
 });
 
 import { approves, lastExchange, prNumberFromMerge } from "../plugins/flow/scripts/lib/approval.mjs";
+test("guard: issue em outro repo pede confirmação (#144)", () => {
+  const C = { ...G, repo: "acme/app" };
+  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T"]) {
+    const v = bash(cmd, C);
+    assert.equal(v?.decision, "ask", cmd);
+    assert.ok(v.remote, cmd);
+  }
+  assert.match(bash("forge issue create --repo org/harness --title T", C).reason, /outro repo \(org\/harness\)/);
+  // Por executor de pacotes e com --repo repetido (valor incerto).
+  for (const cmd of ["pm exec forge issue create --repo org/harness --title T", "npx forge issue comment 1 --repo org/harness --body x", "forge issue create --repo acme/app --repo org/harness --title T"]) assert.equal(bash(cmd, C)?.decision, "ask", cmd);
+  assert.match(bash("pm exec forge pr merge 3").reason, /sem OK seu no chat/);
+  // Sem repo da sessão conhecido, também pergunta; no mesmo repo e em leituras, não.
+  assert.equal(bash("forge issue create --repo org/harness --title T").decision, "ask");
+  assert.equal(bash("forge issue create --repo ACME/app --title T", C), null);
+  assert.equal(bash("forge issue list --repo org/harness --label from-project", C), null);
+  assert.equal(bash("forge issue view 3 --repo org/harness", C), null);
+  assert.equal(bash("forge issue create --title T", C), null);
+  // Modo sandbox não libera.
+  assert.equal(bash("forge issue create --repo org/harness --title T", { ...C, autonomy: true, mode: "sandbox", workspace: ["/repo"] }).decision, "ask");
+});
+
 test("aprovação de merge pelo chat", () => {
   const ask = "Merge de release precisa do seu OK explícito: posso mesclar o #11?";
   const ok = (human, assistantBefore = ask, n = 11) => approves({ human, assistantBefore }, n);
