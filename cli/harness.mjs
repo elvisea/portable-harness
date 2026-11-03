@@ -183,7 +183,7 @@ function detectConfig(ctx, profile, existing) {
 function gitignoreLines(root) {
   const f = join(root, ".gitignore");
   const cur = existsSync(f) ? readFileSync(f, "utf8") : "";
-  const want = [".claude/worktrees/", ".claude/settings.local.json"];
+  const want = [".claude/worktrees/", ".claude/settings.local.json", ".harness/.findings.jsonl"];
   const missing = want.filter((w) => !cur.split("\n").some((l) => l.trim() === w));
   if (!missing.length) return null;
   return cur.replace(/\n*$/, "\n") + "\n# agent-harness\n" + missing.join("\n") + "\n";
@@ -210,9 +210,9 @@ function cmdInit({ managedOnly = false } = {}) {
     plan.put(".harness/review.md", T("harness/review.md"), { onlyIfMissing: true });
     plan.put(".harness/scopes.md", T("harness/scopes.md"), { onlyIfMissing: true });
     plan.put(".worktreeinclude", "# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).\n.env\n.env.local\n", { onlyIfMissing: true });
-    const gi = gitignoreLines(ctx.root);
-    if (gi) plan.put(".gitignore", gi);
   }
+  const gi = gitignoreLines(ctx.root); // também no sync: projeto antigo ganha as linhas novas (registro de achados)
+  if (gi) plan.put(".gitignore", gi);
 
   const agentsPath = join(ctx.root, "AGENTS.md");
   const agentsCur = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null;

@@ -4,17 +4,23 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadContext } from "./lib/config.mjs";
 import { CAUSES, closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
+import { harnessRepo } from "./lib/marketplace.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
 const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma interface estável
 
   forge info                                   forge, repo canônico, branch padrão, usuário
-  forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N]
+  forge harness-repo [--plugin flow]           repo do harness, lido do marketplace em .claude/settings.json
+  forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N] [--label L1,L2]
                                                --parent: liga como sub-issue de N (épico)
   forge issue view N                           título, estado, autor, labels, corpo e comentários
-  forge issue list [--state open|closed|all] [--label L] [--assignee U] [--limit 50]
+  forge issue list [--state open|closed|all] [--label L] [--assignee U] [--search T] [--limit 50]
+                                               --search: título ou corpo contém T (sem a busca do GitHub)
   forge issue close N [--comment C] [--reason completed|not-planned]
   forge issue comment N (--body B | --body-file F|-)
+
+  issue create|view|list|comment aceitam --repo owner/repo (outro repo, ex.: o do harness). Em outro repo,
+  o board e o assignee do projeto não se aplicam (só --assignee explícito) e --parent é um épico de lá.
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
   forge pr list [--author U] [--base B] [--state open|closed|all] [--limit 50]
@@ -49,8 +55,36 @@ async function main() {
   const [area, verb, ...rest] = a._;
   if (!area || a.help) return print(HELP);
   const ctx = loadContext();
-  const f = getForge(ctx);
   const json = Boolean(a.json);
+  if (area === "harness-repo") {
+    if (a.plugin === true) fail("--plugin pede um nome", 2);
+    const h = harnessRepo(ctx.root, { plugin: a.plugin ?? "flow" });
+    // O forge fala com o host do remote da sessão: marketplace em outro host mandaria a issue a um homônimo.
+    const host = ctx.remote.host ?? "github.com";
+    if (h.host !== host) fail(`o marketplace ${h.marketplace} está em ${h.host}, mas o remote da sessão é ${host}: o forge não alcança ${h.repo} daqui`);
+    delete h.host;
+    return print(json ? h : h.repo, json);
+  }
+  const f = getForge(ctx);
+  // --repo só nos verbos que o respeitam: em qualquer outro, agir no repo da sessão seria agir no repo errado.
+  if (a.repo !== undefined && !(area === "issue" && ["create", "view", "list", "comment"].includes(verb))) {
+    fail(`--repo não vale em \`forge ${[area, verb].filter(Boolean).join(" ")}\`: só em issue create|view|list|comment`, 2);
+  }
+  // --repo: issue em outro repo (o do harness, para achados). O mesmo repo da sessão segue o fluxo normal.
+  const target = () => {
+    if (a.repo === undefined) return { f, other: false, repo: ctx.repo };
+    if (a.repo === true) fail("--repo pede um valor (owner/repo)", 2);
+    const repo = String(a.repo);
+    // Segmento "." ou ".." viraria outro caminho na API (repos/../..).
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split("/").some((x) => /^\.+$/.test(x))) fail(`--repo inválido: ${repo} (use owner/repo)`, 2);
+    if (repo.toLowerCase() === String(ctx.repo).toLowerCase()) return { f, other: false, repo: ctx.repo };
+    return { f: getForge({ ...ctx, repo, config: { ...ctx.config, board: null, assignee: null } }), other: true, repo };
+  };
+  const labels = () => {
+    if (a.label === undefined) return [];
+    if (a.label === true) fail("--label pede um valor", 2);
+    return String(a.label).split(",").map((x) => x.trim()).filter(Boolean);
+  };
 
   const prRef = (x) => {
     if (x) return x;
@@ -68,29 +102,35 @@ async function main() {
     case "issue create": {
       if (!a.title) fail("--title é obrigatório", 2);
       if (a.parent !== undefined && !/^[1-9]\d*$/.test(String(a.parent))) fail(`--parent inválido: ${a.parent}`, 2);
-      const r = f.issueCreate({ title: a.title, body: await body(a), assignee: a.assignee ?? ctx.config.assignee ?? undefined });
-      if (ctx.config.board) {
+      const t = target();
+      // Outro repo: sem o assignee do projeto (nem @me) e sem o board; só o --assignee explícito.
+      const assignee = t.other ? (a.assignee ?? null) : (a.assignee ?? ctx.config.assignee ?? undefined);
+      const r = t.f.issueCreate({ title: a.title, body: await body(a), assignee, labels: labels() });
+      if (!t.other && ctx.config.board) {
         const b = f.boardAdd(r.url);
         if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
       }
       // A issue já existe: falha no vínculo só avisa, para quem repetir não criar outra.
       if (a.parent !== undefined) {
-        const p = f.issueLinkParent(a.parent, r.number);
-        if (!p.ok) process.stderr.write(`aviso: sub-issue de #${a.parent} não ligada: ${p.hint}\n`);
+        const p = t.f.issueLinkParent(a.parent, r.number);
+        if (!p.ok) process.stderr.write(`aviso: sub-issue de ${t.other ? t.repo : ""}#${a.parent} não ligada: ${p.hint}\n`);
       }
       return print(json ? r : `#${r.number} ${r.url}`, json);
     }
     case "issue view":
-      return print(f.issueView(rest[0] ?? fail("número da issue", 2), { comments: true }), true);
+      return print(target().f.issueView(rest[0] ?? fail("número da issue", 2), { comments: true }), true);
     case "issue list": {
       const limit = Number(a.limit ?? 50);
       if (!Number.isInteger(limit) || limit < 1) fail(`--limit inválido: ${a.limit}`, 2);
-      const list = f.issueList({ state: a.state ?? "open", label: a.label, assignee: a.assignee, limit });
+      if (a.search === true) fail("--search pede um texto", 2);
+      if (a.label === true) fail("--label pede um valor", 2);
+      const list = target().f.issueList({ state: a.state ?? "open", label: a.label, assignee: a.assignee, search: a.search, limit });
       return print(json ? list : list.map((i) => `#${i.number} ${i.title}${i.labels.length ? ` [${i.labels.join(", ")}]` : ""}`).join("\n") || "nenhuma issue", json);
     }
     case "issue comment":
-      f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
-      return print(`comentário em #${rest[0]}`);
+      const t = target();
+      t.f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
+      return print(`comentário em ${t.other ? t.repo : ""}#${rest[0]}`);
     case "issue close":
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });
       return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);

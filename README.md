@@ -27,7 +27,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 
 | Plugin | Conteúdo |
 | --- | --- |
-| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates`; skills `pr-watch` e `debug`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
+| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates` · `harness-report`; skills `pr-watch`, `debug` e `harness-feedback`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
 | **sdd** | `prd` (entrevista) → `spec` (spec, plan, contract) → `implement` → `evaluate` → `fix` → `loop`; `adr`; agentes `evaluator` e `context-reader` |
 | **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
 | **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |
@@ -50,6 +50,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Forge: GitHub](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
 - [Hooks](docs/hooks.md)
+- [Achados dos projetos: o ciclo projeto → harness → projeto](docs/feedback.md)
 - [Release: semantic-release, GHCR e deploy](docs/release.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)
 - [Escrevendo skills](docs/writing-skills.md)

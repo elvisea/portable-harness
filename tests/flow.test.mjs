@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
+import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
+import { findMarkers, readState, sessionNotice, versionChanges } from "../plugins/flow/scripts/lib/harness-update.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
@@ -465,6 +467,285 @@ test("forge issue create: assignee descartado pela REST vira aviso", () => {
   assert.match(r.stderr, /aviso: #9 criada sem o assignee bia/);
   g.route(`POST ${R}/issues`, { number: 9, html_url: "u9", assignees: [{ login: "Bia" }] });
   assert.equal(g.forge("issue", "create", "--title", "T", "--body", "b", "--assignee", "bia").stderr, "");
+});
+
+test("forge --repo: issue em outro repo sem board nem assignee do projeto, --label e --search (#144)", () => {
+  const g = fakeGh();
+  mkdirSync(join(g.dir, ".harness"));
+  writeFileSync(join(g.dir, ".harness", "config.json"), JSON.stringify({ assignee: "bia", board: { type: "github-project", owner: "acme", number: 2 } }));
+  const H = "repos/org/harness";
+  g.route(`POST ${H}/issues`, { number: 31, html_url: "https://github.com/org/harness/issues/31" });
+  const c = g.forge("issue", "create", "--repo", "org/harness", "--title", "fix(flow): x", "--body", "b", "--label", "from-project");
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /#31 https:\/\/github.com\/org\/harness/);
+  assert.deepEqual(g.inputs().at(-1), { call: `api -X POST ${H}/issues --input -`, input: { title: "fix(flow): x", body: "b", labels: ["from-project"] } });
+  // Nem board (project item-add) nem GET user (@me): só o POST no repo pedido.
+  assert.deepEqual(g.calls(), [`api -X POST ${H}/issues --input -`]);
+  // --assignee explícito vale; várias labels por vírgula.
+  g.route(`POST ${H}/issues`, { number: 32, html_url: "u32", assignees: [{ login: "ana" }] });
+  assert.equal(g.forge("issue", "create", "--repo=org/harness", "--title", "T", "--assignee", "ana", "--label", "from-project, bug").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "T", body: "", assignees: ["ana"], labels: ["from-project", "bug"] });
+  // No próprio repo, --repo igual (sem diferenciar caixa) segue o fluxo normal: assignee e board do projeto.
+  g.route(`POST ${R}/issues`, { number: 9, html_url: "https://github.com/acme/app/issues/9", assignees: [{ login: "bia" }] });
+  g.route("project item-add", "");
+  g.clearCalls();
+  assert.equal(g.forge("issue", "create", "--repo", "Acme/App", "--title", "T", "--body", "b").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "T", body: "b", assignees: ["bia"] });
+  assert.ok(g.calls().some((x) => x.startsWith("project item-add")));
+  // list e comment no outro repo; --search filtra título ou corpo no cliente.
+  const it = (n, title, body) => ({ number: n, title, body, state: "open", labels: [{ name: "from-project" }], user: { login: "ana" }, html_url: `u${n}` });
+  g.route(`GET ${H}/issues?state=all&labels=from-project&per_page=100&page=1`, [it(1, "guard nega wt stop", "x"), it(2, "outra", "cita plugins/flow/scripts/wt.mjs"), it(3, "nada", null)]);
+  const l = g.forge("issue", "list", "--repo", "org/harness", "--state", "all", "--label", "from-project", "--search", "WT", "--json");
+  assert.equal(l.status, 0, l.stderr);
+  assert.deepEqual(JSON.parse(l.stdout).map((i) => i.number), [1, 2]);
+  g.route(`POST ${H}/issues/1/comments`, {});
+  const cm = g.forge("issue", "comment", "1", "--repo", "org/harness", "--body", "+1 app");
+  assert.equal(cm.status, 0, cm.stderr);
+  assert.match(cm.stdout, /comentário em org\/harness#1/);
+  g.route(`GET ${H}/issues/1`, it(1, "guard nega wt stop", "x"));
+  g.route(`GET ${H}/issues/1/comments?per_page=100&page=1`, []);
+  assert.equal(JSON.parse(g.forge("issue", "view", "1", "--repo", "org/harness").stdout).title, "guard nega wt stop");
+  // --repo inválido ou sem valor: uso incorreto, nada sai.
+  const before = g.calls();
+  for (const bad of [["--repo", "harness"], ["--repo"], ["--repo", "a/b/c"], ["--repo", "../.."], ["--repo", "org/.."]]) assert.equal(g.forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  assert.match(g.forge("issue", "create", "--title", "T", "--repo").stderr, /--repo pede um valor/);
+  assert.equal(g.forge("issue", "create", "--title", "T", "--label").status, 2);
+  assert.equal(g.forge("issue", "list", "--label").status, 2);
+  // Verbo que não respeita --repo falha antes de agir no repo da sessão.
+  for (const cmd of [["issue", "close", "3"], ["pr", "merge", "3"], ["pr", "comment", "3", "--body", "x"], ["ci", "status", "3"]]) {
+    const r = g.forge(...cmd, "--repo", "org/harness");
+    assert.equal(r.status, 2, cmd.join(" "));
+    assert.match(r.stderr, /--repo não vale/);
+  }
+  assert.deepEqual(g.calls(), before);
+  // --parent em outro repo: épico de lá, e o aviso cita o repo.
+  g.route(`POST ${H}/issues`, { number: 33, html_url: "u33" });
+  g.route(`GET ${H}/issues/33`, { $error: "HTTP 404: Not Found" });
+  assert.match(g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--repo", "org/harness", "--title", "T", "--parent", "7").stderr, /sub-issue de org\/harness#7 não ligada/);
+});
+
+test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", () => {
+  const g = fakeGh();
+  const settings = (s, f = "settings.json") => {
+    mkdirSync(join(g.dir, ".claude"), { recursive: true });
+    writeFileSync(join(g.dir, ".claude", f), JSON.stringify(s));
+  };
+  const hr = (...a) => g.forge("harness-repo", ...a);
+  const none = hr();
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /nenhum marketplace declarado/);
+  // O marketplace do plugin flow decide, mesmo com outros declarados (overlay).
+  settings({
+    extraKnownMarketplaces: { overlay: { source: { source: "github", repo: "org/overlay" } }, base: { source: { source: "git", url: "https://github.com/org/harness.git" } } },
+    enabledPlugins: { "flow@base": true, "ui@overlay": true },
+  });
+  assert.equal(hr().stdout.trim(), "org/harness");
+  assert.deepEqual(JSON.parse(hr("--plugin", "ui", "--json").stdout), { repo: "org/overlay", marketplace: "overlay" });
+  assert.equal(g.calls().length, 0, "harness-repo não chama o gh");
+  // Overlay que publica o próprio flow: o settings.local.json sobrepõe.
+  settings({ enabledPlugins: { "flow@base": false, "flow@overlay": true } }, "settings.local.json");
+  assert.equal(hr().stdout.trim(), "org/overlay");
+  rmSync(join(g.dir, ".claude", "settings.local.json"));
+  // Plugin fora do enabledPlugins com vários marketplaces: erro claro; com um só, vale ele.
+  const amb = hr("--plugin", "sdd");
+  assert.equal(amb.status, 1);
+  assert.match(amb.stderr, /use --plugin/);
+  settings({ extraKnownMarketplaces: { solo: { source: { source: "github", repo: "org/solo" } } } });
+  assert.equal(hr().stdout.trim(), "org/solo");
+  // Fonte fora do GitHub.
+  settings({ extraKnownMarketplaces: { local: { source: { source: "directory", path: "/x" } } } });
+  assert.match(hr().stderr, /não aponta para um repo do GitHub/);
+  // Marketplace no GHE com remote no github.com: o forge não alcança, erro em vez de homônimo.
+  settings({ extraKnownMarketplaces: { ent: { source: { source: "git", url: "https://acme.ghe.com/org/harness.git" } } } });
+  const ghe = hr();
+  assert.equal(ghe.status, 1);
+  assert.match(ghe.stderr, /está em acme\.ghe\.com, mas o remote da sessão é github\.com/);
+  assert.equal(hr("--plugin").status, 2);
+});
+
+test("findings: registro local com versões, seção do PR, link que preenche o marcador e clear (#145)", () => {
+  const d = mkdtempSync(join(tmpdir(), "findings-"));
+  execFileSync("git", ["init", "-q", "-b", "fix/42"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = join(import.meta.dirname, "../plugins/flow/scripts/findings.mjs");
+  const f = (...a) => spawnSync(process.execPath, [bin, ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+  assert.equal(f("list", "--md").stdout, "\n");
+  assert.equal(f("add").status, 2);
+  assert.equal(f("add", "--what").status, 2);
+  writeFileSync(join(d, "biome.json"), "// harness-workaround: pending:ID\n");
+  assert.equal(f("add", "--what", "x", "--trace", "../fora.txt").status, 2);
+  assert.equal(f("add", "--what", "x", "--trace", ".git/config").status, 2);
+  // Alvos que o link não pode tocar, mesmo com o registro editado à mão: symlink para fora, pasta e caminho fora.
+  const outside = join(mkdtempSync(join(tmpdir(), "findings-out-")), "alvo.txt");
+  writeFileSync(outside, "harness-workaround: pending:ID\n");
+  symlinkSync(outside, join(d, "link.txt"));
+  mkdirSync(join(d, "pasta"));
+  const r = f("add", "--what", "guard nega wt stop legítimo", "--source", "plugins/flow/scripts/lib/guard.mjs", "--workaround", "PID direto", "--trace", "biome.json, ./biome.json, link.txt, pasta", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  const rec = JSON.parse(r.stdout);
+  assert.deepEqual([rec.project, rec.projectIssue, rec.branch, rec.blocking, rec.trace], ["acme/app", 42, "fix/42", false, ["biome.json", "link.txt", "pasta"]]);
+  const flow = JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/flow/.claude-plugin/plugin.json"), "utf8"));
+  assert.equal(rec.versions.flow, flow.version);
+  assert.ok(rec.versions.sdd, "versão dos plugins irmãos");
+  assert.match(f("add", "--what", "x").stdout, /^achado [0-9a-f]{6} registrado/);
+  // Seção do PR com os dois achados.
+  const md = f("list", "--md").stdout;
+  assert.match(md, /^## Achados do harness \(2\)/);
+  assert.match(md, /- \*\*guard nega wt stop legítimo\*\*\n  - Origem: `plugins\/flow\/scripts\/lib\/guard\.mjs`\n  - Contorno: PID direto\n  - Versões: flow /);
+  // link: liga à issue do harness e troca o marcador provisório (só dentro do projeto).
+  writeFileSync(join(d, "biome.json"), `// harness-workaround: pending:${rec.id}\n`);
+  writeFileSync(outside, `harness-workaround: pending:${rec.id}\n`);
+  const reg = join(d, ".harness/.findings.jsonl");
+  writeFileSync(reg, readFileSync(reg, "utf8").replace('"pasta"]', `"pasta","../${join("..", outside)}"]`));
+  assert.equal(f("link", rec.id, "org/harness").status, 2);
+  assert.equal(f("link", "zzz", "org/harness#7").status, 1);
+  const l = f("link", rec.id, "org/harness#7");
+  assert.equal(l.status, 0, l.stderr);
+  assert.match(l.stdout, /marcador preenchido em biome\.json$/m);
+  assert.match(l.stderr, /aviso: marcador não preenchido em link\.txt, pasta, \.\.\//);
+  assert.equal(readFileSync(join(d, "biome.json"), "utf8"), "// harness-workaround: org/harness#7\n");
+  assert.equal(readFileSync(outside, "utf8"), `harness-workaround: pending:${rec.id}\n`, "nada escrito fora do projeto");
+  assert.equal(f("link", rec.id, "org/harness#7").status, 0, "link repetido não falha");
+  assert.match(f("list").stdout, /\(org\/harness#7\)/);
+  // Linha corrompida não derruba; clear por id e depois todos.
+  writeFileSync(reg, readFileSync(reg, "utf8") + "{quebrado\n");
+  assert.equal(JSON.parse(f("list", "--json").stdout).length, 2);
+  assert.match(f("clear", rec.id).stdout, /^1 achado/);
+  assert.match(readFileSync(reg, "utf8"), /\{quebrado\n$/, "linha ilegível preservada");
+  assert.match(f("clear").stdout, /^1 achado/);
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+});
+
+test("findings: versões pelo layout do cache do Claude Code (mais recente, semver) e do repo (#145)", () => {
+  const c = mkdtempSync(join(tmpdir(), "plugins-cache-"));
+  const put = (dir, m) => {
+    mkdirSync(join(c, dir, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(c, dir, ".claude-plugin/plugin.json"), typeof m === "string" ? m : JSON.stringify(m));
+  };
+  put("mk/flow/1.10.0", { name: "flow", version: "1.10.0" });
+  put("mk/flow/1.9.0", { name: "flow", version: "1.9.0" });
+  put("mk/sdd/0.9.0", { name: "sdd", version: "0.9.0" });
+  put("mk/sdd/0.10.0-rc.1", { name: "sdd", version: "0.10.0-rc.1" });
+  put("mk/sdd/0.10.0", { name: "sdd", version: "0.10.0" });
+  put("mk/qa/1.0.0", "{inválido");
+  assert.deepEqual(pluginVersions(join(c, "mk/flow/1.10.0")), { flow: "1.10.0", sdd: "0.10.0" });
+  assert.ok(cmpSemver("0.10.0-rc.1", "0.10.0") < 0 && cmpSemver("1.10.0", "1.9.0") > 0);
+  put("repo/plugins/flow", { name: "flow", version: "2.0.0" });
+  put("repo/plugins/qa", { name: "qa", version: "0.1.0" });
+  mkdirSync(join(c, "repo/plugins/sem-manifesto"));
+  assert.deepEqual(pluginVersions(join(c, "repo/plugins/flow")), { flow: "2.0.0", qa: "0.1.0" });
+});
+
+test("hook session: avisa plugin atualizado e contorno de issue fechada, uma vez (#146)", () => {
+  const g = fakeGh();
+  const cache = mkdtempSync(join(tmpdir(), "session-cache-"));
+  const hook = join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs");
+  const session = (env = {}) => {
+    const t = Date.now();
+    const r = spawnSync(process.execPath, [hook, "session"], { cwd: g.dir, input: JSON.stringify({ cwd: g.dir, session_id: "t146" }), encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return { out: r.stdout, ms: Date.now() - t };
+  };
+  const notices = (out) => out.split("\n").filter((l) => /atualizados|foi fechada/.test(l));
+  // Primeira sessão, sem marcador: nada a avisar e nenhuma chamada ao GitHub.
+  assert.deepEqual(notices(session().out), []);
+  assert.deepEqual(g.calls(), []);
+  // Contorno marcado, issue aberta: consulta, não avisa; no mesmo dia, nem consulta de novo.
+  writeFileSync(join(g.dir, "biome.json"), "// harness-workaround: org/harness#7\n");
+  writeFileSync(join(g.dir, "ignorado.txt"), "harness-workaround: org/harness#8\n");
+  writeFileSync(join(g.dir, ".gitignore"), "ignorado.txt\n");
+  const H = "repos/org/harness";
+  g.route(`GET ${H}/issues/7`, { number: 7, title: "x", state: "open", html_url: "u", labels: [] });
+  g.route(`GET ${H}/issues/7/comments?per_page=100&page=1`, []);
+  assert.deepEqual(notices(session().out), []);
+  assert.ok(g.calls().some((c) => c.includes(`${H}/issues/7`)));
+  assert.ok(!g.calls().some((c) => c.includes("issues/8")), "arquivo ignorado pelo git não conta");
+  g.clearCalls();
+  session();
+  assert.deepEqual(g.calls(), []);
+  // Plugin atualizado (versão vista antes era outra): avisa a troca, reconsulta e acha a issue fechada.
+  const [f] = readdirSync(join(cache, "agent-harness"));
+  const st = JSON.parse(readFileSync(join(cache, "agent-harness", f), "utf8"));
+  st.versions.flow = "0.0.1";
+  writeFileSync(join(cache, "agent-harness", f), JSON.stringify(st));
+  g.route(`GET ${H}/issues/7`, { number: 7, title: "x", state: "closed", html_url: "u", labels: [] });
+  const n = notices(session().out);
+  assert.equal(n.length, 2, n.join("\n"));
+  assert.match(n[0], /plugins atualizados desde a última sessão: flow 0\.0\.1 → \d/);
+  assert.match(n[1], /org\/harness#7 foi fechada no harness; 1 contorno\(s\) talvez removível\(is\) em biome\.json:1/);
+  // Já avisado: a próxima sessão fica calada e não consulta (fechada fica no cache).
+  g.clearCalls();
+  assert.deepEqual(notices(session().out), []);
+  assert.deepEqual(g.calls(), []);
+});
+
+test("harness-update: marcadores, versões e estado corrompido (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "markers-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, "node_modules/x"), { recursive: true });
+  writeFileSync(join(d, "node_modules/x/a.js"), "// harness-workaround: o/h#1\n");
+  writeFileSync(join(d, "a.js"), "x // harness-workaround: o/h#2 e harness-workaround: o/h#3\n// harness-workaround: --flag/h#4\n");
+  writeFileSync(join(d, "bin.dat"), Buffer.from([0, 1, 2, ...Buffer.from("harness-workaround: o/h#5")]));
+  assert.deepEqual(findMarkers(d).map((m) => `${m.file}:${m.line}:${m.ref}`), ["a.js:1:o/h#2", "a.js:1:o/h#3"]);
+  assert.deepEqual(findMarkers(d, { timeout: 0 }), []);
+  assert.deepEqual(versionChanges(undefined, { flow: "1.0.0" }), []);
+  assert.deepEqual(versionChanges({ flow: "1.0.0", velho: "0.1.0" }, { flow: "1.1.0", novo: "0.1.0" }), [{ name: "flow", from: "1.0.0", to: "1.1.0" }]);
+  const f = join(d, "state.json");
+  writeFileSync(f, "lixo");
+  assert.equal(readState(f), null);
+  writeFileSync(f, JSON.stringify({ versions: { flow: "1.0.0", x: 3 }, issues: { "o/h#1": { state: "closed", at: 5 }, "o/h#2": { state: "open" }, "o/h#3": "x" } }));
+  assert.deepEqual(readState(f), { versions: { flow: "1.0.0" }, issues: { "o/h#1": { state: "closed", at: 5 } } });
+  writeFileSync(f, JSON.stringify({ versions: [], issues: "x" }));
+  assert.deepEqual(readState(f), { versions: undefined, issues: {} });
+});
+
+test("harness-update: consulta que falha conta como checagem e encerra a sessão (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "notice-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  writeFileSync(join(d, "a.js"), "// harness-workaround: o/h#1\n// harness-workaround: o/h#2\n");
+  const prevCache = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = mkdtempSync(join(tmpdir(), "notice-cache-"));
+  try {
+    const asked = [];
+    const ask = (answer) => (ref) => (asked.push(ref), answer);
+    const run = (answer, versions = { flow: "1.0.0" }, now = Date.now()) => sessionNotice({ root: d, mainRoot: d, versions, issueState: ask(answer), now });
+    assert.deepEqual(run(null), []);
+    assert.deepEqual(asked, ["o/h#1"], "para na primeira falha");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, ["o/h#2"], "o que falhou não toma a fila");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, [], "falhas recentes contam como checagem");
+    // Update com a rede de volta: reconsulta, avisa a troca e a issue fechada.
+    const lines = run("closed", { flow: "1.1.0" });
+    assert.match(lines[0], /flow 1\.0\.0 → 1\.1\.0/);
+    assert.equal(lines.filter((l) => /foi fechada/.test(l)).length, 2);
+  } finally {
+    if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = prevCache;
+  }
+});
+
+test("hook session: sem rede, segue calado e dentro do prazo (#146)", () => {
+  const g = fakeGh();
+  const cache = mkdtempSync(join(tmpdir(), "session-cache-"));
+  writeFileSync(join(g.dir, "a.txt"), "harness-workaround: org/harness#1\nharness-workaround: org/harness#2\nharness-workaround: org/harness#3\nharness-workaround: org/harness#4\nharness-workaround: org/harness#5\nharness-workaround: org/harness#6\n");
+  // gh que trava (rede presa): cada consulta é cortada e o conjunto respeita o prazo.
+  writeFileSync(join(g.bin, "gh"), "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+  const t = Date.now();
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs"), "session"], { cwd: g.dir, input: JSON.stringify({ cwd: g.dir }), encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "" } });
+  const ms = Date.now() - t;
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^agent-harness: forge=github/);
+  assert.doesNotMatch(r.stdout, /foi fechada|atualizados/);
+  assert.ok(ms < 13000, `hook levou ${ms} ms (timeout do hook: 15 s)`);
+  // gh ausente: também calado.
+  writeFileSync(join(g.bin, "gh"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
+  const r2 = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs"), "session"], { cwd: g.dir, input: "{}", encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "" } });
+  assert.equal(r2.status, 0);
+  assert.doesNotMatch(r2.stdout, /foi fechada/);
 });
 
 test("forge info pela REST: nome canônico e branch padrão", () => {
@@ -1074,6 +1355,27 @@ test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
 });
 
 import { approves, lastExchange, prNumberFromMerge } from "../plugins/flow/scripts/lib/approval.mjs";
+test("guard: issue em outro repo pede confirmação (#144)", () => {
+  const C = { ...G, repo: "acme/app" };
+  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T"]) {
+    const v = bash(cmd, C);
+    assert.equal(v?.decision, "ask", cmd);
+    assert.ok(v.remote, cmd);
+  }
+  assert.match(bash("forge issue create --repo org/harness --title T", C).reason, /outro repo \(org\/harness\)/);
+  // Por executor de pacotes e com --repo repetido (valor incerto).
+  for (const cmd of ["pm exec forge issue create --repo org/harness --title T", "npx forge issue comment 1 --repo org/harness --body x", "forge issue create --repo acme/app --repo org/harness --title T"]) assert.equal(bash(cmd, C)?.decision, "ask", cmd);
+  assert.match(bash("pm exec forge pr merge 3").reason, /sem OK seu no chat/);
+  // Sem repo da sessão conhecido, também pergunta; no mesmo repo e em leituras, não.
+  assert.equal(bash("forge issue create --repo org/harness --title T").decision, "ask");
+  assert.equal(bash("forge issue create --repo ACME/app --title T", C), null);
+  assert.equal(bash("forge issue list --repo org/harness --label from-project", C), null);
+  assert.equal(bash("forge issue view 3 --repo org/harness", C), null);
+  assert.equal(bash("forge issue create --title T", C), null);
+  // Modo sandbox não libera.
+  assert.equal(bash("forge issue create --repo org/harness --title T", { ...C, autonomy: true, mode: "sandbox", workspace: ["/repo"] }).decision, "ask");
+});
+
 test("aprovação de merge pelo chat", () => {
   const ask = "Merge de release precisa do seu OK explícito: posso mesclar o #11?";
   const ok = (human, assistantBefore = ask, n = 11) => approves({ human, assistantBefore }, n);

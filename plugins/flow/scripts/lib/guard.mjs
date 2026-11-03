@@ -160,11 +160,16 @@ export function repoAt(dir) {
  * só token inteiro, antes de `--`, numa única ocorrência e com valor que não é flag. Senão, null.
  */
 export function forgeMergeBase(t, vars = {}) {
+  return forgeFlag(t, "base", vars);
+}
+
+/** Valor de `--<name>` num comando do forge, com as mesmas regras do forgeMergeBase (null = ausente ou incerto). */
+export function forgeFlag(t, name, vars = {}) {
   const end = t.indexOf("--") === -1 ? t.length : t.indexOf("--");
   const found = [];
   for (let i = 1; i < end; i++) {
-    if (t[i] === "--base") found.push(t[i + 1]);
-    else if (t[i].startsWith("--base=")) found.push(t[i].slice(7));
+    if (t[i] === `--${name}`) found.push(t[i + 1]);
+    else if (t[i].startsWith(`--${name}=`)) found.push(t[i].slice(name.length + 3));
   }
   if (found.length !== 1 || !found[0] || found[0].startsWith("-")) return null;
   const v = expandVars(found[0], vars);
@@ -392,7 +397,12 @@ function evaluateCore(toolName, input, ctx) {
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
-    const isForgeMerge = (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined);
+    // forge direto, pelo script (node …/forge.mjs) ou por um executor de pacotes (pm exec, npx, bunx…).
+    const isForge =
+      ["forge", "forge.mjs"].includes(bin) ||
+      /forge\.mjs$/.test(t[1] ?? "") ||
+      (["pm", "npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx"].includes(bin) && t.slice(1, 4).some((x) => x === "forge" || /\/forge(\.mjs)?$/.test(x)));
+    const isForgeMerge = isForge && /\bpr\s+merge\b/.test(joined);
     const isMerge =
       isForgeMerge ||
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
@@ -414,6 +424,14 @@ function evaluateCore(toolName, input, ctx) {
       const base = isForgeMerge && forgeMergeBase(t, vars);
       if (base && base.startsWith(mergeRepo.epicPrefix) && /^[\w./-]+$/.test(base) && !base.includes("..")) continue;
       return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
+    }
+    // Issue ou comentário em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
+    // --repo dinâmico ($(forge harness-repo)) ou repo da sessão desconhecido também pedem.
+    if (isForge && /\bissue\s+(create|comment)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
+      const target = forgeFlag(t, "repo", vars);
+      if (!target || !ctx.repo || target.toLowerCase() !== String(ctx.repo).toLowerCase()) {
+        return { decision: "ask", remote: true, reason: `issue em outro repo (${target ?? "repo dinâmico"}): confirme que o achado deve ir para lá` };
+      }
     }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     // Por nome, o padrão (`turbo run dev`, `next dev`, `node`) casa o dev de todos os worktrees.
