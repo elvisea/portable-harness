@@ -3,17 +3,19 @@
 import { cpSync, existsSync, globSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
+import { getForge } from "./lib/forge.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
   allocatePort, devTrees, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
-  selfAndAncestors, slugify, terminate, upsertEnv, withDbName, writeState,
+  selfAndAncestors, slugify, terminate, typeFromTitle, upsertEnv, withDbName, writeState,
 } from "./lib/wt.mjs";
 
 const HELP = `wt — git worktrees para trabalho em paralelo
 
   wt new <issue|tipo/issue> [--type feat] [--slug texto] [--from origin/<base>] [--hotfix] [--no-install]
                                 cria ../<repo>-<issue> a partir de origin/*, copia .worktreeinclude,
+                                sem --type, usa o tipo do título da issue (fix(x): … → fix/<issue>); sem título, feat
                                 instala deps, aloca portas, COMPOSE_PROJECT_NAME e banco (se configurado)
   wt ls                         worktrees com branch, portas, banco e estado
   wt env                        recursos do worktree atual (para hooks e agentes); avisa porta da config que falta
@@ -57,13 +59,33 @@ function resolveTarget(x) {
   return all.find((w) => w.path.endsWith(`-${x}`) || w.branch === x || w.branch?.endsWith(`/${x}`));
 }
 
+/** Tipo da branch pelo título da issue (forge). Sem forge, sem rede ou título sem tipo: feat, com aviso. */
+function issueType(id) {
+  let title;
+  const delays = process.env.FORGE_RETRY_DELAYS;
+  process.env.FORGE_RETRY_DELAYS = ""; // sem rede, avisa logo em vez de esperar as novas tentativas
+  try {
+    if (/^\d+$/.test(id)) title = getForge(ctx).issueView(id)?.title;
+  } catch {
+    // forge ausente, sem rede ou issue inexistente: cai no padrão abaixo.
+  } finally {
+    if (delays === undefined) delete process.env.FORGE_RETRY_DELAYS;
+    else process.env.FORGE_RETRY_DELAYS = delays;
+  }
+  const type = typeFromTitle(title);
+  if (type) return type;
+  const why = title === undefined ? "não consegui ler o título da issue" : `título sem tipo conhecido ("${title}")`;
+  process.stderr.write(`aviso: ${why}; branch com tipo feat. Use --type <tipo> ou wt new <tipo>/${id}\n`);
+  return "feat";
+}
+
 async function cmdNew() {
   if (!arg) fail("informe a issue (ex.: wt new 42) ou a branch (ex.: wt new fix/42)", 2);
   // Cada worktree com compose e dev no ar custa alguns GB; sem memória, o earlyoom derruba o dev dos outros.
   const mem = memAvailableGiB();
   if (mem !== null && mem < 4) process.stderr.write(`aviso: só ${mem.toFixed(1)} GiB de memória disponível; com mais um compose e dev no ar, o earlyoom ou o OOM podem derrubar o dev dos outros worktrees. Encerre os parados (wt stop <nº>) antes de subir este\n`);
   const explicit = arg.includes("/");
-  const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? "feat", arg];
+  const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? issueType(arg), arg];
   const branch = explicit ? arg : cfg.branches.pattern.replace("{type}", type).replace("{issue}", id).replace("{slug}", slugify(a.slug ?? "", 30).replaceAll("_", "-")).replace(/-$/, "");
   // Repo de branch única sem config: se a integração não existe no remoto, usa a produção.
   const hasRemote = (b) => b && git(["rev-parse", "--verify", "--quiet", `refs/remotes/${cfg.remote}/${b}`]).code === 0;

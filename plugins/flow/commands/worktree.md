@@ -31,6 +31,7 @@ Uma **git worktree** é uma segunda pasta de trabalho do mesmo repositório, com
 
 ```bash
 wt new 42 --type fix          # ../<repo>-42 a partir de origin/<integration>; --hotfix parte da production
+                              # sem --type, o tipo vem do título da issue (fix(x): … → fix/42); título sem tipo: feat, com aviso
 wt ls                         # worktrees, branch, mudanças, portas e banco
 wt env                        # recursos do worktree atual; avisa porta da config que falta
 wt sync                       # aloca as portas de worktree.ports que faltam e grava no env do worktree
