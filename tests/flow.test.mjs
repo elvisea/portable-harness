@@ -170,6 +170,16 @@ test("forge ci --ref e --workflow: CI de um commit (release na main), sem PR", (
   assert.ok(!g.calls().some((c) => c.includes("/pulls")), "não lê PR");
   assert.equal(g.forge("ci", "status", "5", "--ref", "main").status, 2);
   assert.equal(g.forge("ci", "status", "--ref").status, 2);
+  assert.equal(g.forge("ci", "status", "--ref", "main", "--workflow").status, 2);
+  // Workflow que nem iniciou (startup_failure, sem check) em outro arquivo fica fora do filtro.
+  g.route(`GET ${R}/actions/runs?head_sha=${sha}&per_page=100&page=1`, { workflow_runs: [
+    { id: 1, name: "CI", path: ".github/workflows/ci.yml", status: "completed", conclusion: "success" },
+    { id: 3, name: "Deploy", path: ".github/workflows/deploy.yml", status: "completed", conclusion: "startup_failure" },
+  ] });
+  g.route(`GET ${R}/commits/${sha}/check-runs?per_page=100&page=1`, { check_runs: [checkRun("test", 1, "completed", "success")] });
+  assert.equal(g.forge("ci", "wait", "--ref", sha, "--workflow", "ci.yml", "--interval", "0").status, 0);
+  const dep = g.forge("ci", "wait", "--ref", sha, "--workflow", "deploy.yml", "--interval", "0", "--appear", "0");
+  assert.equal(dep.status, 4, dep.stdout + dep.stderr);
   onlyRest(g.calls());
 });
 

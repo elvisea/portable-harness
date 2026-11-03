@@ -121,7 +121,7 @@ export function githubDriver(ctx) {
   const comment = (n, body) => api("POST", `repos/${ctx.repo}/issues/${n}/comments`, { body });
   /** Commit cujos checks valem: a cabeça do PR `n` ou, com `{ ref }`, o commit de uma branch, tag ou SHA. */
   const headSha = (n) =>
-    typeof n === "object" && n?.ref ? ghRead(["api", `repos/${ctx.repo}/commits/${encodeURI(n.ref)}`])?.sha : ghRead(["api", `repos/${ctx.repo}/pulls/${n}`])?.head?.sha;
+    typeof n === "object" && n?.ref ? ghRead(["api", `repos/${ctx.repo}/commits/${n.ref.split("/").map(encodeURIComponent).join("/")}`])?.sha : ghRead(["api", `repos/${ctx.repo}/pulls/${n}`])?.head?.sha;
   /** Runs do Actions do commit: nome do workflow, estado e conclusão. */
   const workflowRuns = (sha) => listAll(`repos/${ctx.repo}/actions/runs?head_sha=${sha}`, { key: "workflow_runs" });
 

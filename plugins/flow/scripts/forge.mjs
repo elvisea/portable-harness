@@ -104,6 +104,7 @@ async function main() {
     return { ref: String(a.ref) };
   };
   /** Checks do alvo; com --workflow, só os desse arquivo (release.yml) ou nome de workflow. */
+  if (a.workflow === true || (a.workflow !== undefined && !String(a.workflow).trim())) fail("--workflow sem valor", 2);
   const w = a.workflow === undefined ? null : String(a.workflow);
   const ofWorkflow = (c) => !w || c.workflow === w || c.workflow === `${w}.yml` || c.name === w || c.name.startsWith(`${w} / `);
   const ciChecks = (n) => f.ciStatus(n).filter(ofWorkflow);
