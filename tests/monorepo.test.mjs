@@ -303,3 +303,14 @@ test("deploy.sh: deploys simultâneos não perdem a tag um do outro", async () =
   assert.match(env, /^API_TAG=a2$/m);
   assert.match(env, /^WEB_TAG=w2$/m);
 });
+
+test("biome: dup:check e dup:baseline com as mesmas opções e só o código (--format)", () => {
+  const md = readFileSync(join(import.meta.dirname, "../plugins/monorepo/skills/biome/references/config.md"), "utf8");
+  const script = (name) => md.match(new RegExp(`"${name}": "(jscpd [^\\n]*)",?\\n`))?.[1];
+  const check = script("dup:check");
+  const base = script("dup:baseline");
+  assert.ok(check && base, "as duas linhas existem");
+  assert.match(check, /^jscpd \. /, "o caminho vem antes das flags");
+  assert.match(check, / --format typescript,tsx /);
+  assert.equal(check.replace(" --fail-on-new-clones", ""), base.replace(" --update-baseline", ""));
+});

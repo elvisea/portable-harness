@@ -37,8 +37,8 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 ```json
 {
   "scripts": {
-    "dup:check": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\"",
-    "dup:baseline": "jscpd . --min-tokens 60 --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\""
+    "dup:check": "jscpd . --min-tokens 60 --format typescript,tsx --baseline .jscpd-baseline.json --fail-on-new-clones --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\"",
+    "dup:baseline": "jscpd . --min-tokens 60 --format typescript,tsx --baseline .jscpd-baseline.json --update-baseline --ignore \"**/node_modules/**,**/dist/**,**/.next/**,**/*.test.*,**/*.spec.*,**/generated/**,**/seeds/**,**/components/ui/**\""
   }
 }
 ```
@@ -48,6 +48,7 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 - **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar: só exit 1 vira aviso. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
 - **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2, que reprova o gate mesmo em `warn`.
 - **Ajuste:** adapte `--ignore` ao layout do projeto. Testes, código gerado, seeds e `components/ui` ficam de fora porque a repetição ali é esperada.
+- **Formato:** `--format typescript,tsx` mede só o código. Sem ele, o `jscpd` mede todo formato que reconhece, e configuração (`biome.json`, `turbo.json`, workflows em YAML) vira clone. Com outra linguagem no projeto, acrescente o nome do formato no `jscpd` (ex.: `javascript,jsx`) nas duas linhas.
 
 ## `$schema`
 
