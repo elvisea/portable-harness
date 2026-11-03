@@ -27,6 +27,15 @@ const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
 const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
 
 /**
+ * Achados de um `layers` que passou (exit 0), lidos do resumo "layers: N erro(s), M aviso(s)". Em modo warn,
+ * achado marcado erro também não falha, então os dois contam. Sem o resumo, 0.
+ */
+export function layersFindings(output) {
+  const m = String(output).match(/^layers: (\d+) erro\(s\), (\d+) aviso\(s\)/m);
+  return m ? Number(m[1]) + Number(m[2]) : 0;
+}
+
+/**
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
  * gate que pode passar onde a CI falha entra com aviso em `warnings`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
@@ -36,15 +45,6 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
  * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
  */
-/**
- * Achados de um `layers` que passou (exit 0), lidos do resumo "layers: N erro(s), M aviso(s)". Em modo warn,
- * achado marcado erro também não falha, então os dois contam. Sem o resumo, 0.
- */
-export function layersFindings(output) {
-  const m = String(output).match(/^layers: (\d+) erro\(s\), (\d+) aviso\(s\)/m);
-  return m ? Number(m[1]) + Number(m[2]) : 0;
-}
-
 export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const pkg = readPackageJson(dir) ?? { scripts: {} };
   const scripts = pkg.scripts ?? {};

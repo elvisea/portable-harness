@@ -67,7 +67,7 @@ for (const g of gates) {
   results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
   if (!a.json) {
     const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
-    const note = notices ? ` — ${notices} aviso(s) em modo warn; liste com gates --only ${g.name} --json` : "";
+    const note = notices ? ` — ${notices} aviso(s) em modo warn; lista completa: ${g.cmd.join(" ")}` : "";
     process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}${note}\n`);
     if (tail && !notices) process.stderr.write(tail + "\n");
   }
