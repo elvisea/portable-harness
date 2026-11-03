@@ -71,6 +71,30 @@ export function protectionReport({ integration, production }, protection) {
   });
 }
 
+/**
+ * Linha do doctor sobre "Automatically delete head branches" (`delete_branch_on_merge`). Ligada, o GitHub apaga a
+ * branch do PR no servidor, o que funciona também onde o cliente não consegue apagar (sessões na nuvem). Com git flow,
+ * a integração é a branch do PR de release (`integração → produção`) e a produção é a do PR de sincronização
+ * (`produção → integração`): sem proteção contra exclusão, a opção pode apagá-las. Por isso só recomenda ligar com
+ * branch única ou com as duas protegidas (Restrict deletions). `deleteOnMerge` null (sem permissão de admin): nada.
+ */
+export function autoDeleteReport({ integration, production }, deleteOnMerge, protection) {
+  if (typeof deleteOnMerge !== "boolean") return [];
+  const name = "aviso: apagar a branch no merge (delete_branch_on_merge)";
+  const DOC = "docs/github-rulesets.md do harness, § 3.4";
+  const where = "Settings → General → Pull Requests → Automatically delete head branches";
+  const exposed = (integration ? [integration, production] : []).filter((b) => !protection(b).blocksDeletion);
+  const free = exposed.some((b) => protection(b).state === "unavailable");
+  const list = exposed.join(" e ");
+  if (exposed.length && deleteOnMerge) {
+    const fix = free ? "desligue a opção (o plano não protege branches)" : `proteja ${list} com Restrict deletions ou desligue a opção`;
+    return [{ name, pass: false, detail: `ligada, e ${list} sem proteção contra exclusão: o merge do PR de release ou de sincronização pode apagá-la(s). ${fix} (${DOC})` }];
+  }
+  if (exposed.length) return [{ name, pass: true, detail: `desligada; com ${list} sem proteção contra exclusão, mantenha assim e apague as branches mescladas à mão (${DOC})` }];
+  if (deleteOnMerge) return [{ name, pass: true, detail: "ligada: o GitHub apaga a branch do PR no merge" }];
+  return [{ name, pass: false, detail: `desligada: branch mesclada fica no remoto quando o cliente não consegue apagá-la (sessões na nuvem). Ligue em ${where} (${DOC})` }];
+}
+
 /** Cria `name` no remoto a partir de `<remote>/<from>` (a branch local pode estar atrasada). */
 export function createRemoteBranch(root, { remote, from, name }) {
   return run("git", ["push", remote, `refs/remotes/${remote}/${from}:refs/heads/${name}`], { cwd: root }).code === 0;

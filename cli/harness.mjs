@@ -13,7 +13,7 @@ import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
+import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
@@ -417,7 +417,14 @@ function cmdDoctor() {
   if (ctx.configFile) ok(".harness/config.json segue o schema", ...configCheck(JSON.parse(T("harness/config.schema.json")), readJson(ctx.configFile, {})));
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
-  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) for (const r of protectionReport(ctx.config.branches, (b) => getForge(ctx).branchProtection(b))) ok(r.name, r.pass, r.detail);
+  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) {
+    const forge = getForge(ctx);
+    const seen = new Map();
+    const prot = (b) => (seen.has(b) ? seen.get(b) : seen.set(b, forge.branchProtection(b)).get(b));
+    const ignored = [ctx.config.conventions?.ignore ?? []].flat().includes("delete-branch-on-merge");
+    const autoDelete = () => { try { return autoDeleteReport(ctx.config.branches, forge.repoInfo().deleteBranchOnMerge, prot); } catch { return []; } }; // só aviso: erro do gh não derruba
+    for (const r of [...protectionReport(ctx.config.branches, prot), ...(ignored ? [] : autoDelete())]) ok(r.name, r.pass, r.detail);
+  }
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {
     const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");

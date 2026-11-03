@@ -118,7 +118,7 @@ async function main() {
   switch (key) {
     case "info": {
       const info = f.repoInfo();
-      return print({ forge: f.name, repo: info.fullName, defaultBranch: info.defaultBranch, url: info.url, user: f.whoami(), branch: ctx.branch, pm: ctx.pm.name }, true);
+      return print({ forge: f.name, repo: info.fullName, defaultBranch: info.defaultBranch, url: info.url, deleteBranchOnMerge: info.deleteBranchOnMerge, user: f.whoami(), branch: ctx.branch, pm: ctx.pm.name }, true);
     }
     case "issue create": {
       if (!a.title) fail("--title é obrigatório", 2);
