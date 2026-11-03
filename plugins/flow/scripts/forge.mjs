@@ -157,8 +157,10 @@ async function main() {
       if (a.base === true || process.argv.filter((x) => x === "--base" || x.startsWith("--base=")).length > 1) fail("--base pede um único valor", 2);
       if (a.base !== undefined && pr.base !== String(a.base)) fail(`PR #${n} tem base ${pr.base}, não ${a.base}: nada mesclado`);
       const keep = Boolean(a["keep-branch"]) || [ctx.config.branches.integration, ctx.config.branches.production].includes(pr.head);
-      f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
-      return print(`PR #${n} mesclado em ${pr.base}${keep ? " (branch de origem mantida)" : " e branch remota apagada"}`);
+      const res = f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
+      // O texto diz o que aconteceu: o merge saiu (exit 0) mesmo que a branch remota tenha ficado.
+      if (keep) return print(`PR #${n} mesclado em ${pr.base} (branch de origem mantida)`);
+      return print(`PR #${n} mesclado em ${pr.base}${res.deleted ? " e branch remota apagada" : `; branch remota ${pr.head} mantida (${res.reason})`}`);
     }
     case "pr refs": {
       const pr = f.prView(rest[0] ?? prRef());

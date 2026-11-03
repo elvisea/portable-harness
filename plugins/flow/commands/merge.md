@@ -36,8 +36,9 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 4. **Mescle** com merge commit. `--squash` ou `--rebase` só se o usuário pedir:
    ```bash
-   forge pr merge N            # apaga a branch remota; mantém automaticamente develop/main de origem
+   forge pr merge N            # tenta apagar a branch remota; mantém automaticamente develop/main de origem
    ```
+   Se a saída disser `branch remota … mantida (<motivo>)`, o merge saiu, mas a branch ficou no remoto: não tente apagá-la por fora do `forge`; repasse o motivo no relato (passo 9) e deixe a decisão ao usuário. "(branch de origem mantida)" não é aviso: é develop/main ou `--keep-branch`.
 
 5. **Limpe o ambiente local.** Remova o worktree **antes** de apagar a branch:
    ```bash
@@ -56,7 +57,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 
 8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge (`forge ci status`, `gh run list --workflow <release> --limit 1`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
-9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
+9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas e, se o passo 4 avisou, a branch remota mantida com o motivo.
 
 ## Release (`integration` → `production`)
 

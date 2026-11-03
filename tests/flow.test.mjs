@@ -303,11 +303,23 @@ test("forge pr view, list, merge e close pela REST", () => {
   assert.equal(m.stderr, "");
   assert.deepEqual(g.inputs().at(-1), { call: `api -X PUT ${R}/pulls/60/merge --input -`, input: { merge_method: "squash" } });
   assert.equal(g.calls().at(-1), `api -X DELETE ${R}/git/refs/heads/feat/51`);
-  // Branch de fork não é apagada; --keep-branch nem consulta.
+  // Apagada de fato: mesma mensagem.
+  g.route(`DELETE ${R}/git/refs/heads/feat/51`, "");
+  assert.match(g.forge("pr", "merge", "60").stdout, /PR #60 mesclado em develop e branch remota apagada/);
+  // Remoção recusada (proxy, permissão): o merge saiu (exit 0) e o stdout diz que a branch ficou (#151).
+  g.route(`DELETE ${R}/git/refs/heads/feat/51`, { $error: "gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)" });
+  const denied = g.forge("pr", "merge", "60");
+  assert.equal(denied.status, 0, denied.stderr);
+  assert.equal(denied.stdout.trim(), "PR #60 mesclado em develop; branch remota feat/51 mantida (a remoção falhou: gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403))");
+  assert.doesNotMatch(denied.stdout, /apagada/);
+  // Branch de fork não é apagada e o texto diz por quê; --keep-branch nem consulta.
   g.route(`GET ${R}/pulls/60`, pr({ head: { ref: "feat/51", sha: "s1", repo: { full_name: "bia/app" } } }));
   g.clearCalls();
-  assert.equal(g.forge("pr", "merge", "60").status, 0);
+  const fork = g.forge("pr", "merge", "60");
+  assert.equal(fork.status, 0);
+  assert.match(fork.stdout, /; branch remota feat\/51 mantida \(branch de fork\)/);
   assert.doesNotMatch(g.calls().join("\n"), /DELETE/);
+  assert.match(g.forge("pr", "merge", "60", "--keep-branch").stdout, /PR #60 mesclado em develop \(branch de origem mantida\)/);
   assert.equal(g.forge("pr", "merge", "60", "--method", "fast").status, 1);
   // Close com comentário: o comentário vem antes.
   g.route(`POST ${R}/issues/60/comments`, {});

@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.29.1] — 2026-11-03
+
+### Corrigido
+- `forge pr merge` diz no stdout o que aconteceu com a branch remota. Com a remoção recusada (proxy das sessões na nuvem, permissão) ou com branch de fork, sai `PR #N mesclado em <base>; branch remota <b> mantida (<motivo>)`, com exit 0, porque o merge saiu. Antes dizia "branch remota apagada" e só avisava em stderr. Apagada, ou já apagada pelo GitHub (422), a mensagem segue a mesma. O `/flow:merge` repassa o motivo no relato (#151).
+
 ## [flow 0.29.0] — 2026-11-03
 
 Achados do harness registrados a partir dos projetos consumidores (#143): o problema do harness que o agente contorna no meio de uma tarefa vira issue no harness, com revisão humana, e a correção volta ao projeto. Decisão no [ADR 0006](docs/adr/0006-achados-dos-projetos-viram-issue-no-harness.md); ciclo em [docs/feedback.md](docs/feedback.md).
