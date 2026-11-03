@@ -1,7 +1,7 @@
 // Testes do plugin monorepo (workspace-check). Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -313,4 +313,77 @@ test("biome: dup:check e dup:baseline com as mesmas opções e só o código (--
   assert.match(check, /^jscpd \. /, "o caminho vem antes das flags");
   assert.match(check, / --format typescript,tsx /);
   assert.equal(check.replace(" --fail-on-new-clones", ""), base.replace(" --update-baseline", ""));
+});
+
+test("deploy.sh: depois de deploy saudável, o host guarda só a tag atual e a anterior do serviço (#112)", () => {
+  const bin = mkdtempSync(join(tmpdir(), "fake-docker-"));
+  // docker falso em Node. images.txt: uma imagem por linha, "<id> <repo>:<tag>". O nome passa por `norm`, como no
+  // Docker (docker.io/ some). `compose config --images` monta a imagem de IMAGE_TPL com a tag do .env.
+  writeFileSync(
+    join(bin, "docker"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const a = process.argv.slice(2);
+fs.appendFileSync("calls.log", a.join(" ") + "\\n");
+const norm = (r) => r.replace(/^(docker\\.io|index\\.docker\\.io)\\//, "");
+const list = () => (fs.existsSync("images.txt") ? fs.readFileSync("images.txt", "utf8").split("\\n").filter(Boolean).map((l) => l.split(" ")) : []);
+const tagOf = () => (fs.readFileSync(".env", "utf8").match(/^API_TAG=(.*)$/m) || [])[1] || "";
+const cmd = a.join(" ");
+if (cmd === "compose config --images api") { console.log(process.env.IMAGE_TPL.replace("{tag}", tagOf())); process.exit(0); }
+if (a[0] === "image" && a[1] === "inspect") { const hit = list().find(([, r]) => r === norm(a.at(-1))); if (!hit) process.exit(1); console.log(hit[0]); process.exit(0); }
+if (a[0] === "images") { const repo = norm(a[1]); for (const [, r] of list()) if (r.slice(0, r.lastIndexOf(":")) === repo) console.log(r); process.exit(0); }
+if (a[0] === "rmi") { fs.writeFileSync("images.txt", list().filter(([, r]) => r !== norm(a[1])).map((x) => x.join(" ")).join("\\n") + "\\n"); process.exit(0); }
+if (a.includes("up") && tagOf() === process.env.FAIL_TAG) process.exit(1);
+process.exit(0);
+`,
+    { mode: 0o755 },
+  );
+  const setup = (lines) => {
+    const d = repo({ ".env": "API_TAG=v1\n" });
+    writeFileSync(join(d, "images.txt"), `${lines.join("\n")}\n`);
+    return d;
+  };
+  const refs = (d) => readFileSync(join(d, "images.txt"), "utf8").split("\n").filter(Boolean).map((l) => l.split(" ")[1]).sort();
+  const rmis = (d) => (existsSync(join(d, "calls.log")) ? readFileSync(join(d, "calls.log"), "utf8").split("\n").filter((c) => c.startsWith("rmi ")) : []);
+  const pulled = (d, ref, id) => writeFileSync(join(d, "images.txt"), `${readFileSync(join(d, "images.txt"), "utf8")}${id} ${ref}\n`);
+  const deploy = (d, tag, tpl, env = {}) => runDeploy(d, bin, "api", tag, { IMAGE_TPL: tpl, ...env });
+
+  // Três deploys seguidos: no máximo duas tags do serviço; outro repositório e a sem tag ficam.
+  const GH = "ghcr.io/acme/api:{tag}";
+  let d = setup(["sha:1 ghcr.io/acme/api:v1", "sha:0 ghcr.io/acme/api:<none>", "sha:w1 ghcr.io/acme/web:v1", "sha:w0 ghcr.io/acme/web:v0"]);
+  for (const [i, t] of ["v2", "v3", "v4"].entries()) {
+    pulled(d, `ghcr.io/acme/api:${t}`, `sha:${i + 2}`);
+    const r = deploy(d, t, GH);
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(refs(d), ["ghcr.io/acme/api:<none>", "ghcr.io/acme/api:v3", "ghcr.io/acme/api:v4", "ghcr.io/acme/web:v0", "ghcr.io/acme/web:v1"]);
+  assert.deepEqual(rmis(d), ["rmi ghcr.io/acme/api:v1", "rmi ghcr.io/acme/api:v2"]);
+  // Deploy que falhou não apaga nada, e o rollback para a anterior acha a imagem sem pull.
+  pulled(d, "ghcr.io/acme/api:v5", "sha:5");
+  const bad = deploy(d, "v5", GH, { FAIL_TAG: "v5" });
+  assert.equal(bad.status, 1);
+  assert.equal(rmis(d).length, 2);
+  assert.ok(refs(d).includes("ghcr.io/acme/api:v4"), "a anterior segue no host para o rollback");
+
+  // Registry com porta e Docker Hub com prefixo docker.io/: a anterior fica (decisão pelo ID, não pelo nome).
+  for (const [tpl, base] of [["registry.local:5000/acme/api:{tag}", "registry.local:5000/acme/api"], ["docker.io/acme/api:{tag}", "acme/api"]]) {
+    d = setup([`sha:1 ${base}:v1`, `sha:0 ${base}:v0`]);
+    pulled(d, `${base}:v2`, "sha:2");
+    assert.equal(deploy(d, "v2", tpl).status, 0, tpl);
+    assert.deepEqual(refs(d), [`${base}:v1`, `${base}:v2`], tpl);
+  }
+  // Primeiro deploy (sem anterior): só a atual fica.
+  d = repo({ ".env": "" });
+  writeFileSync(join(d, "images.txt"), "sha:9 ghcr.io/acme/api:old\nsha:1 ghcr.io/acme/api:v1\n");
+  assert.equal(deploy(d, "v1", GH).status, 0);
+  assert.deepEqual(refs(d), ["ghcr.io/acme/api:v1"]);
+  // Imagem sem tag explícita, por digest, ou não achada no host: não apaga nada.
+  for (const tpl of ["acme/api", "registry.local:5000/acme/api", "ghcr.io/acme/api@sha256:abc"]) {
+    d = setup(["sha:1 ghcr.io/acme/api:v1", "sha:1b acme/api:latest", "sha:1c registry.local:5000/acme/api:latest"]);
+    assert.equal(deploy(d, "v2", tpl).status, 0, tpl);
+    assert.deepEqual(rmis(d), [], tpl);
+  }
+  d = setup(["sha:1 ghcr.io/acme/api:v1"]);
+  assert.equal(deploy(d, "v2", GH).status, 0); // a v2 não está no host: inspect falha, nada sai
+  assert.deepEqual(rmis(d), []);
 });
