@@ -23,6 +23,8 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Mesclar | `forge pr merge N [--method]` | `gh api PUT repos/{r}/pulls/N/merge` + `DELETE git/refs/heads/<head>` (só branch do próprio repo; a branch local fica para o `/flow:merge`). Remoção recusada (proxy, permissão) ou branch de fork: exit 0 e `; branch remota <b> mantida (<motivo>)` no stdout |
 | Status da CI | `forge ci status [N]` | check runs e status do commit de cabeça (`commits/{sha}/check-runs` e `/status`) + runs do Actions do commit (nome do workflow) |
 | Esperar CI | `forge ci wait [N]` | polling |
+| CI de um commit ou branch | `forge ci wait --ref <sha\|branch> [--workflow release.yml]` | `gh run list --commit` + `gh run watch` |
+| Ver release | `forge release view <tag>` | `gh release view` |
 | Log da falha | `forge ci logs RUN` | `gh run view --log-failed` |
 | Reexecutar | `forge ci rerun RUN` | `gh run rerun --failed` |
 | Board | `forge board add URL` | `gh project item-add` (GraphQL: sem ele, pula com aviso e não falha a criação) |
@@ -49,7 +51,7 @@ O `ci wait` faz três chamadas por volta (cabeça do PR, check runs e status). O
 - **Checks externos** (ex.: GitGuardian) aparecem nos checks do commit mesmo em PR com `paths-ignore` ou `[skip ci]`, e costumam terminar antes de os workflows aparecerem. O `ci wait` só considera a CI pronta quando há check com `runId` (workflow do Actions); sem isso, sai com 3 depois do prazo `--appear`.
 - **`gh pr edit --body`** falha em repo com Projects clássico. O `forge pr edit-body` usa a API REST.
 - **Auto-close de issue** (`Closes #N`) só dispara quando o PR entra na branch padrão. Sub-PR de épico não fecha a issue sozinha.
-- **Workflow de release** que roda por push na produção não aparece no `forge ci status` (que lê os checks do PR): acompanhe o run do commit de merge com `gh run list`/`gh run watch`.
+- **Workflow de release** que roda por push na produção não aparece no `forge ci status N` (que lê os checks do PR): acompanhe o run do commit de merge com `forge ci wait --ref <merge commit> --workflow <release.yml>`. O `--workflow` aceita o arquivo ou o nome do workflow. Com `--ref <branch>`, cada volta lê a cabeça atual da branch: para esperar um commit específico, passe o SHA.
 
 ## MCP
 
