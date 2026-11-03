@@ -44,16 +44,27 @@ up() {
 }
 
 # Depois de um deploy saudável, o host guarda duas versões do serviço: a atual e a anterior ($prev), que o
-# rollback usa sem pull. As outras tags do mesmo repositório de imagem saem; imagens de outros serviços e
-# projetos do host não são tocadas (por isso não `prune -a`). Imagem em uso por um container o rmi recusa.
+# rollback usa sem pull. As outras tags do mesmo repositório de imagem saem; imagens de outros repositórios
+# não são tocadas (por isso não `prune -a`). Premissa: o repositório da imagem é deste serviço neste stack
+# (outro stack no host com o mesmo repositório perde as tags que não estiverem em uso). O que fica é decidido
+# pelo ID da imagem, não pelo nome (docker.io/acme/api e acme/api são a mesma). Imagem em uso, o rmi recusa.
+# Redeploy da mesma tag ($prev = $tag): guarda só ela.
 prune_old() {
   image="$(docker compose config --images "$svc" 2> /dev/null | head -n 1)" || return 0
-  case "$image" in "" | *@*) return 0 ;; esac # sem imagem ou fixada por digest: nada a escolher
-  case "${image##*:}" in */*) return 0 ;; esac # sem tag (o ":" é da porta do registry)
+  case "$image" in "" | *@*) return 0 ;; esac  # sem imagem ou fixada por digest: nada a escolher
+  case "${image##*/}" in *:*) ;; *) return 0 ;; esac # sem tag explícita (o ":" antes da última "/" é da porta)
   repo="${image%:*}"
-  docker images "$repo" --format '{{.Repository}}:{{.Tag}}' 2> /dev/null |
-    grep -vxF -e "$image" -e "$repo:${prev:-$tag}" -e "$repo:<none>" |
-    while IFS= read -r old; do docker rmi "$old" > /dev/null 2>&1 || true; done
+  keep="$(docker image inspect -f '{{.Id}}' "$image" 2> /dev/null)" || return 0
+  [ -n "$keep" ] || return 0
+  if [ -n "$prev" ] && [ "$prev" != "$tag" ]; then
+    keep="$keep $(docker image inspect -f '{{.Id}}' "$repo:$prev" 2> /dev/null || true)"
+  fi
+  docker images --no-trunc "$repo" --format '{{.ID}} {{.Repository}}:{{.Tag}}' 2> /dev/null |
+    while read -r id ref; do
+      case " $keep " in *" $id "*) continue ;; esac
+      case "$ref" in *":<none>") continue ;; esac
+      docker rmi "$ref" > /dev/null 2>&1 || true
+    done
   docker image prune -f > /dev/null 2>&1 || true
 }
 
