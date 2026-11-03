@@ -26,6 +26,7 @@ forge harness-repo          # repo do harness, pelo marketplace do .claude/setti
 Mostre ao usuário a lista (o que aconteceu, origem, contorno) e o repo de destino, e pergunte **uma vez** se registra todos, alguns ou nenhum.
 
 - Sem usuário presente (épico autônomo, `/flow:ship` sem ninguém no chat): **não crie nada em outro repo**. Os achados ficam no registro e na seção do PR. Pare aqui.
+- "Alguns": siga com os aprovados; os outros ficam pendentes no registro (e com o marcador `pending:<id>`) para uma próxima decisão.
 - "Nenhum": tire dos arquivos rastreados (campo `trace`) o comentário `harness-workaround: pending:<id>` (o contorno fica; só o marcador sai), esvazie o registro (`node "${CLAUDE_PLUGIN_ROOT}/scripts/findings.mjs" clear`) e pare. A recusa também é uma decisão.
 
 ## 3. Buscar duplicata

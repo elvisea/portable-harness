@@ -62,7 +62,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/findings.mjs" list --md
 Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto deste command + `../scripts/findings.mjs`.
 
 - Saída vazia: siga.
-- Com achados e usuário presente: **antes do push**, abra o `/flow:harness-report` e siga-o. Ele pergunta **uma vez** se registra no harness, busca duplicata, cria ou comenta e preenche os marcadores `harness-workaround:` (commit pelo `/flow:commit`). Depois rode o `list --md` de novo e acrescente a seção impressa ao corpo do PR, antes do `Closes`. Registro já esvaziado: cite as issues criadas ou comentadas numa linha da seção.
+- Com achados e usuário presente: **antes do push**, leia o command `harness-report.md` deste plugin (`/flow:harness-report`, ao lado deste arquivo) e siga-o. Ele pergunta **uma vez** se registra no harness, busca duplicata, cria ou comenta e preenche os marcadores `harness-workaround:` (commit pelo `/flow:commit`). Depois rode o `list --md` de novo e acrescente a seção impressa ao corpo do PR, antes do `Closes`. Registro já esvaziado: cite as issues criadas ou comentadas numa linha da seção.
 - Sem usuário presente (`/flow:epic` ou `/flow:ship` autônomos): só a seção no PR. Nada é criado em outro repo. O registro fica para o usuário decidir depois, e os marcadores `harness-workaround: pending:<id>` vão no PR como estão (o `<id>` é o da seção).
 
 ## Confirmação
