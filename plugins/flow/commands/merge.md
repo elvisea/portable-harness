@@ -56,7 +56,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 
-8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge (`forge ci wait --ref "$(forge pr view N --json | jq -r .mergeCommit)" --workflow <release.yml>`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
+8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge: `MERGE=$(forge pr view N --json | jq -r .mergeCommit)` e `forge ci wait --ref "$MERGE" --workflow <release.yml> --appear 300` (exit 3: o workflow não rodou nesse commit; confira com `forge release view`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
 9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas e, se o passo 4 avisou, a branch remota mantida com o motivo.
 
 ## Release (`integration` → `production`)
