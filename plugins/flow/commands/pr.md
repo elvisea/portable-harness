@@ -49,6 +49,20 @@ Closes #N
 - `Closes #N` vai numa linha própria, só para as issues que o PR resolve. O `/flow:merge` lê essas linhas para saber o que fechar. Para citar a palavra como exemplo, coloque-a entre crases.
 - Termine com a assinatura de agente quando o PR vier de um agente.
 
+## Achados do harness
+
+Confira se a tarefa deixou achados do harness (skill `harness-feedback`):
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/findings.mjs" list --md
+```
+
+Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto deste command + `../scripts/findings.mjs`.
+
+- Saída vazia: siga.
+- Com achados: acrescente a seção impressa ("Achados do harness (N)") ao corpo do PR, antes do `Closes`. Depois de abrir o PR, abra o `/flow:harness-report` e siga-o: ele pergunta **uma vez** se registra no harness, busca duplicata, cria ou comenta e esvazia o registro.
+- Sem usuário presente (`/flow:epic` ou `/flow:ship` autônomos): só a seção no PR. Nada é criado em outro repo, e o registro fica para o usuário decidir depois.
+
 ## Confirmação
 
 Mostre título e descrição ao usuário e **crie o PR só depois do OK**, a menos que ele tenha autorizado o fluxo completo (`/flow:ship` ou `/flow:epic`).

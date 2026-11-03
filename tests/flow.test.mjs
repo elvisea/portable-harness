@@ -561,6 +561,46 @@ test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", ()
   assert.equal(hr("--plugin").status, 2);
 });
 
+test("findings: registro local com versões, seção do PR, link que preenche o marcador e clear (#145)", () => {
+  const d = mkdtempSync(join(tmpdir(), "findings-"));
+  execFileSync("git", ["init", "-q", "-b", "fix/42"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = join(import.meta.dirname, "../plugins/flow/scripts/findings.mjs");
+  const f = (...a) => spawnSync(process.execPath, [bin, ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+  assert.equal(f("list", "--md").stdout, "\n");
+  assert.equal(f("add").status, 2);
+  assert.equal(f("add", "--what").status, 2);
+  writeFileSync(join(d, "biome.json"), "// harness-workaround: pending:ID\n");
+  const r = f("add", "--what", "guard nega wt stop legítimo", "--source", "plugins/flow/scripts/lib/guard.mjs", "--workaround", "PID direto", "--trace", "biome.json, ../fora.txt", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  const rec = JSON.parse(r.stdout);
+  assert.deepEqual([rec.project, rec.projectIssue, rec.branch, rec.blocking, rec.trace], ["acme/app", 42, "fix/42", false, ["biome.json", "../fora.txt"]]);
+  const flow = JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/flow/.claude-plugin/plugin.json"), "utf8"));
+  assert.equal(rec.versions.flow, flow.version);
+  assert.ok(rec.versions.sdd, "versão dos plugins irmãos");
+  assert.match(f("add", "--what", "x").stdout, /^achado [0-9a-f]{6} registrado/);
+  // Seção do PR com os dois achados.
+  const md = f("list", "--md").stdout;
+  assert.match(md, /^## Achados do harness \(2\)/);
+  assert.match(md, /- \*\*guard nega wt stop legítimo\*\*\n  - Origem: `plugins\/flow\/scripts\/lib\/guard\.mjs`\n  - Contorno: PID direto\n  - Versões: flow /);
+  // link: liga à issue do harness e troca o marcador provisório (só dentro do projeto).
+  writeFileSync(join(d, "biome.json"), `// harness-workaround: pending:${rec.id}\n`);
+  assert.equal(f("link", rec.id, "org/harness").status, 2);
+  assert.equal(f("link", "zzz", "org/harness#7").status, 1);
+  const l = f("link", rec.id, "org/harness#7");
+  assert.equal(l.status, 0, l.stderr);
+  assert.match(l.stdout, /marcador preenchido em biome\.json/);
+  assert.equal(readFileSync(join(d, "biome.json"), "utf8"), "// harness-workaround: org/harness#7\n");
+  assert.match(f("list").stdout, /\(org\/harness#7\)/);
+  // Linha corrompida não derruba; clear por id e depois todos.
+  writeFileSync(join(d, ".harness/.findings.jsonl"), readFileSync(join(d, ".harness/.findings.jsonl"), "utf8") + "{quebrado\n");
+  assert.equal(JSON.parse(f("list", "--json").stdout).length, 2);
+  assert.match(f("clear", rec.id).stdout, /^1 achado/);
+  assert.match(f("clear").stdout, /^1 achado/);
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+});
+
 test("forge info pela REST: nome canônico e branch padrão", () => {
   const g = fakeGh();
   g.route(`GET ${R}`, { full_name: "acme-corp/app", default_branch: "develop", html_url: "https://github.com/acme-corp/app" });
