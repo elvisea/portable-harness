@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
+import { findMarkers, readState, sessionNotice, versionChanges } from "../plugins/flow/scripts/lib/harness-update.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
@@ -634,6 +635,117 @@ test("findings: versões pelo layout do cache do Claude Code (mais recente, semv
   put("repo/plugins/qa", { name: "qa", version: "0.1.0" });
   mkdirSync(join(c, "repo/plugins/sem-manifesto"));
   assert.deepEqual(pluginVersions(join(c, "repo/plugins/flow")), { flow: "2.0.0", qa: "0.1.0" });
+});
+
+test("hook session: avisa plugin atualizado e contorno de issue fechada, uma vez (#146)", () => {
+  const g = fakeGh();
+  const cache = mkdtempSync(join(tmpdir(), "session-cache-"));
+  const hook = join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs");
+  const session = (env = {}) => {
+    const t = Date.now();
+    const r = spawnSync(process.execPath, [hook, "session"], { cwd: g.dir, input: JSON.stringify({ cwd: g.dir, session_id: "t146" }), encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return { out: r.stdout, ms: Date.now() - t };
+  };
+  const notices = (out) => out.split("\n").filter((l) => /atualizados|foi fechada/.test(l));
+  // Primeira sessão, sem marcador: nada a avisar e nenhuma chamada ao GitHub.
+  assert.deepEqual(notices(session().out), []);
+  assert.deepEqual(g.calls(), []);
+  // Contorno marcado, issue aberta: consulta, não avisa; no mesmo dia, nem consulta de novo.
+  writeFileSync(join(g.dir, "biome.json"), "// harness-workaround: org/harness#7\n");
+  writeFileSync(join(g.dir, "ignorado.txt"), "harness-workaround: org/harness#8\n");
+  writeFileSync(join(g.dir, ".gitignore"), "ignorado.txt\n");
+  const H = "repos/org/harness";
+  g.route(`GET ${H}/issues/7`, { number: 7, title: "x", state: "open", html_url: "u", labels: [] });
+  g.route(`GET ${H}/issues/7/comments?per_page=100&page=1`, []);
+  assert.deepEqual(notices(session().out), []);
+  assert.ok(g.calls().some((c) => c.includes(`${H}/issues/7`)));
+  assert.ok(!g.calls().some((c) => c.includes("issues/8")), "arquivo ignorado pelo git não conta");
+  g.clearCalls();
+  session();
+  assert.deepEqual(g.calls(), []);
+  // Plugin atualizado (versão vista antes era outra): avisa a troca, reconsulta e acha a issue fechada.
+  const [f] = readdirSync(join(cache, "agent-harness"));
+  const st = JSON.parse(readFileSync(join(cache, "agent-harness", f), "utf8"));
+  st.versions.flow = "0.0.1";
+  writeFileSync(join(cache, "agent-harness", f), JSON.stringify(st));
+  g.route(`GET ${H}/issues/7`, { number: 7, title: "x", state: "closed", html_url: "u", labels: [] });
+  const n = notices(session().out);
+  assert.equal(n.length, 2, n.join("\n"));
+  assert.match(n[0], /plugins atualizados desde a última sessão: flow 0\.0\.1 → \d/);
+  assert.match(n[1], /org\/harness#7 foi fechada no harness; 1 contorno\(s\) talvez removível\(is\) em biome\.json:1/);
+  // Já avisado: a próxima sessão fica calada e não consulta (fechada fica no cache).
+  g.clearCalls();
+  assert.deepEqual(notices(session().out), []);
+  assert.deepEqual(g.calls(), []);
+});
+
+test("harness-update: marcadores, versões e estado corrompido (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "markers-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, "node_modules/x"), { recursive: true });
+  writeFileSync(join(d, "node_modules/x/a.js"), "// harness-workaround: o/h#1\n");
+  writeFileSync(join(d, "a.js"), "x // harness-workaround: o/h#2 e harness-workaround: o/h#3\n// harness-workaround: --flag/h#4\n");
+  writeFileSync(join(d, "bin.dat"), Buffer.from([0, 1, 2, ...Buffer.from("harness-workaround: o/h#5")]));
+  assert.deepEqual(findMarkers(d).map((m) => `${m.file}:${m.line}:${m.ref}`), ["a.js:1:o/h#2", "a.js:1:o/h#3"]);
+  assert.deepEqual(findMarkers(d, { timeout: 0 }), []);
+  assert.deepEqual(versionChanges(undefined, { flow: "1.0.0" }), []);
+  assert.deepEqual(versionChanges({ flow: "1.0.0", velho: "0.1.0" }, { flow: "1.1.0", novo: "0.1.0" }), [{ name: "flow", from: "1.0.0", to: "1.1.0" }]);
+  const f = join(d, "state.json");
+  writeFileSync(f, "lixo");
+  assert.equal(readState(f), null);
+  writeFileSync(f, JSON.stringify({ versions: { flow: "1.0.0", x: 3 }, issues: { "o/h#1": { state: "closed", at: 5 }, "o/h#2": { state: "open" }, "o/h#3": "x" } }));
+  assert.deepEqual(readState(f), { versions: { flow: "1.0.0" }, issues: { "o/h#1": { state: "closed", at: 5 } } });
+  writeFileSync(f, JSON.stringify({ versions: [], issues: "x" }));
+  assert.deepEqual(readState(f), { versions: undefined, issues: {} });
+});
+
+test("harness-update: consulta que falha conta como checagem e encerra a sessão (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "notice-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  writeFileSync(join(d, "a.js"), "// harness-workaround: o/h#1\n// harness-workaround: o/h#2\n");
+  const prevCache = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = mkdtempSync(join(tmpdir(), "notice-cache-"));
+  try {
+    const asked = [];
+    const ask = (answer) => (ref) => (asked.push(ref), answer);
+    const run = (answer, versions = { flow: "1.0.0" }, now = Date.now()) => sessionNotice({ root: d, mainRoot: d, versions, issueState: ask(answer), now });
+    assert.deepEqual(run(null), []);
+    assert.deepEqual(asked, ["o/h#1"], "para na primeira falha");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, ["o/h#2"], "o que falhou não toma a fila");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, [], "falhas recentes contam como checagem");
+    // Update com a rede de volta: reconsulta, avisa a troca e a issue fechada.
+    const lines = run("closed", { flow: "1.1.0" });
+    assert.match(lines[0], /flow 1\.0\.0 → 1\.1\.0/);
+    assert.equal(lines.filter((l) => /foi fechada/.test(l)).length, 2);
+  } finally {
+    if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = prevCache;
+  }
+});
+
+test("hook session: sem rede, segue calado e dentro do prazo (#146)", () => {
+  const g = fakeGh();
+  const cache = mkdtempSync(join(tmpdir(), "session-cache-"));
+  writeFileSync(join(g.dir, "a.txt"), "harness-workaround: org/harness#1\nharness-workaround: org/harness#2\nharness-workaround: org/harness#3\nharness-workaround: org/harness#4\nharness-workaround: org/harness#5\nharness-workaround: org/harness#6\n");
+  // gh que trava (rede presa): cada consulta é cortada e o conjunto respeita o prazo.
+  writeFileSync(join(g.bin, "gh"), "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+  const t = Date.now();
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs"), "session"], { cwd: g.dir, input: JSON.stringify({ cwd: g.dir }), encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "" } });
+  const ms = Date.now() - t;
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^agent-harness: forge=github/);
+  assert.doesNotMatch(r.stdout, /foi fechada|atualizados/);
+  assert.ok(ms < 13000, `hook levou ${ms} ms (timeout do hook: 15 s)`);
+  // gh ausente: também calado.
+  writeFileSync(join(g.bin, "gh"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
+  const r2 = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs"), "session"], { cwd: g.dir, input: "{}", encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, CLAUDE_ENV_FILE: "" } });
+  assert.equal(r2.status, 0);
+  assert.doesNotMatch(r2.stdout, /foi fechada/);
 });
 
 test("forge info pela REST: nome canônico e branch padrão", () => {
