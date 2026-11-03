@@ -41,6 +41,7 @@ if (event === "guard") {
     root: ctx?.root ?? cwd,
     cwd,
     branch: ctx?.branch ?? null,
+    repo: ctx?.repo ?? null, // issue em outro repo (forge issue create --repo) pede confirmação
     protectedBranches: [b.integration, b.production, "main", "master"].filter(Boolean),
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
     mergeApproval: ctx?.config.merge?.approval ?? "all",

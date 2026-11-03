@@ -7,8 +7,10 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Contexto | `forge info` | `gh api repos/{r}` (nome canônico: resolve owner renomeado) |
 | Criar issue | `forge issue create --title … --body-file -` | `gh api POST repos/{r}/issues` (assignee = usuário do `gh`) + board (Projects) se configurado |
 | Ver issue | `forge issue view N` | `gh api` da issue e dos comentários (paginados) |
-| Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh api repos/{r}/issues` (paginado, sem os PRs) |
+| Listar issues | `forge issue list [--state] [--label] [--assignee] [--search T]` | `gh api repos/{r}/issues` (paginado, sem os PRs; `--search` filtra título e corpo no cliente) |
 | Criar sub-issue (épico) | `forge issue create --title … --body-file - --parent N` | criação acima + `gh api POST repos/{r}/issues/N/sub_issues` (falha no vínculo só avisa) |
+| Issue em outro repo | `forge issue create\|view\|list\|comment … --repo owner/repo [--label L1,L2]` | as rotas acima em `repos/{owner/repo}`; sem o board nem o assignee do projeto (só `--assignee` explícito). O guard pede confirmação para `create` e `comment` em repo diferente do atual |
+| Repo do harness | `forge harness-repo [--plugin flow]` | sem `gh`: lê `enabledPlugins` (`flow@<marketplace>`) e `extraKnownMarketplaces` do `.claude/settings.json` (o `settings.local.json` sobrepõe). Overlay ou fork que publica o plugin muda o destino; sem marketplace declarado, erro |
 | Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh api POST repos/{r}/issues/N/comments` |
 | Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh api PATCH repos/{r}/issues/N` com `state_reason` (padrão `completed`); o comentário vai antes |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development"; GraphQL: sem ele, ignora com aviso) |

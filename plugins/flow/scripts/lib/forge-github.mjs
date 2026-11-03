@@ -137,8 +137,9 @@ export function githubDriver(ctx) {
       return { fullName: d.full_name, defaultBranch: d.default_branch, url: d.html_url };
     },
 
+    /** assignee: login, "@me" (padrão) ou null (sem assignee: issue em outro repo). */
     issueCreate({ title, body, assignee, labels = [] }) {
-      const payload = { title, body: body ?? "", assignees: [login(assignee ?? "@me")], ...(labels.length ? { labels } : {}) };
+      const payload = { title, body: body ?? "", ...(assignee === null ? {} : { assignees: [login(assignee ?? "@me")] }), ...(labels.length ? { labels } : {}) };
       // Lista REST (não a busca, que demora a indexar): issue aberta minha, com o mesmo título e corpo,
       // criada desde a primeira tentativa (1 min de folga para o relógio).
       const since = Date.now() - 60 * 1000;
@@ -148,7 +149,7 @@ export function githubDriver(ctx) {
         ),
       );
       // A REST descarta em silêncio o assignee sem acesso (o gh falhava): avisa.
-      const want = payload.assignees[0];
+      const want = payload.assignees?.[0];
       if (want && Array.isArray(d.assignees) && !d.assignees.some((a) => a?.login?.toLowerCase() === want.toLowerCase())) {
         process.stderr.write(`aviso: #${d.number} criada sem o assignee ${want} (sem acesso ao repo?)\n`);
       }
@@ -175,12 +176,15 @@ export function githubDriver(ctx) {
       return issue;
     },
 
-    issueList({ state = "open", label, assignee, limit = 50 } = {}) {
+    /** search: filtro no cliente por título ou corpo (a busca do GitHub demora a indexar). */
+    issueList({ state = "open", label, assignee, search, limit = 50 } = {}) {
       let path = `repos/${ctx.repo}/issues?state=${encodeURIComponent(state)}`;
       if (label) path += `&labels=${encodeURIComponent(label)}`;
       if (assignee) path += `&assignee=${encodeURIComponent(login(assignee))}`;
       // A listagem de issues da REST traz os PRs junto.
-      return listAll(path, { limit, keep: (i) => !i.pull_request }).map((i) => ({
+      const q = search ? String(search).toLowerCase() : null;
+      const hit = (i) => !q || `${i.title ?? ""}\n${i.body ?? ""}`.toLowerCase().includes(q);
+      return listAll(path, { limit, keep: (i) => !i.pull_request && hit(i) }).map((i) => ({
         number: i.number,
         title: i.title,
         state: i.state,
