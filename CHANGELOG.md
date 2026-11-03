@@ -2,6 +2,27 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.29.0] — 2026-11-03
+
+Achados do harness registrados a partir dos projetos consumidores (#143): o problema do harness que o agente contorna no meio de uma tarefa vira issue no harness, com revisão humana, e a correção volta ao projeto. Decisão no [ADR 0006](docs/adr/0006-achados-dos-projetos-viram-issue-no-harness.md); ciclo em [docs/feedback.md](docs/feedback.md).
+
+### Adicionado
+- `forge issue create|view|list|comment --repo owner/repo`: issue em outro repo, sem o board nem o assignee do projeto (só `--assignee` explícito). `--repo` em outro verbo falha com exit 2 (#144).
+- `forge issue create --label L1,L2` e `forge issue list --search T` (título ou corpo, filtro no cliente) (#144).
+- `forge harness-repo [--plugin flow]`: repo do harness pelo marketplace que publica o plugin no `.claude/settings.json` (o `settings.local.json` sobrepõe; fork e overlay mudam o destino). Sem marketplace, ou em host diferente do remote, erro com a correção (#144).
+- Guard: `forge issue create|comment` em repo diferente do atual, ou com `--repo` dinâmico, pede confirmação (também no modo sandbox). O `forge` chamado por `pm exec`, `npx` ou `bunx` passa a ser reconhecido, inclusive no merge (#144).
+- Skill `flow:harness-feedback`: causa no harness → contornar sem burlar gates nem editar o plugin instalado, registrar e seguir; bloqueante sem contorno: parar e perguntar. Evals de disparo `harness-feedback-01..06` (#145).
+- `scripts/findings.mjs` (`add`, `list [--md]`, `link`, `clear`): registro em `.harness/.findings.jsonl`, fora do git, com as versões dos plugins, a issue do projeto e o marcador `harness-workaround: pending:<id>`, preenchido como `<repo>#<nº>` no `link` (#145).
+- Command `/flow:harness-report`: OK único no chat, duplicata vira "+1 <projeto>, versões", issue `from-project` com Problema / Causa / Proposta / Critérios de aceite e origem (#145).
+- `/flow:pr`: seção "Achados do harness (N)" no corpo; com usuário presente, o `harness-report` roda antes do push. Sem usuário (épico autônomo), só a seção, sem nada em outro repo (#145).
+- Hook `session`: avisa plugin atualizado desde a última sessão e contorno `harness-workaround:` cuja issue fechou, com `arquivo:linha`. Estado em `${XDG_CACHE_HOME:-~/.cache}/agent-harness/`; até 8 s no total, calado sem rede (#146).
+- Bloco do `AGENTS.md`: "Problema do harness: contorne, registre e siga; não edite o plugin instalado" (#147).
+
+### Alterado
+- `harness sync` também acrescenta ao `.gitignore` as linhas que faltam (antes só o `init`), entre elas `.harness/.findings.jsonl` (#145).
+
+**Adoção em projeto existente:** atualize os plugins e rode `harness sync --yes`: ele põe `.harness/.findings.jsonl` no `.gitignore` e a linha nova no bloco do `AGENTS.md`. Confira que o `.claude/settings.json` declara o marketplace do harness (`forge harness-repo` deve imprimir o repo). No repo do harness, crie a label `from-project` e faça a triagem conforme `docs/feedback.md`.
+
 ## [flow 0.28.3] — 2026-11-03
 
 ### Corrigido
