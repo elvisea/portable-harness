@@ -12,6 +12,7 @@ import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
 import { notInstalledHere } from "../cli/lib/plugins.mjs";
+import { ruleBody, rulesChecks, staleRules } from "../cli/lib/rules.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -894,4 +895,38 @@ test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo
   // Sem installed_plugins.json (máquina sem Claude Code): não afirma nada.
   rmSync(join(home, ".claude/plugins/installed_plugins.json"));
   assert.doesNotMatch(sync("--yes").stdout, /sem instalação/);
+});
+
+test("staleRules: rule copiada de modelo que mudou vira aviso; paths e espaços não contam", () => {
+  const H = resolve(import.meta.dirname, "..");
+  const d = mkdtempSync(join(tmpdir(), "harness-rules-"));
+  mkdirSync(join(d, ".claude/rules"), { recursive: true });
+  const tpl = readFileSync(join(H, "plugins/stack/templates/rules/prisma.md"), "utf8");
+  // Mesma rule com paths do projeto e espaço no fim da linha: em dia.
+  writeFileSync(join(d, ".claude/rules/prisma.md"), tpl.replace('"prisma/**"', '"apps/api/prisma/**"').replace("\n- ", "  \n- "));
+  // Cópia antiga do modelo: diverge.
+  writeFileSync(join(d, ".claude/rules/next-features.md"), "---\npaths:\n  - x\n---\n\n# texto antigo\n");
+  // Rule própria do projeto, sem modelo com o mesmo nome: fora.
+  writeFileSync(join(d, ".claude/rules/viki-prisma.md"), "# do projeto\n");
+  assert.deepEqual(staleRules(d, H), [{ rule: ".claude/rules/next-features.md", template: "plugins/stack/templates/rules/next-features.md", plugin: "stack" }]);
+  assert.equal(ruleBody("---\npaths: [a]\n---\nx  \r\ny\n"), "x\ny");
+  const checks = rulesChecks(staleRules(d, H));
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].name, /^aviso: rule \.claude\/rules\/next-features\.md difere do modelo/);
+  assert.deepEqual(rulesChecks(staleRules(d, H), ["rules-template"]), []);
+  assert.deepEqual(staleRules(mkdtempSync(join(tmpdir(), "harness-norules-")), H), []);
+  // O doctor mostra o aviso sem reprovar por causa dele.
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ aviso: rule \.claude\/rules\/next-features\.md difere do modelo — compare com plugins\/stack\/templates\/rules\/next-features\.md/);
+});
+
+test("install-bin: links na pasta pedida; arquivo comum fica", () => {
+  const d = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  writeFileSync(join(d, "pm"), "meu");
+  const r = harness(d, "install-bin", "--dir", d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /forge → .*plugins\/flow\/bin\/forge/);
+  assert.match(r.stderr, /pulado .*\/pm: já existe e não é symlink/);
+  assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
+  assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links
 });

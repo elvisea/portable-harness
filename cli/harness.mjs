@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
-import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
@@ -9,13 +8,15 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
-import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
+import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
+import { installBin } from "./lib/install-bin.mjs";
+import { rulesChecks, staleRules } from "./lib/rules.mjs";
 import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
@@ -453,6 +454,7 @@ function cmdDoctor() {
     }
   }
   for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
+  for (const c of rulesChecks(staleRules(ctx.root, HARNESS), ctx.config.conventions?.ignore ?? [])) ok(c.name, c.pass, c.detail);
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
@@ -470,27 +472,7 @@ function report(checks) {
   process.exit(bad.length ? 1 : 0);
 }
 
-function cmdInstallBin() {
-  const dir = resolve(String(a.dir ?? join(homedir(), ".local/bin")).replace(/^~/, homedir()));
-  mkdirSync(dir, { recursive: true });
-  const targets = Object.fromEntries(["forge", "pm", "gates", "wt"].map((b) => [b, join(HARNESS, "plugins/flow/bin", b)]));
-  Object.assign(targets, { "contract-check": join(HARNESS, "plugins/sdd/bin/contract-check"), harness: join(HARNESS, "bin/harness") });
-  for (const [name, target] of Object.entries(targets)) {
-    const link = join(dir, name);
-    if (existsSync(link) || isSymlink(link)) {
-      if (!isSymlink(link)) {
-        process.stderr.write(`pulado ${link}: já existe e não é symlink\n`);
-        continue;
-      }
-      unlinkSync(link);
-    }
-    symlinkSync(target, link);
-    process.stdout.write(`${link} → ${target}\n`);
-  }
-  if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
-}
-
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();
