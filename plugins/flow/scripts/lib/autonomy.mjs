@@ -138,6 +138,8 @@ const DEV_TOOLS = new Set([
 ]);
 const PMS = new Set(["npm", "pnpm", "yarn", "bun"]);
 const PM_BLOCKED = new Set(["publish", "unpublish", "dlx", "x", "login", "logout", "adduser", "token", "owner", "deprecate", "dist-tag", "access", "config", "set"]);
+/** Verbo do `pm`, pulando --filter/-F e o pacote que vem depois deles (`pm -F web dlx x` → dlx). */
+const pmVerb = (args) => args.find((x, i) => !x.startsWith("-") && !["--filter", "-F"].includes(args[i - 1]));
 export const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 const SCRIPT_RUNNERS = new Set(["node", "tsx", "ts-node", "python", "python3", "bash", "sh", "zsh"]);
 const INLINE_CODE = /^(-e|-c|-p|-r|-E|--eval|--print|--import|--require|--loader|--experimental-loader|-m)$/;
@@ -188,7 +190,7 @@ function commandAllowed(t, bin, vars) {
     if (bin === "make") return !args.some((x, i) => (x === "-f" || x === "--file") && args[i + 1] === "-");
     if (bin === "pm" && args[0] === "exec") return commandAllowed(args.slice(1), (args[1] ?? "").split("/").pop(), vars);
     // Baixa e roda código de fora das dependências: pergunta, como `npm dlx`/`npx --yes`.
-    if (bin === "pm" && args.find((x) => !x.startsWith("-")) === "dlx") return false;
+    if (bin === "pm" && pmVerb(args) === "dlx") return false;
     return true;
   }
   if (PMS.has(bin)) {
