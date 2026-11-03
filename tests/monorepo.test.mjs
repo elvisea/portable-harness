@@ -331,7 +331,7 @@ const tagOf = () => (fs.readFileSync(".env", "utf8").match(/^API_TAG=(.*)$/m) ||
 const cmd = a.join(" ");
 if (cmd === "compose config --images api") { console.log(process.env.IMAGE_TPL.replace("{tag}", tagOf())); process.exit(0); }
 if (a[0] === "image" && a[1] === "inspect") { const hit = list().find(([, r]) => r === norm(a.at(-1))); if (!hit) process.exit(1); console.log(hit[0]); process.exit(0); }
-if (a[0] === "images") { const repo = norm(a[2]); for (const [id, r] of list()) if (r.slice(0, r.lastIndexOf(":")) === repo) console.log(id + " " + r); process.exit(0); }
+if (a[0] === "images") { const repo = norm(a[1]); for (const [, r] of list()) if (r.slice(0, r.lastIndexOf(":")) === repo) console.log(r); process.exit(0); }
 if (a[0] === "rmi") { fs.writeFileSync("images.txt", list().filter(([, r]) => r !== norm(a[1])).map((x) => x.join(" ")).join("\\n") + "\\n"); process.exit(0); }
 if (a.includes("up") && tagOf() === process.env.FAIL_TAG) process.exit(1);
 process.exit(0);

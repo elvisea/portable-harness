@@ -59,10 +59,12 @@ prune_old() {
   if [ -n "$prev" ] && [ "$prev" != "$tag" ]; then
     keep="$keep $(docker image inspect -f '{{.Id}}' "$repo:$prev" 2> /dev/null || true)"
   fi
-  docker images --no-trunc "$repo" --format '{{.ID}} {{.Repository}}:{{.Tag}}' 2> /dev/null |
-    while read -r id ref; do
+  # O ID de cada candidato vem do mesmo `inspect` (o formato do ID da listagem muda com o image store).
+  docker images "$repo" --format '{{.Repository}}:{{.Tag}}' 2> /dev/null |
+    while IFS= read -r ref; do
+      case "$ref" in "" | *":<none>") continue ;; esac
+      id="$(docker image inspect -f '{{.Id}}' "$ref" 2> /dev/null)" || continue
       case " $keep " in *" $id "*) continue ;; esac
-      case "$ref" in *":<none>") continue ;; esac
       docker rmi "$ref" > /dev/null 2>&1 || true
     done
   docker image prune -f > /dev/null 2>&1 || true
