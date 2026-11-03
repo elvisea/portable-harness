@@ -179,7 +179,8 @@ export function checkNextFile(rel, raw, config = {}) {
       at("elemento-nativo", lineOf(text, m.index), `elemento nativo ${m[1] ? `<${m[1]}>` : `input ${m[2]}`} fora de components/ui; use o componente do shadcn`);
     }
     if (!/(^|\/)components\/templates\//.test(rel)) {
-      for (const m of text.matchAll(/<main[\s>]|max-w-(?:screen|xs|sm|md|lg|[0-9]?xl|\[)/g)) {
+      // Limite de elemento interno em unidade relativa a ele (max-w-[85%], max-w-[60ch]) é permitido; largura fixa vira token.
+      for (const m of text.matchAll(/<main[\s>]|max-w-(?:screen|xs|sm|md|lg|[0-9]?xl|\[(?![\d.]+(?:%|ch)\]))/g)) {
         at("layout-fora-do-template", lineOf(text, m.index), `${m[0].startsWith("<") ? "<main>" : m[0]} fora de components/templates; página e largura vêm do template`);
       }
     }

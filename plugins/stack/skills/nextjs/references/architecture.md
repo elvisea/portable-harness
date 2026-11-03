@@ -106,7 +106,7 @@ lib/api/                            # client HTTP do servidor
 - `AppShell` (ou o shell de cada grupo de rotas): a moldura com os lugares de header, navegação e footer e o espaço que a navegação fixa ocupa, num lugar só. Como todo template, recebe esses organismos por slots: o `app/<grupo>/layout.tsx` compõe `<AppShell header={<SiteHeader />} footer={<SiteFooter />}>`. Feature não monta casco.
 - Variação nova (dashboard, wizard) vira template novo ou variante, não container solto na view. Cada template ganha teste de render.
 
-**Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo e `app/` não aplicam; o limite de um elemento interno (parágrafo em `ch`, imagem) continua permitido.
+**Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo e `app/` não aplicam; o limite de um elemento interno em unidade relativa a ele (`max-w-[60ch]` num parágrafo, `max-w-[85%]` numa bolha ou imagem) continua permitido.
 
 ```css
 /* Tailwind v4: o namespace --container-* gera as utilidades max-w-* (max-w-site, max-w-reading…) */
@@ -131,7 +131,7 @@ export function PageTemplate({ title, description, actions, width = "content", c
 }
 ```
 
-A escala e a regra são o padrão; os nomes e os valores são sugestão e podem mudar por projeto (Tailwind v3: `theme.extend.maxWidth`). Valor arbitrário (`max-w-[1150px]`) vira token.
+A escala e a regra são o padrão; os nomes e os valores são sugestão e podem mudar por projeto (Tailwind v3: `theme.extend.maxWidth`). Valor arbitrário de largura fixa (`max-w-[1150px]`, `max-w-[40rem]`) vira token; em `%` ou `ch`, é limite de elemento e fica.
 
 ### UI: 100% shadcn/ui
 
@@ -209,7 +209,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
   grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include='*.tsx' | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
-  grep -rnE "max-w-(screen|xs|sm|md|lg|[0-9]?xl|\[)|<main[ >]" app features components --include='*.tsx' | grep -vE "components/(templates|ui)/"   # vazio, salvo limite de elemento interno (texto em ch, imagem): container e <main> só em template
+  grep -rnE "max-w-(screen|xs|sm|md|lg|[0-9]?xl|\[)|<main[ >]" app features components --include='*.tsx' | grep -vE "components/(templates|ui)/" | grep -vE "max-w-\[[0-9.]+(%|ch)\]"   # vazio: container e <main> só em template; max-w-[85%] e max-w-[60ch] são limite de elemento (aproximado: o último filtro descarta a linha inteira; o gate architecture avalia cada ocorrência)
   ```
   Os caminhos são da raiz do front: ajuste para `src/…` ou `apps/web/…` conforme o projeto (pasta inexistente faz o grep passar vazio sem aviso).
 

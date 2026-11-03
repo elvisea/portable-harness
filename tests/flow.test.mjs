@@ -2132,6 +2132,13 @@ test("structure next: elementos nativos, layout e exceções", () => {
   assert.deepEqual(r("<button>ok</button>", "components/ui/button.tsx"), []);
   assert.deepEqual(r("<main>x</main>"), ["layout-fora-do-template"]);
   assert.deepEqual(r('<div className="max-w-screen-lg" />'), ["layout-fora-do-template"]);
+  // Limite de elemento em unidade relativa a ele não é container; largura fixa continua achado.
+  assert.deepEqual(r('<div className="max-w-[85%] rounded" />'), []);
+  assert.deepEqual(r('<p className="max-w-[60ch]" />'), []);
+  assert.deepEqual(r('<img className="max-w-[12.5%]" />'), []);
+  assert.deepEqual(r('<div className="max-w-[1150px]" />'), ["layout-fora-do-template"]);
+  assert.deepEqual(r('<div className="max-w-[40rem]" />'), ["layout-fora-do-template"]);
+  assert.deepEqual(r('<div className="max-w-[calc(100%-2rem)]" />'), ["layout-fora-do-template"]);
   assert.deepEqual(r("<main>x</main>", "components/templates/page-template.tsx"), []);
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", allow: ["features/o/**"] })), []);
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", rules: { "layout-fora-do-template": "off" } })), []);
