@@ -119,7 +119,9 @@ export function githubDriver(ctx) {
   });
   /** Comentário em issue ou PR (no GitHub, o PR é uma issue). */
   const comment = (n, body) => api("POST", `repos/${ctx.repo}/issues/${n}/comments`, { body });
-  const headSha = (n) => ghRead(["api", `repos/${ctx.repo}/pulls/${n}`])?.head?.sha;
+  /** Commit cujos checks valem: a cabeça do PR `n` ou, com `{ ref }`, o commit de uma branch, tag ou SHA. */
+  const headSha = (n) =>
+    typeof n === "object" && n?.ref ? ghRead(["api", `repos/${ctx.repo}/commits/${n.ref.split("/").map(encodeURIComponent).join("/")}`])?.sha : ghRead(["api", `repos/${ctx.repo}/pulls/${n}`])?.head?.sha;
   /** Runs do Actions do commit: nome do workflow, estado e conclusão. */
   const workflowRuns = (sha) => listAll(`repos/${ctx.repo}/actions/runs?head_sha=${sha}`, { key: "workflow_runs" });
 
@@ -320,6 +322,7 @@ export function githubDriver(ctx) {
           status,
           url,
           runId,
+          ...(wf?.path ? { workflow: wf.path.split("/").pop() } : {}),
           ...(conclusion === "STARTUP_FAILURE" ? { cause: "startup_failure" } : {}),
         };
       });
@@ -360,12 +363,33 @@ export function githubDriver(ctx) {
         for (const r of sha ? workflowRuns(sha) : []) {
           const runId = String(r.id);
           if (r.conclusion !== "startup_failure" || checks.some((c) => c.runId === runId)) continue;
-          checks.push({ name: r.name, status: "failure", url: r.html_url ?? null, runId, cause: "startup_failure" });
+          checks.push({ name: r.name, status: "failure", url: r.html_url ?? null, runId, ...(r.path ? { workflow: r.path.split("/").pop() } : {}), cause: "startup_failure" });
         }
       } catch (e) {
         warn(e);
       }
       return checks;
+    },
+
+    /** Release de uma tag: null se não existe. */
+    releaseView(tag) {
+      let d;
+      try {
+        d = ghRead(["api", `repos/${ctx.repo}/releases/tags/${encodeURIComponent(tag)}`]);
+      } catch (e) {
+        if (/HTTP 404|Not Found/i.test(e.message)) return null;
+        throw e;
+      }
+      return {
+        tag: d.tag_name,
+        name: d.name ?? null,
+        url: d.html_url,
+        draft: Boolean(d.draft),
+        prerelease: Boolean(d.prerelease),
+        publishedAt: d.published_at ?? null,
+        commit: d.target_commitish ?? null,
+        assets: (d.assets ?? []).map((x) => x.name),
+      };
     },
 
     ciLogs(runId, { tail = 200 } = {}) {

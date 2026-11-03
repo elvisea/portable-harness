@@ -2,6 +2,25 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.30.0, stack 0.15.2] — 2026-11-03
+
+Correções dos CLIs e agnosticismo do merge (épico #158).
+
+### Adicionado
+- `pm dlx <pacote> [args]`: roda uma ferramenta sem instalar (`npx --yes`, `pnpm dlx`, `yarn dlx`, `bunx`). O Yarn 1 não tem `dlx` e cai no `npx --yes`. `pm cmd dlx` imprime o comando, e a autonomia do workspace pergunta antes de rodar, como no `npm dlx` (#138).
+- `forge ci status|wait --ref <sha|branch|tag>`: checks de um commit, sem PR. `--workflow <arquivo|nome>` filtra pelo workflow (`release.yml` ou `Release`). Os checks trazem o arquivo do workflow (`workflow`) no `--json` (#70).
+- `forge release view <tag>`: a release publicada da tag; sai com exit 1 se não existe (#70).
+
+### Alterado
+- `wt new <nº>` sem `--type` lê o título da issue pelo `forge` e usa o tipo do Conventional Commit (`chore(x): …` → `chore/<nº>`). Sem forge, sem rede ou com título sem tipo conhecido, cai em `feat` com aviso. `--type` e `tipo/issue` continuam valendo (#139).
+- `gates`: com `architecture` em `warn` e achados, a linha do gate e o resumo mostram a contagem (`✓ architecture (77 aviso(s))`) e o caminho do `layers` com a lista completa. O `--json` traz `notices` e o fim da saída em `tail`. O gate segue verde (#133).
+- `/flow:merge` acompanha o workflow de release do commit de merge com `forge ci wait --ref <merge> --workflow <release.yml>` e confere a release com `forge release view`, sem `gh run` nem `gh release` (#70).
+
+### Corrigido
+- `layout-fora-do-template` (gate `architecture.next`) não acusa mais limite de elemento interno em unidade relativa a ele (`max-w-[85%]`, `max-w-[60ch]`). Largura fixa (`max-w-[1150px]`, `rem`, `calc`), `max-w-screen-*` e `<main>` continuam acusados. A referência do `stack:nextjs` §5, o grep manual da §10 e o checklist do `/flow:review` dizem o mesmo (#134).
+
+**Adoção em projeto existente:** atualize os plugins. Quem deixou `architecture.next` em `warn` por causa de `max-w-[N%]` ou `max-w-[Nch]` pode rodar `gates --only architecture` de novo e considerar subir para `error`. Quem acompanha a release com `gh run watch` pode trocar pelo `forge ci wait --ref <merge> --workflow <release.yml>`.
+
 ## [flow 0.29.1] — 2026-11-03
 
 ### Corrigido

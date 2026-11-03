@@ -27,6 +27,15 @@ const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
 const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
 
 /**
+ * Achados de um `layers` que passou (exit 0), lidos do resumo "layers: N erro(s), M aviso(s)". Em modo warn,
+ * achado marcado erro também não falha, então os dois contam. Sem o resumo, 0.
+ */
+export function layersFindings(output) {
+  const m = String(output).match(/^layers: (\d+) erro\(s\), (\d+) aviso\(s\)/m);
+  return m ? Number(m[1]) + Number(m[2]) : 0;
+}
+
+/**
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
  * gate que pode passar onde a CI falha entra com aviso em `warnings`.
  * cfg.steps (opcional) substitui a detecção: itens "nome-do-gate", "script:<nome>" ou { name, run: [..] }.
@@ -50,7 +59,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
       const on = ["dataLayer", "nest", "next"].filter((k) => (architecture?.[k]?.mode ?? "off") !== "off" || (k !== "dataLayer" && structureOn(architecture?.[k])));
       if (!on.length) return null;
       const mode = on.some((k) => architecture[k].mode === "error" || Object.values(architecture[k].rules ?? {}).includes("error")) ? "error" : "warn";
-      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + ") };
+      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + "), countWarnings: layersFindings };
     }
     const dupMode = cfg.duplication?.mode ?? "warn";
     if (name === "duplication" && dupMode === "off") return null;

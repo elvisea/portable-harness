@@ -28,6 +28,7 @@ O worktree de trabalho fica **fora** da árvore do repo. Assim, ESLint, Next, Je
 
 ```bash
 wt new 42 --type feat          # ../<repo>-42, branch feat/42 a partir de origin/develop
+wt new 42                      # sem --type: tipo do título da issue (chore(x): … → chore/42); sem título reconhecível, feat
 wt new fix/108 --hotfix        # parte de origin/main
 cd ../<repo>-42 && claude      # um agente por worktree
 wt ls                          # todos, com mudanças, portas e banco

@@ -56,24 +56,22 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
 
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 
-8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge (`forge ci status`, `gh run list --workflow <release> --limit 1`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
+8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge: `MERGE=$(forge pr view N --json | jq -r .mergeCommit)` e `forge ci wait --ref "$MERGE" --workflow <release.yml> --appear 300` (exit 3: o workflow não rodou nesse commit; confira com `forge release view`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
 9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas e, se o passo 4 avisou, a branch remota mantida com o motivo.
 
 ## Release (`integration` → `production`)
 
 1. **Antes de pedir o OK:** rode `qa:release-check` (plugin `qa`) na integração e registre o resultado na descrição do PR. Se a integração mudar depois, refaça a checagem ou mostre com `git diff --stat` que o diff novo não toca código, build nem dependências.
 2. **Com OK explícito:** `forge pr merge N`. O `forge` mantém a branch de integração.
-3. **Acompanhe o workflow de release** (tag, changelog, imagem). Ele roda por push na produção e não aparece no `forge ci status`, que lê os checks do PR. Espere o run **do commit de merge**, não o de uma release anterior:
+3. **Acompanhe o workflow de release** (tag, changelog, imagem). Ele roda por push na produção, então não aparece nos checks do PR (`forge ci status N`). Espere o run **do commit de merge**, não o de uma release anterior:
 
    ```bash
    MERGE=$(forge pr view N --json | jq -r .mergeCommit)
-   until RUN=$(gh run list --workflow <release.yml> --branch <production> --limit 5 --json databaseId,headSha \
-       -q ".[] | select(.headSha == \"$MERGE\") | .databaseId") && [ -n "$RUN" ]; do sleep 5; done
-   gh run watch "$RUN" --exit-status   # falhou: forge ci logs "$RUN"
+   forge ci wait --ref "$MERGE" --workflow <release.yml> --appear 300   # falhou: forge ci logs <run>
    git fetch origin --tags && git describe --tags --abbrev=0
    ```
 
-   Confira a release publicada (`gh release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
+   Exit 3 do `ci wait`: o workflow não rodou nesse commit (`paths-ignore`, `[skip ci]`, nome errado). Confira a release publicada (`forge release view v<versão>`) e o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
 4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Procure o PR na linha `<production> → <integration>` do `forge pr list --base <integration> --state all`:
    - **mesclado pelo job** (`release.syncAutoMerge`): só confira o `1 0` abaixo e encerre;
    - **aberto com comentário** (a integração tem commits próprios): valide como abaixo e mescle com OK;

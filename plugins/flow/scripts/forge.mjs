@@ -30,10 +30,13 @@ const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma i
   forge pr refs N                              issues que o PR resolve (número da branch + linhas "Closes #N")
   forge pr comment N (--body B | --body-file F|-)
   forge pr edit-body N (--body B | --body-file F|-)
-  forge ci status [PR]                         checks normalizados: success|failure|pending|cancelled|skipped
-  forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
+  forge ci status [PR] [--ref R] [--workflow W]  checks normalizados: success|failure|pending|cancelled|skipped
+  forge ci wait [PR] [--ref R] [--workflow W] [--interval 15] [--timeout 2400] [--appear 120]
+                                               --ref: checks de um commit, branch ou tag (ex.: o merge na main),
+                                               não de um PR; --workflow: só os do arquivo (release.yml) ou nome
   forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
   forge ci rerun RUN_ID
+  forge release view TAG                       release publicada da tag (exit 1 se não existe)
   forge board add URL                          GitHub Projects (GraphQL; sem ele, ignora com aviso)
   forge branch-link ISSUE BRANCH BASE          gh issue develop (GraphQL; sem ele, ignora com aviso)
 
@@ -91,6 +94,24 @@ async function main() {
     const pr = f.prFind(ctx.branch);
     if (!pr) fail(`nenhum PR aberto para a branch ${ctx.branch}`);
     return pr.number;
+  };
+
+  /** Alvo da CI: o PR (número ou o da branch atual) ou, com --ref, um commit, branch ou tag. */
+  const ciTarget = (x) => {
+    if (a.ref === undefined) return prRef(x);
+    if (x) fail("use o número do PR ou --ref, não os dois", 2);
+    if (a.ref === true || !String(a.ref).trim()) fail("--ref sem valor", 2);
+    return { ref: String(a.ref) };
+  };
+  /** Checks do alvo; com --workflow, só os desse arquivo (release.yml) ou nome de workflow. */
+  if (a.workflow === true || (a.workflow !== undefined && !String(a.workflow).trim())) fail("--workflow sem valor", 2);
+  const w = a.workflow === undefined ? null : String(a.workflow);
+  const ofWorkflow = (c) => !w || c.workflow === w || c.workflow === `${w}.yml` || c.name === w || c.name.startsWith(`${w} / `);
+  const ciChecks = (n) => f.ciStatus(n).filter(ofWorkflow);
+  /** Diagnóstico de infraestrutura; o run que não iniciou entra como check e passa pelo mesmo filtro. */
+  const ciDiagnose = (n, checks) => {
+    f.ciDiagnose(n, checks);
+    for (let i = checks.length - 1; i >= 0; i--) if (!ofWorkflow(checks[i])) checks.splice(i, 1);
   };
 
   const key = ["info", "branch-link"].includes(area) ? area : `${area} ${verb ?? ""}`.trim();
@@ -189,21 +210,21 @@ async function main() {
       f.prEditBody(prRef(rest[0]), (await body(a)) ?? fail("--body ou --body-file", 2));
       return print("descrição atualizada");
     case "ci status": {
-      const n = prRef(rest[0]);
-      const checks = f.ciStatus(n);
-      if (["failure", "none"].includes(summarize(checks).state)) f.ciDiagnose(n, checks);
+      const n = ciTarget(rest[0]);
+      const checks = ciChecks(n);
+      if (["failure", "none"].includes(summarize(checks).state)) ciDiagnose(n, checks);
       const s = summarize(checks);
       if (json) return print({ ...s, checks }, true);
       return print([`estado: ${s.state}`, ...checks.map((c) => `  ${c.status.padEnd(9)} ${c.name}${c.runId ? `  (run ${c.runId})` : ""}${causeNote(c)}`)].join("\n"));
     }
     case "ci wait": {
-      const n = prRef(rest[0]);
+      const n = ciTarget(rest[0]);
       const interval = Number(a.interval ?? 15) * 1000;
       const deadline = Date.now() + Number(a.timeout ?? 2400) * 1000;
       const appearBy = Date.now() + Number(a.appear ?? 120) * 1000;
       let last = "";
       for (;;) {
-        const checks = f.ciStatus(n);
+        const checks = ciChecks(n);
         const s = summarize(checks);
         const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
         if (line.slice(9) !== last) process.stderr.write(line + "\n");
@@ -212,7 +233,7 @@ async function main() {
         let out = waitOutcome(checks, { appearExpired });
         // Fim com falha ou sem CI: procura causa de infraestrutura (cota, workflow que não iniciou).
         if (out && out.exit !== 0) {
-          f.ciDiagnose(n, checks);
+          ciDiagnose(n, checks);
           out = waitOutcome(checks, { appearExpired });
         }
         if (out?.state === "none") {
@@ -229,6 +250,12 @@ async function main() {
         if (Date.now() > deadline) fail("timeout esperando a CI");
         await sleep(interval);
       }
+    }
+    case "release view": {
+      const r = f.releaseView(rest[0] ?? fail("TAG", 2));
+      if (!r) fail(`nenhuma release da tag ${rest[0]}`);
+      if (json) return print(r, true);
+      return print([`${r.tag}${r.name && r.name !== r.tag ? ` — ${r.name}` : ""}${r.draft ? " (rascunho)" : ""}${r.prerelease ? " (pré-release)" : ""}`, `  publicada: ${r.publishedAt ?? "-"}`, `  ${r.url}`, ...(r.assets.length ? [`  assets: ${r.assets.join(", ")}`] : [])].join("\n"));
     }
     case "ci logs":
       return print(f.ciLogs(rest[0] ?? fail("RUN_ID", 2), { tail: Number(a.tail ?? 200) }));

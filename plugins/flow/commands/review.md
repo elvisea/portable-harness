@@ -108,7 +108,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** elemento nativo cru (`<button>`, `<select>`, `<input type="date">`/`"time"`, `<table>`) ou componente próprio onde o shadcn tem equivalente, fora das exceções listadas no `AGENTS.md`;
   - **Aviso:** outra biblioteca de UI, ou átomo do shadcn reimplementado em vez de adicionado pelo CLI;
   - **Aviso:** arquivo de `components/ui` editado à mão para passar no lint, ou regra desligada fora de `components/ui/**`;
-  - **Aviso:** view, organismo ou página com container próprio (`mx-auto` + `max-w-*`, `<main>`) ou `h1` de página em vez do template (`PageTemplate`, `ReadingTemplate`, shell); largura com valor arbitrário (`max-w-[…]`) em vez de token do tema (§5, "Design atômico e layout");
+  - **Aviso:** view, organismo ou página com container próprio (`mx-auto` + `max-w-*`, `<main>`) ou `h1` de página em vez do template (`PageTemplate`, `ReadingTemplate`, shell); largura fixa com valor arbitrário (`max-w-[1150px]`) em vez de token do tema (`max-w-[85%]` e `max-w-[60ch]` são limite de elemento e ficam) (§5, "Design atômico e layout");
   - **Aviso:** componente no nível errado (molécula importando organismo, template importando organismo em vez de receber por `children`), ou compartilhado que importa `features/`;
   - **Aviso:** componente usado por duas features que não subiu para `components/`, ou padrão repetido em três lugares (regra de três) que não virou componente;
   - **Sugestão:** cor fora dos tokens do tema; padrão visual copiado em dois lugares.

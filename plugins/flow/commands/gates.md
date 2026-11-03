@@ -42,6 +42,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
   - `service-metodo-publico`, `componentes-sem-niveis` e `componente-importa-view-model` são sinal: com `mode: "error"`, ficam em `warn`, salvo se `rules` disser outra coisa.
   - `componente-importa-view-model` acusa átomo, molécula ou template que importa view-model e qualquer componente que importa algo além do hook `use-*`, inclusive barrel. Componente fora das pastas de nível só é cobrado por este segundo caso.
   - São regex, não análise de tipos: `import()` dinâmico, `require`, barrel, decorator na mesma linha do método e arquivos `.js` não são vistos. Projeto existente: entre com `warn`.
+  - Em `warn`, o gate segue verde e mostra a contagem de achados na linha dele (`✓ architecture (77 aviso(s))`) e no `--json` (`notices`, com o fim da saída em `tail`). A lista completa sai rodando o `layers.mjs` direto, pelo caminho que a linha do gate mostra.
 
   ```json
   { "architecture": { "nest": { "mode": "warn", "roots": ["apps/api/src"], "supportServices": ["apps/api/src/**/token.service.ts"] }, "next": { "mode": "warn", "roots": ["apps/web"], "rules": { "elemento-nativo": "error" } } } }
