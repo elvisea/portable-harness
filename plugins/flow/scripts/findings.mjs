@@ -3,7 +3,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
-import { addFinding, clearFindings, fillMarkers, findingsSection, linkFinding, pendingMarker, pluginVersions, readFindings } from "./lib/findings.mjs";
+import { addFinding, clearFindings, fillMarkers, findingsSection, linkFinding, pendingMarker, pluginVersions, projectPath, readFindings } from "./lib/findings.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
 
 const HELP = `findings — achados do harness registrados durante uma tarefa do projeto
@@ -33,7 +33,12 @@ function main() {
     case "add": {
       const what = flag(a, "what") ?? fail("--what é obrigatório", 2);
       const issue = flag(a, "issue") ?? ctx.branch?.match(/(?:^|\/)(\d+)(?:-[a-z0-9-]*)?$/)?.[1];
-      const trace = (flag(a, "trace") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const trace = [];
+      for (const raw of (flag(a, "trace") ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+        const rel = projectPath(ctx.root, raw);
+        if (!rel) fail(`--trace fora do projeto: ${raw}`, 2);
+        if (!trace.includes(rel)) trace.push(rel);
+      }
       const rec = addFinding(ctx.root, {
         what,
         source: flag(a, "source") ?? null,
@@ -61,7 +66,8 @@ function main() {
       if (!id || !/^[\w.-]+\/[\w.-]+#\d+$/.test(ref ?? "")) fail("uso: findings link ID owner/repo#N", 2);
       const rec = linkFinding(ctx.root, id, ref);
       if (!rec) fail(`achado ${id} não encontrado`);
-      const changed = fillMarkers(ctx.root, rec);
+      const { changed, skipped } = fillMarkers(ctx.root, rec);
+      if (skipped.length) process.stderr.write(`aviso: marcador não preenchido em ${skipped.join(", ")} (fora do projeto, symlink ou ilegível)\n`);
       return print(`achado ${id} → ${ref}${changed.length ? `; marcador preenchido em ${changed.join(", ")}` : ""}`);
     }
     case "clear": {

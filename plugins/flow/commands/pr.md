@@ -42,6 +42,8 @@ Decisão que o dono precisa confirmar, risco conhecido, texto público novo. (Om
 - Gates: <saída resumida do `gates`>.
 - O que foi conferido no navegador, na API ou no build de produção.
 
+<seção "Achados do harness (N)", se houver; veja abaixo>
+
 Closes #N
 ```
 
@@ -60,8 +62,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/findings.mjs" list --md
 Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto deste command + `../scripts/findings.mjs`.
 
 - Saída vazia: siga.
-- Com achados: acrescente a seção impressa ("Achados do harness (N)") ao corpo do PR, antes do `Closes`. Depois de abrir o PR, abra o `/flow:harness-report` e siga-o: ele pergunta **uma vez** se registra no harness, busca duplicata, cria ou comenta e esvazia o registro.
-- Sem usuário presente (`/flow:epic` ou `/flow:ship` autônomos): só a seção no PR. Nada é criado em outro repo, e o registro fica para o usuário decidir depois.
+- Com achados e usuário presente: **antes do push**, abra o `/flow:harness-report` e siga-o. Ele pergunta **uma vez** se registra no harness, busca duplicata, cria ou comenta e preenche os marcadores `harness-workaround:` (commit pelo `/flow:commit`). Depois rode o `list --md` de novo e acrescente a seção impressa ao corpo do PR, antes do `Closes`. Registro já esvaziado: cite as issues criadas ou comentadas numa linha da seção.
+- Sem usuário presente (`/flow:epic` ou `/flow:ship` autônomos): só a seção no PR. Nada é criado em outro repo. O registro fica para o usuário decidir depois, e os marcadores `harness-workaround: pending:<id>` vão no PR como estão (o `<id>` é o da seção).
 
 ## Confirmação
 
