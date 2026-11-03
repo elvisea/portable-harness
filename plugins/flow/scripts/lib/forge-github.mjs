@@ -1,6 +1,7 @@
 // Driver GitHub: tudo via gh CLI (autenticação e Enterprise resolvidos por ele), pela API REST (`gh api`).
-// Os subcomandos `gh issue|pr|repo|run …` usam GraphQL, que nem todo ambiente libera (sessões na nuvem);
-// só o board (Projects v2) e o `issue develop` dependem dele, e falham com aviso.
+// Os subcomandos `gh issue|pr|repo … --json` usam GraphQL, que nem todo ambiente libera (sessões na nuvem);
+// só o board (Projects v2) e o `issue develop` dependem dele, e falham com aviso. `gh run view --log-failed`
+// e `gh run rerun` (ci logs/rerun) já são REST no gh e ficam como estão.
 import { must, run } from "./sh.mjs";
 
 export function checkRunStatus(status, conclusion) {
@@ -62,7 +63,7 @@ export function githubDriver(ctx) {
     };
     for (const delay of [...retryDelays(), null]) {
       const r = run("gh", ["api", "-X", "POST", path, "--input", "-"], { cwd: ctx.root, input: JSON.stringify(payload) });
-      if (r.code === 0) return JSON.parse(r.stdout).html_url;
+      if (r.code === 0) return JSON.parse(r.stdout);
       const err = r.stderr.trim() || r.stdout.trim();
       const fail = () => new Error(`gh api POST ${path} falhou (exit ${r.code}): ${err}`);
       if (!isTransient(err)) throw fail();
@@ -72,7 +73,7 @@ export function githubDriver(ctx) {
       }
       const found = lookup();
       if (found) {
-        process.stderr.write(`aviso: ${found} já existia depois do erro de rede; reaproveitado (confira assignee e labels)\n`);
+        process.stderr.write(`aviso: ${found.html_url} já existia depois do erro de rede; reaproveitado (confira assignee e labels)\n`);
         return found;
       }
       // Última tentativa: o erro sai com a dica, para quem repetir à mão conferir antes.
@@ -122,6 +123,9 @@ export function githubDriver(ctx) {
   /** Runs do Actions do commit: nome do workflow, estado e conclusão. */
   const workflowRuns = (sha) => listAll(`repos/${ctx.repo}/actions/runs?head_sha=${sha}`, { key: "workflow_runs" });
 
+  const runCache = new Map();
+  let ciPolls = 0;
+
   return {
     name: "github",
     cli: "gh",
@@ -138,12 +142,17 @@ export function githubDriver(ctx) {
       // Lista REST (não a busca, que demora a indexar): issue aberta minha, com o mesmo título e corpo,
       // criada desde a primeira tentativa (1 min de folga para o relógio).
       const since = Date.now() - 60 * 1000;
-      const url = ghCreate(`repos/${ctx.repo}/issues`, payload, () =>
+      const d = ghCreate(`repos/${ctx.repo}/issues`, payload, () =>
         (ghRead(["api", `repos/${ctx.repo}/issues?state=open&sort=created&direction=desc&per_page=20`]) ?? []).find(
           (i) => !i.pull_request && i.user?.login === whoami() && i.title === title && (i.body ?? "").trim() === (body ?? "").trim() && Date.parse(i.created_at) >= since,
-        )?.html_url,
+        ),
       );
-      return { number: Number(url.split("/").pop()), url };
+      // A REST descarta em silêncio o assignee sem acesso (o gh falhava): avisa.
+      const want = payload.assignees[0];
+      if (want && Array.isArray(d.assignees) && !d.assignees.some((a) => a?.login?.toLowerCase() === want.toLowerCase())) {
+        process.stderr.write(`aviso: #${d.number} criada sem o assignee ${want} (sem acesso ao repo?)\n`);
+      }
+      return { number: d.number ?? Number(d.html_url.split("/").pop()), url: d.html_url };
     },
 
     /** Issue com corpo, labels e autor; `comments` busca também os comentários (uma chamada a mais). */
@@ -193,8 +202,8 @@ export function githubDriver(ctx) {
       const branch = head ?? run("git", ["branch", "--show-current"], { cwd: ctx.root }).stdout.trim();
       if (!branch) throw new Error("branch atual indefinida (HEAD destacado): use --head");
       const payload = { title, body: body ?? "", base, head: branch, ...(draft ? { draft: true } : {}) };
-      const url = ghCreate(`repos/${ctx.repo}/pulls`, payload, () =>
-        ghRead(["api", `repos/${ctx.repo}/pulls?head=${encodeURIComponent(headRef(branch))}&base=${encodeURIComponent(base)}&state=open&per_page=1`])?.[0]?.html_url,
+      const { html_url: url } = ghCreate(`repos/${ctx.repo}/pulls`, payload, () =>
+        ghRead(["api", `repos/${ctx.repo}/pulls?head=${encodeURIComponent(headRef(branch))}&base=${encodeURIComponent(base)}&state=open&per_page=1`])?.[0],
       );
       const number = Number(url.split("/").pop());
       // O PR já existe: falha no assignee só avisa, para quem repetir não abrir outro.
@@ -206,9 +215,10 @@ export function githubDriver(ctx) {
       return { number, url };
     },
 
-    /** PR pelo número ou pela branch (o aberto, senão o mais recente). */
+    /** PR pelo número (`12`, `#12`, URL do PR) ou pela branch (o aberto, senão o mais recente; fork não entra). */
     prView(ref) {
-      if (/^\d+$/.test(String(ref))) return prOf(ghRead(["api", `repos/${ctx.repo}/pulls/${ref}`]));
+      const num = String(ref).match(/^#?(\d+)$|\/pull\/(\d+)/);
+      if (num) return prOf(ghRead(["api", `repos/${ctx.repo}/pulls/${num[1] ?? num[2]}`]));
       const list = ghRead(["api", `repos/${ctx.repo}/pulls?head=${encodeURIComponent(headRef(String(ref)))}&state=all&per_page=10`]) ?? [];
       const hit = list.find((p) => p.state === "open") ?? list[0];
       if (!hit) throw new Error(`nenhum PR para a branch ${ref}`);
@@ -272,17 +282,27 @@ export function githubDriver(ctx) {
     ciStatus(n) {
       const sha = headSha(n);
       if (!sha) return [];
-      const runs = new Map();
-      try {
-        for (const r of workflowRuns(sha)) runs.set(String(r.id), r);
-      } catch (e) {
-        // Sem os runs, os checks saem sem o nome do workflow, sem derrubar o status do PR.
-        process.stderr.write(`aviso: runs do commit ${sha.slice(0, 7)}: ${e.message.split("\n")[0].slice(0, 160)}\n`);
+      const raw = listAll(`repos/${ctx.repo}/commits/${sha}/check-runs`, { key: "check_runs" });
+      const runIdOf = (c) => (c.details_url ?? c.html_url ?? "").match(/\/runs\/(\d+)/)?.[1] ?? null;
+      // Os runs só são relidos com run novo (nome do workflow) ou, a cada 4 consultas, com job pendente
+      // (run já concluído): poupa uma chamada por volta do `ci wait`.
+      ciPolls++;
+      const unseen = raw.some((c) => runIdOf(c) && !runCache.has(runIdOf(c)));
+      const pending = raw.some((c) => runIdOf(c) && String(c.status).toLowerCase() !== "completed");
+      if (runCache.sha !== sha || unseen || (pending && ciPolls % 4 === 1)) {
+        try {
+          if (runCache.sha !== sha) runCache.clear();
+          runCache.sha = sha;
+          for (const r of workflowRuns(sha)) runCache.set(String(r.id), r);
+        } catch (e) {
+          // Sem os runs, os checks saem sem o nome do workflow, sem derrubar o status do PR.
+          process.stderr.write(`aviso: runs do commit ${sha.slice(0, 7)}: ${e.message.split("\n")[0].slice(0, 160)}\n`);
+        }
       }
-      const checks = listAll(`repos/${ctx.repo}/commits/${sha}/check-runs`, { key: "check_runs" }).map((c) => {
+      const checks = raw.map((c) => {
         const url = c.details_url ?? c.html_url ?? null;
-        const runId = url?.match(/\/runs\/(\d+)/)?.[1] ?? null;
-        const wf = runId ? runs.get(runId) : null;
+        const runId = runIdOf(c);
+        const wf = runId ? runCache.get(runId) : null;
         const conclusion = String(c.conclusion ?? "").toUpperCase();
         let status = checkRunStatus(String(c.status ?? "").toUpperCase(), conclusion);
         // Job que segue queued/in_progress num run já concluído (cancelado, runner que nunca veio)

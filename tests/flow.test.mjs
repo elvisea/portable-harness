@@ -431,6 +431,42 @@ test("forge issue list e issue close --reason", () => {
   assert.match(bad.stderr, /--reason inválido/);
 });
 
+test("forge: listagens REST paginadas, pr view por URL e branch sem PR", () => {
+  const g = fakeGh();
+  const issue = (n, extra = {}) => ({ number: n, title: `i${n}`, state: "open", labels: [], user: { login: "ana" }, html_url: `u${n}`, ...extra });
+  // Página cheia (100, com PRs no meio) puxa a próxima; a curta encerra. O limite corta no meio.
+  g.route(`GET ${R}/issues?state=open&per_page=100&page=1`, Array.from({ length: 100 }, (_, i) => issue(i, i % 2 ? { pull_request: {} } : {})));
+  g.route(`GET ${R}/issues?state=open&per_page=100&page=2`, [issue(100), issue(101)]);
+  const all = JSON.parse(g.forge("issue", "list", "--limit", "500", "--json").stdout);
+  assert.equal(all.length, 52);
+  assert.equal(all.at(-1).number, 101);
+  assert.equal(JSON.parse(g.forge("issue", "list", "--limit", "3", "--json").stdout).length, 3);
+  // pr list --author @me: filtro no cliente, atravessando páginas.
+  g.route("GET user", { login: "ana" });
+  const pr = (n, who) => ({ number: n, title: "t", head: { ref: "h" }, base: { ref: "main" }, user: { login: who }, html_url: `p${n}`, draft: false });
+  g.route(`GET ${R}/pulls?state=open&per_page=100&page=1`, Array.from({ length: 100 }, (_, i) => pr(i, "bia")));
+  g.route(`GET ${R}/pulls?state=open&per_page=100&page=2`, [pr(100, "ana")]);
+  assert.deepEqual(JSON.parse(g.forge("pr", "list", "--author", "@me", "--json").stdout).map((p) => p.number), [100]);
+  // pr view por URL ou #N; branch sem PR falha.
+  g.route(`GET ${R}/pulls/7`, { number: 7, html_url: "u7", state: "open", head: { ref: "x", sha: "s" }, base: { ref: "main" } });
+  assert.equal(JSON.parse(g.forge("pr", "view", "https://github.com/acme/app/pull/7").stdout).number, 7);
+  assert.equal(JSON.parse(g.forge("pr", "view", "#7").stdout).number, 7);
+  g.route(`GET ${R}/pulls?head=acme%3Asem-pr&state=all&per_page=10`, []);
+  const none = g.forge("pr", "view", "sem-pr");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /nenhum PR para a branch sem-pr/);
+});
+
+test("forge issue create: assignee descartado pela REST vira aviso", () => {
+  const g = fakeGh();
+  g.route(`POST ${R}/issues`, { number: 9, html_url: "u9", assignees: [] });
+  const r = g.forge("issue", "create", "--title", "T", "--body", "b", "--assignee", "bia");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /aviso: #9 criada sem o assignee bia/);
+  g.route(`POST ${R}/issues`, { number: 9, html_url: "u9", assignees: [{ login: "Bia" }] });
+  assert.equal(g.forge("issue", "create", "--title", "T", "--body", "b", "--assignee", "bia").stderr, "");
+});
+
 test("forge info pela REST: nome canônico e branch padrão", () => {
   const g = fakeGh();
   g.route(`GET ${R}`, { full_name: "acme-corp/app", default_branch: "develop", html_url: "https://github.com/acme-corp/app" });

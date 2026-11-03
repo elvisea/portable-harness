@@ -36,6 +36,8 @@ Os subcomandos `gh issue …`, `gh pr …`, `gh repo view` e `gh run … --json`
 - **Board** (Projects v2): `forge issue create` e `forge pr create` avisam `board pulado` em stderr e saem 0; `forge board add` diz `ignorado`.
 - **`forge branch-link`** (`gh issue develop`): diz `ignorado` e a branch segue só no git. O `Closes #N` do PR liga a issue do mesmo jeito.
 
+O `ci wait` faz três chamadas por volta (cabeça do PR, check runs e status). Os runs do Actions do commit só são relidos quando aparece run novo ou, a cada 4 voltas, quando há job pendente.
+
 ## Autenticação
 
 `gh auth login`. O `forge` usa o que o `gh` usar (inclusive Enterprise). Nunca exporte o token na linha de comando (`gh auth token`): o hook `guard` pede confirmação.
