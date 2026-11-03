@@ -9,6 +9,15 @@ export function slugify(s, max = 40) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
 }
 
+/** Tipos de Conventional Commits aceitos como tipo de branch (tabela do /flow:start). */
+export const BRANCH_TYPES = ["feat", "fix", "refactor", "perf", "test", "docs", "chore", "ci"];
+
+/** Tipo da branch a partir do título da issue (`fix(flow): …`, `docs!: …`); null se o título não começa por um tipo conhecido. */
+export function typeFromTitle(title) {
+  const m = String(title ?? "").trim().match(/^([a-z]+)(?:\([^)]*\))?!?:/);
+  return m && BRANCH_TYPES.includes(m[1]) ? m[1] : null;
+}
+
 /** Offset estável por branch (1..899): a mesma branch sempre tenta a mesma porta. */
 export function portOffset(branch) {
   return (crc32(String(branch)) % 899) + 1;

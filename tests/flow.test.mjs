@@ -17,7 +17,7 @@ import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure } from "../plugins/flow/scripts/lib/structure.mjs";
-import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -1074,6 +1074,60 @@ test("wt: env só do wt × env com linha da pessoa", () => {
   assert.equal(isWtOnlyEnv(own, ["PORT", "COMPOSE_PROJECT_NAME"]), true);
   assert.equal(isWtOnlyEnv(own + "API_KEY=segredo\n", ["PORT", "COMPOSE_PROJECT_NAME"]), false);
   assert.equal(isWtOnlyEnv(own, ["PORT"]), false);
+});
+
+test("typeFromTitle: tipo do Conventional Commit no título da issue", () => {
+  assert.equal(typeFromTitle("fix(flow): wt new sem --type"), "fix");
+  assert.equal(typeFromTitle("chore(agents): limpar"), "chore");
+  assert.equal(typeFromTitle("docs!: quebra"), "docs");
+  assert.equal(typeFromTitle("  feat: nova tela"), "feat");
+  assert.equal(typeFromTitle("harness: plugins somem"), null);
+  assert.equal(typeFromTitle("epic(flow): lote"), null);
+  assert.equal(typeFromTitle("Fix: maiúscula"), null);
+  assert.equal(typeFromTitle(undefined), null);
+});
+
+test("wt new: sem --type, usa o tipo do título da issue; --type e tipo/issue vencem; sem título, feat com aviso", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-type-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main, encoding: "utf8" });
+  mkdirSync(join(main, ".harness"));
+  writeFileSync(join(main, ".harness/config.json"), JSON.stringify({ forge: "github", repo: "acme/app" }));
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  // gh falso: issue 471 é chore, 5 não tem tipo no título; outras rotas falham (como sem rede).
+  const bin = mkdtempSync(join(tmpdir(), "wt-type-bin-"));
+  const route = (r, data) => writeFileSync(join(bin, r.replace(/[/?&=]/g, "_") + ".json"), JSON.stringify(data));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nf="${bin}/$(printf '%s' "$2" | tr '/?&=' '____').json"\n[ -f "$f" ] && exec cat "$f"\necho "rota inesperada: $*" >&2; exit 1\n`, { mode: 0o755 });
+  route("repos/acme/app/issues/471", { number: 471, title: "chore(agents): limpar AGENTS.md", state: "open", labels: [] });
+  route("repos/acme/app/issues/5", { number: 5, title: "harness: plugins somem", state: "open", labels: [] });
+  const wt = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const branchOf = (n) => execFileSync("git", ["branch", "--show-current"], { cwd: join(base, `app-${n}`), encoding: "utf8" }).trim();
+
+  let r = wt("new", "471", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(471), "chore/471");
+  assert.doesNotMatch(r.stderr, /aviso: .*tipo feat/);
+
+  r = wt("new", "5", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(5), "feat/5");
+  assert.match(r.stderr, /título sem tipo conhecido/);
+
+  r = wt("new", "6", "--no-install"); // rota sem resposta: forge falha, wt segue
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(6), "feat/6");
+  assert.match(r.stderr, /não consegui ler o título/);
+
+  r = wt("new", "8", "--type", "docs", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(8), "docs/8");
+  r = wt("new", "fix/9", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(branchOf(9), "fix/9");
+  assert.doesNotMatch(r.stderr, /aviso: .*tipo feat/);
 });
 
 test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade bloqueia", () => {
