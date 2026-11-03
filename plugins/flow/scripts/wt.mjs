@@ -85,15 +85,17 @@ async function cmdNew() {
   const mem = memAvailableGiB();
   if (mem !== null && mem < 4) process.stderr.write(`aviso: só ${mem.toFixed(1)} GiB de memória disponível; com mais um compose e dev no ar, o earlyoom ou o OOM podem derrubar o dev dos outros worktrees. Encerre os parados (wt stop <nº>) antes de subir este\n`);
   const explicit = arg.includes("/");
-  const [type, id] = explicit ? arg.split("/", 2) : [a.type ?? issueType(arg), arg];
+  const id = explicit ? arg.split("/", 2)[1] : arg;
+  const path = resolve(dirname(ctx.mainRoot), `${ctx.repoDirName}-${slugify(id)}`);
+  if (existsSync(path)) fail(`${path} já existe (wt ls)`);
+  // Só depois de saber que a pasta é nova: a leitura do título passa pela rede.
+  const type = explicit ? arg.split("/", 2)[0] : (a.type ?? issueType(arg));
   const branch = explicit ? arg : cfg.branches.pattern.replace("{type}", type).replace("{issue}", id).replace("{slug}", slugify(a.slug ?? "", 30).replaceAll("_", "-")).replace(/-$/, "");
   // Repo de branch única sem config: se a integração não existe no remoto, usa a produção.
   const hasRemote = (b) => b && git(["rev-parse", "--verify", "--quiet", `refs/remotes/${cfg.remote}/${b}`]).code === 0;
   const integration = hasRemote(cfg.branches.integration) ? cfg.branches.integration : null;
   const baseBranch = a.hotfix ? cfg.branches.production : (integration ?? cfg.branches.production);
   const from = a.from ?? `${cfg.remote}/${baseBranch}`;
-  const path = resolve(dirname(ctx.mainRoot), `${ctx.repoDirName}-${slugify(id)}`);
-  if (existsSync(path)) fail(`${path} já existe (wt ls)`);
 
   const fetchRef = from.startsWith(`${cfg.remote}/`) ? from.slice(cfg.remote.length + 1) : null;
   if (fetchRef) git(["fetch", cfg.remote, fetchRef]);
