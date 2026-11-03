@@ -1109,7 +1109,7 @@ test("gates: lint:check com biome lint avisa que a CI (biome ci) confere mais", 
   const lintOnly = dir({ "package.json": pkg({ scripts: { "format:check": "biome format .", "lint:check": "biome lint ." } }) });
   const r = resolveGates(lintOnly, { name: "npm" }, {});
   assert.deepEqual(r.gates.map((g) => g.name), ["format", "lint"]);
-  assert.match(r.warnings.join(), /biome lint.*biome check \./);
+  assert.match(r.warnings.join(), /biome lint.*biome check --error-on-warnings \./);
   const check = dir({ "package.json": pkg({ scripts: { "lint:check": "biome check --error-on-warnings ." } }) });
   assert.deepEqual(resolveGates(check, { name: "npm" }, {}).warnings, []);
 });

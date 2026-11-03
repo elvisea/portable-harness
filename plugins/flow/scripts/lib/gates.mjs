@@ -74,10 +74,10 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     const script = names.find((s) => usable(s) && !MUTATING.test(scripts[s]));
     if (script) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
-        warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
+        warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check --error-on-warnings .\``);
       }
       if (name === "lint" && BIOME_CHECK.test(scripts[script]) && !ERROR_ON_WARNINGS.test(scripts[script])) {
-        warnings.push(`"${script}" roda o Biome sem --error-on-warnings: aviso de lint não reprova o gate nem a CI. Zere os avisos e use \`biome check --error-on-warnings .\` (monorepo:biome)`);
+        warnings.push(`"${script}" roda o Biome sem --error-on-warnings: aviso de lint não reprova o gate nem a CI. Zere os avisos e use \`biome check --error-on-warnings .\``);
       }
       if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
