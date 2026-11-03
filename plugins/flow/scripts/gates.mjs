@@ -61,12 +61,15 @@ for (const g of gates) {
   // gate passaria sem medir nada.
   const warned = r.status === 1 && !r.error && Boolean(g.warnOnly);
   const ok = code === 0 || warned;
-  const tail = code === 0 ? undefined : output.trim().split("\n").slice(-60).join("\n");
-  results.push({ name: g.name, ok, ...(warned && { warned }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
+  // Gate que passa com achados em modo warn (architecture): a contagem aparece na linha e no --json.
+  const notices = code === 0 && g.countWarnings ? g.countWarnings(output) : 0;
+  const tail = code === 0 && !notices ? undefined : output.trim().split("\n").slice(-60).join("\n");
+  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
   if (!a.json) {
     const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
-    process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}\n`);
-    if (tail) process.stderr.write(tail + "\n");
+    const note = notices ? ` — ${notices} aviso(s) em modo warn; liste com gates --only ${g.name} --json` : "";
+    process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}${note}\n`);
+    if (tail && !notices) process.stderr.write(tail + "\n");
   }
   if (!ok) {
     failed = true;
@@ -76,7 +79,7 @@ for (const g of gates) {
 
 if (a.json) print({ ok: !failed, results, skipped, warnings }, true);
 else {
-  const ran = results.map((r) => `${mark(r)} ${r.name}`).join("  ");
+  const ran = results.map((r) => `${mark(r)} ${r.name}${r.notices ? ` (${r.notices} aviso(s))` : ""}`).join("  ");
   print(`${failed ? "GATES FALHARAM" : "GATES OK"}: ${ran}${skipped.length ? `  (sem: ${skipped.map((s) => s.name).join(", ")})` : ""}`);
 }
 process.exit(failed ? 1 : 0);

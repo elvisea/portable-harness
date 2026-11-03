@@ -14,7 +14,7 @@ import { findMarkers, readState, sessionNotice, versionChanges } from "../plugin
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
-import { resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure } from "../plugins/flow/scripts/lib/structure.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
@@ -1885,7 +1885,25 @@ test("gates: architecture em error falha com arquivo:linha; em warn passa", () =
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ architecture: { dataLayer: { mode: "warn" } } }));
   const ok = gates(d);
   assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /GATES OK: ✓ architecture/);
+  assert.match(ok.stdout, /GATES OK: ✓ architecture \(1 aviso\(s\)\)/);
+  assert.match(ok.stderr, /✓ architecture \([\d.]+s\) — 1 aviso\(s\) em modo warn/);
+  const json = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--json"], { cwd: d, encoding: "utf8" });
+  assert.equal(json.status, 0, json.stderr);
+  const arch = JSON.parse(json.stdout).results.find((r) => r.name === "architecture");
+  assert.equal(arch.ok, true);
+  assert.equal(arch.notices, 1);
+  assert.match(arch.tail, /a\.service\.ts:1/);
+  // Sem achado, nada de contagem.
+  rmSync(join(d, "src"), { recursive: true });
+  const clean = gates(d);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /GATES OK: ✓ architecture(?! \()/);
+});
+
+test("layersFindings: soma erros e avisos do resumo do layers", () => {
+  assert.equal(layersFindings("x\nlayers: 2 erro(s), 75 aviso(s) — modo warn, não falha\n"), 77);
+  assert.equal(layersFindings("layers: 0 erro(s), 0 aviso(s)"), 0);
+  assert.equal(layersFindings("layers: nada ligado"), 0);
 });
 
 test("stack: template de ESLint do Next — um bloco por arquivo já soma camada e entre features", async () => {
