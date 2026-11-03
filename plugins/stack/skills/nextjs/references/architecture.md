@@ -209,7 +209,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
   grep -rln "fetch(\|apiRequest\|apiGet" app --include=page.tsx                                                                     # vazio
   grep -rnE "<(button|select|textarea|table)[ >]|type=\"(date|time|datetime-local|checkbox|radio)\"" app features components --include='*.tsx' | grep -v components/ui/   # vazio, salvo exceção do AGENTS.md
-  grep -rnE "max-w-(screen|xs|sm|md|lg|[0-9]?xl|\[)|<main[ >]" app features components --include='*.tsx' | grep -vE "components/(templates|ui)/" | grep -vE "max-w-\[[0-9.]+(%|ch)\]"   # vazio: container e <main> só em template; max-w-[85%] e max-w-[60ch] são limite de elemento
+  grep -rnE "max-w-(screen|xs|sm|md|lg|[0-9]?xl|\[)|<main[ >]" app features components --include='*.tsx' | grep -vE "components/(templates|ui)/" | grep -vE "max-w-\[[0-9.]+(%|ch)\]"   # vazio: container e <main> só em template; max-w-[85%] e max-w-[60ch] são limite de elemento (aproximado: o último filtro descarta a linha inteira; o gate architecture avalia cada ocorrência)
   ```
   Os caminhos são da raiz do front: ajuste para `src/…` ou `apps/web/…` conforme o projeto (pasta inexistente faz o grep passar vazio sem aviso).
 
