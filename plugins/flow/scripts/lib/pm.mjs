@@ -143,6 +143,24 @@ export function execCmd(pm, bin, args = [], { filter = [] } = {}) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
+/**
+ * Comando para baixar e rodar uma ferramenta sem instalar (npx --yes). O Yarn clássico (1.x) não tem `dlx`:
+ * cai no `npx --yes`, que vem com o Node.
+ */
+export function dlxCmd(pm, bin, args = []) {
+  switch (pm.name) {
+    case "npm":
+      return ["npx", "--yes", bin, ...args];
+    case "pnpm":
+      return ["pnpm", "dlx", bin, ...args];
+    case "yarn":
+      return yarnBerry(pm.version) ? ["yarn", "dlx", bin, ...args] : ["npx", "--yes", bin, ...args];
+    case "bun":
+      return ["bunx", bin, ...args];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
 // Sem --fail-if-no-match, filtro com erro de digitação sai com exit 0 sem rodar nada.
 const pnpmFilter = (filter) => [...filter.flatMap((f) => ["--filter", f]), "--fail-if-no-match"];
 

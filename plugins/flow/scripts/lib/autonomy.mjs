@@ -187,6 +187,8 @@ function commandAllowed(t, bin, vars) {
   if (DEV_TOOLS.has(bin)) {
     if (bin === "make") return !args.some((x, i) => (x === "-f" || x === "--file") && args[i + 1] === "-");
     if (bin === "pm" && args[0] === "exec") return commandAllowed(args.slice(1), (args[1] ?? "").split("/").pop(), vars);
+    // Baixa e roda código de fora das dependências: pergunta, como `npm dlx`/`npx --yes`.
+    if (bin === "pm" && args.find((x) => !x.startsWith("-")) === "dlx") return false;
     return true;
   }
   if (PMS.has(bin)) {
