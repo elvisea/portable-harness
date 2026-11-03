@@ -55,6 +55,12 @@ Quando um plugin ganha uma regra canônica, o projeto antigo não fica sabendo s
 
 A checagem é heurística e tem limites conhecidos: procura apps na raiz e em `apps/*`, então app em outra pasta de workspace não é visto; não segue `extends` do Biome; e `next-templates` espera `components/templates`, então app organizado de outro jeito usa `conventions.ignore`. O `sync` lista todas as regras não adotadas, não só as novas desde a versão anterior: o projeto não guarda essa versão, e o aviso se repete até a regra ser adotada ou ignorada.
 
+### Mover ou renomear o projeto
+
+A instalação dos plugins com escopo de projeto fica presa ao caminho da pasta (`projectPath` em `~/.claude/plugins/installed_plugins.json`). Quando a pasta muda de lugar, ou o repo é renomeado e clonado de novo, o `.claude/settings.json` continua certo, mas nenhum plugin carrega na pasta nova: não aparece `/flow:*` nem `/sdd:*`.
+
+Na pasta nova, rode `harness plugins --install` e reinicie a sessão. O `harness sync` e o `harness doctor` avisam quando falta a instalação para a pasta atual.
+
 ## 4. AGENTS.md grande
 
 O `AGENTS.md` da raiz entra inteiro no contexto de toda sessão, e o `@import` não economiza nada, porque o arquivo importado também entra no início. A doc do Claude Code recomenda menos de 200 linhas por arquivo de memória. O `harness doctor` avisa acima de ~200 linhas ou ~15 KB.
