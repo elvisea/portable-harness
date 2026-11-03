@@ -1,33 +1,40 @@
 # Forge: GitHub
 
-O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com`). Commands e skills chamam **só** o `forge`, que usa o `gh` por baixo. Remote em outro host faz o `forge`, o `harness ci` e o `harness deps` falharem com `forge não suportado: <host>; o harness só suporta GitHub`.
+O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com`). Commands e skills chamam **só** o `forge`, que usa o `gh api` (REST) por baixo. Remote em outro host faz o `forge`, o `harness ci` e o `harness deps` falharem com `forge não suportado: <host>; o harness só suporta GitHub`.
 
 | Operação | `forge` | Por baixo |
 | --- | --- | --- |
-| Contexto | `forge info` | `gh repo view` (nome canônico: resolve owner renomeado) |
-| Criar issue | `forge issue create --title … --body-file -` | `gh issue create --assignee @me` + board (Projects) se configurado |
+| Contexto | `forge info` | `gh api repos/{r}` (nome canônico: resolve owner renomeado) |
+| Criar issue | `forge issue create --title … --body-file -` | `gh api POST repos/{r}/issues` (assignee = usuário do `gh`) + board (Projects) se configurado |
 | Ver issue | `forge issue view N` | `gh api` da issue e dos comentários (paginados) |
-| Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh issue list --json` |
+| Listar issues | `forge issue list [--state] [--label] [--assignee]` | `gh api repos/{r}/issues` (paginado, sem os PRs) |
 | Criar sub-issue (épico) | `forge issue create --title … --body-file - --parent N` | criação acima + `gh api POST repos/{r}/issues/N/sub_issues` (falha no vínculo só avisa) |
-| Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh issue comment --body-file -` |
-| Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh issue close --reason` (padrão `completed`) |
-| Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development") |
-| Criar PR | `forge pr create --base … --title … --body-file -` | `gh pr create` + board se configurado |
-| Listar PRs | `forge pr list [--author] [--base] [--state]` | `gh pr list --json` |
-| Fechar PR | `forge pr close N [--comment]` | `gh pr close` |
-| Ver PR | `forge pr view [N]` | `gh pr view --json …` |
+| Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh api POST repos/{r}/issues/N/comments` |
+| Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh api PATCH repos/{r}/issues/N` com `state_reason` (padrão `completed`); o comentário vai antes |
+| Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development"; GraphQL: sem ele, ignora com aviso) |
+| Criar PR | `forge pr create --base … --title … --body-file -` | `gh api POST repos/{r}/pulls` + assignee (`POST …/issues/N/assignees`, falha só avisa) + board se configurado |
+| Listar PRs | `forge pr list [--author] [--base] [--state]` | `gh api repos/{r}/pulls` (paginado; `--author` filtra no cliente) |
+| Fechar PR | `forge pr close N [--comment]` | `gh api PATCH repos/{r}/pulls/N` |
+| Ver PR | `forge pr view [N]` | `gh api repos/{r}/pulls/N` (pela branch: `pulls?head=owner:branch`) |
 | Issues que o PR fecha | `forge pr refs N` | branch + linhas `Closes #N` |
 | Editar descrição | `forge pr edit-body N --body-file -` | `gh api PATCH` (o `gh pr edit` falha com Projects clássico) |
-| Mesclar | `forge pr merge N [--method]` | `gh pr merge --merge --delete-branch` |
-| Status da CI | `forge ci status [N]` | `statusCheckRollup` do PR (checks e status externos) |
+| Mesclar | `forge pr merge N [--method]` | `gh api PUT repos/{r}/pulls/N/merge` + `DELETE git/refs/heads/<head>` (só branch do próprio repo; a branch local fica para o `/flow:merge`) |
+| Status da CI | `forge ci status [N]` | check runs e status do commit de cabeça (`commits/{sha}/check-runs` e `/status`) + runs do Actions do commit (nome do workflow) |
 | Esperar CI | `forge ci wait [N]` | polling |
 | Log da falha | `forge ci logs RUN` | `gh run view --log-failed` |
 | Reexecutar | `forge ci rerun RUN` | `gh run rerun --failed` |
-| Board | `forge board add URL` | `gh project item-add` |
+| Board | `forge board add URL` | `gh project item-add` (GraphQL: sem ele, pula com aviso e não falha a criação) |
 
-Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece (uma anotação por run, mais o `gh run list --commit`; gh sem essa flag só avisa e o `startup_failure` fica como "sem CI"). Workflow que nem começou não tem check no PR: sem nenhum outro check, o exit 4 vem depois do prazo `--appear`. Check `cancelled` não impede o exit 4 quando as falhas são todas de infraestrutura.
+Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece (uma anotação por run, mais os runs do commit em `actions/runs?head_sha=`). Workflow que nem começou não tem check no PR: sem nenhum outro check, o exit 4 vem depois do prazo `--appear`. Check `cancelled` não impede o exit 4 quando as falhas são todas de infraestrutura.
 
 Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `merge`, `close`) **não** se repetem, para não duplicar o efeito.
+
+## Sem GraphQL
+
+Os subcomandos `gh issue …`, `gh pr …`, `gh repo view` e `gh run … --json` usam GraphQL, que alguns ambientes recusam (as sessões na nuvem do Claude Code respondem `HTTP 403: GitHub GraphQL is not available`). Por isso o `forge` fala com o GitHub pela API REST (`gh api repos/…`). Só duas operações existem apenas em GraphQL e, sem ele, viram aviso em vez de erro:
+
+- **Board** (Projects v2): `forge issue create` e `forge pr create` avisam `board pulado` em stderr e saem 0; `forge board add` diz `ignorado`.
+- **`forge branch-link`** (`gh issue develop`): diz `ignorado` e a branch segue só no git. O `Closes #N` do PR liga a issue do mesmo jeito.
 
 ## Autenticação
 
@@ -35,7 +42,7 @@ Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de n
 
 ## Diferenças que já causaram bug
 
-- **Checks externos** (ex.: GitGuardian) aparecem no `statusCheckRollup` mesmo em PR com `paths-ignore` ou `[skip ci]`, e costumam terminar antes de os workflows aparecerem. O `ci wait` só considera a CI pronta quando há check com `runId` (workflow do Actions); sem isso, sai com 3 depois do prazo `--appear`.
+- **Checks externos** (ex.: GitGuardian) aparecem nos checks do commit mesmo em PR com `paths-ignore` ou `[skip ci]`, e costumam terminar antes de os workflows aparecerem. O `ci wait` só considera a CI pronta quando há check com `runId` (workflow do Actions); sem isso, sai com 3 depois do prazo `--appear`.
 - **`gh pr edit --body`** falha em repo com Projects clássico. O `forge pr edit-body` usa a API REST.
 - **Auto-close de issue** (`Closes #N`) só dispara quando o PR entra na branch padrão. Sub-PR de épico não fecha a issue sozinha.
 - **Workflow de release** que roda por push na produção não aparece no `forge ci status` (que lê os checks do PR): acompanhe o run do commit de merge com `gh run list`/`gh run watch`.
