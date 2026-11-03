@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.31.1] — 2026-11-03
+
+### Corrigido
+- `arquivo-solto-em-view` aceita qualquer `*-view.tsx` direto em `view/`, com o prefixo que o projeto usar (`blog-list-view.tsx`, `admin-hub-view.tsx`). Na 0.31.0, exigia o nome exato `<fluxo>-view.tsx` e acusava views legítimas: 33 achados no Mutualz, todos views. Continua achado o arquivo que não é view e qualquer arquivo em subpasta de `view/` (#180).
+
 ## [flow 0.31.0, stack 0.16.0, monorepo 0.5.1] — 2026-11-03
 
 Regras e arquitetura do Next.js a partir dos consumidores (épico #161).
