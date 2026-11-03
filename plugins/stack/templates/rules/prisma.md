@@ -6,7 +6,9 @@ paths:
 # Prisma: schema e migrations
 
 - Depois de mudar o schema: `prisma format`, `prisma validate` e `prisma generate`, pelo gerenciador do projeto (`pm exec prisma …` ou o script do `package.json`).
-- O schema é um arquivo só (`prisma/schema.prisma`) ou uma pasta com um `.prisma` por domínio (`prisma/schema/*.prisma`, `datasource` e `generator` num arquivo base; veja como o projeto aponta a pasta no `prisma.config.ts` ou no `package.json`). Em pasta, caminhos relativos do `generator` (`output`) partem do arquivo que o declara, um nível abaixo do arquivo único, e o `migrate diff` usa `--to-schema prisma/schema`.
+- O schema é um arquivo só (`prisma/schema.prisma`) ou uma pasta com um `.prisma` por domínio (`prisma/schema/*.prisma`), com `datasource` e `generator` num arquivo base. O projeto aponta a pasta no `prisma.config.ts` ou no `package.json`.
+  - Em pasta, o `output` do `generator` é relativo ao arquivo que o declara, um nível abaixo do arquivo único: ajuste o caminho ao mover o generator.
+  - Comandos que recebem o schema apontam a pasta (ex.: `migrate diff --to-schema prisma/schema`). Confira na documentação da versão instalada: o Prisma 7 muda o gerador e o `output`.
 - Em monorepo com Turborepo, o `generate` é a tarefa `db:generate` da qual build, typecheck e test dependem; não o embuta em cada script (em paralelo, quebra com `ENOTEMPTY`).
 - Criar migration só com `prisma migrate dev --name <descricao>` contra o banco **local**. Ambientes compartilhados (CI, staging, produção) usam `prisma migrate deploy`.
 - Nunca `prisma migrate reset` nem `prisma db push --accept-data-loss` fora de banco local descartável. Se o `migrate dev` pedir reset por drift, pare e pergunte.

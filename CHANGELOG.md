@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI, flow 0.30.1, stack 0.15.3] — 2026-11-03
+
+`harness doctor` e `harness sync` apontam o que hoje falha calado (épico #159).
+
+### Adicionado
+- `harness doctor`: linha "aviso: apagar a branch no merge" sobre a opção do repo *Automatically delete head branches* (`delete_branch_on_merge`). Com branch única, ou com integração e produção protegidas contra exclusão, recomenda ligar: o GitHub apaga a branch no servidor, também nas sessões na nuvem, onde o proxy recusa a remoção. Com git flow e uma delas sem proteção contra exclusão, avisa se a opção estiver ligada, porque o PR de release ou o de sincronização pode apagá-la. `conventions.ignore: ["delete-branch-on-merge"]` cala. Guia em `docs/github-rulesets.md` § 3.4 (#157).
+- `harness doctor`: rule em `.claude/rules/` com o nome de um modelo de `plugins/*/templates/rules/` e corpo diferente do modelo atual vira aviso, apontando o modelo. O frontmatter não conta. `conventions.ignore: ["rules-template"]` cala (#104).
+- `forge info` traz `deleteBranchOnMerge` (null sem permissão de admin), e o `branchProtection` diz se a branch está protegida contra exclusão (#157).
+
+### Alterado
+- `harness sync`: com o `.claude/settings.json` em dia, mas plugin declarado sem instalação para a pasta atual (pasta movida ou renomeada), diz "nada a mudar nos arquivos" e aponta `harness plugins --install`, em vez de "tudo em dia". `docs/adoption.md` ganha "Mover ou renomear o projeto" (#95).
+- Template `stack` → `templates/rules/prisma.md`: vale para schema em arquivo único e em pasta (`prisma/schema/*.prisma`), com o `output` do generator relativo ao arquivo que o declara e o `migrate diff --to-schema prisma/schema` (#104).
+
+**Adoção em projeto existente:** atualize os plugins e o clone do harness, e rode `harness doctor`.
+- Rule com aviso de "difere do modelo": compare com o modelo e traga o que mudou. Se a diferença é do projeto, renomeie a rule ou use `conventions.ignore`. O modelo `prisma.md` mudou nesta versão: quem já copiou a rule vai ver o aviso e deve trazer o texto novo. Quem tem schema do Prisma em pasta pode trocar a rule própria pelo modelo.
+- Linha "apagar a branch no merge" com ✗: ligue a opção em *Settings → General → Pull Requests*, ou proteja a integração e a produção contra exclusão antes, conforme o aviso.
+
 ## [flow 0.30.0, stack 0.15.2] — 2026-11-03
 
 Correções dos CLIs e agnosticismo do merge (épico #158).

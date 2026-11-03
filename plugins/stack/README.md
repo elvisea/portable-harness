@@ -45,7 +45,7 @@ O servidor usa o `typescript` do `node_modules` do projeto quando existe; o glob
 
 ## Regras por caminho
 
-Plugins não carregam `.claude/rules/`. Copie os modelos que fazem sentido de `plugins/stack/templates/rules/` (no clone do agent-harness ou no cache de plugins do Claude Code) para `.claude/rules/` do projeto e ajuste os `paths:` à estrutura dele. Também dá para pedir ao Claude: "copie as regras de `stack/templates/rules` que servem para este projeto". Mantenha o nome do arquivo: o `harness doctor` avisa quando uma rule com o nome de um modelo difere do modelo atual (o frontmatter `paths:` não conta). Rule adaptada de propósito: dê outro nome a ela ou cale o aviso com `conventions.ignore: ["rules-template"]`.
+Plugins não carregam `.claude/rules/`. Copie os modelos que fazem sentido de `plugins/stack/templates/rules/` (no clone do agent-harness ou no cache de plugins do Claude Code) para `.claude/rules/` do projeto e ajuste os `paths:` à estrutura dele. Também dá para pedir ao Claude: "copie as regras de `stack/templates/rules` que servem para este projeto". Mantenha o nome do arquivo: o `harness doctor` avisa quando uma rule com o nome de um modelo difere do modelo atual (o frontmatter `paths:` não conta). Rule adaptada de propósito: dê outro nome a ela ou cale o aviso com `conventions.ignore: ["rules-template"]`, que vale para todas as rules de uma vez.
 
 | Modelo                 | `paths:`                                                          |
 | ---------------------- | ----------------------------------------------------------------- |
