@@ -8,6 +8,8 @@ import { loadContext } from "./lib/config.mjs";
 import { evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
 import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
+import { pluginVersions } from "./lib/findings.mjs";
+import { sessionNotice } from "./lib/harness-update.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -83,6 +85,22 @@ if (event === "session") {
   if (wt) lines.push(`worktree: portas ${JSON.stringify(wt.ports)}${wt.db ? ` banco ${wt.db.name}` : ""}${wt.composeProject ? ` compose ${wt.composeProject}` : ""} (em ${wt.envFile})`);
   for (const w of ctx.pm.warnings) lines.push(`aviso pm: ${w}`);
   lines.push("Comandos: forge (issue/pr/ci), pm (install/run/exec), gates (pronto = gates verdes), wt (worktrees).");
+  // Plugin atualizado e contorno `harness-workaround:` de issue já fechada. Sem rede ou sem forge: calado.
+  try {
+    const deadline = Date.now() + 8000; // o hook tem 15 s
+    const issueState = (ref) => {
+      const [repo, n] = ref.split("#");
+      const left = Math.min(3000, deadline - Date.now());
+      if (left <= 0) return null;
+      const r = run(process.execPath, [join(here, "forge.mjs"), "issue", "view", n, "--repo", repo], { cwd: ctx.root, timeout: left, env: { ...process.env, FORGE_RETRY_DELAYS: "" } });
+      try {
+        return r.code === 0 ? (JSON.parse(r.stdout).state ?? null) : null;
+      } catch {
+        return null;
+      }
+    };
+    lines.push(...sessionNotice({ root: ctx.root, mainRoot: ctx.mainRoot, versions: pluginVersions(join(here, "..")), issueState, deadline }));
+  } catch {}
   process.stdout.write(lines.join("\n") + "\n");
   process.exit(0);
 }

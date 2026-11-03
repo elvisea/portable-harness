@@ -116,6 +116,7 @@ Rode o Claude Code no modo normal de permissões ou no auto mode, nos quais os `
 - Coloca `plugins/flow/bin` no `PATH` da sessão (via `CLAUDE_ENV_FILE`). É assim que `forge`, `pm`, `gates` e `wt` ficam disponíveis no Bash do agente.
 - Injeta uma linha de contexto com forge, repo, gerenciador e branch. Dentro de um worktree, inclui também portas, banco e compose.
 - Mostra os avisos do `pm`, como dois lockfiles.
+- Avisa quando um plugin mudou de versão desde a última sessão e quando um contorno marcado com `harness-workaround: <repo>#<nº>` (busca com `git grep`, sem os ignorados) aponta uma issue já fechada no harness, com `arquivo:linha`. É só aviso: a remoção vira tarefa normal do projeto. O estado (versões vistas e issues consultadas) fica fora do projeto, em `${XDG_CACHE_HOME:-~/.cache}/agent-harness/`. O `forge issue view --repo` só roda com plugin atualizado ou contorno sem checagem no último dia (até 5 issues, 3 s cada, 8 s no total); issue fechada não é consultada de novo. Sem rede ou sem `gh`, segue calado. Ciclo completo em [feedback.md](feedback.md).
 
 ## Stop: `stop`
 
