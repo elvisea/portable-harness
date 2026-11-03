@@ -160,7 +160,7 @@ async function main() {
       const res = f.prMerge(n, { method: a.method ?? "merge", deleteBranch: !keep });
       // O texto diz o que aconteceu: o merge saiu (exit 0) mesmo que a branch remota tenha ficado.
       if (keep) return print(`PR #${n} mesclado em ${pr.base} (branch de origem mantida)`);
-      return print(`PR #${n} mesclado em ${pr.base}${res?.deleted ? " e branch remota apagada" : `; branch remota ${pr.head} mantida (${res?.reason ?? "motivo desconhecido"})`}`);
+      return print(`PR #${n} mesclado em ${pr.base}${res.deleted ? " e branch remota apagada" : `; branch remota ${pr.head} mantida (${res.reason})`}`);
     }
     case "pr refs": {
       const pr = f.prView(rest[0] ?? prRef());
