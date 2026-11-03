@@ -142,6 +142,62 @@ test("forge ci wait: erro de rede do gh tenta de novo e termina com o estado da 
   assert.match(down.stderr, /i\/o timeout/);
 });
 
+test("forge ci --ref e --workflow: CI de um commit (release na main), sem PR", () => {
+  const g = fakeGh();
+  const sha = "m3rg3";
+  g.route(`GET ${R}/commits/main`, { sha });
+  g.route(`GET ${R}/commits/${sha}`, { sha });
+  g.route(`GET ${R}/actions/runs?head_sha=${sha}&per_page=100&page=1`, { workflow_runs: [
+    { id: 1, name: "CI", path: ".github/workflows/ci.yml", status: "completed", conclusion: "success" },
+    { id: 2, name: "Release", path: ".github/workflows/release.yml", status: "completed", conclusion: "failure" },
+  ] });
+  g.route(`GET ${R}/commits/${sha}/check-runs?per_page=100&page=1`, { check_runs: [checkRun("test", 1, "completed", "success"), checkRun("publish", 2, "completed", "failure", 7)] });
+  g.route(`GET ${R}/commits/${sha}/status?per_page=100`, { statuses: [] });
+  g.route(`GET ${R}/check-runs/7/annotations`, []);
+
+  const all = JSON.parse(g.forge("ci", "status", "--ref", "main", "--json").stdout);
+  assert.equal(all.state, "failure");
+  assert.deepEqual(all.checks.map((c) => [c.name, c.workflow]), [["CI / test", "ci.yml"], ["Release / publish", "release.yml"]]);
+  const ci = g.forge("ci", "wait", "--ref", sha, "--workflow", "ci.yml", "--interval", "0");
+  assert.equal(ci.status, 0, ci.stderr);
+  assert.match(ci.stdout, /CI: success/);
+  const rel = g.forge("ci", "wait", "--ref", sha, "--workflow", "Release", "--interval", "0");
+  assert.equal(rel.status, 1, rel.stderr);
+  assert.match(rel.stdout, /failure Release \/ publish run=2/);
+  // Workflow sem run no commit: nada a esperar (exit 3, depois do --appear).
+  assert.equal(g.forge("ci", "wait", "--ref", sha, "--workflow", "deploy.yml", "--interval", "0", "--appear", "0").status, 3);
+  // Nenhum PR consultado; uso errado sai com 2.
+  assert.ok(!g.calls().some((c) => c.includes("/pulls")), "não lê PR");
+  assert.equal(g.forge("ci", "status", "5", "--ref", "main").status, 2);
+  assert.equal(g.forge("ci", "status", "--ref").status, 2);
+  assert.equal(g.forge("ci", "status", "--ref", "main", "--workflow").status, 2);
+  // Workflow que nem iniciou (startup_failure, sem check) em outro arquivo fica fora do filtro.
+  g.route(`GET ${R}/actions/runs?head_sha=${sha}&per_page=100&page=1`, { workflow_runs: [
+    { id: 1, name: "CI", path: ".github/workflows/ci.yml", status: "completed", conclusion: "success" },
+    { id: 3, name: "Deploy", path: ".github/workflows/deploy.yml", status: "completed", conclusion: "startup_failure" },
+  ] });
+  g.route(`GET ${R}/commits/${sha}/check-runs?per_page=100&page=1`, { check_runs: [checkRun("test", 1, "completed", "success")] });
+  assert.equal(g.forge("ci", "wait", "--ref", sha, "--workflow", "ci.yml", "--interval", "0").status, 0);
+  const dep = g.forge("ci", "wait", "--ref", sha, "--workflow", "deploy.yml", "--interval", "0", "--appear", "0");
+  assert.equal(dep.status, 4, dep.stdout + dep.stderr);
+  onlyRest(g.calls());
+});
+
+test("forge release view: release da tag; tag sem release sai com 1", () => {
+  const g = fakeGh();
+  g.route(`GET ${R}/releases/tags/v1.2.0`, { tag_name: "v1.2.0", name: "v1.2.0", html_url: "https://github.com/acme/app/releases/tag/v1.2.0", draft: false, prerelease: false, published_at: "2026-11-03T10:00:00Z", target_commitish: "main", assets: [{ name: "app.tgz" }] });
+  g.route(`GET ${R}/releases/tags/v9.9.9`, { $error: "gh: Not Found (HTTP 404)" });
+  const r = g.forge("release", "view", "v1.2.0", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { tag: "v1.2.0", name: "v1.2.0", url: "https://github.com/acme/app/releases/tag/v1.2.0", draft: false, prerelease: false, publishedAt: "2026-11-03T10:00:00Z", commit: "main", assets: ["app.tgz"] });
+  assert.match(g.forge("release", "view", "v1.2.0").stdout, /^v1\.2\.0\n {2}publicada: 2026-11-03T10:00:00Z/);
+  const none = g.forge("release", "view", "v9.9.9");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /nenhuma release da tag v9\.9\.9/);
+  assert.equal(g.forge("release", "view").status, 2);
+  onlyRest(g.calls());
+});
+
 test("forge ci: checks pela REST, com workflow, status externo e job preso em run concluído", () => {
   const g = fakeGh();
   const runs = [{ id: 9, name: "CI", status: "completed", conclusion: "failure" }, { id: 10, name: "Build", status: "in_progress", conclusion: null }];
