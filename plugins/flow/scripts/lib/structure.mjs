@@ -8,10 +8,10 @@ export const NEST_DEFAULTS = { mode: "off", roots: ["src"], rules: {}, allow: []
 export const NEXT_DEFAULTS = { mode: "off", roots: ["."], rules: {}, allow: [] };
 
 // Sinal, não violação certa: mesmo com mode "error" ficam em aviso, salvo regra explícita em `rules`.
-const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis", "componente-importa-view-model"]);
+const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view"]);
 
 export const NEST_RULES = ["controller-um-handler", "controller-sem-docs", "service-metodo-publico", "service-importa-camada-dados", "repository-sem-builder"];
-export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "componentes-sem-niveis", "componente-importa-view-model"];
+export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view"];
 
 const LEVELS = new Set(["atoms", "molecules", "organisms", "templates", "ui"]);
 const LIFECYCLE = /^(on(Module|Application)|before(Application|Module))/;
@@ -202,6 +202,20 @@ export function checkComponentLevels(rels, config = {}) {
   return [...hits].map(([dir, rel]) => ({ file: rel, line: 1, level, rule: "componentes-sem-niveis", message: `${dir}/ sem pastas de nível (atoms, molecules, organisms); variante "pastas por área" pede ADR e esta regra em off` }));
 }
 
+/**
+ * Arquivo em `features/<f>/…/view/` que não é a view do fluxo (`<fluxo>-view.tsx`) nem teste. Peça usada por uma tela
+ * só mora em `features/<f>/components/<nível>/` (§5), não em `view/` (passos de wizard, cards, seções).
+ */
+export function checkViewFiles(rels, config = {}) {
+  const cfg = { ...NEXT_DEFAULTS, ...config };
+  const level = levelOf("arquivo-solto-em-view", cfg);
+  if (level === "off") return [];
+  return rels
+    .filter((rel) => !allowed(rel, cfg) && /(^|\/)features\/.+\/view\//.test(rel) && TS_OR_TSX.test(rel))
+    .filter((rel) => !/[-.]view\.tsx$/.test(rel) && !/\.(test|spec)\.[cm]?tsx?$/.test(rel))
+    .map((rel) => ({ file: rel, line: 1, level, rule: "arquivo-solto-em-view", message: "em view/ fica só a <fluxo>-view.tsx; peça de uma tela só vai para features/<f>/components/<nível>/ (§5)" }));
+}
+
 /** Varre as `roots` de uma stack. */
 function scan(dir, roots) {
   const rels = [];
@@ -221,7 +235,7 @@ export function checkStructure(dir, { nest, next } = {}) {
     const cfg = { ...NEXT_DEFAULTS, ...next };
     const rels = scan(dir, cfg.roots);
     for (const rel of rels) findings.push(...checkNextFile(rel, readFileSync(join(dir, rel), "utf8"), cfg));
-    findings.push(...checkComponentLevels(rels, cfg));
+    findings.push(...checkComponentLevels(rels, cfg), ...checkViewFiles(rels, cfg));
   }
   return { findings, ok: !findings.some((f) => f.level === "error") };
 }

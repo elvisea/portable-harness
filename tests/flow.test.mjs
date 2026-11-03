@@ -16,7 +16,7 @@ import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from 
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
-import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure } from "../plugins/flow/scripts/lib/structure.mjs";
+import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
@@ -2235,14 +2235,14 @@ test("structure next: components sem pastas de nível dá um aviso por pasta", (
 
 test("structure: varre tsx, ignora teste e respeita as roots", () => {
   const d = tree({
-    "apps/web/features/o/list/view/v.tsx": "<main />",
-    "apps/web/features/o/list/view/v.test.tsx": "<main />",
+    "apps/web/features/o/list/view/list-view.tsx": "<main />",
+    "apps/web/features/o/list/view/list-view.test.tsx": "<main />",
     "apps/api/src/modules/o/controllers/a.controller.ts": "@Get()\n@Post()\n@XDocs()",
   });
   const r = checkStructure(d, { next: { mode: "error", roots: ["apps/web"] }, nest: { mode: "warn", roots: ["apps/api/src"] } });
   assert.deepEqual(r.findings.map((f) => [f.file, f.level]).sort(), [
     ["apps/api/src/modules/o/controllers/a.controller.ts", "warn"],
-    ["apps/web/features/o/list/view/v.tsx", "error"],
+    ["apps/web/features/o/list/view/list-view.tsx", "error"],
   ]);
   assert.equal(r.ok, false);
   assert.equal(checkStructure(d, { next: { mode: "off" }, nest: { mode: "warn", roots: ["apps/api/src"] } }).ok, true);
@@ -2382,4 +2382,34 @@ test("gates: duplication em steps explícito, modo inválido e warnOnly no --lis
   execFileSync("git", ["init", "-q"], { cwd: d });
   const list = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--list"], { cwd: d, encoding: "utf8" });
   assert.equal(JSON.parse(list.stdout).gates[0].warnOnly, true);
+});
+
+test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx (#136)", () => {
+  const rels = [
+    "features/vagas/apply/view/apply-view.tsx",
+    "features/vagas/apply/view/apply-view.test.tsx",
+    "features/vagas/apply/view/steps/step-1.tsx",
+    "features/vagas/apply/view/job-card.tsx",
+    "src/features/home/view/home-view.tsx",
+    "src/features/home/view/hero.tsx",
+    "features/vagas/components/organisms/job-application-form.tsx",
+    "components/organisms/view/x.tsx",
+  ];
+  const found = checkViewFiles(rels, { mode: "warn" });
+  assert.deepEqual(found.map((f) => f.file), ["features/vagas/apply/view/steps/step-1.tsx", "features/vagas/apply/view/job-card.tsx", "src/features/home/view/hero.tsx"]);
+  assert.ok(found.every((f) => f.rule === "arquivo-solto-em-view" && f.level === "warn"));
+  assert.match(found[0].message, /components\/<nível>/);
+  // Sinal: em mode error continua aviso, salvo regra explícita; off e allow calam.
+  assert.ok(checkViewFiles(rels, { mode: "error" }).every((f) => f.level === "warn"));
+  assert.ok(checkViewFiles(rels, { mode: "warn", rules: { "arquivo-solto-em-view": "error" } }).every((f) => f.level === "error"));
+  assert.deepEqual(checkViewFiles(rels, { mode: "error", rules: { "arquivo-solto-em-view": "off" } }), []);
+  assert.deepEqual(checkViewFiles(rels, { mode: "warn", allow: ["features/vagas/**", "src/features/home/**"] }), []);
+  // Pelo checkStructure, junto das outras regras do Next.
+  const d = mkdtempSync(join(tmpdir(), "view-files-"));
+  mkdirSync(join(d, "features/o/list/view"), { recursive: true });
+  writeFileSync(join(d, "features/o/list/view/list-view.tsx"), "export const V = () => null;\n");
+  writeFileSync(join(d, "features/o/list/view/row.tsx"), "export const R = () => null;\n");
+  const r = checkStructure(d, { next: { mode: "error" } });
+  assert.deepEqual(r.findings.filter((f) => f.rule === "arquivo-solto-em-view").map((f) => f.file), ["features/o/list/view/row.tsx"]);
+  assert.equal(r.ok, true, "sinal não reprova");
 });
