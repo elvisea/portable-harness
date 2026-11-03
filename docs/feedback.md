@@ -38,9 +38,9 @@ O `findings link` troca o provisório pelo definitivo nos arquivos rastreados (s
 
 ## Destino: o repo do harness
 
-`forge harness-repo` lê o marketplace que publica o plugin `flow` (`enabledPlugins` + `extraKnownMarketplaces` no `.claude/settings.json`; o `settings.local.json` sobrepõe). Fork ou overlay que publica o plugin muda o destino sem mudar o harness. Sem marketplace declarado, ou com o marketplace em outro host do GitHub, o comando falha com a correção. O repo nunca é escrito à mão em skill, command ou config.
+`forge harness-repo` lê o marketplace que publica o plugin `flow` (`enabledPlugins` + `extraKnownMarketplaces` no `.claude/settings.json`; o `settings.local.json` sobrepõe). Fork ou overlay que publica o plugin muda o destino sem mudar o harness. Sem marketplace declarado, ou com o marketplace num host diferente do remote da sessão, o comando falha com a correção. O repo nunca é escrito à mão em skill, command ou config.
 
-No outro repo, o `forge issue create --repo` não aplica o board nem o assignee do projeto, e o guard pede confirmação a cada `create` ou `comment`.
+No outro repo, o `forge issue create --repo` não aplica o board nem o assignee do projeto, e o guard pede confirmação a cada `create` ou `comment` (sempre que o `--repo` é dinâmico, como em `--repo "$(forge harness-repo)"`).
 
 ## Formato da issue
 
