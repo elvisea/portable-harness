@@ -136,7 +136,8 @@ export function githubDriver(ctx) {
 
     repoInfo() {
       const d = ghRead(["api", `repos/${ctx.repo}`]);
-      return { fullName: d.full_name, defaultBranch: d.default_branch, url: d.html_url };
+      // delete_branch_on_merge só vem para quem administra o repo: ausente = null (não se sabe).
+      return { fullName: d.full_name, defaultBranch: d.default_branch, url: d.html_url, deleteBranchOnMerge: typeof d.delete_branch_on_merge === "boolean" ? d.delete_branch_on_merge : null };
     },
 
     /** assignee: login, "@me" (padrão) ou null (sem assignee: issue em outro repo). */
@@ -425,7 +426,8 @@ export function githubDriver(ctx) {
       const types = rules.code === 0 ? JSON.parse(rules.stdout.trim() || "[]") : [];
       const classic = run("gh", ["api", `repos/${ctx.repo}/branches/${encodeURIComponent(branch)}`, "--jq", ".protected"], { cwd: ctx.root });
       const isProtected = types.includes("pull_request") || classic.stdout.trim() === "true";
-      return { state: isProtected ? "protected" : "unprotected", rules: types };
+      // Proteção clássica barra a exclusão por padrão; no ruleset, é a regra `deletion` (Restrict deletions).
+      return { state: isProtected ? "protected" : "unprotected", rules: types, blocksDeletion: types.includes("deletion") || classic.stdout.trim() === "true" };
     },
 
     /** Liga a issue `n` como sub-issue de `parent` (API REST de sub-issues; pede o id, não o número). */

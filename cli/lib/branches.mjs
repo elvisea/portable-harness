@@ -71,6 +71,25 @@ export function protectionReport({ integration, production }, protection) {
   });
 }
 
+/**
+ * Linha do doctor sobre "Automatically delete head branches" (`delete_branch_on_merge`). Ligada, o GitHub apaga a
+ * branch do PR no servidor, o que funciona também onde o cliente não consegue apagar (sessões na nuvem). Com git flow,
+ * o PR de release `integração → produção` também é um PR: sem proteção contra exclusão da integração, a opção pode
+ * apagá-la. Por isso só recomenda ligar com branch única ou com a integração protegida (Restrict deletions).
+ * `deleteOnMerge` null (sem permissão de admin para ler): nada a dizer.
+ */
+export function autoDeleteReport({ integration, production }, deleteOnMerge, protection) {
+  if (typeof deleteOnMerge !== "boolean") return [];
+  const name = "aviso: apagar a branch no merge (delete_branch_on_merge)";
+  const DOC = "docs/github-rulesets.md do harness, § 3.4";
+  const where = "Settings → General → Pull Requests → Automatically delete head branches";
+  const exposed = integration && !protection(integration).blocksDeletion;
+  if (exposed && deleteOnMerge) return [{ name, pass: false, detail: `ligada, e ${integration} não está protegida contra exclusão: o merge do PR de release ${integration} → ${production} pode apagá-la. Proteja ${integration} com Restrict deletions ou desligue (${DOC})` }];
+  if (exposed) return [{ name, pass: true, detail: `desligada; com ${integration} sem proteção contra exclusão, mantenha assim e apague as branches mescladas à mão (${DOC})` }];
+  if (deleteOnMerge) return [{ name, pass: true, detail: "ligada: o GitHub apaga a branch do PR no merge" }];
+  return [{ name, pass: false, detail: `desligada: branch mesclada fica no remoto quando o cliente não consegue apagá-la (sessões na nuvem). Ligue em ${where} (${DOC})` }];
+}
+
 /** Cria `name` no remoto a partir de `<remote>/<from>` (a branch local pode estar atrasada). */
 export function createRemoteBranch(root, { remote, from, name }) {
   return run("git", ["push", remote, `refs/remotes/${remote}/${from}:refs/heads/${name}`], { cwd: root }).code === 0;

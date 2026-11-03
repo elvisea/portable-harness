@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
-import { branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
+import { autoDeleteReport, branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
@@ -592,6 +592,37 @@ test("doctor: proteção das branches no GitHub, com o caso Free + repo privado 
   assert.match(free[0].detail, /repo privado em conta Free/);
   // "aviso: …" não reprova o doctor (report só conta falhas que não começam com "aviso").
   assert.ok(r.every((x) => x.name.startsWith("aviso")));
+});
+
+test("doctor: delete_branch_on_merge recomendado só sem risco para a integração (#157)", () => {
+  const prot = (map) => (b) => map[b] ?? { blocksDeletion: false };
+  const single = { integration: null, production: "main" };
+  const flow = { integration: "develop", production: "main" };
+  const one = (...args) => {
+    const r = autoDeleteReport(...args);
+    assert.equal(r.length, 1);
+    assert.ok(r[0].name.startsWith("aviso"));
+    return r[0];
+  };
+  // Branch única: desligada vira recomendação; ligada, ok.
+  let r = one(single, false, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /Automatically delete head branches/);
+  assert.match(r.detail, /sessões na nuvem/);
+  assert.equal(one(single, true, prot({})).pass, true);
+  // Git flow com a integração protegida contra exclusão: igual à branch única.
+  const guarded = prot({ develop: { blocksDeletion: true } });
+  assert.equal(one(flow, false, guarded).pass, false);
+  assert.equal(one(flow, true, guarded).pass, true);
+  // Git flow sem proteção: ligada é risco (o PR de release pode apagar a develop); desligada fica como está.
+  r = one(flow, true, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /PR de release develop → main pode apagá-la/);
+  r = one(flow, false, prot({}));
+  assert.equal(r.pass, true);
+  assert.match(r.detail, /mantenha assim/);
+  // Sem permissão para ler a opção: nada.
+  assert.deepEqual(autoDeleteReport(single, null, prot({})), []);
 });
 
 test("release: job sync abre o PR produção → integração e só mescla com a integração atrás", () => {
