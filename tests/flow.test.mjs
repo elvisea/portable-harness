@@ -505,9 +505,21 @@ test("forge --repo: issue em outro repo sem board nem assignee do projeto, --lab
   assert.equal(JSON.parse(g.forge("issue", "view", "1", "--repo", "org/harness").stdout).title, "guard nega wt stop");
   // --repo inválido ou sem valor: uso incorreto, nada sai.
   const before = g.calls();
-  for (const bad of [["--repo", "harness"], ["--repo"], ["--repo", "a/b/c"]]) assert.equal(g.forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  for (const bad of [["--repo", "harness"], ["--repo"], ["--repo", "a/b/c"], ["--repo", "../.."], ["--repo", "org/.."]]) assert.equal(g.forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  assert.match(g.forge("issue", "create", "--title", "T", "--repo").stderr, /--repo pede um valor/);
   assert.equal(g.forge("issue", "create", "--title", "T", "--label").status, 2);
+  assert.equal(g.forge("issue", "list", "--label").status, 2);
+  // Verbo que não respeita --repo falha antes de agir no repo da sessão.
+  for (const cmd of [["issue", "close", "3"], ["pr", "merge", "3"], ["pr", "comment", "3", "--body", "x"], ["ci", "status", "3"]]) {
+    const r = g.forge(...cmd, "--repo", "org/harness");
+    assert.equal(r.status, 2, cmd.join(" "));
+    assert.match(r.stderr, /--repo não vale/);
+  }
   assert.deepEqual(g.calls(), before);
+  // --parent em outro repo: épico de lá, e o aviso cita o repo.
+  g.route(`POST ${H}/issues`, { number: 33, html_url: "u33" });
+  g.route(`GET ${H}/issues/33`, { $error: "HTTP 404: Not Found" });
+  assert.match(g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--repo", "org/harness", "--title", "T", "--parent", "7").stderr, /sub-issue de org\/harness#7 não ligada/);
 });
 
 test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", () => {
@@ -541,6 +553,12 @@ test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", ()
   // Fonte fora do GitHub.
   settings({ extraKnownMarketplaces: { local: { source: { source: "directory", path: "/x" } } } });
   assert.match(hr().stderr, /não aponta para um repo do GitHub/);
+  // Marketplace no GHE com remote no github.com: o forge não alcança, erro em vez de homônimo.
+  settings({ extraKnownMarketplaces: { ent: { source: { source: "git", url: "https://acme.ghe.com/org/harness.git" } } } });
+  const ghe = hr();
+  assert.equal(ghe.status, 1);
+  assert.match(ghe.stderr, /está em acme\.ghe\.com, mas o remote da sessão é github\.com/);
+  assert.equal(hr("--plugin").status, 2);
 });
 
 test("forge info pela REST: nome canônico e branch padrão", () => {
@@ -1158,6 +1176,9 @@ test("guard: issue em outro repo pede confirmação (#144)", () => {
     assert.ok(v.remote, cmd);
   }
   assert.match(bash("forge issue create --repo org/harness --title T", C).reason, /outro repo \(org\/harness\)/);
+  // Por executor de pacotes e com --repo repetido (valor incerto).
+  for (const cmd of ["pm exec forge issue create --repo org/harness --title T", "npx forge issue comment 1 --repo org/harness --body x", "forge issue create --repo acme/app --repo org/harness --title T"]) assert.equal(bash(cmd, C)?.decision, "ask", cmd);
+  assert.match(bash("pm exec forge pr merge 3").reason, /sem OK seu no chat/);
   // Sem repo da sessão conhecido, também pergunta; no mesmo repo e em leituras, não.
   assert.equal(bash("forge issue create --repo org/harness --title T").decision, "ask");
   assert.equal(bash("forge issue create --repo ACME/app --title T", C), null);

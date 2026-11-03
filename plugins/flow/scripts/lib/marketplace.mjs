@@ -13,19 +13,19 @@ const readJson = (f) => {
   }
 };
 
-/** owner/repo de uma fonte de marketplace ({ source: "github", repo } ou { source: "git"|"url", url }); senão null. */
+/** { repo: owner/repo, host } de uma fonte de marketplace ({ source: "github", repo } ou { url }); senão null. */
 export function repoFromSource(src) {
   if (!src || typeof src !== "object") return null;
-  if (src.source === "github" && /^[\w.-]+\/[\w.-]+$/.test(String(src.repo ?? ""))) return String(src.repo);
+  if (src.source === "github" && /^[\w.-]+\/[\w.-]+$/.test(String(src.repo ?? ""))) return { repo: String(src.repo), host: "github.com" };
   const p = parseRemoteUrl(String(src.url ?? ""));
-  if (p && (p.host === "github.com" || p.host.endsWith(".ghe.com"))) return `${p.owner}/${p.name}`;
+  if (p && (p.host === "github.com" || p.host.endsWith(".ghe.com"))) return { repo: `${p.owner}/${p.name}`, host: p.host };
   return null;
 }
 
 /**
  * Resolve o repo que publica o plugin `plugin` (padrão: flow), lendo `enabledPlugins` (`<plugin>@<marketplace>`)
  * e `extraKnownMarketplaces` do .claude/settings.json (o settings.local.json sobrepõe). Sem o plugin declarado,
- * vale o único marketplace declarado. Devolve { repo, marketplace } ou lança com a correção.
+ * vale o único marketplace declarado. Devolve { repo, host, marketplace } ou lança com a correção.
  */
 export function harnessRepo(root, { plugin = "flow" } = {}) {
   const shared = readJson(join(root, ".claude", "settings.json"));
@@ -40,7 +40,7 @@ export function harnessRepo(root, { plugin = "flow" } = {}) {
     .find((m) => m && markets[m]);
   const marketplace = fromPlugin ?? (names.length === 1 ? names[0] : null);
   if (!marketplace) throw new Error(`plugin ${plugin} não está em enabledPlugins e há ${names.length} marketplaces declarados (${names.join(", ")}): use --plugin`);
-  const repo = repoFromSource(markets[marketplace]?.source);
-  if (!repo) throw new Error(`o marketplace ${marketplace} não aponta para um repo do GitHub (source.repo ou source.url)`);
-  return { repo, marketplace };
+  const src = repoFromSource(markets[marketplace]?.source);
+  if (!src) throw new Error(`o marketplace ${marketplace} não aponta para um repo do GitHub (source.repo ou source.url)`);
+  return { ...src, marketplace };
 }

@@ -397,7 +397,12 @@ function evaluateCore(toolName, input, ctx) {
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
-    const isForgeMerge = (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined);
+    // forge direto, pelo script (node …/forge.mjs) ou por um executor de pacotes (pm exec, npx, bunx…).
+    const isForge =
+      ["forge", "forge.mjs"].includes(bin) ||
+      /forge\.mjs$/.test(t[1] ?? "") ||
+      (["pm", "npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx"].includes(bin) && t.slice(1, 4).some((x) => x === "forge" || /\/forge(\.mjs)?$/.test(x)));
+    const isForgeMerge = isForge && /\bpr\s+merge\b/.test(joined);
     const isMerge =
       isForgeMerge ||
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
@@ -422,7 +427,6 @@ function evaluateCore(toolName, input, ctx) {
     }
     // Issue ou comentário em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
     // --repo dinâmico ($(forge harness-repo)) ou repo da sessão desconhecido também pedem.
-    const isForge = ["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "");
     if (isForge && /\bissue\s+(create|comment)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
       const target = forgeFlag(t, "repo", vars);
       if (!target || !ctx.repo || target.toLowerCase() !== String(ctx.repo).toLowerCase()) {
