@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.5.0, flow 0.30.2] — 2026-11-03
+
+Lint, duplicação e limpeza de imagens no deploy (épico #160).
+
+### Alterado
+- `--error-on-warnings` é o padrão canônico do Biome no `lint:check`, no `ci:quality` e no `biome ci` da CI (`monorepo:biome`, `workspace`, `deploy`). O Biome só reprova em erro, e sem o flag os avisos se acumulavam sem barrar o gate nem a CI. Conferido no Biome 2.6.4: com o flag, aviso reprova; achado de nível `info` continua sem reprovar (#141).
+- `gates` avisa quando o `lint:check` usa `biome check` ou `biome ci` sem `--error-on-warnings`, e o `harness doctor` repete o aviso (#141).
+- Modelo de `dup:check` e `dup:baseline` com `--format typescript,tsx`: o `jscpd` deixa de medir `biome.json`, `turbo.json` e workflows. Conferido no jscpd 5.4.2 (#137).
+
+### Corrigido
+- `deploy.sh`: depois de um deploy saudável, o host guarda só a tag atual e a anterior (a do rollback) de cada serviço e apaga as outras tags do mesmo repositório de imagem. O que fica é decidido pelo ID da imagem. Imagens de outros repositórios, imagem sem tag ou por digest e deploy com falha não são tocados. Antes, as tags SHA antigas se acumulavam (18,5 GB numa VPS) (#112).
+
+**Adoção em projeto existente:**
+- **Biome:** rode `pm run lint:check`, zere os avisos e só depois troque `biome check .` por `biome check --error-on-warnings .` no `lint:check`, e `biome ci` por `biome ci --error-on-warnings` no `ci:quality` e na CI. Até lá, o `gates` avisa.
+- **Duplicação:** acrescente `--format typescript,tsx` às duas linhas (`dup:check` e `dup:baseline`) e **regere a baseline** com `pm run dup:baseline`. Baseline gerada com outras opções acusa clone que já existia.
+- **Deploy:** copie o `templates/deploy/deploy.sh` novo para o `deploy/` do projeto (Mutualz e monorepo_projeto). No primeiro deploy, confira `docker images <repositório>` no host: devem sobrar duas tags. Para limpar o que já se acumulou: `docker image prune -a --filter until=30h`, num momento sem deploy, sabendo que ele atinge todas as imagens do host sem uso.
+
 ## [CLI, flow 0.30.1, stack 0.15.3] — 2026-11-03
 
 `harness doctor` e `harness sync` apontam o que hoje falha calado (épico #159).

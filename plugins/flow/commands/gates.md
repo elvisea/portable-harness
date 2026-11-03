@@ -29,7 +29,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
 | duplication | `dup:check`                                                 | não aparece                |
 
 - Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
-- Com Biome, `lint:check` é `biome check .`: o `biome lint` não confere a ordem dos imports, que o `biome ci` da CI confere. O `gates` avisa quando encontra `biome lint` no `lint:check`.
+- Com Biome, `lint:check` é `biome check --error-on-warnings .`: o `biome lint` não confere a ordem dos imports, que o `biome ci` da CI confere, e sem o flag aviso de lint não reprova. O `gates` avisa quando encontra `biome lint` no `lint:check`, ou o Biome sem `--error-on-warnings`. O aviso lê só o texto do script: Biome chamado por `turbo run` ou por um script de shell não é visto.
 - Para trocar a lista inteira, use `gates.steps` no `.harness/config.json`.
 - **`architecture`** checa as camadas de dados (`stack:nestjs` → `references/architecture.md`): client do banco (`PrismaService`, token do Drizzle) injetado fora de `repositories/` ou `*.repository.ts` falha em `mode: "error"`; imports de select/builder na direção errada são aviso. A infra autorizada vai em `allow`. Use `warn` durante uma migração declarada em ADR. Não entra no CI gerado pelo `harness ci` (roda o script do harness local):
 

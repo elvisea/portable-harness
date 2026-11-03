@@ -36,14 +36,14 @@ Pacote novo só quando há **dois consumidores reais** ou uma fronteira que prec
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "format:check": "biome format .",
-    "lint:check": "biome check .",
+    "lint:check": "biome check --error-on-warnings .",
     "check": "biome check --write ."
   },
   "devDependencies": { "turbo": "…", "@biomejs/biome": "…" }
 }
 ```
 
-O `gates` (plugin `flow`) lê os scripts da **raiz**: com eles chamando o turbo, um `gates` cobre todos os workspaces. Script que altera arquivo (`--write`, `--fix`) não serve de gate: por isso `check` fica fora e `format:check`/`lint:check` só verificam. O `lint:check` usa `biome check .`, que confere a ordem dos imports como o `biome ci` da CI (o `biome lint` não confere).
+O `gates` (plugin `flow`) lê os scripts da **raiz**: com eles chamando o turbo, um `gates` cobre todos os workspaces. Script que altera arquivo (`--write`, `--fix`) não serve de gate: por isso `check` fica fora e `format:check`/`lint:check` só verificam. O `lint:check` usa `biome check --error-on-warnings .`, que confere a ordem dos imports como o `biome ci` da CI (o `biome lint` não confere) e reprova em aviso de lint.
 
 ## Pacote interno: compilado × fonte
 

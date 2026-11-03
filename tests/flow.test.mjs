@@ -1109,9 +1109,15 @@ test("gates: lint:check com biome lint avisa que a CI (biome ci) confere mais", 
   const lintOnly = dir({ "package.json": pkg({ scripts: { "format:check": "biome format .", "lint:check": "biome lint ." } }) });
   const r = resolveGates(lintOnly, { name: "npm" }, {});
   assert.deepEqual(r.gates.map((g) => g.name), ["format", "lint"]);
-  assert.match(r.warnings.join(), /biome lint.*biome check \./);
-  const check = dir({ "package.json": pkg({ scripts: { "lint:check": "biome check ." } }) });
+  assert.match(r.warnings.join(), /biome lint.*biome check --error-on-warnings \./);
+  const check = dir({ "package.json": pkg({ scripts: { "lint:check": "biome check --error-on-warnings ." } }) });
   assert.deepEqual(resolveGates(check, { name: "npm" }, {}).warnings, []);
+});
+
+test("gates: lint:check com Biome sem --error-on-warnings avisa que aviso não reprova (#141)", () => {
+  const warns = (script) => resolveGates(dir({ "package.json": pkg({ scripts: { "lint:check": script } }) }), { name: "npm" }, {}).warnings;
+  for (const s of ["biome check .", "biome ci .", "pnpm exec biome check apps/web"]) assert.match(warns(s).join(), /sem --error-on-warnings: aviso de lint não reprova/, s);
+  for (const s of ["biome check --error-on-warnings .", "biome ci --error-on-warnings apps/api", "eslint .", "turbo run lint:check"]) assert.deepEqual(warns(s), [], s);
 });
 
 test("wt: nomes, portas e env", () => {
