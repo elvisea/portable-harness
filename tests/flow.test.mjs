@@ -10,6 +10,7 @@ import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
+import { findMarkers, readState, sessionNotice, versionChanges } from "../plugins/flow/scripts/lib/harness-update.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
@@ -677,6 +678,54 @@ test("hook session: avisa plugin atualizado e contorno de issue fechada, uma vez
   g.clearCalls();
   assert.deepEqual(notices(session().out), []);
   assert.deepEqual(g.calls(), []);
+});
+
+test("harness-update: marcadores, versões e estado corrompido (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "markers-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, "node_modules/x"), { recursive: true });
+  writeFileSync(join(d, "node_modules/x/a.js"), "// harness-workaround: o/h#1\n");
+  writeFileSync(join(d, "a.js"), "x // harness-workaround: o/h#2 e harness-workaround: o/h#3\n// harness-workaround: --flag/h#4\n");
+  writeFileSync(join(d, "bin.dat"), Buffer.from([0, 1, 2, ...Buffer.from("harness-workaround: o/h#5")]));
+  assert.deepEqual(findMarkers(d).map((m) => `${m.file}:${m.line}:${m.ref}`), ["a.js:1:o/h#2", "a.js:1:o/h#3"]);
+  assert.deepEqual(findMarkers(d, { timeout: 0 }), []);
+  assert.deepEqual(versionChanges(undefined, { flow: "1.0.0" }), []);
+  assert.deepEqual(versionChanges({ flow: "1.0.0", velho: "0.1.0" }, { flow: "1.1.0", novo: "0.1.0" }), [{ name: "flow", from: "1.0.0", to: "1.1.0" }]);
+  const f = join(d, "state.json");
+  writeFileSync(f, "lixo");
+  assert.equal(readState(f), null);
+  writeFileSync(f, JSON.stringify({ versions: { flow: "1.0.0", x: 3 }, issues: { "o/h#1": { state: "closed", at: 5 }, "o/h#2": { state: "open" }, "o/h#3": "x" } }));
+  assert.deepEqual(readState(f), { versions: { flow: "1.0.0" }, issues: { "o/h#1": { state: "closed", at: 5 } } });
+  writeFileSync(f, JSON.stringify({ versions: [], issues: "x" }));
+  assert.deepEqual(readState(f), { versions: undefined, issues: {} });
+});
+
+test("harness-update: consulta que falha conta como checagem e encerra a sessão (#146)", () => {
+  const d = mkdtempSync(join(tmpdir(), "notice-"));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  writeFileSync(join(d, "a.js"), "// harness-workaround: o/h#1\n// harness-workaround: o/h#2\n");
+  const prevCache = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = mkdtempSync(join(tmpdir(), "notice-cache-"));
+  try {
+    const asked = [];
+    const ask = (answer) => (ref) => (asked.push(ref), answer);
+    const run = (answer, versions = { flow: "1.0.0" }, now = Date.now()) => sessionNotice({ root: d, mainRoot: d, versions, issueState: ask(answer), now });
+    assert.deepEqual(run(null), []);
+    assert.deepEqual(asked, ["o/h#1"], "para na primeira falha");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, ["o/h#2"], "o que falhou não toma a fila");
+    asked.length = 0;
+    run(null);
+    assert.deepEqual(asked, [], "falhas recentes contam como checagem");
+    // Update com a rede de volta: reconsulta, avisa a troca e a issue fechada.
+    const lines = run("closed", { flow: "1.1.0" });
+    assert.match(lines[0], /flow 1\.0\.0 → 1\.1\.0/);
+    assert.equal(lines.filter((l) => /foi fechada/.test(l)).length, 2);
+  } finally {
+    if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = prevCache;
+  }
 });
 
 test("hook session: sem rede, segue calado e dentro do prazo (#146)", () => {

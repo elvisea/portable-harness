@@ -86,8 +86,9 @@ if (event === "session") {
   for (const w of ctx.pm.warnings) lines.push(`aviso pm: ${w}`);
   lines.push("Comandos: forge (issue/pr/ci), pm (install/run/exec), gates (pronto = gates verdes), wt (worktrees).");
   // Plugin atualizado e contorno `harness-workaround:` de issue já fechada. Sem rede ou sem forge: calado.
+  // O forge morto por timeout pode deixar o gh órfão; o pipe é do forge, então o hook não espera por ele.
   try {
-    const deadline = Date.now() + 8000; // o hook tem 15 s
+    const deadline = Date.now() + 8000; // o hook tem 15 s; o git grep também entra neste prazo
     const issueState = (ref) => {
       const [repo, n] = ref.split("#");
       const left = Math.min(3000, deadline - Date.now());
