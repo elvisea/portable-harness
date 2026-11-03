@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.28.3] — 2026-11-03
+
+### Corrigido
+- `forge` fala com o GitHub só pela API REST (`gh api repos/…`): issue (create, list, close, comment), PR (create, view, list, merge, close, comment), `info` e `ci status`/`wait` (check runs e status do commit, mais os runs do Actions para o nome do workflow, sem o `statusCheckRollup`). Assim funciona onde o GraphQL é recusado, como nas sessões na nuvem do Claude Code. A saída em texto e em `--json` é a mesma (#148).
+- Sem GraphQL, o board (Projects v2) é pulado com aviso, sem falhar a criação da issue ou do PR, e o `forge branch-link` diz `ignorado`, com a branch só no git (#148).
+
+### Alterado
+- `forge pr merge` apaga só a branch remota (antes o `gh` apagava também a local). A local continua no passo de limpeza do `/flow:merge` (#148).
+- `forge pr create` aplica o assignee depois de criar o PR; se falhar, só avisa. No `forge issue create`, assignee que a REST descarta (sem acesso ao repo) vira aviso, e não mais erro (#148).
+- `forge pr view` aceita também `#N` e a URL do PR. Pela branch, só acha PR do próprio repo, não de fork (#148).
+- `forge issue close --comment` e `pr close --comment` são duas chamadas: o comentário vai antes de fechar (#148).
+
 ## [flow 0.28.2, stack 0.15.1] — 2026-11-01
 
 ### Alterado

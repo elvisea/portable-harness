@@ -6,7 +6,7 @@ import { loadContext } from "./lib/config.mjs";
 import { CAUSES, closingRefs, getForge, summarize, waitOutcome } from "./lib/forge.mjs";
 import { fail, parseArgs, print, readStdin } from "./lib/sh.mjs";
 
-const HELP = `forge — operações de forge (GitHub, via gh) com uma interface estável
+const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma interface estável
 
   forge info                                   forge, repo canônico, branch padrão, usuário
   forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N]
@@ -28,8 +28,8 @@ const HELP = `forge — operações de forge (GitHub, via gh) com uma interface 
   forge ci wait [PR] [--interval 15] [--timeout 2400] [--appear 120]
   forge ci logs RUN_ID [--tail 200]            log só dos jobs que falharam
   forge ci rerun RUN_ID
-  forge board add URL                          GitHub Projects
-  forge branch-link ISSUE BRANCH BASE          gh issue develop
+  forge board add URL                          GitHub Projects (GraphQL; sem ele, ignora com aviso)
+  forge branch-link ISSUE BRANCH BASE          gh issue develop (GraphQL; sem ele, ignora com aviso)
 
 Todas aceitam --json. Exit 0 = ok; 1 = falha; 2 = uso incorreto; em ci wait, 1 = CI falhou, 3 = sem CI,
 4 = só falhas de infraestrutura (cota do Actions, workflow que não iniciou): nada a corrigir na branch.`;
@@ -160,9 +160,8 @@ async function main() {
       const deadline = Date.now() + Number(a.timeout ?? 2400) * 1000;
       const appearBy = Date.now() + Number(a.appear ?? 120) * 1000;
       let last = "";
-      // A consulta aos runs (job preso num run já concluído) custa uma chamada por run: a cada 4 voltas.
-      for (let poll = 0; ; poll++) {
-        const checks = f.ciStatus(n, { runs: poll % 4 === 0 });
+      for (;;) {
+        const checks = f.ciStatus(n);
         const s = summarize(checks);
         const line = `${new Date().toISOString().slice(11, 19)} ${s.state} ${JSON.stringify(s.counts)}`;
         if (line.slice(9) !== last) process.stderr.write(line + "\n");
@@ -198,6 +197,7 @@ async function main() {
     }
     case "board add": {
       const r = f.boardAdd(rest[0] ?? fail("URL", 2));
+      if (!r.ok && !r.skipped) fail(`board: ${r.hint}`);
       return print(r.ok ? "adicionado ao board" : `ignorado: ${r.hint}`);
     }
     case "branch-link": {
