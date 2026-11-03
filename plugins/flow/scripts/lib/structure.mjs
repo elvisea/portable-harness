@@ -210,9 +210,16 @@ export function checkViewFiles(rels, config = {}) {
   const cfg = { ...NEXT_DEFAULTS, ...config };
   const level = levelOf("arquivo-solto-em-view", cfg);
   if (level === "off") return [];
+  // features/<f>/<fluxo>/view/… ou, com um fluxo só, features/<f>/view/…; a view é <pasta-pai>-view.tsx direto em view/.
+  const inView = /(?:^|\/)features\/([^/]+)\/(?:([^/]+)\/)?view\/(.+)$/;
+  const support = /(\.(test|spec|stories)\.[cm]?tsx?$)|(^|\/)__tests__\/|(^|\/)test-utils\.[cm]?tsx?$/;
   return rels
-    .filter((rel) => !allowed(rel, cfg) && /(^|\/)features\/.+\/view\//.test(rel) && TS_OR_TSX.test(rel))
-    .filter((rel) => !/[-.]view\.tsx$/.test(rel) && !/\.(test|spec)\.[cm]?tsx?$/.test(rel))
+    .filter((rel) => !allowed(rel, cfg) && TS_OR_TSX.test(rel) && !support.test(rel))
+    .filter((rel) => {
+      const m = rel.match(inView);
+      if (!m) return false;
+      return m[3] !== `${m[2] ?? m[1]}-view.tsx`;
+    })
     .map((rel) => ({ file: rel, line: 1, level, rule: "arquivo-solto-em-view", message: "em view/ fica só a <fluxo>-view.tsx; peça de uma tela só vai para features/<f>/components/<nível>/ (§5)" }));
 }
 

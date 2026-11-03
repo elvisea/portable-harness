@@ -2388,15 +2388,28 @@ test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx 
   const rels = [
     "features/vagas/apply/view/apply-view.tsx",
     "features/vagas/apply/view/apply-view.test.tsx",
+    "features/vagas/apply/view/apply-view.stories.tsx",
+    "features/vagas/apply/view/__tests__/x.tsx",
+    "features/vagas/apply/view/test-utils.tsx",
     "features/vagas/apply/view/steps/step-1.tsx",
-    "features/vagas/apply/view/job-card.tsx",
+    "features/vagas/apply/view/steps/step-view.tsx",
+    "features/vagas/apply/view/card-view.tsx",
+    "features/vagas/apply/view/types.ts",
     "src/features/home/view/home-view.tsx",
     "src/features/home/view/hero.tsx",
+    "apps/web/features/perfil/edit/view/edit-view.tsx",
     "features/vagas/components/organisms/job-application-form.tsx",
+    "features/vagas/components/organisms/view/x.tsx",
     "components/organisms/view/x.tsx",
   ];
   const found = checkViewFiles(rels, { mode: "warn" });
-  assert.deepEqual(found.map((f) => f.file), ["features/vagas/apply/view/steps/step-1.tsx", "features/vagas/apply/view/job-card.tsx", "src/features/home/view/hero.tsx"]);
+  assert.deepEqual(found.map((f) => f.file), [
+    "features/vagas/apply/view/steps/step-1.tsx",
+    "features/vagas/apply/view/steps/step-view.tsx",
+    "features/vagas/apply/view/card-view.tsx",
+    "features/vagas/apply/view/types.ts",
+    "src/features/home/view/hero.tsx",
+  ]);
   assert.ok(found.every((f) => f.rule === "arquivo-solto-em-view" && f.level === "warn"));
   assert.match(found[0].message, /components\/<nível>/);
   // Sinal: em mode error continua aviso, salvo regra explícita; off e allow calam.
