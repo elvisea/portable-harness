@@ -254,15 +254,18 @@ export function githubDriver(ctx) {
       api("PATCH", `repos/${ctx.repo}/pulls/${n}`, { state: "closed" });
     },
 
+    /** Mescla e, com deleteBranch, apaga a branch remota. Devolve { deleted, reason } (reason: por que ficou). */
     prMerge(n, { method = "merge", deleteBranch = true } = {}) {
       if (!["merge", "squash", "rebase"].includes(method)) throw new Error(`--method inválido: ${method} (use merge, squash ou rebase)`);
       const pr = deleteBranch ? ghRead(["api", `repos/${ctx.repo}/pulls/${n}`]) : null;
       api("PUT", `repos/${ctx.repo}/pulls/${n}/merge`, { merge_method: method });
-      // Branch de fork não é nossa; a que o GitHub já apagou (auto-delete) responde 422.
-      if (!pr || pr.head?.repo?.full_name?.toLowerCase() !== ctx.repo.toLowerCase()) return;
+      if (!pr) return { deleted: false, reason: "mantida a pedido" };
+      // Branch de fork não é nossa; a que o GitHub já apagou (auto-delete) responde 422 e conta como apagada.
+      if (pr.head?.repo?.full_name?.toLowerCase() !== ctx.repo.toLowerCase()) return { deleted: false, reason: "branch de fork" };
       const r = run("gh", ["api", "-X", "DELETE", `repos/${ctx.repo}/git/refs/heads/${pr.head.ref.split("/").map(encodeURIComponent).join("/")}`], { cwd: ctx.root });
       const err = r.stderr.trim() || r.stdout.trim();
-      if (r.code !== 0 && !/HTTP 422|Reference does not exist/i.test(err)) process.stderr.write(`aviso: branch remota ${pr.head.ref} não apagada: ${err.split("\n")[0].slice(0, 160)}\n`);
+      if (r.code === 0 || /HTTP 422|Reference does not exist/i.test(err)) return { deleted: true };
+      return { deleted: false, reason: `a remoção falhou: ${err.split("\n")[0].slice(0, 160) || `gh saiu com ${r.code}`}` };
     },
 
     issueComment(n, body) {

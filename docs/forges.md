@@ -20,7 +20,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Ver PR | `forge pr view [N]` | `gh api repos/{r}/pulls/N` (pela branch: `pulls?head=owner:branch`) |
 | Issues que o PR fecha | `forge pr refs N` | branch + linhas `Closes #N` |
 | Editar descrição | `forge pr edit-body N --body-file -` | `gh api PATCH` (o `gh pr edit` falha com Projects clássico) |
-| Mesclar | `forge pr merge N [--method]` | `gh api PUT repos/{r}/pulls/N/merge` + `DELETE git/refs/heads/<head>` (só branch do próprio repo; a branch local fica para o `/flow:merge`) |
+| Mesclar | `forge pr merge N [--method]` | `gh api PUT repos/{r}/pulls/N/merge` + `DELETE git/refs/heads/<head>` (só branch do próprio repo; a branch local fica para o `/flow:merge`). Remoção recusada (proxy, permissão) ou branch de fork: exit 0 e `; branch remota <b> mantida (<motivo>)` no stdout |
 | Status da CI | `forge ci status [N]` | check runs e status do commit de cabeça (`commits/{sha}/check-runs` e `/status`) + runs do Actions do commit (nome do workflow) |
 | Esperar CI | `forge ci wait [N]` | polling |
 | Log da falha | `forge ci logs RUN` | `gh run view --log-failed` |

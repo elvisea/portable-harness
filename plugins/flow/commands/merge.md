@@ -38,6 +38,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```bash
    forge pr merge N            # apaga a branch remota; mantém automaticamente develop/main de origem
    ```
+   Se a saída disser `branch remota … mantida (<motivo>)`, o merge saiu, mas a branch ficou no remoto: repasse o motivo no relato (passo 9).
 
 5. **Limpe o ambiente local.** Remova o worktree **antes** de apagar a branch:
    ```bash
