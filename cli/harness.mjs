@@ -16,7 +16,7 @@ import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/co
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
-import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, installGaps, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -105,8 +105,9 @@ class Plan {
     if (old === content) return;
     this.items.push({ rel, abs, content, action: exists ? "atualizar" : "criar" });
   }
-  apply(write) {
-    if (!this.items.length) return print("nada a mudar: tudo em dia");
+  apply(write, { pending = false } = {}) {
+    // Com pendência fora dos arquivos (plugin sem instalação nesta pasta), "tudo em dia" seria mentira.
+    if (!this.items.length) return print(pending ? "nada a mudar nos arquivos" : "nada a mudar: tudo em dia");
     for (const i of this.items) process.stdout.write(`${i.action.padEnd(9)} ${i.rel}\n`);
     if (!write) return print("\n(plano apenas — rode de novo com --yes para aplicar)");
     for (const i of this.items) {
@@ -230,7 +231,10 @@ function cmdInit({ managedOnly = false } = {}) {
   const settingsPath = join(ctx.root, ".claude/settings.json");
   plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
 
-  plan.apply(Boolean(a.yes));
+  // O settings pode estar certo e a instalação faltar: pasta movida ou renomeada, clone novo, outra máquina.
+  const gaps = managedOnly ? installGaps(ctx.root, ctx.mainRoot) : null;
+  plan.apply(Boolean(a.yes), { pending: Boolean(gaps?.length) });
+  if (gaps?.length) print(`\naviso: plugin(s) declarado(s) no .claude/settings.json sem instalação para esta pasta: ${gaps.join(", ")}.\nRode harness plugins --install e reinicie a sessão (pasta movida ou renomeada: docs/adoption.md, "Mover ou renomear o projeto").`);
   if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");

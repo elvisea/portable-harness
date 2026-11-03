@@ -11,6 +11,7 @@ import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
+import { notInstalledHere } from "../cli/lib/plugins.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -851,4 +852,44 @@ test("doctor e sync avisam sobre convenção sem reprovar", () => {
   assert.match(sync.stdout, /Regras canônicas que o projeto ainda não adota/);
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next"] } }));
   assert.doesNotMatch(harness(d, "sync").stdout, /Regras canônicas/);
+});
+
+test("notInstalledHere: plugin declarado sem instalação para a pasta (projectPath antigo)", () => {
+  const declared = { "flow@agent-harness": true, "sdd@agent-harness": true, "qa@agent-harness": false, "stack@agent-harness": true };
+  const file = { plugins: {
+    "flow@agent-harness": [{ scope: "project", projectPath: "/p/antigo" }],
+    "sdd@agent-harness": [{ scope: "project", projectPath: "/p/novo/" }],
+    "stack@agent-harness": [{ scope: "user" }],
+  } };
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo"]), ["flow@agent-harness"]);
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo", "/p/antigo"]), []);
+  assert.equal(notInstalledHere(declared, null, ["/p/novo"]), null);
+  assert.equal(notInstalledHere(declared, { plugins: [] }, ["/p/novo"]), null);
+});
+
+test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo em dia\"", () => {
+  const d = repo();
+  const home = mkdtempSync(join(tmpdir(), "harness-home-"));
+  const sync = (...args) => spawnSync(process.execPath, [HARNESS, "sync", ...args], { cwd: d, encoding: "utf8", env: { ...process.env, HOME: home } });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const declared = Object.keys(JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).enabledPlugins ?? {});
+  assert.ok(declared.length > 0);
+  mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+  const write = (projectPath) => writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ version: 2, plugins: Object.fromEntries(declared.map((id) => [id, [{ scope: "project", installPath: "/x", projectPath }]])) }));
+  // Instalação presa ao caminho antigo (pasta movida).
+  write("/home/x/pasta-antiga");
+  const moved = sync("--yes");
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.doesNotMatch(moved.stdout, /tudo em dia/);
+  assert.match(moved.stdout, /nada a mudar nos arquivos/);
+  assert.match(moved.stdout, /sem instalação para esta pasta: .*flow@agent-harness/);
+  assert.match(moved.stdout, /harness plugins --install/);
+  // Instalado para a pasta atual: volta o "tudo em dia".
+  write(d);
+  const ok = sync("--yes");
+  assert.match(ok.stdout, /nada a mudar: tudo em dia/);
+  assert.doesNotMatch(ok.stdout, /sem instalação/);
+  // Sem installed_plugins.json (máquina sem Claude Code): não afirma nada.
+  rmSync(join(home, ".claude/plugins/installed_plugins.json"));
+  assert.doesNotMatch(sync("--yes").stdout, /sem instalação/);
 });

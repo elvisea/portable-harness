@@ -71,6 +71,27 @@ export function pluginStatus(root, mainRoot) {
   return { available: true, items: classify({ declared, installed, known, published, roots }), marketplaces };
 }
 
+/**
+ * Plugins habilitados no settings sem instalação que valha para `roots` (escopo user ou project com o
+ * `projectPath` de uma das pastas). Pura: recebe o `installed_plugins.json` já lido. Arquivo ausente ou
+ * de formato desconhecido: null (não dá para afirmar nada).
+ */
+export function notInstalledHere(declared, installedFile, roots) {
+  const plugins = installedFile?.plugins;
+  if (!plugins || typeof plugins !== "object" || Array.isArray(plugins)) return null;
+  const here = roots.map((r) => resolve(r));
+  return Object.entries(declared ?? {})
+    .filter(([, on]) => on !== false)
+    .map(([id]) => id)
+    .filter((id) => !(plugins[id] ?? []).some((p) => p?.scope === "user" || (p?.projectPath && here.includes(resolve(p.projectPath)))));
+}
+
+/** `notInstalledHere` com o `.claude/settings.json` do projeto e o `installed_plugins.json` desta máquina. */
+export function installGaps(root, mainRoot) {
+  const declared = readJson(join(root, ".claude/settings.json"))?.enabledPlugins ?? {};
+  return notInstalledHere(declared, readJson(join(PLUGINS_DIR, "installed_plugins.json")), [root, mainRoot ?? root]);
+}
+
 /** Comandos que resolvem cada pendência (escopo project: grava no .claude/settings.json versionado). */
 export function fixCommands(status) {
   const cmds = [];
