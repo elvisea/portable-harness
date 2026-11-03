@@ -6,11 +6,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
-import { branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
+import { autoDeleteReport, branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
+import { notInstalledHere } from "../cli/lib/plugins.mjs";
+import { ruleBody, rulesChecks, staleRules } from "../cli/lib/rules.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -592,6 +594,46 @@ test("doctor: proteção das branches no GitHub, com o caso Free + repo privado 
   assert.ok(r.every((x) => x.name.startsWith("aviso")));
 });
 
+test("doctor: delete_branch_on_merge recomendado só sem risco para integração e produção (#157)", () => {
+  const prot = (map) => (b) => map[b] ?? { state: "unprotected", blocksDeletion: false };
+  const single = { integration: null, production: "main" };
+  const flow = { integration: "develop", production: "main" };
+  const one = (...args) => {
+    const r = autoDeleteReport(...args);
+    assert.equal(r.length, 1);
+    assert.ok(r[0].name.startsWith("aviso"));
+    return r[0];
+  };
+  // Branch única: desligada vira recomendação; ligada, ok. A main sem proteção não conta (não é branch de PR).
+  let r = one(single, false, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /Automatically delete head branches/);
+  assert.match(r.detail, /sessões na nuvem/);
+  assert.equal(one(single, true, prot({})).pass, true);
+  // Git flow com as duas protegidas contra exclusão: igual à branch única.
+  const guarded = prot({ develop: { blocksDeletion: true }, main: { blocksDeletion: true } });
+  assert.equal(one(flow, false, guarded).pass, false);
+  assert.equal(one(flow, true, guarded).pass, true);
+  // Só a develop protegida: a main é a branch do PR de sincronização e fica exposta.
+  r = one(flow, true, prot({ develop: { blocksDeletion: true } }));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /ligada, e main sem proteção/);
+  // Nada protegido: ligada é risco; desligada fica como está.
+  r = one(flow, true, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /develop e main sem proteção contra exclusão/);
+  assert.match(r.detail, /proteja develop e main com Restrict deletions/);
+  r = one(flow, false, prot({}));
+  assert.equal(r.pass, true);
+  assert.match(r.detail, /mantenha assim/);
+  // Conta Free com repo privado: não dá para proteger, então só "desligue".
+  r = one(flow, true, () => ({ state: "unavailable", blocksDeletion: false }));
+  assert.match(r.detail, /desligue a opção \(o plano não protege branches\)/);
+  assert.doesNotMatch(r.detail, /Restrict deletions/);
+  // Sem permissão para ler a opção: nada.
+  assert.deepEqual(autoDeleteReport(single, null, prot({})), []);
+});
+
 test("release: job sync abre o PR produção → integração e só mescla com a integração atrás", () => {
   const rel = (cfg, integration = "develop") => renderRelease({ pm: { name: "npm" }, ...resolveRelease(cfg, { repoName: "app" }), production: "main", integration });
   assert.match(rel({}), /^ {2}sync:$/m);
@@ -851,4 +893,82 @@ test("doctor e sync avisam sobre convenção sem reprovar", () => {
   assert.match(sync.stdout, /Regras canônicas que o projeto ainda não adota/);
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next"] } }));
   assert.doesNotMatch(harness(d, "sync").stdout, /Regras canônicas/);
+});
+
+test("notInstalledHere: plugin declarado sem instalação para a pasta (projectPath antigo)", () => {
+  const declared = { "flow@agent-harness": true, "sdd@agent-harness": true, "qa@agent-harness": false, "stack@agent-harness": true };
+  const file = { plugins: {
+    "flow@agent-harness": [{ scope: "project", projectPath: "/p/antigo" }],
+    "sdd@agent-harness": [{ scope: "project", projectPath: "/p/novo/" }],
+    "stack@agent-harness": [{ scope: "user" }],
+  } };
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo"]), ["flow@agent-harness"]);
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo", "/p/antigo"]), []);
+  assert.equal(notInstalledHere(declared, null, ["/p/novo"]), null);
+  assert.equal(notInstalledHere(declared, { plugins: [] }, ["/p/novo"]), null);
+  assert.deepEqual(notInstalledHere({ "flow@agent-harness": true }, { plugins: { "flow@agent-harness": { scope: "user" } } }, ["/p"]), ["flow@agent-harness"]);
+});
+
+test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo em dia\"", () => {
+  const d = repo();
+  const home = mkdtempSync(join(tmpdir(), "harness-home-"));
+  const sync = (...args) => spawnSync(process.execPath, [HARNESS, "sync", ...args], { cwd: d, encoding: "utf8", env: { ...process.env, HOME: home } });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const declared = Object.keys(JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).enabledPlugins ?? {});
+  assert.ok(declared.length > 0);
+  mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+  const write = (projectPath) => writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ version: 2, plugins: Object.fromEntries(declared.map((id) => [id, [{ scope: "project", installPath: "/x", projectPath }]])) }));
+  // Instalação presa ao caminho antigo (pasta movida).
+  write("/home/x/pasta-antiga");
+  const moved = sync("--yes");
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.doesNotMatch(moved.stdout, /tudo em dia/);
+  assert.match(moved.stdout, /nada a mudar nos arquivos/);
+  assert.match(moved.stdout, /sem instalação para esta pasta: .*flow@agent-harness/);
+  assert.match(moved.stdout, /harness plugins --install/);
+  assert.match(sync().stdout, /sem instalação para esta pasta/); // também no plano, sem --yes
+  // Instalado para a pasta atual: volta o "tudo em dia".
+  write(d);
+  const ok = sync("--yes");
+  assert.match(ok.stdout, /nada a mudar: tudo em dia/);
+  assert.doesNotMatch(ok.stdout, /sem instalação/);
+  // Sem installed_plugins.json (máquina sem Claude Code): não afirma nada.
+  rmSync(join(home, ".claude/plugins/installed_plugins.json"));
+  assert.doesNotMatch(sync("--yes").stdout, /sem instalação/);
+});
+
+test("staleRules: rule copiada de modelo que mudou vira aviso; paths e espaços não contam", () => {
+  const H = resolve(import.meta.dirname, "..");
+  const d = mkdtempSync(join(tmpdir(), "harness-rules-"));
+  mkdirSync(join(d, ".claude/rules"), { recursive: true });
+  const tpl = readFileSync(join(H, "plugins/stack/templates/rules/prisma.md"), "utf8");
+  // Mesma rule com paths do projeto e espaço no fim da linha: em dia.
+  writeFileSync(join(d, ".claude/rules/prisma.md"), tpl.replace('"prisma/**"', '"apps/api/prisma/**"').replace("\n- ", "  \n- "));
+  // Cópia antiga do modelo: diverge.
+  writeFileSync(join(d, ".claude/rules/next-features.md"), "---\npaths:\n  - x\n---\n\n# texto antigo\n");
+  // Rule própria do projeto, sem modelo com o mesmo nome: fora.
+  writeFileSync(join(d, ".claude/rules/viki-prisma.md"), "# do projeto\n");
+  assert.deepEqual(staleRules(d, H), [{ rule: ".claude/rules/next-features.md", template: "plugins/stack/templates/rules/next-features.md", plugin: "stack" }]);
+  assert.equal(ruleBody("---\npaths: [a]\n---\nx  \r\ny\n"), "x\ny");
+  const checks = rulesChecks(staleRules(d, H));
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].name, /^aviso: rule \.claude\/rules\/next-features\.md difere do modelo/);
+  assert.deepEqual(rulesChecks(staleRules(d, H), ["rules-template"]), []);
+  assert.deepEqual(rulesChecks(staleRules(d, H), "rules-template"), []);
+  assert.equal(rulesChecks(staleRules(d, H), "x-rules-template-y").length, 1);
+  assert.deepEqual(staleRules(mkdtempSync(join(tmpdir(), "harness-norules-")), H), []);
+  // O doctor mostra o aviso sem reprovar por causa dele.
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ aviso: rule \.claude\/rules\/next-features\.md difere do modelo — compare com plugins\/stack\/templates\/rules\/next-features\.md/);
+});
+
+test("install-bin: links na pasta pedida; arquivo comum fica", () => {
+  const d = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  writeFileSync(join(d, "pm"), "meu");
+  const r = harness(d, "install-bin", "--dir", d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /forge → .*plugins\/flow\/bin\/forge/);
+  assert.match(r.stderr, /pulado .*\/pm: já existe e não é symlink/);
+  assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
+  assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links
 });

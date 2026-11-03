@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
-import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
@@ -9,14 +8,16 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { keepNewerPins } from "./lib/actions.mjs";
-import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
+import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, renderCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
+import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
-import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
+import { installBin } from "./lib/install-bin.mjs";
+import { rulesChecks, staleRules } from "./lib/rules.mjs";
+import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -105,8 +106,8 @@ class Plan {
     if (old === content) return;
     this.items.push({ rel, abs, content, action: exists ? "atualizar" : "criar" });
   }
-  apply(write) {
-    if (!this.items.length) return print("nada a mudar: tudo em dia");
+  apply(write, { pending = false } = {}) {
+    if (!this.items.length) return print(pending ? "nada a mudar nos arquivos" : "nada a mudar: tudo em dia");
     for (const i of this.items) process.stdout.write(`${i.action.padEnd(9)} ${i.rel}\n`);
     if (!write) return print("\n(plano apenas — rode de novo com --yes para aplicar)");
     for (const i of this.items) {
@@ -227,11 +228,11 @@ function cmdInit({ managedOnly = false } = {}) {
   if (!managedOnly || existsSync(join(ctx.root, ".cursor"))) {
     plan.put(".cursor/rules/agents-canonical.mdc", T("cursor/agents-canonical.mdc"));
   }
-  const settingsPath = join(ctx.root, ".claude/settings.json");
-  plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(settingsPath, {}), profile), jsonStyle(ctx.root)));
+  plan.put(".claude/settings.json", formatJson(mergeSettings(readJson(join(ctx.root, ".claude/settings.json"), {}), profile), jsonStyle(ctx.root)));
 
-  plan.apply(Boolean(a.yes));
-  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(line);
+  const gaps = managedOnly ? installGapsNotice(ctx.root, ctx.mainRoot) : null; // settings certo, instalação faltando (pasta movida)
+  plan.apply(Boolean(a.yes), { pending: Boolean(gaps) });
+  if (managedOnly) for (const line of [gaps, ...conventionsNotice(checkConventions(ctx.root, ctx.config))].filter(Boolean)) print(line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
@@ -416,7 +417,14 @@ function cmdDoctor() {
   if (ctx.configFile) ok(".harness/config.json segue o schema", ...configCheck(JSON.parse(T("harness/config.schema.json")), readJson(ctx.configFile, {})));
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
-  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) for (const r of protectionReport(ctx.config.branches, (b) => getForge(ctx).branchProtection(b))) ok(r.name, r.pass, r.detail);
+  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) {
+    const forge = getForge(ctx);
+    const seen = new Map();
+    const prot = (b) => (seen.has(b) ? seen.get(b) : seen.set(b, forge.branchProtection(b)).get(b));
+    const ignored = [ctx.config.conventions?.ignore ?? []].flat().includes("delete-branch-on-merge");
+    const autoDelete = () => { try { return autoDeleteReport(ctx.config.branches, forge.repoInfo().deleteBranchOnMerge, prot); } catch { return []; } }; // só aviso: erro do gh não derruba
+    for (const r of [...protectionReport(ctx.config.branches, prot), ...(ignored ? [] : autoDelete())]) ok(r.name, r.pass, r.detail);
+  }
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {
     const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");
@@ -453,6 +461,7 @@ function cmdDoctor() {
     }
   }
   for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
+  for (const c of rulesChecks(staleRules(ctx.root, HARNESS), ctx.config.conventions?.ignore ?? [])) ok(c.name, c.pass, c.detail);
   for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
@@ -470,27 +479,7 @@ function report(checks) {
   process.exit(bad.length ? 1 : 0);
 }
 
-function cmdInstallBin() {
-  const dir = resolve(String(a.dir ?? join(homedir(), ".local/bin")).replace(/^~/, homedir()));
-  mkdirSync(dir, { recursive: true });
-  const targets = Object.fromEntries(["forge", "pm", "gates", "wt"].map((b) => [b, join(HARNESS, "plugins/flow/bin", b)]));
-  Object.assign(targets, { "contract-check": join(HARNESS, "plugins/sdd/bin/contract-check"), harness: join(HARNESS, "bin/harness") });
-  for (const [name, target] of Object.entries(targets)) {
-    const link = join(dir, name);
-    if (existsSync(link) || isSymlink(link)) {
-      if (!isSymlink(link)) {
-        process.stderr.write(`pulado ${link}: já existe e não é symlink\n`);
-        continue;
-      }
-      unlinkSync(link);
-    }
-    symlinkSync(target, link);
-    process.stdout.write(`${link} → ${target}\n`);
-  }
-  if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
-}
-
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();
