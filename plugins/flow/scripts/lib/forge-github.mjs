@@ -426,8 +426,13 @@ export function githubDriver(ctx) {
       const types = rules.code === 0 ? JSON.parse(rules.stdout.trim() || "[]") : [];
       const classic = run("gh", ["api", `repos/${ctx.repo}/branches/${encodeURIComponent(branch)}`, "--jq", ".protected"], { cwd: ctx.root });
       const isProtected = types.includes("pull_request") || classic.stdout.trim() === "true";
-      // Proteção clássica barra a exclusão por padrão; no ruleset, é a regra `deletion` (Restrict deletions).
-      return { state: isProtected ? "protected" : "unprotected", rules: types, blocksDeletion: types.includes("deletion") || classic.stdout.trim() === "true" };
+      // Exclusão barrada: regra `deletion` do ruleset (Restrict deletions) ou proteção clássica sem allow_deletions.
+      let blocksDeletion = types.includes("deletion");
+      if (!blocksDeletion && classic.stdout.trim() === "true") {
+        const del = run("gh", ["api", `repos/${ctx.repo}/branches/${encodeURIComponent(branch)}/protection`, "--jq", ".allow_deletions.enabled"], { cwd: ctx.root });
+        blocksDeletion = del.code === 0 && del.stdout.trim() === "false";
+      }
+      return { state: isProtected ? "protected" : "unprotected", rules: types, blocksDeletion };
     },
 
     /** Liga a issue `n` como sub-issue de `parent` (API REST de sub-issues; pede o id, não o número). */

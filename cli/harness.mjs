@@ -418,9 +418,12 @@ function cmdDoctor() {
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
   if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) {
-    const prot = (b) => getForge(ctx).branchProtection(b);
-    const ignored = (ctx.config.conventions?.ignore ?? []).includes("delete-branch-on-merge");
-    for (const r of [...protectionReport(ctx.config.branches, prot), ...(ignored ? [] : autoDeleteReport(ctx.config.branches, getForge(ctx).repoInfo().deleteBranchOnMerge, prot))]) ok(r.name, r.pass, r.detail);
+    const forge = getForge(ctx);
+    const seen = new Map();
+    const prot = (b) => (seen.has(b) ? seen.get(b) : seen.set(b, forge.branchProtection(b)).get(b));
+    const ignored = [ctx.config.conventions?.ignore ?? []].flat().includes("delete-branch-on-merge");
+    const autoDelete = () => { try { return autoDeleteReport(ctx.config.branches, forge.repoInfo().deleteBranchOnMerge, prot); } catch { return []; } }; // só aviso: erro do gh não derruba
+    for (const r of [...protectionReport(ctx.config.branches, prot), ...(ignored ? [] : autoDelete())]) ok(r.name, r.pass, r.detail);
   }
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {

@@ -90,10 +90,10 @@ Depois do merge, o `forge pr merge` apaga a branch do PR. Nas sessões na nuvem 
 
 O GitHub resolve isso no servidor com a opção do repo *Automatically delete head branches* (`delete_branch_on_merge`), em *Settings → General → Pull Requests*. Com ela ligada, o GitHub apaga a branch no merge, e o `forge` trata a branch já apagada como apagada. O resultado é o mesmo na máquina e na nuvem.
 
-**Cuidado com o git flow.** O PR de release `develop → main` também é um PR, e a `develop` é a branch dele. O `harness doctor` parte do caso pior: com a opção ligada, o GitHub pode apagar a `develop` no merge da release. Por isso:
+**Cuidado com o git flow.** O PR de release `develop → main` também é um PR, e a `develop` é a branch dele. O PR de sincronização `main → develop`, aberto pelo job `sync` do `release.yml`, tem a `main` como branch. O `harness doctor` parte do caso pior: com a opção ligada, o GitHub pode apagar a `develop` ou a `main` no merge desses PRs. Por isso:
 
-- **Branch única** ou **`develop` com *Restrict deletions*** (ruleset da § 3.1, ou proteção clássica, que barra a exclusão por padrão): ligue a opção. O doctor recomenda.
-- **`develop` sem proteção contra exclusão** (conta Free com repo privado, § 2): deixe a opção desligada e apague as branches mescladas à mão (pela página *Branches* do repo). Se a opção estiver ligada, o doctor avisa. Se a `develop` sumir, o botão *Restore branch* do PR de release devolve a branch.
+- **Branch única**, ou **`develop` e `main` com *Restrict deletions*** (ruleset da § 3.1, ou proteção clássica sem *Allow deletions*): ligue a opção. O doctor recomenda.
+- **`develop` ou `main` sem proteção contra exclusão** (conta Free com repo privado, § 2): deixe a opção desligada e apague as branches mescladas à mão (pela página *Branches* do repo). Se a opção estiver ligada, o doctor avisa. Se a branch sumir, o botão *Restore branch* do PR devolve a branch.
 
 A linha é só aviso. A leitura da opção pede permissão de admin no repo; sem ela, o doctor não diz nada. `conventions.ignore: ["delete-branch-on-merge"]` cala a linha.
 

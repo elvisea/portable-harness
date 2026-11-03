@@ -824,6 +824,10 @@ test("forge info pela REST: nome canônico e branch padrão", () => {
   assert.equal(r.status, 0, r.stderr);
   const info = JSON.parse(r.stdout);
   assert.deepEqual([info.repo, info.defaultBranch, info.user], ["acme-corp/app", "develop", "ana"]);
+  // delete_branch_on_merge só vem para admin: ausente vira null.
+  assert.equal(info.deleteBranchOnMerge, null);
+  g.route(`GET ${R}`, { full_name: "acme-corp/app", default_branch: "develop", html_url: "u", delete_branch_on_merge: true });
+  assert.equal(JSON.parse(g.forge("info").stdout).deleteBranchOnMerge, true);
   onlyRest(g.calls());
 });
 
