@@ -15,9 +15,9 @@ Equivalente, em Biome, ao template de ESLint `stack/templates/eslint/next-layers
 | Arquivos | Proibido |
 | --- | --- |
 | `features/**` | `@/app/**`; outra feature fora de `domain/` e `routes.ts` |
-| `features/**/view/**`, `features/*/components/**`, `components/**` | tudo acima + qualquer `repository` + `@/lib/api` |
+| `features/**/view/**`, `features/*/components/**` | tudo acima + qualquer `repository` + `@/lib/api` |
 | `lib/**` | `@/app/**`, `@/features/**`, `@/components/**` |
-| `components/**` | tudo da linha de `components/**` acima + `@/features/**` |
+| `components/**` | `@/app/**`, `@/features/**` inteiro (sem a exceção de `domain/` e `routes.ts`), qualquer `repository` e `@/lib/api` |
 
 Design atômico (níveis do `stack:nextjs` §5), em `components/` e `features/*/components/`, cada override depois do da sua pasta e com os padrões dela repetidos:
 
