@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { auditCmd, cmdLine, detectPm, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
+import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
@@ -559,6 +560,80 @@ test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", ()
   assert.equal(ghe.status, 1);
   assert.match(ghe.stderr, /está em acme\.ghe\.com, mas o remote da sessão é github\.com/);
   assert.equal(hr("--plugin").status, 2);
+});
+
+test("findings: registro local com versões, seção do PR, link que preenche o marcador e clear (#145)", () => {
+  const d = mkdtempSync(join(tmpdir(), "findings-"));
+  execFileSync("git", ["init", "-q", "-b", "fix/42"], { cwd: d });
+  execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: d });
+  const bin = join(import.meta.dirname, "../plugins/flow/scripts/findings.mjs");
+  const f = (...a) => spawnSync(process.execPath, [bin, ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+  assert.equal(f("list", "--md").stdout, "\n");
+  assert.equal(f("add").status, 2);
+  assert.equal(f("add", "--what").status, 2);
+  writeFileSync(join(d, "biome.json"), "// harness-workaround: pending:ID\n");
+  assert.equal(f("add", "--what", "x", "--trace", "../fora.txt").status, 2);
+  assert.equal(f("add", "--what", "x", "--trace", ".git/config").status, 2);
+  // Alvos que o link não pode tocar, mesmo com o registro editado à mão: symlink para fora, pasta e caminho fora.
+  const outside = join(mkdtempSync(join(tmpdir(), "findings-out-")), "alvo.txt");
+  writeFileSync(outside, "harness-workaround: pending:ID\n");
+  symlinkSync(outside, join(d, "link.txt"));
+  mkdirSync(join(d, "pasta"));
+  const r = f("add", "--what", "guard nega wt stop legítimo", "--source", "plugins/flow/scripts/lib/guard.mjs", "--workaround", "PID direto", "--trace", "biome.json, ./biome.json, link.txt, pasta", "--json");
+  assert.equal(r.status, 0, r.stderr);
+  const rec = JSON.parse(r.stdout);
+  assert.deepEqual([rec.project, rec.projectIssue, rec.branch, rec.blocking, rec.trace], ["acme/app", 42, "fix/42", false, ["biome.json", "link.txt", "pasta"]]);
+  const flow = JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/flow/.claude-plugin/plugin.json"), "utf8"));
+  assert.equal(rec.versions.flow, flow.version);
+  assert.ok(rec.versions.sdd, "versão dos plugins irmãos");
+  assert.match(f("add", "--what", "x").stdout, /^achado [0-9a-f]{6} registrado/);
+  // Seção do PR com os dois achados.
+  const md = f("list", "--md").stdout;
+  assert.match(md, /^## Achados do harness \(2\)/);
+  assert.match(md, /- \*\*guard nega wt stop legítimo\*\*\n  - Origem: `plugins\/flow\/scripts\/lib\/guard\.mjs`\n  - Contorno: PID direto\n  - Versões: flow /);
+  // link: liga à issue do harness e troca o marcador provisório (só dentro do projeto).
+  writeFileSync(join(d, "biome.json"), `// harness-workaround: pending:${rec.id}\n`);
+  writeFileSync(outside, `harness-workaround: pending:${rec.id}\n`);
+  const reg = join(d, ".harness/.findings.jsonl");
+  writeFileSync(reg, readFileSync(reg, "utf8").replace('"pasta"]', `"pasta","../${join("..", outside)}"]`));
+  assert.equal(f("link", rec.id, "org/harness").status, 2);
+  assert.equal(f("link", "zzz", "org/harness#7").status, 1);
+  const l = f("link", rec.id, "org/harness#7");
+  assert.equal(l.status, 0, l.stderr);
+  assert.match(l.stdout, /marcador preenchido em biome\.json$/m);
+  assert.match(l.stderr, /aviso: marcador não preenchido em link\.txt, pasta, \.\.\//);
+  assert.equal(readFileSync(join(d, "biome.json"), "utf8"), "// harness-workaround: org/harness#7\n");
+  assert.equal(readFileSync(outside, "utf8"), `harness-workaround: pending:${rec.id}\n`, "nada escrito fora do projeto");
+  assert.equal(f("link", rec.id, "org/harness#7").status, 0, "link repetido não falha");
+  assert.match(f("list").stdout, /\(org\/harness#7\)/);
+  // Linha corrompida não derruba; clear por id e depois todos.
+  writeFileSync(reg, readFileSync(reg, "utf8") + "{quebrado\n");
+  assert.equal(JSON.parse(f("list", "--json").stdout).length, 2);
+  assert.match(f("clear", rec.id).stdout, /^1 achado/);
+  assert.match(readFileSync(reg, "utf8"), /\{quebrado\n$/, "linha ilegível preservada");
+  assert.match(f("clear").stdout, /^1 achado/);
+  assert.equal(f("list").stdout.trim(), "nenhum achado pendente");
+});
+
+test("findings: versões pelo layout do cache do Claude Code (mais recente, semver) e do repo (#145)", () => {
+  const c = mkdtempSync(join(tmpdir(), "plugins-cache-"));
+  const put = (dir, m) => {
+    mkdirSync(join(c, dir, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(c, dir, ".claude-plugin/plugin.json"), typeof m === "string" ? m : JSON.stringify(m));
+  };
+  put("mk/flow/1.10.0", { name: "flow", version: "1.10.0" });
+  put("mk/flow/1.9.0", { name: "flow", version: "1.9.0" });
+  put("mk/sdd/0.9.0", { name: "sdd", version: "0.9.0" });
+  put("mk/sdd/0.10.0-rc.1", { name: "sdd", version: "0.10.0-rc.1" });
+  put("mk/sdd/0.10.0", { name: "sdd", version: "0.10.0" });
+  put("mk/qa/1.0.0", "{inválido");
+  assert.deepEqual(pluginVersions(join(c, "mk/flow/1.10.0")), { flow: "1.10.0", sdd: "0.10.0" });
+  assert.ok(cmpSemver("0.10.0-rc.1", "0.10.0") < 0 && cmpSemver("1.10.0", "1.9.0") > 0);
+  put("repo/plugins/flow", { name: "flow", version: "2.0.0" });
+  put("repo/plugins/qa", { name: "qa", version: "0.1.0" });
+  mkdirSync(join(c, "repo/plugins/sem-manifesto"));
+  assert.deepEqual(pluginVersions(join(c, "repo/plugins/flow")), { flow: "2.0.0", qa: "0.1.0" });
 });
 
 test("forge info pela REST: nome canônico e branch padrão", () => {

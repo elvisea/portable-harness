@@ -56,6 +56,19 @@ test("init --yes: cria arquivos, preserva o AGENTS.md e é idempotente", () => {
   assert.equal(readFileSync(join(d, "AGENTS.md"), "utf8").match(/BEGIN:agent-harness/g).length, 1);
 });
 
+test("sync: projeto antigo ganha o .harness/.findings.jsonl no .gitignore, sem duplicar (#145)", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".gitignore"), "utf8"), /^\.harness\/\.findings\.jsonl$/m);
+  // Projeto de antes da regra: só as linhas antigas.
+  writeFileSync(join(d, ".gitignore"), "node_modules/\n.claude/worktrees/\n.claude/settings.local.json\n");
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const gi = readFileSync(join(d, ".gitignore"), "utf8");
+  assert.equal(gi.match(/\.harness\/\.findings\.jsonl/g).length, 1);
+  assert.equal(gi.match(/\.claude\/worktrees\//g).length, 1);
+});
+
 test("init: CLAUDE.md symlink para o AGENTS.md fica intacto e o bloco não se perde", () => {
   const d = repo();
   symlinkSync("AGENTS.md", join(d, "CLAUDE.md"));
