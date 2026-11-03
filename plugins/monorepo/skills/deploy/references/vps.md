@@ -72,10 +72,10 @@ Modelo em [`templates/deploy/deploy.sh`](../../../templates/deploy/deploy.sh). O
 2. Lê a tag atual do serviço no `.env` (`<SERVIÇO>_TAG`), para poder voltar.
 3. Grava a tag nova (escrita atômica: arquivo ao lado + `mv`).
 4. `docker compose pull <serviço>` e `docker compose up -d --wait --wait-timeout 120 <serviço>`: o `--wait` só retorna quando o healthcheck passa.
-5. Saudável: limpa imagens órfãs e sai com 0.
+5. Saudável: apaga as outras tags do repositório de imagem do serviço, guardando só a atual e a anterior (a do rollback), limpa as imagens órfãs e sai com 0. Imagens de outros serviços e projetos do host ficam: o filtro é pelo repositório da imagem, não `prune -a`. Cada deploy puxa uma tag nova (o SHA), e sem isso as tags antigas se acumulam (18 GB numa VPS com dois projetos).
 6. Não saudável: grava a tag anterior e sobe de novo **sem pull** (a imagem anterior já está no servidor, e o registry pode ser a causa da falha). Primeiro deploy, sem anterior: tira a tag do `.env`. Sai com 1 (o job do GitHub fica vermelho).
 
-**Rollback manual:** `sh ./deploy.sh api <sha anterior>` no servidor (o histórico de tags está nos workflows do GitHub).
+**Rollback manual:** `sh ./deploy.sh api <sha anterior>` no servidor (o histórico de tags está nos workflows do GitHub). A tag anterior à atual está no host e sobe sem pull; uma mais antiga foi apagada e vem do registry.
 
 ## Preparar o servidor (uma vez)
 

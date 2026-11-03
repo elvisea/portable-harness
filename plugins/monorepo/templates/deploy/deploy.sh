@@ -43,10 +43,24 @@ up() {
   docker compose up -d --wait --wait-timeout "$timeout" "$svc"
 }
 
+# Depois de um deploy saudável, o host guarda duas versões do serviço: a atual e a anterior ($prev), que o
+# rollback usa sem pull. As outras tags do mesmo repositório de imagem saem; imagens de outros serviços e
+# projetos do host não são tocadas (por isso não `prune -a`). Imagem em uso por um container o rmi recusa.
+prune_old() {
+  image="$(docker compose config --images "$svc" 2> /dev/null | head -n 1)" || return 0
+  case "$image" in "" | *@*) return 0 ;; esac # sem imagem ou fixada por digest: nada a escolher
+  case "${image##*:}" in */*) return 0 ;; esac # sem tag (o ":" é da porta do registry)
+  repo="${image%:*}"
+  docker images "$repo" --format '{{.Repository}}:{{.Tag}}' 2> /dev/null |
+    grep -vxF -e "$image" -e "$repo:${prev:-$tag}" -e "$repo:<none>" |
+    while IFS= read -r old; do docker rmi "$old" > /dev/null 2>&1 || true; done
+  docker image prune -f > /dev/null 2>&1 || true
+}
+
 set_tag "$tag"
 if docker compose pull "$svc" && up; then
   echo "deploy: $svc em $tag (antes: ${prev:-nenhuma})"
-  docker image prune -f > /dev/null 2>&1 || true
+  prune_old || true
   exit 0
 fi
 

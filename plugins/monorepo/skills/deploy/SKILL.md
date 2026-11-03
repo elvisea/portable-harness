@@ -40,7 +40,7 @@ Modelo completo: [references/ci.md](references/ci.md).
 
 - `deploy/` versionado no repo: `docker-compose.yml`, configuração do proxy (Caddy emite HTTPS sozinho) e o `deploy.sh`. O workflow copia a pasta e chama o script por SSH.
 - O compose lê a tag de cada app de variável (`${API_TAG:-nenhuma}`), gravada no `.env` do servidor pelo script.
-- `deploy.sh <serviço> <tag>`: trava contra deploys simultâneos, grava a tag, `docker compose pull`, `up -d --wait` (espera o healthcheck) e, se não ficar saudável, **volta para a tag anterior** (sem depender do registry) e falha o job. Modelo em [`templates/deploy/deploy.sh`](../../templates/deploy/deploy.sh).
+- `deploy.sh <serviço> <tag>`: trava contra deploys simultâneos, grava a tag, `docker compose pull`, `up -d --wait` (espera o healthcheck) e, se não ficar saudável, **volta para a tag anterior** (sem depender do registry) e falha o job. Saudável, o host guarda duas versões do serviço (a atual e a anterior) e apaga as outras tags da mesma imagem. Modelo em [`templates/deploy/deploy.sh`](../../templates/deploy/deploy.sh).
 - Segredos do app: secrets do GitHub (ou do ambiente `production`) → `.env` no servidor. Nunca na imagem, nunca no repo.
 - Rastreio de erros: `SENTRY_DSN` no `.env` do servidor e `SENTRY_RELEASE` com o SHA da imagem, derivado da tag no compose (`SENTRY_RELEASE: ${API_TAG}`). No front, as `NEXT_PUBLIC_SENTRY_*` entram por build arg (`stack:nestjs` e `stack:nextjs` → `references/error-tracking.md`).
 - Portas dos apps só na rede interna do compose; só o proxy publica 80/443.

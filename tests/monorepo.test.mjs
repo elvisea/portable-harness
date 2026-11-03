@@ -314,3 +314,44 @@ test("biome: dup:check e dup:baseline com as mesmas opções e só o código (--
   assert.match(check, / --format typescript,tsx /);
   assert.equal(check.replace(" --fail-on-new-clones", ""), base.replace(" --update-baseline", ""));
 });
+
+test("deploy.sh: depois de deploy saudável, o host guarda só a tag atual e a anterior do serviço (#112)", () => {
+  const bin = mkdtempSync(join(tmpdir(), "fake-docker-"));
+  // docker falso: `compose config --images` monta a imagem pela tag do .env; `images <repo>` lista o que há em
+  // images.txt (de todos os repositórios) filtrando pelo repositório pedido; `rmi` tira da lista e registra.
+  writeFileSync(
+    join(bin, "docker"),
+    [
+      "#!/bin/sh",
+      'echo "$*" >> calls.log',
+      'case "$*" in',
+      '  "compose config --images api") echo "ghcr.io/acme/api:$(grep "^API_TAG=" .env | cut -d= -f2)"; exit 0;;',
+      '  "images "*) grep "^$2:" images.txt; exit 0;;',
+      '  "rmi "*) grep -vxF "$2" images.txt > images.tmp; mv images.tmp images.txt; exit 0;;',
+      '  *" up "*) grep -q "^API_TAG=$FAIL_TAG$" .env && exit 1; exit 0;;',
+      "esac",
+      "exit 0",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const d = repo({ ".env": "API_TAG=v1\n" });
+  const has = (list) => writeFileSync(join(d, "images.txt"), `${list.join("\n")}\n`);
+  const images = () => readFileSync(join(d, "images.txt"), "utf8").trim().split("\n").filter(Boolean).sort();
+  const rmis = () => readFileSync(join(d, "calls.log"), "utf8").split("\n").filter((c) => c.startsWith("rmi "));
+  // Outro projeto no mesmo host (web) e imagem sem tag: ficam.
+  has(["ghcr.io/acme/api:v1", "ghcr.io/acme/api:<none>", "ghcr.io/acme/web:v1", "ghcr.io/acme/web:v0"]);
+  for (const t of ["v2", "v3", "v4"]) {
+    writeFileSync(join(d, "images.txt"), `${images().join("\n")}\nghcr.io/acme/api:${t}\n`); // o pull trouxe a tag nova
+    const r = runDeploy(d, bin, "api", t);
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(images(), ["ghcr.io/acme/api:<none>", "ghcr.io/acme/api:v3", "ghcr.io/acme/api:v4", "ghcr.io/acme/web:v0", "ghcr.io/acme/web:v1"]);
+  assert.deepEqual(rmis(), ["rmi ghcr.io/acme/api:v1", "rmi ghcr.io/acme/api:v2"]);
+
+  // Deploy que falhou não apaga nada: o rollback precisa da anterior sem pull.
+  writeFileSync(join(d, "images.txt"), `${images().join("\n")}\nghcr.io/acme/api:v5\n`);
+  const bad = runDeploy(d, bin, "api", "v5", { FAIL_TAG: "v5" });
+  assert.equal(bad.status, 1);
+  assert.equal(rmis().length, 2);
+  assert.ok(images().includes("ghcr.io/acme/api:v3") && images().includes("ghcr.io/acme/api:v4"));
+});
