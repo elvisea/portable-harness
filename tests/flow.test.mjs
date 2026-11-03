@@ -2384,7 +2384,7 @@ test("gates: duplication em steps explícito, modo inválido e warnOnly no --lis
   assert.equal(JSON.parse(list.stdout).gates[0].warnOnly, true);
 });
 
-test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx (#136)", () => {
+test("structure next: arquivo-solto-em-view — em view/ só *-view.tsx direto na pasta (#136, #180)", () => {
   const rels = [
     "features/vagas/apply/view/apply-view.tsx",
     "features/vagas/apply/view/apply-view.test.tsx",
@@ -2394,6 +2394,9 @@ test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx 
     "features/vagas/apply/view/steps/step-1.tsx",
     "features/vagas/apply/view/steps/step-view.tsx",
     "features/vagas/apply/view/card-view.tsx",
+    "features/blog/view/blog-list-view.tsx",
+    "features/admin/hub/view/admin-hub-view.tsx",
+    "features/account/view/no-access.tsx",
     "features/vagas/apply/view/types.ts",
     "src/features/home/view/home-view.tsx",
     "src/features/home/view/hero.tsx",
@@ -2406,7 +2409,7 @@ test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx 
   assert.deepEqual(found.map((f) => f.file), [
     "features/vagas/apply/view/steps/step-1.tsx",
     "features/vagas/apply/view/steps/step-view.tsx",
-    "features/vagas/apply/view/card-view.tsx",
+    "features/account/view/no-access.tsx",
     "features/vagas/apply/view/types.ts",
     "src/features/home/view/hero.tsx",
   ]);
@@ -2416,7 +2419,7 @@ test("structure next: arquivo-solto-em-view — em view/ só a <fluxo>-view.tsx 
   assert.ok(checkViewFiles(rels, { mode: "error" }).every((f) => f.level === "warn"));
   assert.ok(checkViewFiles(rels, { mode: "warn", rules: { "arquivo-solto-em-view": "error" } }).every((f) => f.level === "error"));
   assert.deepEqual(checkViewFiles(rels, { mode: "error", rules: { "arquivo-solto-em-view": "off" } }), []);
-  assert.deepEqual(checkViewFiles(rels, { mode: "warn", allow: ["features/vagas/**", "src/features/home/**"] }), []);
+  assert.deepEqual(checkViewFiles(rels, { mode: "warn", allow: ["features/vagas/**", "features/account/**", "src/features/home/**"] }), []);
   // Pelo checkStructure, junto das outras regras do Next.
   const d = mkdtempSync(join(tmpdir(), "view-files-"));
   mkdirSync(join(d, "features/o/list/view"), { recursive: true });
