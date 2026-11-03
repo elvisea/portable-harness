@@ -914,6 +914,8 @@ test("staleRules: rule copiada de modelo que mudou vira aviso; paths e espaços 
   assert.equal(checks.length, 1);
   assert.match(checks[0].name, /^aviso: rule \.claude\/rules\/next-features\.md difere do modelo/);
   assert.deepEqual(rulesChecks(staleRules(d, H), ["rules-template"]), []);
+  assert.deepEqual(rulesChecks(staleRules(d, H), "rules-template"), []);
+  assert.equal(rulesChecks(staleRules(d, H), "x-rules-template-y").length, 1);
   assert.deepEqual(staleRules(mkdtempSync(join(tmpdir(), "harness-norules-")), H), []);
   // O doctor mostra o aviso sem reprovar por causa dele.
   execFileSync("git", ["init", "-q"], { cwd: d });

@@ -21,7 +21,7 @@ export function ruleBody(text) {
     .trim();
 }
 
-/** Modelos de rule do harness: { "prisma.md": { plugin, path } }. */
+/** Modelos de rule do harness: { "prisma.md": { plugin, path } }. Premissa: nome único entre plugins (com repetição, vale o primeiro). */
 export function ruleTemplates(harnessRoot) {
   const out = {};
   for (const p of ls(join(harnessRoot, "plugins"), "")) {
@@ -43,7 +43,7 @@ export function staleRules(root, harnessRoot) {
 
 /** Linhas do `harness doctor`. `conventions.ignore: ["rules-template"]` cala (rules adaptadas de propósito). */
 export function rulesChecks(list, ignore = []) {
-  if (ignore.includes("rules-template")) return [];
+  if ([ignore].flat().includes("rules-template")) return [];
   return list.map((r) => ({
     name: `aviso: rule ${r.rule} difere do modelo`,
     pass: false,
