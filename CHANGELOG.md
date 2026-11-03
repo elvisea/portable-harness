@@ -2,6 +2,25 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.31.0, stack 0.16.0, monorepo 0.5.1] — 2026-11-03
+
+Regras e arquitetura do Next.js a partir dos consumidores (épico #161).
+
+### Adicionado
+- Gate `architecture.next`: regra de sinal `arquivo-solto-em-view`. Em `features/<f>/<fluxo>/view/` (ou `features/<f>/view/` com um fluxo só) fica só a `<fluxo>-view.tsx`; outro `.ts`/`.tsx` ali vira aviso, mesmo com `mode: "error"`, salvo `rules`. Teste, story, `__tests__/` e `test-utils` ficam de fora. O schema aceita a regra e também `componente-importa-view-model`, que faltava (#136).
+
+### Alterado
+- `stack:nextjs` §5: peça usada por uma tela só (passo de wizard, card, seção) mora em `features/<f>/components/<nível>/`, mesmo que uma tela só a use; a rule `next-features` diz o mesmo (#136).
+- `stack:nextjs` §5: a escala de larguras é do projeto e pode ganhar níveis (exemplo `--container-mobile`); um `<main>` por página, no shell com skip link ou, sem shell, no `PageTemplate`; abertura de landing é a variante `hero` do `PageTemplate`; o shell é um template em `components/templates` e aplica o container do header e do footer, nunca o organismo; padrão de navegação do shell (`app/<grupo>/navigation.ts`) (#83).
+- `monorepo:biome` → `references/layers.md`: `components/**` proíbe `@/features/**` inteiro, sem a exceção de `domain/` e `routes.ts` (#83).
+- Rule `next-features`: a mutação por `useActionState` cita a variante da §11, mutação pelo cliente via proxy, registrada em ADR (#140).
+
+**Adoção em projeto existente:**
+- **Rules:** o `harness doctor` avisa que `.claude/rules/next-features.md` difere do modelo. Traga as duas frases novas (variante de mutação e `view/`), mantendo o `paths:` do projeto.
+- **`view/`:** ligue a regra em `warn` (`architecture.next` com `mode: "warn"`, ou `rules: { "arquivo-solto-em-view": "warn" }`) e mova cada peça para `features/<f>/components/<nível>/`, uma feature por PR. Ela já nasce em aviso.
+- **Layout:** com shell persistente e skip link, tire o `<main>` do `PageTemplate` (troque por `<div>`). Mova o `max-w-*` do header e do footer para o shell.
+- **Biome:** se o `components/**` do `biome.json` copiou a exceção de `domain/`/`routes.ts` das features, separe numa linha própria com `@/features/**` inteiro.
+
 ## [monorepo 0.5.0, flow 0.30.2] — 2026-11-03
 
 Lint, duplicação e limpeza de imagens no deploy (épico #160).

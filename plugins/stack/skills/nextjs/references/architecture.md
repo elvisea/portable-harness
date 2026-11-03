@@ -91,22 +91,25 @@ lib/api/                            # client HTTP do servidor
 | Átomo | elemento indivisível (botão, input, ícone, marca) | `components/ui` (primitivos do shadcn, mesmo os compostos como `Dialog`, tratados como átomos); átomo próprio em `components/atoms` ou `features/<f>/components/atoms` |
 | Molécula | poucos átomos com uma função (campo com label e erro, cabeçalho de página, item de lista) | `components/molecules` ou `features/<f>/components/molecules` |
 | Organismo | bloco de tela com sentido próprio (tabela de pedidos, formulário, header do site) | `components/organisms` ou `features/<f>/components/organisms` |
-| Template | estrutura da página **sem dados**: `<main>`, largura, cabeçalho, colunas, sumário | `components/templates` (só compartilhado) |
+| Template | estrutura da página **sem dados**: largura, cabeçalho, colunas, sumário e o `<main>` da página | `components/templates` (só compartilhado) |
 | Página | a view com o `model`, montando template e organismos, mais o `page.tsx` | `features/<f>/<fluxo>/view` + `app/<rota>/page.tsx` |
 
 - **Dependência só para baixo:** átomo → nada acima; molécula → átomos; organismo → moléculas e átomos; template → moléculas e átomos. **Template não importa organismo:** recebe por `children` ou slots (`actions`, `aside`), e a view compõe os dois. `components/` nunca importa `features/`.
 - **Pasta por nível**, não por área: a fronteira vira glob de lint (§10). Área entra como subpasta quando o nível cresce (`components/molecules/form/`).
+- **Peça de uma tela só** (passo de wizard, card, seção, formulário da tela) mora em `features/<f>/components/<nível>/`, mesmo que uma tela só use: o nível vem do que ela é (§5), não de quem a usa. Em `<fluxo>/view/` fica só a `<fluxo>-view.tsx`.
 - **Componente usado por mais de uma feature** sobe para `components/`. Padrão visual repetido em três lugares (regra de três) vira componente, na feature ou em `components/` se for entre features; nunca classe copiada.
 - Átomo e molécula recebem tudo por props: sem view-model, sem conteúdo, sem dado.
 
 **Templates.** Toda view monta a página por um template; a view não escreve `<main>`, container nem `h1` de página.
 
-- `PageTemplate`: `<main>`, cabeçalho (título, descrição, ações) e `width` nomeado. Cobre lista, detalhe, formulário e estado vazio ou de erro.
+- `PageTemplate`: cabeçalho (título, descrição, ações), `width` nomeado e o espaçamento da página. Cobre lista, detalhe, formulário e estado vazio ou de erro. **Abertura de landing** é a variante `hero`, que força `width="site"`: `PageHeader` em tamanho `hero` (h1 maior, subtítulo, CTAs) e o espaçamento maior entre seções. É variante do template, não um `LandingTemplate`, que duplicaria o container.
 - `ReadingTemplate`: texto longo (artigo, documento legal, ajuda) com coluna limitada e sumário opcional ao lado.
-- `AppShell` (ou o shell de cada grupo de rotas): a moldura com os lugares de header, navegação e footer e o espaço que a navegação fixa ocupa, num lugar só. Como todo template, recebe esses organismos por slots: o `app/<grupo>/layout.tsx` compõe `<AppShell header={<SiteHeader />} footer={<SiteFooter />}>`. Feature não monta casco.
+- `AppShell` (ou o shell de cada grupo de rotas, como `SiteShell`): a moldura com os lugares de header, navegação e footer e o espaço que a navegação fixa ocupa, num lugar só. Como todo template, recebe esses organismos por slots: o `app/<grupo>/layout.tsx` compõe `<AppShell header={<SiteHeader />} footer={<SiteFooter />}>`. Feature não monta casco. O shell é um template em `components/templates`, e o `layout.tsx` só o compõe: o `app/` não aplica largura nem `<main>`. O shell renderiza `<header>` e `<footer>` e aplica neles o container (`mx-auto` + `max-w-site`); o organismo (`SiteHeader`, `SiteFooter`) recebe só o conteúdo e nunca aplica largura.
+- **Um `<main>` por página, num template só.** Shell que persiste entre rotas e tem o link "Pular para o conteúdo" tem o `<main id="conteudo">`, e o `PageTemplate` usa `<div>` ou `<section>`. Sem shell, o `<main>` fica no `PageTemplate`. Os dois com `<main>` dão `<main>` duplo na página.
+- **Navegação do shell** que junta rotas de várias features: a configuração fica em `app/<grupo>/navigation.ts`, que importa `features/<f>/routes.ts`. O `layout.tsx` filtra os itens por permissão, numa função pura com teste, e passa `items` por props à `Sidebar` em `components/organisms`, com o tipo `NavItem` ao lado dela; a `Sidebar` entra no shell por slot, como o header e o footer. A função de filtro e o teste dela ficam junto do `navigation.ts`. Nem `components/` nem `lib/` importam `features/`: quem junta é o `app/`.
 - Variação nova (dashboard, wizard) vira template novo ou variante, não container solto na view. Cada template ganha teste de render.
 
-**Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo e `app/` não aplicam; o limite de um elemento interno em unidade relativa a ele (`max-w-[60ch]` num parágrafo, `max-w-[85%]` numa bolha ou imagem) continua permitido.
+**Larguras como tokens.** A escala de largura mora no tema, e só template e shell aplicam largura de container (`mx-auto` + `max-w-*`). View, organismo (inclusive header e footer do site) e `app/` não aplicam; o limite de um elemento interno em unidade relativa a ele (`max-w-[60ch]` num parágrafo, `max-w-[85%]` numa bolha ou imagem) continua permitido.
 
 ```css
 /* Tailwind v4: o namespace --container-* gera as utilidades max-w-* (max-w-site, max-w-reading…) */
@@ -116,22 +119,24 @@ lib/api/                            # client HTTP do servidor
   --container-reading: 48rem;  /* detalhe e leitura */
   --container-form: 42rem;     /* formulário */
   --container-narrow: 28rem;   /* estado vazio, erro, login */
+  --container-mobile: 30rem;   /* front mobile-first: coluna de celular (link na bio, tela de chamada) */
 }
 ```
 
 ```tsx
-const widths = { site: "max-w-site", content: "max-w-content", reading: "max-w-reading", form: "max-w-form", narrow: "max-w-narrow" } as const;
-export function PageTemplate({ title, description, actions, width = "content", children }: PageTemplateProps) {
+const widths = { site: "max-w-site", content: "max-w-content", reading: "max-w-reading", form: "max-w-form", narrow: "max-w-narrow", mobile: "max-w-mobile" } as const;
+// O <main> está no shell (com o skip link); sem shell, troque o <div> por <main>.
+export function PageTemplate({ title, description, actions, width = "content", hero = false, children }: PageTemplateProps) {
   return (
-    <main className={cn("mx-auto w-full px-4 py-6 sm:px-6", widths[width])}>
-      <PageHeader title={title} description={description} actions={actions} />
+    <div className={cn("mx-auto w-full px-4 sm:px-6", hero ? "space-y-16 py-12" : "py-6", widths[hero ? "site" : width])}>
+      <PageHeader title={title} description={description} actions={actions} size={hero ? "hero" : "page"} />
       {children}
-    </main>
+    </div>
   );
 }
 ```
 
-A escala e a regra são o padrão; os nomes e os valores são sugestão e podem mudar por projeto (Tailwind v3: `theme.extend.maxWidth`). Valor arbitrário de largura fixa (`max-w-[1150px]`, `max-w-[40rem]`) vira token; em `%` ou `ch`, é limite de elemento e fica.
+A regra é o padrão; a escala é do projeto. Os nomes e os valores acima são sugestão: o projeto ajusta os valores (ex.: `site` 64rem e `reading` 36rem) e acrescenta níveis, como o `mobile` de um front mobile-first ou um `auth` estreito (~24rem). Tailwind v3: `theme.extend.maxWidth`. Valor arbitrário de largura fixa (`max-w-[1150px]`, `max-w-[40rem]`) vira token; em `%` ou `ch`, é limite de elemento e fica.
 
 ### UI: 100% shadcn/ui
 
@@ -203,7 +208,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 - **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Ele cobre as camadas (§1, §6) e os níveis do design atômico (§5). Como o lint já é gate, a fronteira passa a ser determinística. Com Biome, veja `monorepo:biome` → `references/layers.md`.
 - **Limites por função:** o `nextLimits()` do mesmo template liga `complexity`, `max-depth` e `max-lines-per-function` (15, 4 e 60). Em monorepo com Biome, o `biome.json` (`monorepo:biome`) tem limites aproximados: usa complexidade cognitiva, não ciclomática, e conta comentários nas linhas. Em projeto existente, entre com `warn` e suba para `error` quando zerar.
 - **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)". Largura e template não têm lint: ficam com o gate abaixo, ou com o review e os greps quando ele está desligado.
-- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível e componente importando view-model fora do que a §5 permite. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
+- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível, componente importando view-model fora do que a §5 permite e arquivo em `view/` que não é a view do fluxo. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
 - Conferência rápida:
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
