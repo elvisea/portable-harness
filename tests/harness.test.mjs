@@ -865,6 +865,7 @@ test("notInstalledHere: plugin declarado sem instalação para a pasta (projectP
   assert.deepEqual(notInstalledHere(declared, file, ["/p/novo", "/p/antigo"]), []);
   assert.equal(notInstalledHere(declared, null, ["/p/novo"]), null);
   assert.equal(notInstalledHere(declared, { plugins: [] }, ["/p/novo"]), null);
+  assert.deepEqual(notInstalledHere({ "flow@agent-harness": true }, { plugins: { "flow@agent-harness": { scope: "user" } } }, ["/p"]), ["flow@agent-harness"]);
 });
 
 test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo em dia\"", () => {
@@ -884,6 +885,7 @@ test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo
   assert.match(moved.stdout, /nada a mudar nos arquivos/);
   assert.match(moved.stdout, /sem instalação para esta pasta: .*flow@agent-harness/);
   assert.match(moved.stdout, /harness plugins --install/);
+  assert.match(sync().stdout, /sem instalação para esta pasta/); // também no plano, sem --yes
   // Instalado para a pasta atual: volta o "tudo em dia".
   write(d);
   const ok = sync("--yes");

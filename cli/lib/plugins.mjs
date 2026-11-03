@@ -83,13 +83,19 @@ export function notInstalledHere(declared, installedFile, roots) {
   return Object.entries(declared ?? {})
     .filter(([, on]) => on !== false)
     .map(([id]) => id)
-    .filter((id) => !(plugins[id] ?? []).some((p) => p?.scope === "user" || (p?.projectPath && here.includes(resolve(p.projectPath)))));
+    .filter((id) => !(Array.isArray(plugins[id]) ? plugins[id] : []).some((p) => p?.scope === "user" || (p?.projectPath && here.includes(resolve(p.projectPath)))));
 }
 
-/** `notInstalledHere` com o `.claude/settings.json` do projeto e o `installed_plugins.json` desta máquina. */
-export function installGaps(root, mainRoot) {
+/**
+ * `notInstalledHere` com o `.claude/settings.json` do projeto e o `installed_plugins.json` desta máquina.
+ * Mais simples que o `pluginStatus` do doctor (sem o CLI `claude`, sem `enabled` nem versão): serve ao `sync`,
+ * que só precisa saber se falta instalação para a pasta. Devolve o aviso pronto, ou null.
+ */
+export function installGapsNotice(root, mainRoot) {
   const declared = readJson(join(root, ".claude/settings.json"))?.enabledPlugins ?? {};
-  return notInstalledHere(declared, readJson(join(PLUGINS_DIR, "installed_plugins.json")), [root, mainRoot ?? root]);
+  const gaps = notInstalledHere(declared, readJson(join(PLUGINS_DIR, "installed_plugins.json")), [root, mainRoot ?? root]);
+  if (!gaps?.length) return null;
+  return `\naviso: plugin(s) declarado(s) no .claude/settings.json sem instalação para esta pasta: ${gaps.join(", ")}.\nRode harness plugins --install e reinicie a sessão (pasta movida ou renomeada: docs/adoption.md, "Mover ou renomear o projeto").`;
 }
 
 /** Comandos que resolvem cada pendência (escopo project: grava no .claude/settings.json versionado). */
