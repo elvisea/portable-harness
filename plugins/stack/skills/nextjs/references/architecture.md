@@ -96,6 +96,7 @@ lib/api/                            # client HTTP do servidor
 
 - **Dependência só para baixo:** átomo → nada acima; molécula → átomos; organismo → moléculas e átomos; template → moléculas e átomos. **Template não importa organismo:** recebe por `children` ou slots (`actions`, `aside`), e a view compõe os dois. `components/` nunca importa `features/`.
 - **Pasta por nível**, não por área: a fronteira vira glob de lint (§10). Área entra como subpasta quando o nível cresce (`components/molecules/form/`).
+- **Peça de uma tela só** (passo de wizard, card, seção, formulário da tela) mora em `features/<f>/components/<nível>/`, mesmo que uma tela só use: o nível vem do que ela é (§5), não de quem a usa. Em `<fluxo>/view/` fica só a `<fluxo>-view.tsx`.
 - **Componente usado por mais de uma feature** sobe para `components/`. Padrão visual repetido em três lugares (regra de três) vira componente, na feature ou em `components/` se for entre features; nunca classe copiada.
 - Átomo e molécula recebem tudo por props: sem view-model, sem conteúdo, sem dado.
 
@@ -207,7 +208,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 - **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Ele cobre as camadas (§1, §6) e os níveis do design atômico (§5). Como o lint já é gate, a fronteira passa a ser determinística. Com Biome, veja `monorepo:biome` → `references/layers.md`.
 - **Limites por função:** o `nextLimits()` do mesmo template liga `complexity`, `max-depth` e `max-lines-per-function` (15, 4 e 60). Em monorepo com Biome, o `biome.json` (`monorepo:biome`) tem limites aproximados: usa complexidade cognitiva, não ciclomática, e conta comentários nas linhas. Em projeto existente, entre com `warn` e suba para `error` quando zerar.
 - **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)". Largura e template não têm lint: ficam com o gate abaixo, ou com o review e os greps quando ele está desligado.
-- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível e componente importando view-model fora do que a §5 permite. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
+- **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível, componente importando view-model fora do que a §5 permite e arquivo em `view/` que não é a view do fluxo. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
 - Conferência rápida:
   ```bash
   grep -rnE "from ['\"]@/features/[^/]+/repository/" features/*/*/view features/*/components components | grep -v "import type"   # vazio
