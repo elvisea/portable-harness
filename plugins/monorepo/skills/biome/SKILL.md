@@ -41,14 +41,15 @@ Na raiz:
 
 ```json
 "format:check": "biome format .",
-"lint:check": "biome check .",
+"lint:check": "biome check --error-on-warnings .",
 "check": "biome check --write .",
-"ci:quality": "biome ci ."
+"ci:quality": "biome ci --error-on-warnings ."
 ```
 
 - O `gates` (plugin `flow`) procura `format:check` e `lint:check`. Script com `--write` não é gate.
-- `lint:check` é `biome check .` (lint, formatação e ordem dos imports, sem escrever), o mesmo que o `biome ci` confere. Com `biome lint .`, imports fora de ordem passam no `gates` e quebram na CI; o `gates` avisa.
-- No CI, `biome ci` (formatação + lint + imports, sem escrever). Com a action `biomejs/setup-biome`, confira na documentação dela como a versão é detectada, ou fixe `version:` igual à do projeto.
+- `lint:check` é `biome check --error-on-warnings .` (lint, formatação e ordem dos imports, sem escrever), o mesmo que o `biome ci` confere. Com `biome lint .`, imports fora de ordem passam no `gates` e quebram na CI; o `gates` avisa.
+- `--error-on-warnings` em todo `biome check` e `biome ci` que é gate: o Biome só reprova em erro, e sem o flag aviso de lint passa e se acumula. Achado de nível `info` continua sem reprovar. O `gates` avisa quando o `lint:check` usa o Biome sem o flag. Projeto existente: zere os avisos antes de ligar.
+- No CI, `biome ci --error-on-warnings` (formatação + lint + imports, sem escrever). Com a action `biomejs/setup-biome`, confira na documentação dela como a versão é detectada, ou fixe `version:` igual à do projeto.
 - `check --write` é para o desenvolvedor; o agente roda só nos arquivos que ele alterou, nunca no repo inteiro dentro de um PR de feature (gera diff de formatação alheio).
 
 ## 5. Pre-commit

@@ -25,6 +25,9 @@ const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
 // `biome lint` não confere a ordem dos imports (assist); o `biome ci` da CI confere.
 const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
+// O Biome só reprova em erro: sem --error-on-warnings, aviso de lint passa no gate e na CI e se acumula.
+const BIOME_CHECK = /\bbiome\s+(check|ci)\b/;
+const ERROR_ON_WARNINGS = /--error-on-warnings\b/;
 
 /**
  * Achados de um `layers` que passou (exit 0), lidos do resumo "layers: N erro(s), M aviso(s)". Em modo warn,
@@ -72,6 +75,9 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     if (script) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
         warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
+      }
+      if (name === "lint" && BIOME_CHECK.test(scripts[script]) && !ERROR_ON_WARNINGS.test(scripts[script])) {
+        warnings.push(`"${script}" roda o Biome sem --error-on-warnings: aviso de lint não reprova o gate nem a CI. Zere os avisos e use \`biome check --error-on-warnings .\` (monorepo:biome)`);
       }
       if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);

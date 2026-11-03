@@ -66,7 +66,9 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 
 ```yaml
 - uses: biomejs/setup-biome@v2   # confira como detecta a versão, ou fixe `version:`
-- run: biome ci .
+- run: biome ci --error-on-warnings .
 ```
 
-Um job de qualidade por workflow de app pode limitar o caminho (`biome ci apps/web packages/shared`), já que o resto do repo tem o próprio workflow. O `biome ci` falha com formatação diferente, erro de lint ou imports fora de ordem, e não escreve nada.
+Um job de qualidade por workflow de app pode limitar o caminho (`biome ci --error-on-warnings apps/web packages/shared`), já que o resto do repo tem o próprio workflow. O `biome ci` falha com formatação diferente, erro de lint ou imports fora de ordem, e não escreve nada.
+
+**Aviso reprova.** O Biome só reprova em erro: `biome check` e `biome ci` saem com 0 mesmo com avisos, que se acumulam sem ninguém ver. Com `--error-on-warnings`, aviso reprova o gate e a CI. Achado de nível `info` continua sem reprovar (conferido no Biome 2.6): fica como sugestão. Regra que deve barrar, suba para `warn` ou `error`. Projeto existente: zere os avisos e só depois ligue o flag.

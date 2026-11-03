@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@<sha> # vX
       - uses: biomejs/setup-biome@<sha> # vX — versão lida do lockfile
-      - run: biome ci apps/api packages/shared
+      - run: biome ci --error-on-warnings apps/api packages/shared
 
   gates:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
