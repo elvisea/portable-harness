@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.32.0, stack 0.17.0] — 2026-11-06
+
+Regras úteis da skill oficial do shadcn (`shadcn-ui/ui`, pasta `skills/shadcn`) incorporadas ao padrão de UI, sem instalar a skill (#188).
+
+### Adicionado
+- `stack:nextjs` §5, "Composição e estilo": formulário com `FieldGroup` + `Field` (`data-invalid`/`aria-invalid`, `FieldSet`, `InputGroup`, `ToggleGroup`), item dentro do grupo, `Dialog`/`Sheet`/`Drawer` com título, `Card` completo, `Alert`/`Empty`/`Skeleton`/`Badge`/`Separator` no lugar de markup próprio, `gap-*` em vez de `space-*` e ícones por `iconLibrary` com `data-icon` (#188).
+- `stack:nextjs` §5, "CLI do shadcn": `shadcn info --json` e `shadcn docs` antes de gerar, registry de terceiros só quando pedido, revisão do que o `add` trouxe, atualização por `--dry-run`/`--diff` e `--overwrite` só com aprovação (#188).
+- Regra `cor-crua` no gate `architecture` (`architecture.next`): cor da paleta do Tailwind (`bg-blue-500`, `dark:text-emerald-400`) em `.tsx` fora de `components/ui`. É sinal: fica em aviso com `mode: "error"`, salvo `rules`. Medida em 8 projetos com shadcn: 16 achados em 6 arquivos, todos cor de status sem token. O `space-*` ficou só no review (137 ocorrências, estilístico) (#188).
+- Checklist "Next.js, UI (shadcn)" do `/flow:review`: cor crua ou `dark:` manual, formulário sem `Field`, overlay sem título, item fora do grupo, ícone de outra biblioteca, `--overwrite` sobre mudança local e, como sugestão, markup no lugar de `Alert`/`Empty`/`Skeleton`/`Badge` (#188).
+
+### Alterado
+- `stack:nextjs` §5: variante nova de componente vai por wrapper em `components/atoms`. Editar o `cva` em `components/ui` (o caminho da doc do shadcn para design system próprio) só com ADR, e esse componente passa a ser atualizado por `add --diff`. Status sem token (sucesso, aviso) ganha um no tema (`--success`). Com a skill oficial do shadcn instalada no projeto, o §5 prevalece onde divergir (#188).
+
+**Adoção em projeto existente:**
+- **Cor:** com `architecture.next` ligado, a `cor-crua` já aparece em aviso. Crie os tokens que faltam no `tailwindCssFile` (`--success`, `--warning` e a entrada no `@theme inline`) e troque a paleta por eles ou por variante de `Badge`. Sem `architecture.next`: `rules: { "cor-crua": "warn" }` liga só ela.
+- **Componentes editados:** liste o que mudou em `components/ui` (`pm exec shadcn add <c> --dry-run` e `--diff`). Variante vira wrapper em `components/atoms`; o que fica no `cva` ganha ADR.
+
 ## [sdd 0.6.1] — 2026-11-06
 
 ### Corrigido
