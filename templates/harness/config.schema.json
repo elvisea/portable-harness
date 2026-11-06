@@ -393,7 +393,7 @@
               "type": "object",
               "additionalProperties": false,
               "description": "Nível por regra; vence `mode`.",
-              "properties": { "view-importa-repository": { "enum": ["error", "warn", "off"] }, "feature-importa-interno": { "enum": ["error", "warn", "off"] }, "elemento-nativo": { "enum": ["error", "warn", "off"] }, "layout-fora-do-template": { "enum": ["error", "warn", "off"] }, "componentes-sem-niveis": { "enum": ["error", "warn", "off"] }, "componente-importa-view-model": { "enum": ["error", "warn", "off"] }, "arquivo-solto-em-view": { "enum": ["error", "warn", "off"] } }
+              "properties": { "view-importa-repository": { "enum": ["error", "warn", "off"] }, "feature-importa-interno": { "enum": ["error", "warn", "off"] }, "elemento-nativo": { "enum": ["error", "warn", "off"] }, "layout-fora-do-template": { "enum": ["error", "warn", "off"] }, "cor-crua": { "enum": ["error", "warn", "off"] }, "componentes-sem-niveis": { "enum": ["error", "warn", "off"] }, "componente-importa-view-model": { "enum": ["error", "warn", "off"] }, "arquivo-solto-em-view": { "enum": ["error", "warn", "off"] } }
             },
             "allow": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de arquivos fora destas regras." },
             "roots": { "type": "array", "items": { "type": "string" }, "default": ["."], "description": "Pastas varridas, relativas ao packageDir." }
