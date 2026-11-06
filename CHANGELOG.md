@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.6.0] — 2026-11-06
+
+Sessões paralelas sem esperar a onda inteira (#182, #183, #184).
+
+### Adicionado
+- `/sdd:loop prontas` e `/sdd:spec prontas`: toda feature cujas dependências diretas estão `done`, qualquer que seja a onda. A onda passa a só ordenar o PRD: `onda N` não exige mais as ondas anteriores inteiras `done`, e uma feature parada ou em andamento segura só quem depende dela (#182).
+- Status `parked` no `progress.json`, para feature parada de propósito. O loop não a pega (#182).
+- Script `scripts/ready.mjs`: lista as prontas (`--stage spec|loop`, `--wave N`) e confere um lote (`--check F21 F22`). Os dois skills chamam o script em vez de calcular à mão (#182).
+- `docs/hooks.md` § Sessões sem interação: o OK por disparo do `claude`, a tabela de `--permission-mode` × `ask` do guard no `-p` e por que o MCP fica fora do guard (#183, #184).
+
+### Mudado
+- Batch do `/sdd:spec` aceita lista com ondas misturadas (`F21 F22`) e recusa só quando uma feature depende de outra da mesma lista, direta ou indiretamente (#182).
+- `/sdd:loop` § Em paralelo (antes § Onda em paralelo): a linha do `claude -p` passa `--allowedTools "mcp__chrome-devtools"`, para os itens `UI-`/`E2E-` do evaluator não ficarem `BLOCKED` por permissão; o `harness sync` não libera o servidor no projeto (#183). Ganhou o limite de sessões por memória livre e o encadeamento da próxima leva quando um PR é mesclado (#184).
+
 ## [flow 0.31.1] — 2026-11-03
 
 ### Corrigido

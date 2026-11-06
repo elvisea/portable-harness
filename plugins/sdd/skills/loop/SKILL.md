@@ -1,7 +1,7 @@
 ---
 name: loop
-description: Orquestra implement → evaluate → fix → evaluate de uma feature até o contrato passar, com orçamento de ciclos (padrão 3), circuit breaker (mesma falha em 2 avaliações seguidas para tudo), cada etapa num subagente com contexto próprio e journal orchestration-<ISO>.md; abre o PR via /flow:pr só com status success. Com --by-phase (feature fatiada em sub-issues pelo sdd:spec), implementa e revisa uma fase por vez, cada uma numa sub-PR para a epic branch, e avalia no fim. Também roda uma onda inteira em paralelo, um worktree por feature. Use quando pedirem para "entregar F03 de ponta a ponta", "rodar o loop" ou "tocar a onda 2". NÃO use para uma etapa isolada (use sdd:implement, sdd:evaluate ou sdd:fix), sem spec pronta (use sdd:spec) nem para bug ou chore (use /flow:ship).
-argument-hint: "<F03 | #42 | onda N> [--by-phase] [--max-cycles 3] [--no-pr] [--yes]"
+description: Orquestra implement → evaluate → fix → evaluate de uma feature até o contrato passar, com orçamento de ciclos (padrão 3), circuit breaker (mesma falha em 2 avaliações seguidas para tudo), cada etapa num subagente com contexto próprio e journal orchestration-<ISO>.md; abre o PR via /flow:pr só com status success. Com --by-phase (feature fatiada em sub-issues pelo sdd:spec), implementa e revisa uma fase por vez, cada uma numa sub-PR para a epic branch, e avalia no fim. Também roda em paralelo, um worktree por feature, as features prontas (dependências diretas done, sem esperar a onda) ou uma onda. Use quando pedirem para "entregar F03 de ponta a ponta", "rodar o loop", "tocar a onda 2" ou "rodar tudo que está pronto". NÃO use para uma etapa isolada (use sdd:implement, sdd:evaluate ou sdd:fix), sem spec pronta (use sdd:spec) nem para bug ou chore (use /flow:ship).
+argument-hint: "<F03 | #42 | prontas | onda N | F04 F05> [--by-phase] [--max-cycles 3] [--no-pr] [--yes]"
 disable-model-invocation: true
 ---
 
@@ -11,8 +11,8 @@ Leva uma feature de `spec + plan + contract` até um PR com avaliação `success
 
 ## 1. Preparar
 
-1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `onda N` → vá para § Onda em paralelo. `--by-phase`, ou entrada com `phases` no `progress.json` → vá para § Por fase (sem `phases`, peça antes o fatiamento ao `/sdd:spec`, § 6).
-2. **Estado** no `progress.json`: `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `in-progress` com commits de fase → o implement pula as fases já commitadas.
+1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `prontas`, `onda N` ou lista (`F04 F05`) → vá para § Em paralelo. `--by-phase`, ou entrada com `phases` no `progress.json` → vá para § Por fase (sem `phases`, peça antes o fatiamento ao `/sdd:spec`, § 6).
+2. **Estado** no `progress.json`: `parked` (parada de propósito pela pessoa) → pare e informe; quem tira do `parked` é a pessoa, editando a entrada. `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `in-progress` com commits de fase → o implement pula as fases já commitadas.
 3. **Branch**: não pode ser a de integração nem a de produção. Sem branch da feature: rode `/flow:start <issue>` (ou `wt new <issue>`) antes.
 4. **Autorização única**: "Vou implementar F03 (N fases, um commit por fase), avaliar, corrigir até 3 ciclos com um commit por ciclo e, se der `success`, abrir o PR. Sigo?". Com `--yes`, a pessoa já autorizou. Essa autorização vale para os commits do implement e do fix nesta execução.
 5. **Lock**: `<pasta>/.loop.lock` com `PID run_id`. Existe e o PID está vivo (`kill -0`): pare (outra execução em andamento). PID morto: sobrescreva e anote no journal. Remova o lock no fim, em qualquer caminho.
@@ -94,7 +94,7 @@ PR: #57 (ou o motivo de não abrir)
 
 ## Por fase (`--by-phase`)
 
-Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a ordem também fica comentada na issue da feature). Cada fase vira uma sub-PR pequena para `epic/<issue da feature>`, revisada antes da próxima, e o contrato é avaliado uma vez, no fim. A mecânica de branches e sub-PRs é a do `/flow:epic` (§ Abrir, § Cada sub-issue, § Fechar); aqui fica só o que o loop acrescenta. Vale por feature: com `onda N`, cada sessão da onda decide pela própria entrada `phases`.
+Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a ordem também fica comentada na issue da feature). Cada fase vira uma sub-PR pequena para `epic/<issue da feature>`, revisada antes da próxima, e o contrato é avaliado uma vez, no fim. A mecânica de branches e sub-PRs é a do `/flow:epic` (§ Abrir, § Cada sub-issue, § Fechar); aqui fica só o que o loop acrescenta. Vale por feature: em paralelo, cada sessão da onda decide pela própria entrada `phases`.
 
 1. **Autorização única** (§ 1.4, mais): "Vou implementar F03 em N sub-PRs para `epic/42`, com review por fase, avaliar no fim, corrigir até 3 ciclos e abrir um PR final para a integração. Sigo?". As sub-PRs entram na epic sem pedir OK (`--base`); o PR final para a integração segue o `merge.approval` do `/flow:merge`.
 2. **Epic:** não existe no remoto → `/flow:epic` § Abrir. Existe → `git fetch origin epic/<n>`.
@@ -113,30 +113,43 @@ Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a o
 
 **Journal e artefatos:** o journal vive na pasta da feature e é commitado junto com cada sub-PR (na sub-branch da fase), para a epic ter o histórico; o commit de § 4.1 fica para os relatórios da avaliação.
 
-## Onda em paralelo
+## Em paralelo
 
-Para `onda N` (features da mesma onda não dependem umas das outras):
+Para `prontas`, `onda N` ou uma lista (`F04 F05`). A onda só ordena o PRD; o que libera uma feature são as **dependências diretas** `done`. Uma feature `parked` (parada de propósito) ou `in-progress` segura só quem depende dela.
 
-1. **Checar**: todas as features da onda com os três arquivos e com `issue` no `progress.json` (falta issue: ofereça criar, como no `/sdd:prd`). Todas as ondas anteriores `done`. Fundação ainda não implementada roda **sozinha e antes**, no fluxo normal.
-2. **Confirmar** uma vez: lista de features, um worktree por feature, commits e PRs automáticos.
-3. **Worktrees**, a partir do checkout principal, um por feature:
+1. **Resolver** com o script (só lê o `progress.json`; se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/ready.mjs`):
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/ready.mjs" --stage loop            # prontas
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/ready.mjs" --stage loop --wave 9   # onda 9
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/ready.mjs" --check F21 F22          # lista
+   ```
+   `prontas` e `onda N` rodam as linhas `✓` (status `spec`, dependências `done`); as linhas `…` mostram quem espera e por quê. Na lista, cada ID precisa aparecer como `✓` no `--stage loop` (o `--check` não olha status); o `--check` só recusa quando uma depende de outra da mesma lista (a dependente roda depois, na próxima leva).
+2. **Checar**: cada feature com os três arquivos e com `issue` no `progress.json` (falta issue: ofereça criar, como no `/sdd:prd`). Fundação ainda não implementada roda **sozinha e antes**, no fluxo normal.
+3. **Confirmar** uma vez: lista de features, um worktree por feature, commits e PRs automáticos, e quantas sessões ao mesmo tempo (passo 7).
+4. **Worktrees**, a partir do checkout principal, um por feature:
    ```bash
    wt new <issue> --type feat      # ../<repo>-<issue>, com deps, portas, compose e banco próprios
    ```
    Cada worktree tem a própria porta e, com `db.perWorktree`, o próprio banco: as avaliações não colidem.
-4. **Um agente por worktree.** Como um subagente não abre os subagentes de que o loop precisa, cada worktree roda **a sua própria sessão do Claude Code** executando `/sdd:loop <id>`:
+5. **Um agente por worktree.** Como um subagente não abre os subagentes de que o loop precisa, cada worktree roda **a sua própria sessão do Claude Code** executando `/sdd:loop <id>`:
    - **Interativo (padrão)**: a pessoa abre um terminal por worktree:
      ```bash
      cd ../<repo>-<issue> && claude "/sdd:loop F04 --yes"
      ```
    - **Sem interação**, disparado daqui: um processo por worktree via Bash com `run_in_background`, no modo de permissão que a pessoa aprovar (pergunte; não escolha sozinho):
      ```bash
-     cd /abs/<repo>-<issue> && claude -p "/sdd:loop F04 --yes" --permission-mode <modo aprovado> > /abs/<repo>-<issue>.loop.log 2>&1
+     cd /abs/<repo>-<issue> && claude -p "/sdd:loop F04 --yes" --permission-mode <modo aprovado> \
+       --allowedTools "mcp__chrome-devtools" > /abs/<repo>-<issue>.loop.log 2>&1
      ```
+     O `--allowedTools "mcp__chrome-devtools"` libera o navegador do `sdd:evaluator` só nesta sessão: o guard não avalia ferramentas MCP e, sem ninguém para aprovar, os itens `UI-` e `E2E-` ficariam `BLOCKED`. O servidor só controla o navegador local. Projeto sem itens de tela pode omitir.
+   - **O que esperar das permissões:**
+     - cada disparo do `claude` passa pelo guard e pede **um OK por worktree**. Isso é esperado: é a hora de a pessoa conferir a lista;
+     - dentro do `-p` ninguém responde. Trate todo `ask` (do guard ou do Claude Code) como **negado**: a etapa falha e o loop segue ou para pelas regras de § 3. O que fica inteiro no workspace o guard já aprova, então o trabalho local anda em qualquer modo. O modo decide o resto: `default` nega o que pediria prompt; `acceptEdits` aceita edições e nega o resto; `auto` deixa o classificador do auto mode decidir (o padrão a oferecer); `dontAsk` só deixa o que está em `permissions.allow` ou que o guard aprovou. Não use `bypassPermissions` nem `--dangerously-skip-permissions` fora de sandbox.
    - Não precisa de tmux. Se nenhuma das opções servir, rode as features **em sequência** nesta sessão, uma por worktree (`cd` absoluto em todo comando).
-5. **Acompanhar**: leia o `orchestration-*.md` mais recente de cada worktree e o `progress.json` de cada branch. Resuma por feature: status, ciclos, PR.
-6. **Memória:** cada worktree com compose e dev no ar custa alguns GB. Antes de abrir mais um, confira a memória livre (o `wt new` avisa quando está baixa). Com pouca memória, rode menos features ao mesmo tempo e derrube o compose e o dev de quem está só esperando (`wt stop <nº>`, `docker compose stop`). Quando falta memória, o earlyoom ou o OOM killer matam o `next-server` (saída 143 ou 137), e isso parece outro worktree derrubando o dev.
-7. **Integrar**: cada feature vira o seu PR. O `progress.json` não conflita entre branches porque cada uma só altera a entrada da sua feature. Depois dos merges, `wt rm <issue>` (via `/flow:merge`).
+6. **Acompanhar**: leia o `orchestration-*.md` mais recente de cada worktree, o fim do `<repo>-<issue>.loop.log` (sessão sem interação) e o `progress.json` de cada branch. Resuma por feature: status, ciclos, PR. Negação por permissão aparece no log e como `BLOCKED` no eval-report: conte à pessoa em vez de tentar outro caminho.
+7. **Memória:** cada worktree com compose e dev no ar custa alguns GB. Antes de abrir mais um, confira a memória livre (`free -g`; o `wt new` avisa quando está baixa) e limite a leva: estime o custo de uma sessão (compose, dev e avaliação; ~4 GB é um ponto de partida, a pessoa ajusta), dispare no máximo `memória disponível ÷ custo` e deixe o resto na fila. Com pouca memória, rode menos features ao mesmo tempo e derrube o compose e o dev de quem está só esperando (`wt stop <nº>`, `docker compose stop`). Quando falta memória, o earlyoom ou o OOM killer matam o `next-server` (saída 143 ou 137), e isso parece outro worktree derrubando o dev.
+8. **Integrar**: cada feature vira o seu PR. O `progress.json` não conflita entre branches porque cada uma só altera a entrada da sua feature. Depois dos merges, `wt rm <issue>` (via `/flow:merge`).
+9. **Próxima leva:** quando um PR é mesclado, atualize o checkout principal (`git pull`) e rode o passo 1 de novo. Quem dependia da feature mesclada aparece como `✓` (rode `/sdd:spec` antes, se ainda estiver `todo`: `ready.mjs --stage spec`). Dispare as novas nas vagas que a memória permite, sem esperar o resto da leva.
 
 ## Regras
 

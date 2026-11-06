@@ -9,7 +9,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
    │
    ▼
 /sdd:spec F03 ──► docs/features/F03-<slug>/{spec,plan,contract}.md
-   │                (ou /sdd:spec #42 sem PRD; /sdd:spec onda 2 em batch)
+   │                (ou /sdd:spec #42 sem PRD; /sdd:spec prontas ou onda 2 em batch)
    ▼
 /flow:start 42 (ou wt new 42)
    │
@@ -28,7 +28,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 /flow:pr ──► pr-watch ──► /flow:merge
 ```
 
-`/sdd:loop F03` faz implement → evaluate → fix → evaluate sozinho (orçamento de 3 ciclos, para quando a mesma falha se repete) e abre o PR só com `success`. `/sdd:loop onda 2` roda uma onda com um worktree por feature.
+`/sdd:loop F03` faz implement → evaluate → fix → evaluate sozinho (orçamento de 3 ciclos, para quando a mesma falha se repete) e abre o PR só com `success`. Uma feature parada de propósito (parecer pendente, decisão de produto) fica `parked` no `progress.json`, à mão: o loop não a pega e ela só segura quem depende dela. `/sdd:loop prontas` roda em paralelo, um worktree por feature, toda feature com spec cujas dependências diretas estão `done`, sem esperar a onda inteira (`/sdd:loop onda 2` restringe a uma onda).
 
 `/sdd:adr` registra decisões de arquitetura com evidência verificável, em qualquer ponto do fluxo.
 
@@ -46,6 +46,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 | agente | `evaluator` | avaliador read-only (HTTP, navegador, banco, filesystem) |
 | agente | `context-reader` | extrai só o trecho pedido de PRD, spec, contrato ou relatório |
 | CLI | `contract-check` (`scripts/contract-check.mjs`; no terminal, via `harness install-bin`) | confere contrato e plano sem interpretar o texto (estrutura, IDs, portão de cobertura, manifest, pré-requisitos, fases); exit 1 com erro. `contract-check --rules` lista as regras |
+| script | `ready` (`node scripts/ready.mjs`, sem atalho no terminal) | lista as features prontas para o `spec` ou o `loop` (dependências diretas `done`, sem olhar a onda) e, com `--check F21 F22`, recusa o lote só quando uma depende de outra da lista |
 
 Modelos dos artefatos: `templates/sdd/` do agent-harness (cópias em `skills/*/references/`; mantenha os dois iguais).
 
@@ -56,7 +57,7 @@ docs/
   PRD.md
   adr/README.md, adr/0001-<slug>.md
   features/
-    progress.json                       # status por feature: todo → spec → in-progress → eval-failed → done
+    progress.json                       # status por feature: todo → spec → in-progress → eval-failed → done; parked = parada de propósito
     F03-<slug>/
       spec.md  plan.md  contract.md     # contract.md é gerado: não edite à mão
       eval-report-<ISO>.md              # um por avaliação

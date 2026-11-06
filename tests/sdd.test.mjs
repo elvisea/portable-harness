@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkContract, parsePlan, summarizeContract } from "../plugins/sdd/scripts/lib/contract.mjs";
+import { batchConflicts, blockers, readyFeatures } from "../plugins/sdd/scripts/lib/progress.mjs";
 
 // Contrato mínimo válido, no formato de skills/spec/references/contract.md.
 const CONTRACT = `# Contrato: F03 Upload
@@ -198,4 +199,72 @@ test("contract-check: CLI (saída, --json, --strict e uso incorreto)", () => {
   assert.equal(run("-x", feature(CONTRACT)).status, 2);
   // O JSON traz o caminho de cada achado.
   assert.match(json[0].findings[0].path, /contract\.md$/);
+});
+
+// Cenário do issue #182: F15 parada de propósito, F20 em andamento, F21 (onda 7) e F22 (onda 9) independentes.
+const PROGRESS = {
+  features: [
+    { id: "F02", status: "done", wave: 2, dependencies: [] },
+    { id: "F15", status: "parked", wave: 6, dependencies: ["F02"] },
+    { id: "F19", status: "done", wave: 8, dependencies: ["F02"] },
+    { id: "F20", status: "in-progress", wave: 8, dependencies: ["F02"] },
+    { id: "F21", status: "todo", wave: 7, dependencies: ["F02"] },
+    { id: "F22", status: "todo", wave: 9, dependencies: ["F02", "F19"] },
+    { id: "F23", status: "todo", wave: 9, dependencies: ["F20"] },
+    { id: "F24", status: "todo", wave: 7, dependencies: ["F15"] },
+    { id: "F25", status: "spec", wave: 9, dependencies: ["F19"] },
+    { id: "F26", status: "todo", wave: 10, dependencies: ["F21", "F99"] },
+  ],
+};
+
+test("progress: prontas por dependência direta, ignorando ondas e parked de fora", () => {
+  const spec = readyFeatures(PROGRESS, { stage: "spec" });
+  assert.deepEqual(spec.ready.map((f) => f.id), ["F21", "F22"]);
+  assert.deepEqual(Object.fromEntries(spec.waiting.map((f) => [f.id, f.blockers.map((b) => `${b.id}:${b.status}`)])), {
+    F23: ["F20:in-progress"],
+    F24: ["F15:parked"],
+    F26: ["F21:todo", "F99:missing"],
+  });
+  assert.deepEqual(readyFeatures(PROGRESS, { stage: "loop" }).ready.map((f) => f.id), ["F25"]);
+  assert.deepEqual(readyFeatures(PROGRESS, { stage: "spec", wave: 9 }).ready.map((f) => f.id), ["F22"]);
+  assert.deepEqual(blockers(PROGRESS, "F22"), []);
+  assert.throws(() => readyFeatures(PROGRESS, { stage: "x" }), /etapa desconhecida/);
+});
+
+test("progress: lote recusa só dependência dentro da lista (direta ou indireta)", () => {
+  assert.deepEqual(batchConflicts(PROGRESS, ["F21", "F22"]), []);
+  assert.deepEqual(batchConflicts(PROGRESS, ["F21", "F26"]), [{ id: "F26", dependsOn: ["F21"] }]);
+  assert.deepEqual(batchConflicts(PROGRESS, ["F02", "F26"]), [{ id: "F26", dependsOn: ["F02"] }]);
+  // Ciclo no grafo não trava o percurso.
+  const ciclo = { features: [{ id: "F01", dependencies: ["F02"] }, { id: "F02", dependencies: ["F01"] }] };
+  assert.deepEqual(batchConflicts(ciclo, ["F01"]), []);
+  assert.equal(batchConflicts(ciclo, ["F01", "F02"]).length, 2);
+});
+
+test("ready: CLI (listagem, --check, --json e uso incorreto)", () => {
+  const bin = join(import.meta.dirname, "../plugins/sdd/scripts/ready.mjs");
+  const file = join(mkdtempSync(join(tmpdir(), "progress-")), "progress.json");
+  writeFileSync(file, JSON.stringify(PROGRESS));
+  const run = (...args) => spawnSync(process.execPath, [bin, "--file", file, ...args], { encoding: "utf8" });
+  const spec = run("--stage", "spec");
+  assert.equal(spec.status, 0, spec.stderr);
+  assert.match(spec.stdout, /✓ F21 \(onda 7\)/);
+  assert.match(spec.stdout, /… F24 \(onda 7\) espera F15 parked/);
+  assert.deepEqual(JSON.parse(run("--json").stdout).ready.map((f) => f.id), ["F25"]);
+  assert.equal(run("--check", "F21", "f22").status, 0);
+  const bad = run("--check", "F21", "F26");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /F26 depende de F21/);
+  assert.equal(run("--check", "F77").status, 1);
+  assert.equal(run("--check", "F21", "F21").status, 0);
+  assert.equal(run("--wave", "").status, 2);
+  assert.match(run("--wave", "42").stdout, /nenhuma feature em spec na onda 42/);
+  const typo = join(mkdtempSync(join(tmpdir(), "progress-")), "progress.json");
+  writeFileSync(typo, JSON.stringify({ features: [{ id: "F01", status: "parkd", dependencies: [] }] }));
+  assert.match(spawnSync(process.execPath, [bin, "--file", typo], { encoding: "utf8" }).stderr, /F01 com status desconhecido "parkd"/);
+  assert.equal(run("--check").status, 2);
+  assert.equal(run("F21").status, 2);
+  assert.equal(run("--stage", "x").status, 2);
+  assert.equal(run("--wave", "nove").status, 2);
+  assert.equal(spawnSync(process.execPath, [bin, "--file", file + ".nao"], { encoding: "utf8" }).status, 2);
 });
