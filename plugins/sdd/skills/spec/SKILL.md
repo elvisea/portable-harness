@@ -1,7 +1,7 @@
 ---
 name: spec
-description: Gera spec.md, plan.md e contract.md de uma feature (F03 do PRD ou número de issue) em docs/features/<id>-<slug>/. O contrato é Dado/Quando/Então agnóstico de stack, com itens API-/UI-/JOB-/E2E-, pré-requisitos e Coverage Manifest ligando cada critério de aceite aos itens. Com OK, fatia a feature em uma sub-issue por fase (épico). Aceita uma onda inteira ("onda 2") em modo batch e funciona sem PRD, usando os critérios de aceite da issue. Use antes de implementar uma feature com critérios de aceite, ou para regenerar a spec depois de mudar o PRD. NÃO use para escrever o PRD (use sdd:prd), para implementar (use sdd:implement) nem para bug pequeno ou chore (use /flow:ship).
-argument-hint: "<F03 | #42 | onda N | F04 F05> [--regen] [--auto]"
+description: Gera spec.md, plan.md e contract.md de uma feature (F03 do PRD ou número de issue) em docs/features/<id>-<slug>/. O contrato é Dado/Quando/Então agnóstico de stack, com itens API-/UI-/JOB-/E2E-, pré-requisitos e Coverage Manifest ligando cada critério de aceite aos itens. Com OK, fatia a feature em uma sub-issue por fase (épico). Aceita em modo batch uma onda ("onda 2"), uma lista ("F21 F22") ou as features prontas (dependências diretas done, "prontas") e funciona sem PRD, usando os critérios de aceite da issue. Use antes de implementar uma feature com critérios de aceite, ou para regenerar a spec depois de mudar o PRD. NÃO use para escrever o PRD (use sdd:prd), para implementar (use sdd:implement) nem para bug pequeno ou chore (use /flow:ship).
+argument-hint: "<F03 | #42 | prontas | onda N | F04 F05> [--regen] [--auto]"
 ---
 
 # Spec
@@ -22,7 +22,7 @@ Pasta: `docs/features/<id>-<slug>/`, ex.: `docs/features/F03-upload-de-video/`.
 | ------------ | ----- |
 | `F03` | `docs/PRD.md` § F03 e a entrada em `docs/features/progress.json` |
 | `#42` ou `42` | se alguma feature do `progress.json` tem `issue: 42`, é ela. Senão, **modo issue**: `forge issue view 42` |
-| `onda 2`, `F04 F05` | **modo batch** (ver abaixo) |
+| `prontas`, `onda 2`, `F04 F05` | **modo batch** (ver abaixo) |
 
 - **Modo issue (sem PRD ou feature fora dele):** a fonte é o corpo da issue. Os critérios de aceite são os itens da seção "Aceite", numerados na ordem como `AC-F<nn>-1…`. O ID é o próximo `F<nn>` livre no `progress.json` (crie o arquivo com só essa feature, se não existir, com `wave: null`). Issue sem critérios verificáveis: pare e proponha critérios para a pessoa aprovar.
 - Slug: o do `progress.json`; sem ele, título em minúsculas, sem acento, espaços viram `-`, só `[a-z0-9-]`.
@@ -105,7 +105,10 @@ Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /s
 
 ## Modo batch (onda ou lista)
 
-1. Resolva a lista. **Todas na mesma onda**; misturou ondas: recuse ("gere a onda N primeiro: specs de ondas seguintes ficam melhores com o código das anteriores pronto").
+1. Resolva a lista com o script (só lê o `progress.json`; sem `${CLAUDE_PLUGIN_ROOT}` expandido, use o caminho absoluto desta skill + `../../scripts/ready.mjs`):
+   - `prontas`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/ready.mjs" --stage spec`. Entram as linhas `✓` (status `todo`, dependências diretas `done`), qualquer que seja a onda. As linhas `…` (dependência `todo`, `in-progress` ou `parked`) ficam para depois; mostre-as.
+   - `onda N`: o mesmo com `--wave N`. A onda não espera as anteriores: só as dependências de cada feature contam.
+   - lista (`F21 F22`): `ready.mjs --check F21 F22`. Ondas diferentes não importam. Exit 1 (uma feature depende de outra da mesma lista, direta ou indiretamente): recuse só essa parte ("F26 depende de F21: gere F21 agora e F26 na próxima leva, a spec da dependente fica melhor com a dependência pronta") e ofereça seguir com as demais.
 2. Para cada feature, marque: `nova`, `já tem spec (pular/regenerar?)`, `dependência faltando` ou `Fundação (sequencial)`.
 3. Mostre o plano consolidado e pergunte uma vez: "Gero N specs com as recomendações aceitas automaticamente (`--auto`)? Abro as issues que faltam?". Sem "sim", não faça nada.
 4. Despache um subagente `general-purpose` por feature, **todos na mesma mensagem** (em paralelo). Fundações vão uma de cada vez, antes das demais. Prompt de cada um:

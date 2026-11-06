@@ -115,7 +115,7 @@
 
 ### Ondas
 
-Features da mesma onda podem ser feitas em paralelo. Uma onda só começa quando todas as anteriores estão prontas.
+Features da mesma onda podem ser feitas em paralelo. A onda só ordena: uma feature começa quando as dependências diretas dela estão prontas, mesmo que outra feature de uma onda anterior não esteja (`/sdd:loop prontas`).
 
 - **Onda 1:** F01
 - **Onda 2:** F02, F03

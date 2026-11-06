@@ -111,6 +111,27 @@ Rode o Claude Code no modo normal de permissões ou no auto mode, nos quais os `
 
 `.env.example`, `.sample`, `.template` e `.dist` são livres. Para liberar a leitura de `.env` num projeto (não recomendado), use `hooks.allowEnvRead: true`. Para desligar o guard, use `hooks.guard: false`.
 
+### Sessões sem interação (`claude -p`)
+
+O `/sdd:loop` em paralelo (§ Em paralelo) dispara uma sessão `claude -p` por worktree. Três coisas mudam em relação à sessão interativa:
+
+- **O disparo pede OK.** O guard pede confirmação para rodar `claude` ([ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md)), então cada worktree custa um OK na sessão principal. É o ponto de controle: a pessoa vê a lista antes de soltar as sessões.
+- **Ninguém responde a um `ask`.** Dentro do `-p`, trate qualquer `ask` (do guard ou do Claude Code) como negado: a ferramenta não roda e o agente recebe a recusa. O que fica inteiro no workspace o guard aprova (`allow`) antes do modo de permissão entrar em jogo, então o trabalho local anda em qualquer modo. O modo decide o resto:
+
+  | `--permission-mode` | Comando que o guard não aprova nem nega | `ask` do guard | Quando usar |
+  | ------------------- | --------------------------------------- | -------------- | ----------- |
+  | `default` | negado (o prompt não tem quem responda) | negado | loop que só mexe no workspace |
+  | `acceptEdits` | edições de arquivo aceitas; o resto, negado | negado | idem |
+  | `auto` | o classificador do auto mode decide; o que ele bloqueia não roda e a sessão continua | negado | padrão recomendado para o loop |
+  | `dontAsk` | só o que está em `permissions.allow` (ou que o guard aprovou); o resto, negado | negado | o mais restrito |
+  | `bypassPermissions` | passa sem perguntar, salvo o que nenhum modo aprova sozinho | negado | só dentro de sandbox (§ Modo sandbox) |
+
+  Fontes: [permission-modes](https://code.claude.com/docs/en/permission-modes), [headless](https://code.claude.com/docs/en/headless) e [hooks](https://code.claude.com/docs/en/hooks#pretooluse-decision-control). A coluna do `ask` é inferência: a documentação diz que `ask` mostra o prompt normal e que, no `-p`, o que pediria prompt é negado, mas não descreve o `ask` de hook modo a modo (nem se o classificador do `auto` o reavalia). Regra `deny` do `settings.json` vale mesmo com `allow` do guard.
+
+- **MCP fica fora do guard.** O matcher do guard cobre `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `Grep`; ferramentas `mcp__*` seguem só as permissões do Claude Code. O `sdd:evaluator` usa `mcp__chrome-devtools__*` nos itens `UI-` e `E2E-`, e sem aprovação esses itens viram `BLOCKED`. **Caminho escolhido:** a linha do `claude -p` passa `--allowedTools "mcp__chrome-devtools"`, que vale só para aquela sessão. O `harness sync` **não** acrescenta o servidor ao `permissions.allow` do projeto: isso liberaria o navegador em toda sessão, inclusive as interativas, para resolver um problema que só existe no `-p`.
+
+Limite por memória e encadeamento de levas: `/sdd:loop` § Em paralelo, passos 7 e 9.
+
 ## SessionStart: `session`
 
 - Coloca `plugins/flow/bin` no `PATH` da sessão (via `CLAUDE_ENV_FILE`). É assim que `forge`, `pm`, `gates` e `wt` ficam disponíveis no Bash do agente.
