@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [sdd 0.6.1] — 2026-11-06
 
 ### Corrigido
-- `sdd:evaluator` ganha `lighthouse_audit` e o trace de desempenho do chrome-devtools-mcp (`performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight`). Item de contrato com "Lighthouse ≥ N", LCP, CLS ou tempo de carga sai PASS/FAIL com o valor observado, e não mais BLOCKED por falta de ferramenta. Categoria que o `lighthouse_audit` não devolve usa o `lighthouse` do projeto, se houver; senão, BLOCKED com o motivo. A evidência registra se rodou no dev ou no build de produção (#186).
+- `sdd:evaluator` ganha `lighthouse_audit` e o trace de desempenho do chrome-devtools-mcp (`performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight`). Item de contrato com "Lighthouse ≥ N" nas categorias que o `lighthouse_audit` devolve (acessibilidade, SEO, boas práticas), LCP, CLS ou tempo de carga sai PASS/FAIL com o valor observado, e não mais BLOCKED por falta de ferramenta. Categoria que o audit não devolve (o score de performance costuma vir só do trace) usa o `lighthouse` do projeto, se houver; senão, segue BLOCKED, agora com o motivo. Os relatórios do Lighthouse ficam em `<feature_dir>/eval-<run_id>/`. A evidência registra se rodou no dev ou no build de produção (#186).
 
 ## [sdd 0.6.0] — 2026-11-06
 
