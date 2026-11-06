@@ -17,7 +17,7 @@ const LEVELS = new Set(["atoms", "molecules", "organisms", "templates", "ui"]);
 const LIFECYCLE = /^(on(Module|Application)|before(Application|Module))/;
 const TS_OR_TSX = /\.[cm]?tsx?$/;
 // Cor da paleta do Tailwind (`bg-blue-500`, `dark:text-emerald-400`, `bg-red-500/10`) em vez de token semântico do tema.
-const RAW_COLOR = /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|via|to|outline|divide|decoration|shadow|accent|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)(?![\w-])/g;
+const RAW_COLOR = /(?<![\w-])(?:bg|text|border(?:-[tblrxyse])?|ring(?:-offset)?|inset-ring|fill|stroke|from|via|to|outline|divide|decoration|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)(?![\w-])/g;
 
 /** Stack ligada: `mode` diferente de off, ou alguma regra ligada em `rules`. */
 export const structureOn = (cfg) => !!cfg && ((cfg.mode ?? "off") !== "off" || Object.values(cfg.rules ?? {}).some((v) => v !== "off"));
@@ -180,7 +180,8 @@ export function checkNextFile(rel, raw, config = {}) {
     for (const m of text.matchAll(/<(button|select|textarea|table)[\s>]|type="(date|time|datetime-local|checkbox|radio)"/g)) {
       at("elemento-nativo", lineOf(text, m.index), `elemento nativo ${m[1] ? `<${m[1]}>` : `input ${m[2]}`} fora de components/ui; use o componente do shadcn`);
     }
-    for (const m of text.matchAll(RAW_COLOR)) {
+    const isTestOrStory = /(\.(test|spec|stories)\.tsx$|(^|\/)__tests__\/)/.test(rel);
+    for (const m of isTestOrStory ? [] : text.matchAll(RAW_COLOR)) {
       at("cor-crua", lineOf(text, m.index), `${m[0]} fora de components/ui; use o token do tema (bg-primary, text-muted-foreground) ou crie um (--success)`);
     }
     if (!/(^|\/)components\/templates\//.test(rel)) {

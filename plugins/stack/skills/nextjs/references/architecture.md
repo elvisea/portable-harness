@@ -143,7 +143,7 @@ A regra é o padrão; a escala é do projeto. Os nomes e os valores acima são s
 Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
 
 - **Base única.** Toda view e todo componente novo ou alterado compõe os componentes de `components/ui`. Não traga outra biblioteca de UI nem reimplemente um átomo que o shadcn já tem.
-- **Faltou um componente:** adicione pelo CLI (`shadcn add <componente>`, por `pm exec` ou pelo dlx do gerenciador) com a configuração do `components.json`. Confira o catálogo na doc do shadcn (Context7) antes de concluir que não existe.
+- **Faltou um componente:** adicione pelo CLI (`shadcn add <componente>`, pelo runner de "CLI do shadcn" abaixo) com a configuração do `components.json`. Confira o catálogo na doc do shadcn (Context7) antes de concluir que não existe.
 - **Nada de elemento nativo cru** quando há equivalente:
 
   | Em vez de                                     | Use                                                      |
@@ -180,7 +180,7 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
 
 Regras da skill oficial do shadcn (`shadcn-ui/ui`, pasta `skills/shadcn`, licença MIT) que valem para todo projeto com `components.json`. Na dúvida sobre a API de um componente, a doc da versão instalada manda: `shadcn docs <componente>` dá as URLs, e o Context7 serve de alternativa.
 
-- **Formulário:** `FieldGroup` > `Field` > `FieldLabel` + controle + `FieldDescription`/`FieldError`, e não `div` com `space-y-*` ou `grid gap-*`. Validação com `data-invalid` no `Field` e `aria-invalid` no controle (desabilitado: `data-disabled` e `disabled`). Checkboxes ou radios relacionados em `FieldSet` + `FieldLegend`. Botão ou ícone dentro do campo usa `InputGroup` + `InputGroupAddon`, com `InputGroupInput`/`InputGroupTextarea` (nunca `Input` cru dentro dele). De 2 a 7 opções, `ToggleGroup`, não `Button` em laço com estado ativo à mão. Versão antiga sem `Field`: `Form` (react-hook-form) do mesmo jeito.
+- **Formulário:** `FieldGroup` > `Field` > `FieldLabel` + controle + `FieldDescription`/`FieldError`, e não `div` com `space-y-*` ou `grid gap-*`. Validação com `data-invalid` no `Field` e `aria-invalid` no controle (desabilitado: `data-disabled` e `disabled`). Checkboxes ou radios relacionados em `FieldSet` + `FieldLegend`. Botão ou ícone dentro do campo usa `InputGroup` + `InputGroupAddon`, com `InputGroupInput`/`InputGroupTextarea` (nunca `Input` cru dentro dele). De 2 a 7 opções, `ToggleGroup`, não `Button` em laço com estado ativo à mão. Versão instalada sem `Field`: vale o `Form` do react-hook-form (`FormField` > `FormItem` > `FormLabel` + `FormControl` + `FormMessage`), e o `space-y-*` do exemplo da doc dele não é achado.
 - **Composição:** item dentro do seu grupo (`SelectItem` em `SelectGroup`, `DropdownMenuItem` em `DropdownMenuGroup`, `CommandItem` em `CommandGroup`), `TabsTrigger` dentro de `TabsList`, `Avatar` com `AvatarFallback`. `Dialog`, `Sheet` e `Drawer` sempre com título (`DialogTitle`, com `sr-only` se não aparecer). `Card` com `CardHeader`/`CardTitle`/`CardDescription`/`CardContent`/`CardFooter`, não tudo no `CardContent`. `Button` não tem `isLoading`: carregando é `Spinner` + `disabled`. Trigger próprio com `asChild` (Radix) ou `render` (Base UI), conforme o `base` do `components.json`.
 - **Componente, não markup:** aviso é `Alert`, estado vazio é `Empty`, carregamento é `Skeleton` (sem `animate-pulse` à mão), rótulo de status é `Badge`, divisória é `Separator` (não `<hr>` nem `border-t`), e o toast segue o `base` do projeto.
 - **Estilo:** `className` posiciona (margem, largura, grid) e não troca cor ou tipografia do componente; prefira a variante pronta (`variant="outline"`, `size="sm"`). `flex`/`grid` com `gap-*` no lugar de `space-x-*`/`space-y-*`, `size-*` quando largura e altura são iguais, `truncate` no lugar das três classes, `cn()` para classe condicional e nada de `z-index` em overlay.
@@ -188,14 +188,14 @@ Regras da skill oficial do shadcn (`shadcn-ui/ui`, pasta `skills/shadcn`, licen�
 
 #### CLI do shadcn
 
-Sempre pelo runner do projeto (`pm exec shadcn …` ou o dlx do gerenciador), com a configuração do `components.json`.
+Com o `shadcn` nas `devDependencies` (versão fixa, a mesma para todo agente): `pm exec shadcn …`. Sem ele, o dlx do gerenciador **com a versão fixada**, nunca `@latest` (`pnpm dlx shadcn@<versão>`, `npx shadcn@<versão>`, `bunx shadcn@<versão>`); o `pm` não tem `dlx`. Os comandos e flags abaixo são os do CLI atual: confira no `shadcn --help` da versão em uso.
 
 - **Contexto antes de gerar:** `shadcn info --json` dá aliases, `base` (radix ou base), `iconLibrary`, `tailwindCssFile`, `resolvedPaths` e os componentes já instalados. Não importe componente que não foi adicionado nem adicione de novo um que já existe.
 - **Componente novo:** `shadcn search` e `shadcn docs <componente>` antes de concluir que não existe ou de usar a API de memória. Registry de terceiros (`@magicui`, `owner/repo`) só quando o pedido disser qual; não escolha por conta própria.
 - **Depois do `add`:** leia o que entrou. Corrija import com caminho fixo (`@/components/ui/...` que não bate com o alias), ícone de outra biblioteca e composição fora das regras acima.
 - **Atualizar componente:** `add <c> --dry-run` e `add <c> --diff <arquivo>` primeiro. `--overwrite` só com aprovação explícita e só quando o arquivo não tem mudança local aprovada em ADR.
 
-**Skill oficial no projeto.** Se o projeto instalou a skill do shadcn (`skills add`), ela cobre o CLI, presets, registries e tema em detalhe. Onde ela e este documento divergem, vale este documento: `components/ui` sem edição à mão (salvo ADR), wrapper em `components/atoms`, comandos pelo `pm`.
+**Skill oficial no projeto.** Se o projeto instalou a skill do shadcn (`skills add`), ela cobre o CLI, presets, registries e tema em detalhe. Onde ela e este documento divergem, vale este documento: `components/ui` sem edição à mão (salvo ADR), wrapper em `components/atoms`, comandos pelo runner acima e sem `@latest`.
 
 ## 6. Entre features
 

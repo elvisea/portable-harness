@@ -2213,8 +2213,14 @@ test("structure next: elementos nativos, layout e exceções", () => {
 test("structure next: cor crua do Tailwind em vez de token do tema", () => {
   const r = (src, f = "features/o/list/view/v.tsx", cfg = { mode: "error" }) => checkNextFile(f, src, cfg).map((x) => [x.rule, x.level]);
   assert.deepEqual(r('<span className="text-emerald-600 dark:text-emerald-400" />'), [["cor-crua", "warn"], ["cor-crua", "warn"]], "sinal: fica em aviso no mode error");
-  assert.deepEqual(r('<div className="bg-red-500/10 border-blue-950" />').length, 2);
-  assert.deepEqual(r('<div className="hover:bg-gray-50 from-sky-300" />').length, 2);
+  assert.strictEqual(r('<div className="bg-red-500/10 border-blue-950" />').length, 2);
+  assert.strictEqual(r('<div className="hover:bg-gray-50 md:from-sky-300 to-red-500" />').length, 3);
+  assert.strictEqual(r('<div className="border-t-blue-500 border-x-red-500 ring-offset-sky-200 drop-shadow-gray-900 inset-ring-rose-50" />').length, 5);
+  assert.deepEqual(r('<div className="bg-gradient-to-r" />'), []);
+  assert.deepEqual(r('// bg-blue-500\n/* text-red-500 */\n<div />'), [], "comentário não conta");
+  assert.deepEqual(r('<div className="text-blue-500" />', "features/o/list/view/v.test.tsx"), [], "teste fica");
+  assert.deepEqual(r('<div className="text-blue-500" />', "components/atoms/x.stories.tsx"), [], "story fica");
+  assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", '<div className="text-blue-500" />', { mode: "error", allow: ["features/o/**"] })), []);
   assert.deepEqual(r('<div className="bg-primary text-muted-foreground border-destructive" />'), []);
   assert.deepEqual(r('<div className="text-white bg-black text-red-custom" />'), [], "branco, preto e nome próprio não são a paleta");
   assert.deepEqual(r('<div className="text-blue-500" />', "components/ui/badge.tsx"), [], "código gerado fica");
