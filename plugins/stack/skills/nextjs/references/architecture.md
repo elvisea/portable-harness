@@ -163,7 +163,8 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
   ¹ Link continua link (navegação, `href`, abrir em nova aba). O `Button` com `asChild` (Radix) ou `render` (Base UI, estilo base-nova) pode deixar o `Link` com papel de botão; o `buttonVariants()` só empresta o estilo. Importe o `buttonVariants` do `components/ui/button.tsx` do projeto e confira a assinatura lá.
 
   Sem equivalente (ex.: `<input type="file">`), o nativo entra estilizado com os tokens do tema, e a exceção fica listada no `AGENTS.md` do app do front.
-- **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables, config do Tailwind) ou de um wrapper em `components/` que compõe o átomo. Cor só por token do tema, sem paleta inventada na view.
+- **`components/ui` fica como o CLI gerou.** Variação de aparência vem de tokens do tema (CSS variables no `tailwindCssFile` do `components.json`) ou de um wrapper em `components/atoms` que compõe o átomo e fixa a variante. Editar o `cva` de um componente em `components/ui`, como a doc do shadcn sugere para design system próprio, só com ADR do projeto, e a atualização desse componente passa a ser por `add --diff` (abaixo), nunca `--overwrite`.
+- **Cor só por token do tema** (`bg-primary`, `text-muted-foreground`, `border-destructive`), nunca a paleta do Tailwind (`bg-blue-500`, `text-emerald-600`) nem `dark:` manual: o token já troca no modo escuro. Status sem token (sucesso, aviso) ganha um no tema (`--success`, `--warning` e a entrada no `@theme inline`) e entra por variante de `Badge` ou de um wrapper. O gate `architecture` acusa a paleta como `cor-crua`.
 - **Lint contra código gerado.** Quando o código do shadcn viola uma regra do projeto, não reescreva o arquivo (o próximo `shadcn add --overwrite` desfaz) nem desligue a regra no projeto todo. Liste o que dispara (`pm exec biome lint components/ui` ou `pm exec eslint components/ui`) e desligue **só essas regras, só em `components/ui/**`**, com o motivo no ADR ou no `AGENTS.md` do app do front. A formatação continua ligada.
 
   Biome (num monorepo, prefixe o caminho do app, ex.: `apps/web/components/ui/**`; o override vem depois dos que casam os mesmos arquivos, veja `monorepo:biome`):
@@ -174,6 +175,27 @@ Vale para projeto com `components.json` (shadcn/ui), salvo ADR.
   ```js
   { files: ["components/ui/**"], rules: { "<regra que dispara>": "off" } }
   ```
+
+#### Composição e estilo
+
+Regras da skill oficial do shadcn (`shadcn-ui/ui`, pasta `skills/shadcn`, licença MIT) que valem para todo projeto com `components.json`. Na dúvida sobre a API de um componente, a doc da versão instalada manda: `shadcn docs <componente>` dá as URLs, e o Context7 serve de alternativa.
+
+- **Formulário:** `FieldGroup` > `Field` > `FieldLabel` + controle + `FieldDescription`/`FieldError`, e não `div` com `space-y-*` ou `grid gap-*`. Validação com `data-invalid` no `Field` e `aria-invalid` no controle (desabilitado: `data-disabled` e `disabled`). Checkboxes ou radios relacionados em `FieldSet` + `FieldLegend`. Botão ou ícone dentro do campo usa `InputGroup` + `InputGroupAddon`, com `InputGroupInput`/`InputGroupTextarea` (nunca `Input` cru dentro dele). De 2 a 7 opções, `ToggleGroup`, não `Button` em laço com estado ativo à mão. Versão antiga sem `Field`: `Form` (react-hook-form) do mesmo jeito.
+- **Composição:** item dentro do seu grupo (`SelectItem` em `SelectGroup`, `DropdownMenuItem` em `DropdownMenuGroup`, `CommandItem` em `CommandGroup`), `TabsTrigger` dentro de `TabsList`, `Avatar` com `AvatarFallback`. `Dialog`, `Sheet` e `Drawer` sempre com título (`DialogTitle`, com `sr-only` se não aparecer). `Card` com `CardHeader`/`CardTitle`/`CardDescription`/`CardContent`/`CardFooter`, não tudo no `CardContent`. `Button` não tem `isLoading`: carregando é `Spinner` + `disabled`. Trigger próprio com `asChild` (Radix) ou `render` (Base UI), conforme o `base` do `components.json`.
+- **Componente, não markup:** aviso é `Alert`, estado vazio é `Empty`, carregamento é `Skeleton` (sem `animate-pulse` à mão), rótulo de status é `Badge`, divisória é `Separator` (não `<hr>` nem `border-t`), e o toast segue o `base` do projeto.
+- **Estilo:** `className` posiciona (margem, largura, grid) e não troca cor ou tipografia do componente; prefira a variante pronta (`variant="outline"`, `size="sm"`). `flex`/`grid` com `gap-*` no lugar de `space-x-*`/`space-y-*`, `size-*` quando largura e altura são iguais, `truncate` no lugar das três classes, `cn()` para classe condicional e nada de `z-index` em overlay.
+- **Ícones:** biblioteca do `iconLibrary` do `components.json`, nunca `lucide-react` por suposição. Dentro de `Button`, `data-icon="inline-start"` ou `"inline-end"` e sem classe de tamanho; o componente dimensiona. Ícone passado como componente (`icon={CheckIcon}`), não por nome em string.
+
+#### CLI do shadcn
+
+Sempre pelo runner do projeto (`pm exec shadcn …` ou o dlx do gerenciador), com a configuração do `components.json`.
+
+- **Contexto antes de gerar:** `shadcn info --json` dá aliases, `base` (radix ou base), `iconLibrary`, `tailwindCssFile`, `resolvedPaths` e os componentes já instalados. Não importe componente que não foi adicionado nem adicione de novo um que já existe.
+- **Componente novo:** `shadcn search` e `shadcn docs <componente>` antes de concluir que não existe ou de usar a API de memória. Registry de terceiros (`@magicui`, `owner/repo`) só quando o pedido disser qual; não escolha por conta própria.
+- **Depois do `add`:** leia o que entrou. Corrija import com caminho fixo (`@/components/ui/...` que não bate com o alias), ícone de outra biblioteca e composição fora das regras acima.
+- **Atualizar componente:** `add <c> --dry-run` e `add <c> --diff <arquivo>` primeiro. `--overwrite` só com aprovação explícita e só quando o arquivo não tem mudança local aprovada em ADR.
+
+**Skill oficial no projeto.** Se o projeto instalou a skill do shadcn (`skills add`), ela cobre o CLI, presets, registries e tema em detalhe. Onde ela e este documento divergem, vale este documento: `components/ui` sem edição à mão (salvo ADR), wrapper em `components/atoms`, comandos pelo `pm`.
 
 ## 6. Entre features
 
@@ -207,6 +229,7 @@ Prefira injeção de dependência a `vi.mock`/`mock.module` de módulos do proje
 
 - **Lint:** copie [`templates/eslint/next-layers.mjs`](../../../templates/eslint/next-layers.mjs) para o projeto e espalhe as regras no `eslint.config.mjs`. Ele cobre as camadas (§1, §6) e os níveis do design atômico (§5). Como o lint já é gate, a fronteira passa a ser determinística. Com Biome, veja `monorepo:biome` → `references/layers.md`.
 - **Limites por função:** o `nextLimits()` do mesmo template liga `complexity`, `max-depth` e `max-lines-per-function` (15, 4 e 60). Em monorepo com Biome, o `biome.json` (`monorepo:biome`) tem limites aproximados: usa complexidade cognitiva, não ciclomática, e conta comentários nas linhas. Em projeto existente, entre com `warn` e suba para `error` quando zerar.
+- **Cor:** o gate `architecture` (abaixo) tem a regra `cor-crua`, para a paleta do Tailwind fora de `components/ui`. É sinal: fica em aviso mesmo com `mode: "error"`, salvo `rules`.
 - **Review:** o `/flow:review` tem os checklists "Next.js, camadas" e "Next.js, UI (shadcn)". Largura e template não têm lint: ficam com o gate abaixo, ou com o review e os greps quando ele está desligado.
 - **Gate:** com `architecture.next.mode` em `warn` ou `error` no `.harness/config.json`, o gate `architecture` do `gates` cobre os greps 1, 3 e 4 abaixo (o de `fetch` em `page.tsx` continua manual) e mais import de `view/` e `view-model/` entre features, `components/` sem pastas de nível, componente importando view-model fora do que a §5 permite e arquivo em `view/` que não é a view do fluxo. Regras e chaves em `/flow:gates`. Variante "pastas por área": `componentes-sem-niveis` em `off`.
 - Conferência rápida:

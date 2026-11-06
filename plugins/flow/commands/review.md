@@ -107,11 +107,12 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
 - **Next.js, UI (shadcn)** (projeto com `components.json`; só arquivos do diff; padrão em `stack:nextjs` → `references/architecture.md` §5; ADR ou variante do §11, como pastas por área, muda o que é achado):
   - **Aviso:** elemento nativo cru (`<button>`, `<select>`, `<input type="date">`/`"time"`, `<table>`) ou componente próprio onde o shadcn tem equivalente, fora das exceções listadas no `AGENTS.md`;
   - **Aviso:** outra biblioteca de UI, ou átomo do shadcn reimplementado em vez de adicionado pelo CLI;
-  - **Aviso:** arquivo de `components/ui` editado à mão para passar no lint, ou regra desligada fora de `components/ui/**`;
+  - **Aviso:** arquivo de `components/ui` editado à mão (para passar no lint ou para criar variante) sem ADR, em vez de wrapper em `components/atoms`; regra desligada fora de `components/ui/**`; `shadcn add --overwrite` sobre componente com mudança local aprovada;
+  - **Aviso:** cor da paleta do Tailwind (`bg-blue-500`, `text-emerald-600`) ou `dark:` manual em vez de token do tema (`cor-crua` no gate); formulário montado com `div` + `space-y-*` em vez de `FieldGroup` + `Field`; `Dialog`/`Sheet`/`Drawer` sem título; item fora do seu grupo (`SelectItem` sem `SelectGroup`); ícone de biblioteca diferente do `iconLibrary`;
   - **Aviso:** view, organismo ou página com container próprio (`mx-auto` + `max-w-*`, `<main>`) ou `h1` de página em vez do template (`PageTemplate`, `ReadingTemplate`, shell); largura fixa com valor arbitrário (`max-w-[1150px]`) em vez de token do tema (`max-w-[85%]` e `max-w-[60ch]` são limite de elemento e ficam) (§5, "Design atômico e layout");
   - **Aviso:** componente no nível errado (molécula importando organismo, template importando organismo em vez de receber por `children`), ou compartilhado que importa `features/`;
   - **Aviso:** componente usado por duas features que não subiu para `components/`, ou padrão repetido em três lugares (regra de três) que não virou componente;
-  - **Sugestão:** cor fora dos tokens do tema; padrão visual copiado em dois lugares.
+  - **Sugestão:** markup próprio onde há `Alert`, `Empty`, `Skeleton`, `Badge` ou `Separator`; `className` trocando cor ou tipografia de componente em vez de variante; `space-x/y-*` em vez de `gap-*`; `Button` com `isLoading` próprio em vez de `Spinner` + `disabled`; padrão visual copiado em dois lugares.
 - **Infra e CI:**
   - actions fixadas por versão ou SHA;
   - healthcheck com `127.0.0.1`;
