@@ -2210,6 +2210,18 @@ test("structure next: elementos nativos, layout e exceções", () => {
   assert.deepEqual(rulesOf(checkNextFile("features/o/v.tsx", "<main />", { mode: "error", rules: { "layout-fora-do-template": "off" } })), []);
 });
 
+test("structure next: cor crua do Tailwind em vez de token do tema", () => {
+  const r = (src, f = "features/o/list/view/v.tsx", cfg = { mode: "error" }) => checkNextFile(f, src, cfg).map((x) => [x.rule, x.level]);
+  assert.deepEqual(r('<span className="text-emerald-600 dark:text-emerald-400" />'), [["cor-crua", "warn"], ["cor-crua", "warn"]], "sinal: fica em aviso no mode error");
+  assert.deepEqual(r('<div className="bg-red-500/10 border-blue-950" />').length, 2);
+  assert.deepEqual(r('<div className="hover:bg-gray-50 from-sky-300" />').length, 2);
+  assert.deepEqual(r('<div className="bg-primary text-muted-foreground border-destructive" />'), []);
+  assert.deepEqual(r('<div className="text-white bg-black text-red-custom" />'), [], "branco, preto e nome próprio não são a paleta");
+  assert.deepEqual(r('<div className="text-blue-500" />', "components/ui/badge.tsx"), [], "código gerado fica");
+  assert.deepEqual(r('const c = "text-blue-500";', "features/o/list/view-model/get.ts"), [], "só .tsx");
+  assert.deepEqual(r('<div className="text-blue-500" />', "features/o/list/view/v.tsx", { mode: "error", rules: { "cor-crua": "error" } }), [["cor-crua", "error"]]);
+});
+
 test("structure next: só organismo chama view-model, e só o hook use-*", () => {
   const r = (f, spec, cfg = { mode: "error" }) => checkNextFile(f, `import { x } from "${spec}";`, cfg).map((x) => [x.rule, x.level]);
   const found = [["componente-importa-view-model", "warn"]];
