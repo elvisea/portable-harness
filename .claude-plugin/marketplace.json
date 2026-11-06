@@ -20,7 +20,7 @@
       "name": "sdd",
       "source": "./plugins/sdd",
       "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "category": "development"
     },
     {
