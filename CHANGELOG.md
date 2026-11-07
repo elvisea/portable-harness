@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.33.0] — 2026-11-06
+
+`forge issue create --parent` não esconde mais a falha no vínculo de sub-issue (#193).
+
+### Corrigido
+- `forge issue create --parent N`: vínculo recusado (ou id ilegível) saía com 0 e só um aviso em stderr, que some num `2>&1 | tail -1`. Agora a issue continua no stdout (quem repete não cria outra), o stderr traz o motivo e o comando para ligar, e o exit é 3 (#193).
+
+### Adicionado
+- `forge issue link N --parent P` (aceita `--repo`): liga uma issue existente como sub-issue de P. Já ligada a P: exit 0 sem nova chamada. Com `--repo` de outro repo, o guard pede confirmação, como no `create` e no `comment` (#193).
+
+**Adoção em projeto existente:** nada a configurar. Script que chama `forge issue create --parent` e trata qualquer exit diferente de 0 como "issue não criada" deve tratar o 3 à parte: a issue existe, falta `forge issue link <n> --parent <épico>`. Para conferir sub-issues de épicos já criados: `forge issue link <n> --parent <épico>` em cada uma (idempotente).
+
 ## [flow 0.32.0, stack 0.17.0] — 2026-11-06
 
 Regras úteis da skill oficial do shadcn (`shadcn-ui/ui`, pasta `skills/shadcn`) incorporadas ao padrão de UI, sem instalar a skill (#188).

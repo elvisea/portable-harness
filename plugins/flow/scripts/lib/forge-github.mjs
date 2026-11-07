@@ -438,13 +438,16 @@ export function githubDriver(ctx) {
     /** Liga a issue `n` como sub-issue de `parent` (API REST de sub-issues; pede o id, não o número). */
     issueLinkParent(parent, n) {
       // A leitura do id repete em erro de rede (ghRead); o POST não, para não duplicar o efeito.
-      let id;
+      let d;
       try {
-        id = ghRead(["api", `repos/${ctx.repo}/issues/${n}`])?.id;
+        d = ghRead(["api", `repos/${ctx.repo}/issues/${n}`]);
       } catch (e) {
         return { ok: false, hint: e.message };
       }
+      const id = d?.id;
       if (!id) return { ok: false, hint: `não foi possível obter o id da issue #${n}` };
+      // Já é sub-issue desse pai (nova tentativa): nada a fazer.
+      if (String(d.parent_issue_url ?? "").toLowerCase().endsWith(`/repos/${ctx.repo}/issues/${parent}`.toLowerCase())) return { ok: true, already: true };
       const r = run("gh", ["api", "-X", "POST", `repos/${ctx.repo}/issues/${parent}/sub_issues`, "-F", `sub_issue_id=${id}`], { cwd: ctx.root });
       return r.code === 0 ? { ok: true } : { ok: false, hint: r.stderr.trim() || r.stdout.trim() || `gh saiu com ${r.code}` };
     },

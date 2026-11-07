@@ -12,14 +12,16 @@ const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma i
   forge info                                   forge, repo canônico, branch padrão, usuário
   forge harness-repo [--plugin flow]           repo do harness, lido do marketplace em .claude/settings.json
   forge issue create --title T [--body B | --body-file F|-] [--assignee U] [--parent N] [--label L1,L2]
-                                               --parent: liga como sub-issue de N (épico)
+                                               --parent: liga como sub-issue de N (épico); vínculo
+                                               falhou: a issue sai no stdout e o exit é 3
   forge issue view N                           título, estado, autor, labels, corpo e comentários
   forge issue list [--state open|closed|all] [--label L] [--assignee U] [--search T] [--limit 50]
                                                --search: título ou corpo contém T (sem a busca do GitHub)
   forge issue close N [--comment C] [--reason completed|not-planned]
   forge issue comment N (--body B | --body-file F|-)
+  forge issue link N --parent P                liga a issue N como sub-issue de P (já ligada: ok)
 
-  issue create|view|list|comment aceitam --repo owner/repo (outro repo, ex.: o do harness). Em outro repo,
+  issue create|view|list|comment|link aceitam --repo owner/repo (outro repo, ex.: o do harness). Em outro repo,
   o board e o assignee do projeto não se aplicam (só --assignee explícito) e --parent é um épico de lá.
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
@@ -70,8 +72,8 @@ async function main() {
   }
   const f = getForge(ctx);
   // --repo só nos verbos que o respeitam: em qualquer outro, agir no repo da sessão seria agir no repo errado.
-  if (a.repo !== undefined && !(area === "issue" && ["create", "view", "list", "comment"].includes(verb))) {
-    fail(`--repo não vale em \`forge ${[area, verb].filter(Boolean).join(" ")}\`: só em issue create|view|list|comment`, 2);
+  if (a.repo !== undefined && !(area === "issue" && ["create", "view", "list", "comment", "link"].includes(verb))) {
+    fail(`--repo não vale em \`forge ${[area, verb].filter(Boolean).join(" ")}\`: só em issue create|view|list|comment|link`, 2);
   }
   // --repo: issue em outro repo (o do harness, para achados). O mesmo repo da sessão segue o fluxo normal.
   const target = () => {
@@ -131,12 +133,27 @@ async function main() {
         const b = f.boardAdd(r.url);
         if (!b.ok) process.stderr.write(`aviso: board: ${b.hint}\n`);
       }
-      // A issue já existe: falha no vínculo só avisa, para quem repetir não criar outra.
-      if (a.parent !== undefined) {
-        const p = t.f.issueLinkParent(a.parent, r.number);
-        if (!p.ok) process.stderr.write(`aviso: sub-issue de ${t.other ? t.repo : ""}#${a.parent} não ligada: ${p.hint}\n`);
+      // Falha no vínculo: a issue já existe e vai para o stdout (quem repetir não cria outra),
+      // mas o comando sai com 3 para o erro não passar despercebido (#193).
+      const p = a.parent === undefined ? { ok: true } : t.f.issueLinkParent(a.parent, r.number);
+      print(json ? r : `#${r.number} ${r.url}`, json);
+      if (!p.ok) {
+        const where = t.other ? ` --repo ${t.repo}` : "";
+        process.stderr.write(`erro: #${r.number} criada, mas não ligada como sub-issue de ${t.other ? t.repo : ""}#${a.parent}: ${p.hint}\n`);
+        process.stderr.write(`para ligar (não recrie a issue): forge issue link ${r.number} --parent ${a.parent}${where}\n`);
+        process.exitCode = 3;
       }
-      return print(json ? r : `#${r.number} ${r.url}`, json);
+      return;
+    }
+    case "issue link": {
+      const n = rest[0];
+      if (!n || !/^[1-9]\d*$/.test(n)) fail("número da issue", 2);
+      if (a.parent === undefined || !/^[1-9]\d*$/.test(String(a.parent))) fail(`--parent inválido: ${a.parent}`, 2);
+      const t = target();
+      const p = t.f.issueLinkParent(a.parent, n);
+      const ref = `${t.other ? t.repo : ""}#${a.parent}`;
+      if (!p.ok) fail(`#${n} não ligada como sub-issue de ${ref}: ${p.hint}`);
+      return print(`#${n} ${p.already ? "já era" : "ligada como"} sub-issue de ${ref}`);
     }
     case "issue view":
       return print(target().f.issueView(rest[0] ?? fail("número da issue", 2), { comments: true }), true);

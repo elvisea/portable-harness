@@ -387,7 +387,7 @@ test("forge pr view, list, merge e close pela REST", () => {
   onlyRest(g.calls());
 });
 
-test("forge issue create --parent: liga como sub-issue pelo id e só avisa se o vínculo falhar", () => {
+test("forge issue create --parent: liga como sub-issue pelo id e sai 3 se o vínculo falhar (#193)", () => {
   const g = fakeGh();
   g.route("GET user", { login: "ana" });
   g.route(`POST ${R}/issues`, { number: 9, html_url: "https://github.com/acme/app/issues/9" });
@@ -398,21 +398,50 @@ test("forge issue create --parent: liga como sub-issue pelo id e só avisa se o 
   assert.match(ok.stdout, /#9/);
   assert.equal(ok.stderr, "");
   assert.equal(g.calls().at(-1), `api -X POST ${R}/issues/42/sub_issues -F sub_issue_id=4242`);
-  // Vínculo recusado: a issue foi criada, então sai 0 com aviso.
+  // Vínculo recusado: a issue foi criada e vai para o stdout, mas sai 3 com o comando para ligar.
   g.route(`POST ${R}/issues/42/sub_issues`, { $error: "HTTP 422: sub-issue já tem pai" });
   const warn = g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--title", "T", "--body", "b", "--parent", "42");
-  assert.equal(warn.status, 0, warn.stderr);
-  assert.match(warn.stderr, /aviso: sub-issue de #42 não ligada: HTTP 422/);
-  // Falha ao ler o id: também só avisa, com o motivo.
+  assert.equal(warn.status, 3, warn.stderr);
+  assert.match(warn.stdout, /^#9 /);
+  assert.match(warn.stderr, /erro: #9 criada, mas não ligada como sub-issue de #42: HTTP 422/);
+  assert.match(warn.stderr, /forge issue link 9 --parent 42\n/);
+  // Falha ao ler o id: também sai 3, com o motivo, e o JSON da issue no stdout.
   g.route(`POST ${R}/issues/42/sub_issues`, {});
   g.route(`GET ${R}/issues/9`, { $error: "HTTP 404: Not Found" });
   const noId = g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--title", "T", "--body", "b", "--parent=42", "--json");
-  assert.equal(noId.status, 0, noId.stderr);
+  assert.equal(noId.status, 3, noId.stderr);
   assert.equal(JSON.parse(noId.stdout).number, 9);
-  assert.match(noId.stderr, /aviso: sub-issue de #42 não ligada: .*HTTP 404/);
+  assert.match(noId.stderr, /não ligada como sub-issue de #42: .*HTTP 404/);
   // --parent inválido ou sem valor: uso incorreto, nada é criado.
   const before = g.calls();
   for (const bad of [["--parent", "abc"], ["--parent", "0"], ["--parent"]]) assert.equal(g.forge("issue", "create", "--title", "T", ...bad).status, 2, bad.join(" "));
+  assert.deepEqual(g.calls(), before);
+});
+
+test("forge issue link: liga issue existente como sub-issue, idempotente (#193)", () => {
+  const g = fakeGh();
+  g.route(`GET ${R}/issues/9`, { number: 9, id: 4242, parent_issue_url: null });
+  g.route(`POST ${R}/issues/42/sub_issues`, {});
+  const ok = g.forge("issue", "link", "9", "--parent", "42");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout, "#9 ligada como sub-issue de #42\n");
+  assert.equal(g.calls().at(-1), `api -X POST ${R}/issues/42/sub_issues -F sub_issue_id=4242`);
+  // Já é sub-issue desse pai (caixa diferente na URL): ok sem POST.
+  g.route(`GET ${R}/issues/9`, { number: 9, id: 4242, parent_issue_url: `https://api.github.com/repos/${R.slice(6).toUpperCase()}/issues/42` });
+  const n = g.calls().length;
+  const again = g.forge("issue", "link", "9", "--parent", "42");
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /já era sub-issue de #42/);
+  assert.equal(g.calls().length, n + 1);
+  // Recusa da API: exit 1 com o motivo.
+  g.route(`GET ${R}/issues/9`, { number: 9, id: 4242 });
+  g.route(`POST ${R}/issues/42/sub_issues`, { $error: "HTTP 422: limite de sub-issues" });
+  const bad = g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "link", "9", "--parent", "42");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /#9 não ligada como sub-issue de #42: HTTP 422/);
+  // Uso incorreto: nada é chamado.
+  const before = g.calls();
+  for (const args of [["9"], ["9", "--parent", "x"], ["--parent", "42"], ["abc", "--parent", "42"]]) assert.equal(g.forge("issue", "link", ...args).status, 2, args.join(" "));
   assert.deepEqual(g.calls(), before);
 });
 
@@ -589,7 +618,7 @@ test("forge --repo: issue em outro repo sem board nem assignee do projeto, --lab
   // --parent em outro repo: épico de lá, e o aviso cita o repo.
   g.route(`POST ${H}/issues`, { number: 33, html_url: "u33" });
   g.route(`GET ${H}/issues/33`, { $error: "HTTP 404: Not Found" });
-  assert.match(g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--repo", "org/harness", "--title", "T", "--parent", "7").stderr, /sub-issue de org\/harness#7 não ligada/);
+  assert.match(g.forgeEnv({ FORGE_RETRY_DELAYS: "" }, "issue", "create", "--repo", "org/harness", "--title", "T", "--parent", "7").stderr, /não ligada como sub-issue de org\/harness#7.*\n.*forge issue link 33 --parent 7 --repo org\/harness/);
 });
 
 test("forge harness-repo: repo do harness pelo marketplace do plugin (#144)", () => {
@@ -1507,7 +1536,7 @@ test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
 import { approves, lastExchange, prNumberFromMerge } from "../plugins/flow/scripts/lib/approval.mjs";
 test("guard: issue em outro repo pede confirmação (#144)", () => {
   const C = { ...G, repo: "acme/app" };
-  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T"]) {
+  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T", "forge issue link 9 --parent 7 --repo org/harness"]) {
     const v = bash(cmd, C);
     assert.equal(v?.decision, "ask", cmd);
     assert.ok(v.remote, cmd);
