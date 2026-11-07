@@ -425,9 +425,9 @@ function evaluateCore(toolName, input, ctx) {
       if (base && base.startsWith(mergeRepo.epicPrefix) && /^[\w./-]+$/.test(base) && !base.includes("..")) continue;
       return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
-    // Issue ou comentário em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
+    // Issue, comentário ou vínculo de sub-issue em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
     // --repo dinâmico ($(forge harness-repo)) ou repo da sessão desconhecido também pedem.
-    if (isForge && /\bissue\s+(create|comment)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
+    if (isForge && /\bissue\s+(create|comment|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
       const target = forgeFlag(t, "repo", vars);
       if (!target || !ctx.repo || target.toLowerCase() !== String(ctx.repo).toLowerCase()) {
         return { decision: "ask", remote: true, reason: `issue em outro repo (${target ?? "repo dinâmico"}): confirme que o achado deve ir para lá` };

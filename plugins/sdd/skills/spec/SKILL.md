@@ -91,7 +91,7 @@ Atualize a entrada da feature no `progress.json`: `status: "spec"` (só se estav
 2. Registre a ordem na issue da feature, como no `/flow:epic`: `forge issue comment <issue> --body-file -` com "Sub-issues, na ordem: #51 (fase 1), #52 (fase 2)…".
 3. Grave na entrada do `progress.json` `"phases": [{ "n": 1, "issue": 51 }, …]`. Regenerou com outro número de fases: avise que as sub-issues antigas precisam ser fechadas ou ajustadas à mão, e não crie duplicatas.
 
-Aviso de vínculo do `forge` (`sub-issue de #42 não ligada`): a issue foi criada; siga e informe no relatório.
+`forge issue create` saiu com 3 (stderr `#N criada, mas não ligada…`): a issue existe; use o número do stdout nos passos 2 e 3 e siga para as outras fases. Não recrie: rode o `forge issue link` que o stderr indica. Se falhar de novo, siga e liste no relatório a sub-issue sem vínculo.
 
 ## 7. Relatório
 
