@@ -23,11 +23,20 @@ O modelo completo está em [`templates/biome/biome.json`](../../../templates/bio
 
 `noExcessiveCognitiveComplexity` e `noExcessiveLinesPerFunction` ficam fora do preset `recommended`, por isso estão explícitas. Elas transformam em lint o limiar por função da responsabilidade única (`stack:nestjs` e `stack:nextjs`). O limiar por arquivo e por dependências injetadas continua no review.
 
-O template desliga as duas em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro.
+O template desliga as duas nos testes (`*.test.ts(x)`, `*.spec.ts(x)` e os e2e do Nest, `*.e2e-spec.ts`) e em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro.
 
 - **Cognitiva e ciclomática:** a ciclomática conta caminhos independentes. A cognitiva mede a dificuldade de leitura: pesa aninhamento e não pune um `switch` plano. Por isso o Biome usa a cognitiva, e o ESLint, que só tem a ciclomática (`complexity`), pede também `max-depth`.
 - **Contagem de linhas:** `skipBlankLines` ignora linhas em branco. O Biome não tem opção para ignorar comentários, então eles contam.
-- **Exceção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue no arquivo ou no projeto.
+- **Exceção no código de produção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Não desligue por arquivo nem por override.
+- **Exceção por override:** só para código que não roda em produção e passa do limite pela própria forma: apoio de teste (fakes e fábricas de dependências, `**/testing/**`) e seed ou fixture de dev. Registre antes o motivo num ADR (`sdd:adr`) ou equivalente, com os caminhos e a medição (quantos diagnósticos cada grupo dá sem o override, via `pm exec biome lint <pasta>`). Caminho fora dessa lista volta ao `biome-ignore` pontual. Exemplo, com o caminho do seed ajustado ao projeto:
+
+  ```json
+  {
+    "includes": ["**/testing/**", "apps/api/prisma/seed/**"],
+    "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" } } }
+  }
+  ```
+
 - **Projeto existente:** entre com as duas regras em `warn`, corrija aos poucos e suba para `error` quando zerar. Mudar para `error` de uma vez trava todo PR.
 
 ## Duplicação

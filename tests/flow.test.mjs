@@ -2142,6 +2142,8 @@ test("templates de lint: limites por função no Biome e no ESLint", async () =>
   assert.equal(c.noExcessiveLinesPerFunction.options.maxLines, 60);
   const off = (needle) => biome.overrides.find((o) => o.includes.some((i) => i.includes(needle)) && o.linter?.rules?.complexity);
   assert.equal(off(".spec.ts").linter.rules.complexity.noExcessiveLinesPerFunction, "off");
+  // e2e do Nest (test/*.e2e-spec.ts) não casam com **/*.spec.ts: precisam do padrão próprio (#196).
+  assert.equal(off(".e2e-spec.ts").linter.rules.complexity.noExcessiveCognitiveComplexity, "off");
   assert.equal(off("components/ui").linter.rules.complexity.noExcessiveCognitiveComplexity, "off");
 
   const { nextLimits } = await import("../plugins/stack/templates/eslint/next-layers.mjs");
