@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.5.2] — 2026-11-09
+
+Override de complexidade do `biome.json` canônico passa a pegar os e2e do Nest, e o guia prevê exceção por override para apoio de teste e seed (#196).
+
+### Corrigido
+- `biome.json` do template: o override que desliga `noExcessiveCognitiveComplexity` e `noExcessiveLinesPerFunction` nos testes não pegava `*.e2e-spec.ts` (convenção do Nest e do `stack:nestjs`), porque `**/*.spec.ts` não casa com `-spec.ts`. Num projeto real foram 93 diagnósticos em 44 dos 55 arquivos de `apps/api/test/`. O padrão `**/*.e2e-spec.ts` entrou no override, que também desliga o `noRestrictedImports` nesses arquivos, como já fazia nos demais testes (#196).
+
+### Alterado
+- `monorepo:biome` (`references/config.md`, "Complexidade"): o `biome-ignore` pontual continua sendo a exceção no código de produção. Apoio de teste (`**/testing/**`) e seed ou fixture de dev, que não rodam em produção, podem ganhar override com o OK do usuário e um ADR do projeto com o motivo, os caminhos e a medição (diagnósticos de cada caminho sem o override) (#196).
+
+**Adoção em projeto existente:** acrescente `"**/*.e2e-spec.ts"` ao `includes` do override de testes no `biome.json`. Se o projeto já desliga a complexidade em apoio de teste ou seed por override, registre o motivo e os caminhos num ADR (`sdd:adr`); se desliga em código de produção, troque por `biome-ignore` pontual na função.
+
 ## [flow 0.33.0, sdd 0.6.2] — 2026-11-06
 
 `forge issue create --parent` não esconde mais a falha no vínculo de sub-issue (#193).

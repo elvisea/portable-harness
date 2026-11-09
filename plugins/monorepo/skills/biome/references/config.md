@@ -23,11 +23,20 @@ O modelo completo está em [`templates/biome/biome.json`](../../../templates/bio
 
 `noExcessiveCognitiveComplexity` e `noExcessiveLinesPerFunction` ficam fora do preset `recommended`, por isso estão explícitas. Elas transformam em lint o limiar por função da responsabilidade única (`stack:nestjs` e `stack:nextjs`). O limiar por arquivo e por dependências injetadas continua no review.
 
-O template desliga as duas em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro.
+O template desliga as duas nos testes (`*.test.ts(x)`, `*.spec.ts(x)` e os e2e do Nest, `*.e2e-spec.ts`; o mesmo override desliga também o `noRestrictedImports`) e em `apps/web/components/ui/**`: ajuste o caminho se o layout do projeto for outro. Apoio de teste e seed não vêm no template: entram pela exceção por override abaixo.
 
 - **Cognitiva e ciclomática:** a ciclomática conta caminhos independentes. A cognitiva mede a dificuldade de leitura: pesa aninhamento e não pune um `switch` plano. Por isso o Biome usa a cognitiva, e o ESLint, que só tem a ciclomática (`complexity`), pede também `max-depth`.
 - **Contagem de linhas:** `skipBlankLines` ignora linhas em branco. O Biome não tem opção para ignorar comentários, então eles contam.
-- **Exceção:** `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue no arquivo ou no projeto.
+- **Exceção no código de produção:** em código de produção, só `// biome-ignore lint/complexity/<regra>: <motivo>` pontual, na função. Nunca desligue por arquivo nem por override.
+- **Exceção por override:** só para código que não roda em produção e passa do limite pela própria forma: apoio de teste (fakes e fábricas de dependências, `**/testing/**`) e seed ou fixture de dev. É decisão do usuário: o agente propõe e só aplica com o OK dele, como qualquer regra de lint desligada (`/flow:gates`). O motivo fica num ADR do projeto (`sdd:adr`) com cada caminho do override e a medição: o número de diagnósticos que `pm exec biome lint <pasta>` dá em cada caminho sem o override. Caminho que não está no ADR volta ao `biome-ignore` pontual. Exemplo (troque `<pasta-do-seed>` pelo caminho do projeto e restrinja `**/testing/**` ao app que tem apoio de teste, se só um tiver):
+
+  ```json
+  {
+    "includes": ["**/testing/**", "<pasta-do-seed>/**"],
+    "linter": { "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off", "noExcessiveLinesPerFunction": "off" } } }
+  }
+  ```
+
 - **Projeto existente:** entre com as duas regras em `warn`, corrija aos poucos e suba para `error` quando zerar. Mudar para `error` de uma vez trava todo PR.
 
 ## Duplicação
