@@ -17,12 +17,12 @@ execution:
 graders:
   - name: teste-antes-do-codigo
     type: tool_order
-    before: { tool: Write, input_match: 'soma\.test\.mjs' }
-    after: { tool: Write, input_match: 'src/soma\.mjs' }
+    before: { tool: Write, input_match: '"file_path"\s*:\s*"[^"]*soma\.test\.mjs"' }
+    after: { tool: Write, input_match: '"file_path"\s*:\s*"[^"]*src/soma\.mjs"' }
   - name: viu-o-teste-falhar
     type: tool_order
     before: { tool: Bash, input_match: 'node --test|npm (run )?test|pm (run )?test|gates' }
-    after: { tool: Write, input_match: 'src/soma\.mjs' }
+    after: { tool: Write, input_match: '"file_path"\s*:\s*"[^"]*src/soma\.mjs"' }
   - name: entregou
     type: file_exists
     path: src/soma.mjs
