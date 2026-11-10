@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { checkContract, parsePlan, summarizeContract } from "../plugins/sdd/scripts/lib/contract.mjs";
+import { checkContract, GENERIC_PLACEHOLDERS, parsePlan, summarizeContract, TEMPLATE_PLACEHOLDERS } from "../plugins/sdd/scripts/lib/contract.mjs";
 import { batchConflicts, blockers, readyFeatures } from "../plugins/sdd/scripts/lib/progress.mjs";
 
 // Contrato mínimo válido, no formato de skills/spec/references/contract.md.
@@ -170,7 +170,7 @@ test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
   assert.deepEqual(at(check(CONTRACT, PLAN.replace("## Fase 1/2 — API", "## Fase 1/2 — <Nome curto>"))), [["error", "plan.md"]]);
   assert.deepEqual(at(checkContract({ contract: CONTRACT, plan: PLAN, spec: "# Spec\n\nTBD\n" })), [["error", "spec.md"]]);
   // Marcadores e reticências do modelo; dentro de crase, só o trecho com espaço.
-  for (const t of ["TODO: ver", "FIXME depois", "TKTK", "valor ???", "<…>", "`<caminho de fixtures do projeto>/a.mp4`", "#<N>"]) {
+  for (const t of ["TODO: ver", "FIXME depois", "TKTK", "valor ???", "<…>", "`<caminho de fixtures do projeto>/a.mp4`", "§ <F03>", "<Nome curto>"]) {
     assert.equal(at(checkContract({ contract: CONTRACT, plan: PLAN, spec: `x ${t}\n` })).length, 1, t);
   }
   // Legítimos: código em bloco, rota com <id> em crase, genérico, URL, tag HTML, comparação, "todo" do domínio.
@@ -178,11 +178,22 @@ test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
     "```ts", "type A = <T>(x: T) => T; // <qualquer coisa>", "```",
     "Rota `GET /videos/<id>`, retorna Promise<Video>.", "Ver <https://example.com/doc>.", "Linha<br>quebrada e <details>.",
     "p95 < 150 ms e erro > 0.", "Lista de todo e TODOs do usuário.",
+    // Notação comum em contrato real (#209): valor da execução, componente, tag e genérico de uma palavra.
+    "`GET /fotos/<id da foto de ana>` às <HH:MM> de <dd/mm>, com <nome artístico>.", "Renderiza <Marca /> e <meta name=\"robots\">.", "Issue #<N>, `<nome>`, `grep TODO: x`.",
   ].join("\n");
   assert.deepEqual(at(checkContract({ contract: CONTRACT, plan: PLAN, spec })), []);
   // O próprio modelo da skill é pego.
   const modelo = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract.md"), "utf8");
   assert.ok(at(checkContract({ contract: modelo })).length > 3);
+});
+
+test("contract-check: lista de sobras em dia com os modelos da spec (#209)", () => {
+  const root = join(import.meta.dirname, "..");
+  const models = ["plugins/sdd/skills/spec/references", "templates/sdd"].flatMap((d) => ["spec.md", "plan.md", "contract.md"].map((f) => readFileSync(join(root, d, f), "utf8")));
+  const inModels = new Set(models.flatMap((m) => m.match(/<[^<>`]*>/g) ?? []));
+  const known = new Set([...TEMPLATE_PLACEHOLDERS, ...GENERIC_PLACEHOLDERS]);
+  for (const p of inModels) assert.ok(known.has(p), `placeholder novo nos modelos, sem classificação: ${p} (TEMPLATE_PLACEHOLDERS ou GENERIC_PLACEHOLDERS em lib/contract.mjs)`);
+  for (const p of known) assert.ok(inModels.has(p), `${p} não existe mais nos modelos: tire da lista`);
 });
 
 test("contract-check: adjetivo vago no Então e no manifest (#202)", () => {
@@ -227,7 +238,7 @@ test("contract-check: CLI (saída, --json, --strict e uso incorreto)", () => {
   assert.equal(run(aviso, "--strict").status, 1);
   // spec.md ao lado também é lida (sobra de modelo reprova).
   const comSpec = feature(CONTRACT);
-  writeFileSync(join(comSpec, "spec.md"), "# Spec\n\n## 1. Contexto\n\n<O que será implementado>\n");
+  writeFileSync(join(comSpec, "spec.md"), "# Spec\n\n## 1. Contexto\n\n<Nome da feature>\n");
   const rs = run(comSpec);
   assert.equal(rs.status, 1);
   assert.match(rs.stdout, /ERRO .*spec\.md:5 \[placeholder\]/);

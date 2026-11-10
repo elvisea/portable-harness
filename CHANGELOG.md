@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.7.1] — 2026-11-10
+
+A regra `placeholder` do `contract-check` deixa de reprovar contratos válidos (#209).
+
+### Corrigido
+- `placeholder` tratava qualquer `<…>` como sobra do modelo. Nos dois projetos consumidores (48 features) foram 309 erros, todos falsos: valor da execução (`<id de vitor>`, `<HH:MM>`), componente (`<Marca />`) e tag (`<meta name="robots">`). Como o `sdd:implement` para em qualquer erro do script, a 0.7.0 travava a implementação. Agora a regra acusa só o texto **literal** dos placeholders dos modelos (`<texto literal do critério>`, `<Nome da feature>`, `<F03>`, `<…>`…) e os marcadores `TODO:`, `TBD`, `FIXME`, `TKTK` e `???`. Os genéricos de uma palavra (`<nome>`, `<id>`, `<N>`) ficam de fora. Um teste exige que todo placeholder novo dos modelos seja classificado. Nos dois projetos: 0 achados (#209).
+
+**Adoção em projeto existente:** atualize o plugin `sdd`; quem está na 0.7.0 deve pular direto para a 0.7.1.
+
 ## [flow 0.35.1] — 2026-11-10
 
 O `flow:debug` passa a disparar no pedido urgente de correção, e o piloto de evals de comportamento é corrigido (#207).
