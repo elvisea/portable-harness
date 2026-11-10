@@ -2,6 +2,10 @@
 
 Problemas do harness percebidos durante uma tarefa num projeto consumidor viram issue no harness, sem interromper o trabalho do projeto. A decisão e o que ficou de fora estão no [ADR 0006](adr/0006-achados-dos-projetos-viram-issue-no-harness.md).
 
+## Achados do ambiente do projeto: `/flow:retro`
+
+Nem todo atrito é do harness. Quando a sessão mostra que o **projeto** custou caro (arquivo difícil de achar, erro que um gate pegaria, regra que o review deixou passar, `AGENTS.md` inchado), o `/flow:retro` aponta cada achado com a evidência da sessão e propõe o destino no próprio projeto: `AGENTS.md` da pasta, `.claude/rules/`, `.harness/review.md`, lint ou gate, ADR ou issue. Os achados cuja causa é o harness ele manda para o registro abaixo, e o ciclo segue igual.
+
 ## O ciclo
 
 1. **Durante a tarefa (projeto).** O agente percebe que a causa está no harness (CLI com bug, guard negando algo legítimo, skill que contradiz um ADR do projeto, correção do usuário causada por instrução do harness). A skill `flow:harness-feedback` manda contornar **sem burlar gates**, registrar e seguir. O plugin instalado nunca é editado.
