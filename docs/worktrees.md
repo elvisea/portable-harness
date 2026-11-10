@@ -46,6 +46,7 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 | Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
 | Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>`, só quando o projeto tem `compose.yaml`/`docker-compose.yml` |
 | Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
+| Volumes órfãos | o `wt rm` derruba o compose do worktree com `down --volumes --remove-orphans`. O compose só apaga volume com o label do projeto do worktree, então volume `external` ou com `name:` fixo do checkout principal fica intacto. `--keep-db` preserva o banco e os volumes |
 | Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou, inclusive o `.env` que ele gerou num projeto sem `.env`, enquanto o arquivo tiver só as chaves dele (uma linha a mais, como um segredo colado, bloqueia o `rm`) |
 
 ### Configuração (`.harness/config.json`)
@@ -82,6 +83,7 @@ Ela não é evitada de propósito: colocar o trabalho que vira PR dentro de `.cl
 
 - **gitleaks** e outras ferramentas que leem `.git` direto não funcionam no worktree, porque lá o `.git` é um arquivo que aponta para fora. Rode na pasta principal.
 - **`container_name` fixo** no compose impede dois stacks ao mesmo tempo, mesmo com `COMPOSE_PROJECT_NAME`. Remova o `container_name` ou suba só o app no worktree.
+- **Volume com `name:` fixo ou `external: true`** é o mesmo em todos os worktrees: dois stacks gravando nele corrompem os dados, e o `wt rm` não o apaga. Deixe o compose nomear os volumes pelo projeto (`<repo>_<issue>_<volume>`).
 - **Prettier/ESLint** da pasta principal não devem varrer `.claude/worktrees/`. O `harness init` adiciona a pasta ao `.gitignore`. Inclua-a também nos ignores do ESLint, se ele não respeitar o `.gitignore`.
 - **`.env.example` não vai no `.worktreeinclude`**: ele é versionado e já está no worktree. Um symlink dele vira type-change no git.
 - **Branch em dois lugares:** `fatal: '<branch>' is already used by worktree`. Para só inspecionar, use `--detach`.
