@@ -1260,6 +1260,11 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   const env = readFileSync(join(wtDir(7), ".env"), "utf8");
   assert.match(env, /^PORT=\d+$/m);
   assert.doesNotMatch(env, /COMPOSE_PROJECT_NAME/);
+  // O projeto não ignora o .env: o wt o põe no info/exclude comum, e ele não aparece no status nem entra no add -A (#216).
+  const exclude = join(main, ".git/info/exclude");
+  const envLines = () => readFileSync(exclude, "utf8").split("\n").filter((l) => l === "/.env").length;
+  assert.equal(envLines(), 1);
+  assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: wtDir(7), encoding: "utf8" }), "");
   const rm = wt("rm", "7");
   assert.equal(rm.status, 0, rm.stderr);
   assert.equal(existsSync(wtDir(7)), false);
@@ -1287,6 +1292,7 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   delete st.envKeys;
   writeFileSync(state, JSON.stringify(st));
   assert.notEqual(wt("rm", "11").status, 0);
+  assert.equal(envLines(), 1, "vários wt new não repetem a linha");
 
   // 5) .env que veio pelo .worktreeinclude (ignorado no git): não é do wt, fica intacto no principal.
   writeFileSync(join(main, ".gitignore"), ".env\n");
@@ -1323,6 +1329,23 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   assert.equal(rm14.status, 0, rm14.stderr);
   assert.match(rm14.stderr, /aviso: não derrubei o compose app_14 nem os volumes dele: Cannot connect to the Docker daemon/);
   assert.equal(existsSync(wtDir(14)), false);
+});
+
+test("wt new: env file já ignorado pelo projeto deixa o info/exclude intacto (#216)", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-excl-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main });
+  writeFileSync(join(main, ".gitignore"), ".env\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  const exclude = join(main, ".git/info/exclude");
+  const before = existsSync(exclude) ? readFileSync(exclude, "utf8") : null;
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), "new", "7", "--no-install"], { cwd: main, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(join(base, "app-7/.env")));
+  assert.equal(existsSync(exclude) ? readFileSync(exclude, "utf8") : null, before);
 });
 
 test("wt sync/env: porta acrescentada à config depois do wt new chega ao worktree", () => {

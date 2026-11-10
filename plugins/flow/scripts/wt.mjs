@@ -7,7 +7,7 @@ import { getForge } from "./lib/forge.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, devTrees, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
+  allocatePort, devTrees, excludeEnvFile, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
   selfAndAncestors, slugify, terminate, typeFromTitle, upsertEnv, withDbName, writeState,
 } from "./lib/wt.mjs";
 
@@ -159,6 +159,7 @@ async function cmdNew() {
     state.envCreatedByWt = !existsSync(envFile);
     state.envKeys = Object.keys(values);
     upsertEnv(envFile, values);
+    if (state.envCreatedByWt) excludeEnvFile(path, state.envFile);
   }
   writeState(path, state);
 
@@ -231,6 +232,7 @@ async function cmdSync() {
   s.envCreatedByWt ??= !existsSync(envFile);
   s.envKeys = [...new Set([...(s.envKeys ?? []), ...Object.keys(values)])];
   upsertEnv(envFile, values);
+  if (s.envCreatedByWt) excludeEnvFile(ctx.root, s.envFile);
   Object.assign(s.ports, values);
   writeState(ctx.root, s);
   print({ synced: Object.keys(values), adopted: Object.keys(adopted), ports: s.ports, envFile: s.envFile, next: "reinicie o dev para ler as portas novas" }, true);
@@ -285,6 +287,12 @@ function cmdRm() {
     const [xy, file] = [entries[i].slice(0, 2), entries[i].slice(3)];
     if (/[RC]/.test(xy)) i++; // rename/cópia: o próximo item é o caminho antigo
     if (!(ownEnvOnly && xy === "??" && file === s.envFile)) changes.push(`${xy} ${file}`);
+  }
+  // O env gerado pelo wt vai para o info/exclude (comum a todos os worktrees) e some do status. Fora do caso "só as
+  // chaves do wt", ele conta como mudança, senão o `git worktree remove` o apagaria com o que a pessoa colou nele.
+  if (s?.envFile && !ownEnvOnly && existsSync(join(w.path, s.envFile)) && !changes.some((c) => c.slice(3) === s.envFile)) {
+    const why = run("git", ["check-ignore", "-v", "--", s.envFile], { cwd: w.path }).stdout;
+    if (/info\/exclude:/.test(why.split("\t")[0])) changes.push(`?? ${s.envFile}`);
   }
   const dirty = changes.join("\n");
   if (dirty && !a.force) fail(`${w.path} tem mudanças não commitadas:\n${dirty}\nCommit/descarte antes, ou --force com OK do usuário`);

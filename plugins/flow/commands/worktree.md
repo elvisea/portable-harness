@@ -48,7 +48,7 @@ O que o `wt new` faz:
 - `git fetch` e cria o worktree a partir do **remoto**, nunca da branch local atrasada.
 - Copia os arquivos listados no `.worktreeinclude` (`.env`, `.env.local`).
 - Instala as dependências com o gerenciador do projeto (`pm install`). **Não** usa symlink de `node_modules`, a menos que `worktree.deps: "symlink"` esteja configurado. O Turbopack quebra com symlink: `Symlink [project]/node_modules is invalid, it points out of the filesystem root`.
-- Aloca porta própria para cada chave de `worktree.ports`, de forma determinística pela branch e procurando a próxima livre. Grava no env file.
+- Aloca porta própria para cada chave de `worktree.ports`, de forma determinística pela branch e procurando a próxima livre. Grava no env file. Se o env file foi criado pelo `wt` e o projeto não o ignora, ele vai para o `info/exclude` local do git, para não entrar num `git add -A`.
 - Define `COMPOSE_PROJECT_NAME=<repo>_<issue>`, para os containers não colidirem.
 - Com `db.perWorktree`, cria o banco `<db>_<issue>`, troca o `DATABASE_URL` e roda `prisma generate`/`migrate deploy`.
 - Guarda o que criou no git-dir do worktree. O `wt rm` remove **só** o que o próprio `wt` criou.

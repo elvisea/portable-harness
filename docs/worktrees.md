@@ -44,6 +44,7 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 | `.env` não versionado | copia o que está listado no `.worktreeinclude`, a mesma lista que o Claude Code usa |
 | `node_modules` | `pm install` (frozen) no worktree. O symlink só com `worktree.deps: "symlink"`, porque o Turbopack quebra com `node_modules` fora da raiz (`Symlink [project]/node_modules is invalid, it points out of the filesystem root`) |
 | Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
+| Env file do wt indo para o commit | o env file que o `wt` cria, quando o projeto não o ignora, vai para o `info/exclude` do git (local, comum a todos os checkouts): não aparece no `git status` nem entra num `git add -A`. O `wt rm` continua bloqueando se ele tiver uma linha além das chaves do `wt` |
 | Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>`, só quando o projeto tem `compose.yaml`/`docker-compose.yml` |
 | Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
 | Volumes órfãos | o `wt rm` derruba o compose do worktree com `down --volumes --remove-orphans`. O compose só apaga volume com o label do projeto do worktree, então volume `external` ou com `name:` fixo do checkout principal fica intacto. `--keep-db` preserva o banco e os volumes |
