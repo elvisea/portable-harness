@@ -1,5 +1,5 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
-// Sem `ci` na config: um job `Gates`. Com `ci`: estágios security → quality → test (docs/getting-started.md).
+// Sem `ci` na config: um job `Gates`. Com `ci`: o mesmo job, com a ordem security → quality → test, services e env por passo (docs/getting-started.md).
 import { auditCmd, cmdLine, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
 import { uses } from "./actions.mjs";
 
@@ -158,59 +158,47 @@ function gatesJob(o) {
   });
 }
 
+/** Acrescenta `env:` a um passo já renderizado (gateStep ou cmdStep). A ordem das chaves do passo não importa. */
+function withEnv(step, env) {
+  if (!env || !Object.keys(env).length) return step;
+  return [step, "        env:", ...Object.entries(env).map(([k, v]) => `          ${k}: ${q(v)}`)].join("\n");
+}
+
+/**
+ * Com a chave `ci`: um job só, na ordem security → quality → test (do mais barato ao mais caro; a
+ * primeira falha para o resto). Jobs encadeados por `needs` voltavam para a fila e repetiam o
+ * install a cada estágio, e com 1 ou 2 runners self-hosted a fila é o custo (ADR 0007).
+ * O isolamento de env fica nos passos: `ci.qualityEnv` só nos gates e `ci.env` só nos testes.
+ */
 function stages(o) {
   const ci = o.ci;
   const services = ci.services && Object.keys(ci.services).length ? ci.services : null;
-  if (!services && ci.test?.length) throw new Error("ci.test só vale com ci.services (sem serviços, o gate test roda no quality)");
+  if (!services && ci.test?.length) throw new Error("ci.test só vale com ci.services (sem serviços, o gate test roda junto dos outros gates)");
   const testGate = o.gates.find((g) => g.name === "test");
   const testCmds = ci.test?.length ? ci.test : testGate ? [testGate.display ?? testGate.cmd.join(" ")] : [];
   if (services && !testCmds.length) throw new Error("ci.services sem comando de teste: declare ci.test ou um script de teste (gate test)");
-  // O gate `security` do projeto (ex.: security:check) substitui o audit padrão no estágio security.
+  // O gate `security` do projeto (ex.: security:check) substitui o audit padrão.
   const security = o.gates.find((g) => g.name === "security");
   const quality = o.gates.filter((g) => g.name !== "security" && !(services && g.name === "test"));
 
-  const out = [
-    ...job("security", {
-      title: "Security",
-      runsOn: RUNNER,
-      timeout: 15,
-      workdir: o.workdir,
-      steps: [
-        ...checkout(),
-        ...setupSteps(o),
-        ...install(o),
-        security ? gateStep(security) : `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
-        ...(ci.trivy ? trivySteps() : []),
-      ],
-    }),
-    "",
-    ...job("quality", {
-      title: "Quality",
-      needs: "security",
-      runsOn: RUNNER,
-      timeout: 20,
-      workdir: o.workdir,
-      env: ci.qualityEnv,
-      steps: [...checkout(), ...setupSteps(o), ...install(o), ...(ci.preSteps ?? []).map((c) => cmdStep(o.pm, c)), ...quality.map(gateStep)],
-    }),
-  ];
-  if (services) {
-    out.push(
-      "",
-      ...job("test", {
-        title: "Test",
-        needs: "quality",
-        comment: ["`services:` exige Docker no runner. O job roda fora de container: os serviços ficam em localhost, nas portas publicadas."],
-        runsOn: RUNNER,
-        timeout: 20,
-        workdir: o.workdir,
-        services,
-        env: ci.env,
-        steps: [...checkout(), ...setupSteps(o), ...install(o), ...testCmds.map((c) => cmdStep(o.pm, c))],
-      }),
-    );
-  }
-  return out;
+  return job("gates", {
+    title: "Gates",
+    comment: services ? ["`services:` exige Docker no runner. O job roda fora de container: os serviços ficam em localhost, nas portas publicadas."] : [],
+    runsOn: RUNNER,
+    timeout: services ? 40 : 30,
+    workdir: o.workdir,
+    services,
+    steps: [
+      ...checkout(),
+      ...setupSteps(o),
+      ...install(o),
+      security ? gateStep(security) : `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
+      ...(ci.trivy ? trivySteps() : []),
+      ...(ci.preSteps ?? []).map((c) => withEnv(cmdStep(o.pm, c), ci.qualityEnv)),
+      ...quality.map((g) => withEnv(gateStep(g), ci.qualityEnv)),
+      ...(services ? testCmds.map((c) => withEnv(cmdStep(o.pm, c), ci.env)) : []),
+    ],
+  });
 }
 
 export function ciPath() {

@@ -54,11 +54,11 @@
     "ci": {
       "type": "object",
       "additionalProperties": false,
-      "description": "CI em estágios gerado por `harness ci`: security → quality (no runner de vars.CI_RUNNER) → test (só com `services`); todos no runner de vars.CI_RUNNER, senão ubuntu-latest. Sem a chave, o CI é um job `Gates` só. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
+      "description": "CI gerado por `harness ci`, num job `Gates` só: security → gates → testes (só com `services`), no runner de vars.CI_RUNNER, senão ubuntu-latest. Sem a chave, o mesmo job sem services, Trivy nem env. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
       "properties": {
         "services": {
           "type": "object",
-          "description": "Serviços do job `test` (exigem Docker no runner). O gate `test` sai do `quality` e roda aqui.",
+          "description": "Serviços do job `Gates` (exigem Docker no runner). O gate `test` sai dos gates e roda por último, com a `env`.",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
@@ -74,24 +74,24 @@
         "env": {
           "type": "object",
           "additionalProperties": { "type": ["string", "number", "boolean"] },
-          "description": "Variáveis do job `test` (ex.: DATABASE_URL apontando para localhost)."
+          "description": "Variáveis dos passos de teste com `services` (ex.: DATABASE_URL apontando para localhost); não chegam aos gates nem ao build."
         },
         "qualityEnv": {
           "type": "object",
           "additionalProperties": { "type": ["string", "number", "boolean"] },
-          "description": "Variáveis do job `quality`, onde rodam os gates e o build (ex.: API_URL que o next build valida), e do passo `Build` do `release.yml` (`harness release`). Separada da `env` do `test`."
+          "description": "Variáveis dos passos dos gates e dos preSteps, onde roda o build (ex.: API_URL que o next build valida), e do passo `Build` do `release.yml` (`harness release`). Separada da `env` dos testes."
         },
         "test": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Comandos do job `test`, em ordem (ex.: pm run db:migrate, pm run test). Padrão: o gate test. Só vale com `services`."
+          "description": "Comandos de teste com `services`, em ordem, depois dos gates (ex.: pm run db:migrate, pm run test). Padrão: o gate test. Só vale com `services`."
         },
         "preSteps": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Comandos antes dos gates no `quality` (ex.: pm exec prisma validate)."
+          "description": "Comandos antes dos gates (ex.: pm exec prisma validate)."
         },
-        "trivy": { "type": "boolean", "default": false, "description": "Scan do Trivy (config e fs com vuln,secret; CRITICAL,HIGH) no estágio security." }
+        "trivy": { "type": "boolean", "default": false, "description": "Scan do Trivy (config e fs com vuln,secret; CRITICAL,HIGH) logo depois do audit." }
       }
     },
     "forge": {

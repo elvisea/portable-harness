@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI, monorepo 0.6.0] — 2026-11-10
+
+CI em um job por workflow: o `harness ci` e o modelo do `monorepo:deploy` param de separar estágios que, com 1 ou 2 runners self-hosted, só viravam fila (#212, [ADR 0007](docs/adr/0007-ci-em-um-job.md)).
+
+### Alterado
+- `harness ci` com a chave `ci`: os jobs `security` → `quality` → `test`, encadeados por `needs`, viram o job `Gates`, com os passos na mesma ordem (install → audit ou gate `security` → Trivy → `preSteps` → gates → testes com `services`). Os `services` ficam no job, e o env passa a ser por passo: `ci.qualityEnv` nos gates e nos `preSteps`, `ci.env` nos testes. A `DATABASE_URL` continua fora do build. Medido em dois monorepos: o job de lint executava em ~19 s depois de 4 a 7 min de fila, e o setup por job ficava abaixo de 30 s (#212).
+- `monorepo:deploy` (`references/ci.md`): o modelo do workflow por app troca `quality` + `gates` por um job `verify` (Biome do lockfile por `pnpm exec`, audit, typecheck/test/build e, quando houver, e2e). O `concurrency` passa a ser do workflow e cancela a execução anterior do PR e da integração, nunca a da produção. O push na integração continua, porque é a única verificação do código integrado sem merge queue (#212).
+- `monorepo:deploy` (`SKILL.md`) e `monorepo:biome` (`SKILL.md`, `references/config.md`): job `verify` único e Biome por `pm exec` depois do install; a action `setup-biome` vira alternativa para job sem install (#212).
+- `docs/getting-started.md`, `docs/package-managers.md`, `docs/adoption.md` e as descrições da chave `ci` no `config.schema.json` (#212).
+
+**Adoção em projeto existente:** com o `ci.yml` gerado pelo `harness ci`, rode `harness ci --yes`. Se algum check obrigatório usava os nomes `security`, `quality` ou `test`, troque por `Gates`. Monorepo com workflow por app: troque `quality` + o job de verificação por um `verify`, com o Biome primeiro, e ponha o `concurrency` no workflow com `cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`. O `deploy` (e `release` ou `image`, se houver) passa a depender só do `verify`.
 ## [sdd 0.7.1] — 2026-11-10
 
 A regra `placeholder` do `contract-check` deixa de reprovar contratos válidos (#209).
