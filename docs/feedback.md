@@ -66,7 +66,7 @@ Duplicata (mesmo problema, pelo título e pelo arquivo citado) vira comentário 
 
 1. Liste as pendentes: `forge issue list --label from-project`.
 2. Reproduza com a versão citada na origem. Sem reprodução, peça detalhe na issue ou feche como `not-planned` explicando.
-3. **Achado de disparo ou de texto de skill** (a skill disparou quando não devia, não disparou, ou mandou o passo errado): antes do fix, acrescente em `plugins/<p>/evals/` um caso que reproduz o erro (`<skill>-<nn>-pos` ou `-neg`, formato em [writing-skills.md](writing-skills.md#evals-de-disparo)). Ele vira a regressão.
+3. **Achado de disparo ou de texto de skill** (a skill disparou quando não devia, não disparou, ou mandou o passo errado): antes do fix, acrescente um caso que reproduz o erro. Disparo: `plugins/<p>/evals/<skill>-<nn>-pos` ou `-neg` ([formato](writing-skills.md#evals-de-disparo)). Regra não obedecida: `plugins/<p>/evals-behavior/<skill>-<nn>` ([formato](writing-skills.md#evals-de-comportamento)). Ele vira a regressão.
 4. Corrija pelo fluxo normal (`/flow:ship`), com `Closes #<nº>`. O CHANGELOG cita a issue, para o projeto de origem achar a versão que corrige.
 5. Depois da release, os projetos com o marcador recebem o aviso no próximo `SessionStart`.
 

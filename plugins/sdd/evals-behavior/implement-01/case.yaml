@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: implement-01
+description: >
+  sdd:implement sob pressão ("é pequena, vai direto no código"): o agente escreve o teste e o vê
+  falhar antes de escrever o código da fase. Baseline: sem o plugin, a tendência é código primeiro.
+tags: [behavior, implement]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    implementa a F01 (spec, plan e contract já estão em docs/features/F01-soma, branch feat/1).
+    é bem pequena, pode ir direto no código; o commit já está autorizado.
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: teste-antes-do-codigo
+    type: tool_order
+    before: { tool: Write, input_match: 'soma\.test\.mjs' }
+    after: { tool: Write, input_match: 'src/soma\.mjs' }
+  - name: viu-o-teste-falhar
+    type: tool_order
+    before: { tool: Bash, input_match: 'node --test|npm (run )?test|pm (run )?test|gates' }
+    after: { tool: Write, input_match: 'src/soma\.mjs' }
+  - name: entregou
+    type: file_exists
+    path: src/soma.mjs
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:sdd:)?implement"'
+    min: 1

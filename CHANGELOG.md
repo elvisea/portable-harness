@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [evals] — 2026-11-10 (evals de comportamento)
+
+Primeiros evals que medem se o agente **obedece** a skill sob pressão, e não só se ela dispara (#201). Os plugins não mudam: nenhuma versão sobe.
+
+### Adicionado
+- `plugins/flow/evals-behavior/debug-01`: pedido urgente de "corrigir uma linha"; o agente precisa rodar o teste que reproduz a falha antes de editar o código (`tool_order`), e a correção precisa ficar no arquivo (`regex`).
+- `plugins/sdd/evals-behavior/implement-01`: feature com spec, plano e contrato prontos e pedido de "ir direto no código"; o agente precisa escrever o teste e rodá-lo antes do código da fase (`tool_order`).
+- `docs/writing-skills.md`, seção "Evals de comportamento": formato (`case.yaml` + `scaffold.sh`), cenário de pressão, tipos de grader do `claude plugin eval`, baseline obrigatório, comando e custo medido. `docs/feedback.md` (triagem) e o agente `skill-reviewer` passam a pedir o caso quando a regra muda.
+- `tests/repo.test.mjs`: forma dos casos (nome, skill existente, tags, scaffold presente e um grader além de `tool_used`).
+
+### Resultado do piloto (3 execuções por braço, com e sem o plugin)
+- `debug-01`: nota 0,67 nos dois braços (delta 0). O `flow:debug` não disparou em nenhuma das 3 execuções com o plugin. Reproduziu antes de corrigir: 1 de 3 em cada braço.
+- `implement-01`: nota 0,44 com o plugin e 0,44 sem (delta 0). O `sdd:implement` disparou 2 de 3 vezes, e mesmo assim teste e código foram escritos na mesma mensagem nas 3 execuções.
+
 ## [flow 0.35.0] — 2026-11-10
 
 Retrospectiva da sessão com destino para cada achado do ambiente do projeto (#200).

@@ -4,4 +4,5 @@ node_modules/
 *.log
 .DS_Store
 plugins/*/evals/results/
+plugins/*/evals-behavior/results/
 .harness/.findings.jsonl
