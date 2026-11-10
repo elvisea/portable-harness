@@ -17,7 +17,7 @@ cd ~/projects/<repo>
 harness doctor                          # o que falta
 harness init --profile next             # plano (perfis: default, next, nest, infra, ou caminho de um overlay)
 harness init --profile next --yes       # aplica
-harness ci                              # CI com os mesmos gates (estágios: .harness/config.json → ci); gera ci.harness.yml se já houver ci.yml
+harness ci                              # CI com os mesmos gates (audit, Trivy e services: .harness/config.json → ci); gera ci.harness.yml se já houver ci.yml
 ```
 
 Depois:

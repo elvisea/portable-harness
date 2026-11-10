@@ -186,56 +186,63 @@ test("ci: sem a chave ci, job Gates de hoje; push só na integração e workflow
   assert.match(single, /push:\n {4}branches: \[main\]/);
 });
 
-test("ci: com ci.services, security → quality → test com services, todos no runner de CI_RUNNER", () => {
+test("ci: com ci.services, um job gates na ordem security → quality → test, no runner de CI_RUNNER", () => {
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" }, nodeVersionFile: ".nvmrc", ci: CI_SERVICES });
-  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
-  assert.match(security, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
-  assert.match(security, /run: pnpm audit --audit-level high --prod\n/);
-  assert.match(quality, /needs: security\n/);
-  assert.match(quality, /runs-on: \$\{\{ vars\.CI_RUNNER/);
-  assert.match(quality, /- run: pnpm exec prisma validate\n {6}- name: Lint/);
-  assert.doesNotMatch(quality, /name: Test/);
-  assert.match(quality, /name: Build/);
-  assert.match(test, /needs: quality\n/);
-  assert.match(test, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
-  assert.match(test, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'pnpm' \|\| '' \}\}/);
+  // Um job só: estágios encadeados por needs voltavam para a fila e repetiam o install (ADR 0007)
+  assert.doesNotMatch(yml, /^ {2}(security|quality|test):$/m);
+  assert.doesNotMatch(yml, /needs:/);
+  const gates = jobBlock(yml, "gates");
+  assert.match(gates, /name: Gates\n/);
+  assert.match(gates, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(gates, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'pnpm' \|\| '' \}\}/);
   assert.doesNotMatch(yml, /runs-on: ubuntu-latest/);
-  assert.match(test, /node-version-file: \.nvmrc/);
-  assert.match(test, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
-  assert.match(test, /PGTZ: 'America\/Sao_Paulo'/);
-  assert.match(test, /ports:\n {10}- '5432:5432'/);
-  assert.match(test, /--health-cmd "pg_isready -U app -d app_test"/);
-  assert.match(test, /mailpit:\n {8}image: axllent\/mailpit:v1\.21/);
-  assert.match(test, /env:\n {6}DATABASE_URL: 'postgresql:\/\/app:app@localhost:5432\/app_test'/);
-  assert.match(test, /- run: pnpm run test\n {6}- run: \|\n {10}cp \.env\.test\.example \.env\.test\n {10}pnpm run test:e2e/);
+  assert.match(gates, /node-version-file: \.nvmrc/);
+  assert.equal(gates.match(/run: pnpm install/g).length, 1);
+  // ordem: install → audit → preSteps → gates → testes
+  const at = (re) => gates.search(re);
+  const order = [/run: pnpm install/, /run: pnpm audit --audit-level high --prod\n/, /- run: pnpm exec prisma validate\n/, /name: Lint\n/, /name: Build\n/, /- run: pnpm run test\n/, /pnpm run test:e2e/];
+  order.map(at).forEach((i, n, all) => assert.ok(i > (n ? all[n - 1] : -1), `fora de ordem: ${order[n]}`));
+  assert.doesNotMatch(gates, /name: Test\n/);
+  // services no job
+  assert.match(gates, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
+  assert.match(gates, /PGTZ: 'America\/Sao_Paulo'/);
+  assert.match(gates, /ports:\n {10}- '5432:5432'/);
+  assert.match(gates, /--health-cmd "pg_isready -U app -d app_test"/);
+  assert.match(gates, /mailpit:\n {8}image: axllent\/mailpit:v1\.21/);
+  assert.match(gates, /- run: pnpm run test\n {8}env:\n {10}DATABASE_URL: 'postgresql:\/\/app:app@localhost:5432\/app_test'/);
+  assert.match(gates, /- run: \|\n {10}cp \.env\.test\.example \.env\.test\n {10}pnpm run test:e2e\n {8}env:\n {10}DATABASE_URL: /);
   assert.doesNotMatch(yml, /uses: [\w.-]+\/[\w.-]+@v\d/);
 });
 
-test("ci: ci vazio gera estágios sem test; trivy e gate security no estágio security", () => {
+test("ci: ci vazio gera o job gates com o test junto dos gates; trivy e gate security no lugar do audit", () => {
   const gates = [{ name: "security", cmd: ["bun", "--bun", "run", "security:check"] }, ...CI_GATES];
   const yml = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: {} });
-  assert.equal(jobBlock(yml, "test"), "");
-  assert.match(jobBlock(yml, "quality"), /name: Test\n {8}run: pnpm run test/);
-  assert.doesNotMatch(jobBlock(yml, "security"), /trivy/);
-  const trivy = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: { trivy: true } });
-  const security = jobBlock(trivy, "security");
-  assert.match(security, /name: Security\n {8}run: bun --bun run security:check/);
-  assert.doesNotMatch(security, /name: Audit/);
-  assert.doesNotMatch(jobBlock(trivy, "quality"), /security:check/);
-  assert.equal(security.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
-  assert.match(security, /scanners: vuln,secret/);
+  const job = jobBlock(yml, "gates");
+  assert.match(job, /name: Test\n {8}run: pnpm run test/);
+  assert.doesNotMatch(job, /services:/);
+  assert.doesNotMatch(job, /trivy/);
+  const trivy = jobBlock(renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: { trivy: true } }), "gates");
+  assert.match(trivy, /name: Security\n {8}run: bun --bun run security:check/);
+  assert.doesNotMatch(trivy, /name: Audit/);
+  assert.equal(trivy.match(/security:check/g).length, 1);
+  assert.equal(trivy.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
+  assert.match(trivy, /scanners: vuln,secret/);
+  assert.ok(trivy.search(/trivy-action/) < trivy.search(/name: Lint/), "trivy antes dos gates");
 });
 
-test("ci: qualityEnv vai só para o quality e env só para o test", () => {
+test("ci: qualityEnv vai só nos passos dos gates e env só nos testes", () => {
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: CI_SERVICES });
-  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
-  assert.match(quality, /timeout-minutes: 20\n {4}env:\n {6}API_URL: 'http:\/\/localhost:3333'\n {6}NEXT_TELEMETRY_DISABLED: '1'\n {6}SENTRY_TOKEN: '\$\{\{ secrets\.SENTRY_TOKEN \}\}'\n/);
-  assert.doesNotMatch(quality, /DATABASE_URL/);
-  assert.doesNotMatch(test, /API_URL/);
-  assert.match(test, /^ {4}env:\n {6}DATABASE_URL: /m);
-  assert.doesNotMatch(security, /^ {4}env:/m);
-  // sem qualityEnv, o quality não ganha env:
-  assert.doesNotMatch(jobBlock(renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: {} }), "quality"), /^ {4}env:/m);
+  const job = jobBlock(yml, "gates");
+  // sem env no nível do job: a DATABASE_URL dos services não vaza para o build
+  assert.doesNotMatch(job, /^ {4}env:/m);
+  const step = (re) => job.split(/\n(?= {6}- )/).find((s) => re.test(s)) ?? "";
+  assert.match(step(/name: Build/), /env:\n {10}API_URL: 'http:\/\/localhost:3333'\n {10}NEXT_TELEMETRY_DISABLED: '1'\n {10}SENTRY_TOKEN: '\$\{\{ secrets\.SENTRY_TOKEN \}\}'/);
+  assert.doesNotMatch(step(/name: Build/), /DATABASE_URL/);
+  assert.match(step(/run: pnpm run test\n/), /DATABASE_URL/);
+  assert.doesNotMatch(step(/run: pnpm run test\n/), /API_URL/);
+  assert.doesNotMatch(step(/name: Audit/), /env:/);
+  // sem qualityEnv, os gates não ganham env:
+  assert.doesNotMatch(jobBlock(renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: {} }), "gates"), /env:/);
 });
 
 test("ci: config inválida falha com mensagem clara; pm run vira o comando do gerenciador", () => {
@@ -269,7 +276,7 @@ test("ci: comando com ci.services escreve o ci.yml, é idempotente e respeita wo
   let r = harness(d, "ci", "--yes");
   assert.equal(r.status, 0, r.stderr);
   const yml = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
-  assert.match(jobBlock(yml, "test"), /services:/);
+  assert.match(jobBlock(yml, "gates"), /services:/);
   assert.match(harness(d, "ci", "--yes").stdout, /nada a mudar/);
   writeFileSync(join(d, ".github/workflows/ci.yml"), "name: meu ci\n");
   r = harness(d, "ci", "--yes");

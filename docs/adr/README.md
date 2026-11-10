@@ -10,3 +10,4 @@ Decisões do próprio agent-harness que valem além de uma mudança. Registre no
 | [0004](0004-plugin-monorepo-opcional.md) | Suporte a monorepo como plugin opcional, sem alterar os existentes | aceita |
 | [0005](0005-guarda-aprova-dentro-do-workspace.md) | O guard aprova sozinho o que fica dentro do workspace | aceita |
 | [0006](0006-achados-dos-projetos-viram-issue-no-harness.md) | Achados dos projetos viram issue no harness, com revisão humana | aceita |
+| [0007](0007-ci-em-um-job.md) | CI em um job por workflow | aceita |

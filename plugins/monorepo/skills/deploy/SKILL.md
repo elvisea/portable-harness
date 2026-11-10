@@ -23,10 +23,10 @@ Dockerfiles completos e os erros comuns: [references/dockerfile.md](references/d
 ## 2. Workflow por app
 
 - `on.push.paths`: o app, os pacotes que ele usa, o lockfile, a config da raiz que afeta o build e o próprio workflow. Pacote compartilhado dispara os dois apps; isso é o esperado.
-- Jobs: qualidade (`biome ci --error-on-warnings` no app) e gates (`turbo run typecheck test build --filter=<app>...`) em paralelo; imagem e deploy só se os dois passarem e só na branch de produção.
+- Jobs: um `verify` só, do mais barato ao mais caro (`biome ci --error-on-warnings` no app → audit → `turbo run typecheck test build --filter=<app>...` → e2e, se houver); imagem e deploy só se ele passar e só na branch de produção. Jobs de checagem separados viram fila com poucos runners ([ADR 0007](../../../../docs/adr/0007-ci-em-um-job.md)).
 - Runner: todos os jobs em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Com a variável de repo `CI_RUNNER`, rodam no runner self-hosted (que precisa de Docker para a imagem e as actions de deploy) sem gastar minutos do Actions; sem ela, no hospedado.
-- `concurrency` do deploy **sem** cancelamento (`cancel-in-progress: false`): cancelar no meio deixa o servidor numa versão pela metade. Nos jobs de checagem, cancelar o anterior é ok.
-- Actions pinadas por SHA, com a versão em comentário. A tabela do harness (`cli/lib/actions.mjs`) cobre as que o `harness ci` usa; as demais (setup-biome, scp/ssh) se pinam pelo SHA da release, conferido no GitHub. Dependabot de `github-actions` mantém os pins.
+- `concurrency` do workflow cancela a execução anterior do PR e da integração, nunca a da produção; o deploy tem grupo próprio **sem** cancelamento (`cancel-in-progress: false`): cancelar no meio deixa o servidor numa versão pela metade.
+- Actions pinadas por SHA, com a versão em comentário. A tabela do harness (`cli/lib/actions.mjs`) cobre as que o `harness ci` usa; as demais (scp/ssh) se pinam pelo SHA da release, conferido no GitHub. Dependabot de `github-actions` mantém os pins.
 
 Modelo completo: [references/ci.md](references/ci.md).
 
