@@ -39,7 +39,7 @@ wt stop                       # encerra o dev do worktree atual (nas portas dele
 wt stop 42                    # do checkout principal: encerra o dev do worktree 42 (SIGTERM e, depois de 5 s, SIGKILL)
                               # no checkout principal, usa as portas base da config
 wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
-                              # derruba o compose do worktree com os volumes; --keep-db preserva banco e volumes
+                              # se tiver compose, derruba o do worktree com os volumes; --keep-db preserva banco e volumes
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
 ```
 
