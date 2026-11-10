@@ -1304,7 +1304,25 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   git("add", "."); git("commit", "-q", "-m", "compose"); git("push", "-q", "origin", "main");
   assert.equal(wt("new", "10", "--no-install").status, 0);
   assert.match(readFileSync(join(wtDir(10), ".env"), "utf8"), /^COMPOSE_PROJECT_NAME=app_10$/m);
-  assert.equal(wt("rm", "10").status, 0);
+  // docker falso: o rm derruba o compose do worktree com os volumes; --keep-db preserva os volumes.
+  const bin = join(base, "bin");
+  mkdirSync(bin);
+  const calls = join(base, "docker.log");
+  writeFileSync(join(bin, "docker"), `#!/bin/sh\necho "$*" >> ${JSON.stringify(calls)}\n[ -n "$DOCKER_FAIL" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }\nexit 0\n`, { mode: 0o755 });
+  const fakeEnv = (extra = {}) => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extra });
+  const wtEnv = (env, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8", env });
+  const rm10 = wtEnv(fakeEnv(), "rm", "10");
+  assert.equal(rm10.status, 0, rm10.stderr);
+  assert.equal(readFileSync(calls, "utf8"), "compose -p app_10 down --remove-orphans --volumes\n");
+  assert.equal(wt("new", "13", "--no-install").status, 0);
+  assert.equal(wtEnv(fakeEnv(), "rm", "13", "--keep-db").status, 0);
+  assert.match(readFileSync(calls, "utf8"), /^compose -p app_13 down --remove-orphans$/m);
+  // Docker fora do ar: avisa e remove o worktree mesmo assim.
+  assert.equal(wt("new", "14", "--no-install").status, 0);
+  const rm14 = wtEnv(fakeEnv({ DOCKER_FAIL: "1" }), "rm", "14");
+  assert.equal(rm14.status, 0, rm14.stderr);
+  assert.match(rm14.stderr, /aviso: não derrubei o compose app_14 nem os volumes dele: Cannot connect to the Docker daemon/);
+  assert.equal(existsSync(wtDir(14)), false);
 });
 
 test("wt sync/env: porta acrescentada à config depois do wt new chega ao worktree", () => {

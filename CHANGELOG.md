@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.35.2] — 2026-11-10
+
+O `wt rm` apaga os volumes do compose do worktree, que antes ficavam órfãos (#195).
+
+### Corrigido
+- `wt rm`: o compose do worktree caía com `down` sem `--volumes`, e cada worktree removido deixava para trás os volumes `<repo>_<issue>_*`. Num projeto consumidor, depois de uma noite de épicos em paralelo, sobraram 26 volumes órfãos, apagados à mão. Agora o `wt rm` roda `docker compose -p <projeto> down --remove-orphans --volumes`. O compose só apaga volume com o label do projeto do worktree: volume `external` ou com `name:` fixo criado pelo checkout principal fica intacto (verificado no Compose v5.7). O `--keep-db` passa a preservar também os volumes, já que o banco pode estar num deles. Se o `down` falhar (Docker fora do ar), o `wt rm` avisa e segue, como já fazia com o banco (#195).
+- `docs/worktrees.md` e `/flow:worktree`: pegadinha nova sobre volume com `name:` fixo ou `external`, compartilhado entre os worktrees (#195).
+
+**Adoção em projeto existente:** atualize o plugin `flow`. Volumes de worktrees já removidos não são apagados: liste com `docker volume ls --filter dangling=true` e apague os `<repo>_<issue>_*` que não têm worktree.
+
 ## [CLI, monorepo 0.6.0] — 2026-11-10
 
 CI em um job por workflow: o `harness ci` e o modelo do `monorepo:deploy` param de separar estágios que, com 1 ou 2 runners self-hosted, só viravam fila (#212, [ADR 0007](docs/adr/0007-ci-em-um-job.md)).

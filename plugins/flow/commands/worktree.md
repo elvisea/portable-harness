@@ -39,6 +39,7 @@ wt stop                       # encerra o dev do worktree atual (nas portas dele
 wt stop 42                    # do checkout principal: encerra o dev do worktree 42 (SIGTERM e, depois de 5 s, SIGKILL)
                               # no checkout principal, usa as portas base da config
 wt rm 42                      # recusa se houver mudança ou processo rodando (--kill encerra processos)
+                              # derruba o compose do worktree com os volumes; --keep-db preserva banco e volumes
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
 ```
 
@@ -63,6 +64,7 @@ O que o `wt new` faz:
 
 - Uma branch só pode estar em um worktree por vez. Para inspecionar a integração: `git worktree add --detach ../<repo>-check origin/develop`.
 - `container_name` fixo no compose impede dois stacks ao mesmo tempo. Prefira não fixar o nome, ou suba só o app no worktree.
+- Volume com `name:` fixo ou `external: true` é compartilhado entre os worktrees: um corrompe os dados do outro, e o `wt rm` não o apaga. Deixe o compose nomear os volumes pelo projeto.
 - O gitleaks (e outras ferramentas que leem `.git`) não funciona dentro do worktree, porque lá o `.git` é um arquivo. Rode na pasta principal.
 - Worktree `locked` está em uso por uma sessão do Claude Code. Espere ela terminar. `git worktree unlock` só se a sessão já morreu.
 - Porta nova em `worktree.ports` depois do `wt new` (um serviço que a feature acrescentou): `wt sync`. Nunca edite o env do worktree à mão.

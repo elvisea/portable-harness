@@ -25,7 +25,8 @@ const HELP = `wt — git worktrees para trabalho em paralelo
                                 nas portas dele ou com comando de dev (turbo run dev, next dev, nest start, vite,
                                 <pm> run dev) e os filhos; SIGTERM e, quem não sair em 5 s, SIGKILL
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
-                                para (com --kill), remove o banco criado pelo wt, a pasta e a branch local mesclada
+                                para (com --kill), derruba o compose do worktree com os volumes, remove o banco criado
+                                pelo wt, a pasta e a branch local mesclada; --keep-db preserva o banco e os volumes
   wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
 
 const a = parseArgs(process.argv.slice(2));
@@ -298,8 +299,12 @@ function cmdRm() {
     }
   }
 
+  // Os volumes são do projeto compose do worktree (dados de dev descartáveis). O compose só apaga volume com o
+  // label desse projeto: volume `external` ou com `name:` fixo criado pelo checkout principal fica intacto.
   if (s?.composeProject && hasCompose(w.path)) {
-    run("docker", ["compose", "-p", s.composeProject, "down"], { cwd: w.path });
+    const keep = Boolean(a["keep-db"]);
+    const down = run("docker", ["compose", "-p", s.composeProject, "down", "--remove-orphans", ...(keep ? [] : ["--volumes"])], { cwd: w.path });
+    if (down.code !== 0) process.stderr.write(`aviso: não derrubei o compose ${s.composeProject}${keep ? "" : " nem os volumes dele"}: ${down.stderr.trim().split("\n").pop()}\n`);
   }
   if (s?.db?.createdByWt && !a["keep-db"]) {
     const env = { ...readEnv(join(w.path, s.envFile)) };
