@@ -32,7 +32,7 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 
 ## Procedimento
 
-1. **Contrato.** Com `contract_check`, rode `node <contract_check> <feature_dir>`: erro em `contract.md` ou exit 2 → `STATUS: aborted` com a saída (erro só em `plan.md` não conta). Depois leia `contract.md` inteiro. Malformado no que o script não cobre (apelido usado num item sem declaração): aborte com o motivo.
+1. **Contrato.** Com `contract_check`, rode `node <contract_check> <feature_dir>`: erro em `contract.md` ou exit 2 → `STATUS: aborted` com a saída (erro só em `plan.md` ou `spec.md` não conta). Depois leia `contract.md` inteiro. Malformado no que o script não cobre (apelido usado num item sem declaração): aborte com o motivo.
 
 2. **Ambiente.** Nunca use portas fixas inventadas.
    - Ordem: `env` do chamador → `wt env` → `.harness/config.json` (`app.url`, `worktree.ports`) → env file do projeto (`PORT`, URLs) → `AGENTS.md`/`README`.

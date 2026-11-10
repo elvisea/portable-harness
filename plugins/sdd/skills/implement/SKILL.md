@@ -10,7 +10,7 @@ Escreve o código de uma feature seguindo o `plan.md`. Não verifica os itens do
 
 ## 1. Resolver e checar
 
-1. Resolva a pasta `docs/features/<id>-<slug>/` a partir de `F03`, `#42` (via `issue` no `docs/features/progress.json`) ou caminho. Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar): exit diferente de 0 é contrato ou plano malformado (ou ausente), então pare e indique `/sdd:spec <id> --regen`.
+1. Resolva a pasta `docs/features/<id>-<slug>/` a partir de `F03`, `#42` (via `issue` no `docs/features/progress.json`) ou caminho. Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar): exit diferente de 0 é contrato, plano ou spec malformado (ou ausente), então pare e indique `/sdd:spec <id> --regen`.
 2. **Branch:** leia `branches` em `.harness/config.json`. Na branch de integração ou de produção, pare: o trabalho começa com `/flow:start <issue>` (ou `wt new <issue>`). A branch da feature segue o padrão do flow (`feat/<issue>`).
 3. **Árvore limpa:** `git status --porcelain` vazio, ou só arquivos desta feature. Mudança alheia: pergunte antes de seguir.
 4. **Dependências:** toda dependência da feature com `status: "done"` no `progress.json`. Faltou alguma: pare, a menos que a pessoa confirme.

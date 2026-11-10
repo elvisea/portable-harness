@@ -23,7 +23,44 @@ export const RULES = {
   "plan-unknown": "todo item citado no plan.md existe",
   "plan-missing": "existe plan.md com fases e todo item aparece em alguma delas",
   "plan-budget": `fase com até ~${PHASE_FILE_BUDGET} arquivos (conta o número declarado em "Arquivos (~N)" ou os caminhos da linha)`,
+  placeholder: "spec.md, plan.md e contract.md sem sobra de modelo: <texto do modelo>, TODO:, TBD, FIXME, TKTK, ???",
+  "vague-term": "aviso: linha do Então ou critério do manifest com adjetivo sem medida (rápido, seguro, intuitivo…) e sem número nem literal",
 };
+
+// Sobra de modelo fora de código: <…> que começa com letra, dígito ou reticências e não é URL, tag HTML nem
+// genérico colado a uma palavra (Promise<User>). Dentro de crase, só o que tem espaço (`<pasta de mídia>`):
+// `<id>` numa rota é legítimo.
+const PLACEHOLDER = /(?<![\p{L}\d_])<((?:[\p{L}\d]|…|\.\.\.)[^<>\n]*?)>/gu;
+const PLACEHOLDER_IN_CODE = /<([\p{L}…][^<>`]*\s[^<>`]*)>/gu;
+const HTML_TAG = /^\/?(a|abbr|b|br|code|del|details|div|em|hr|i|img|kbd|li|ol|p|pre|s|small|span|strong|sub|summary|sup|table|td|th|tr|u|ul)\b[^>]*$/i;
+const MARKER = /(?<![\p{L}\d])(TODO[:(]|FIXME|TBD|TKTK)|\?\?\?/gu;
+// Adjetivo de qualidade que não diz quanto. Basta um número, um literal em crase ou um texto entre aspas na
+// mesma linha para a medida existir.
+const VAGUE = /(?<![\p{L}\d])(rápid[oa]s?|rapidamente|lent[oa]s?|segur[oa]s?|intuitiv[oa]s?|robust[oa]s?|escaláve(?:l|is)|amigáve(?:l|is)|adequad[oa]s?|eficientes?|fácil|fáceis|facilmente)(?![\p{L}\d])/giu;
+const MEASURED = /\d|`[^`]+`|"[^"]+"|“[^”]+”/;
+const vagueTerms = (text) => (MEASURED.test(text) ? [] : [...text.matchAll(VAGUE)].map((m) => m[1]));
+
+/** Sobras de modelo de um arquivo (fora de bloco de código): { line, found: [trechos] }. */
+export function placeholders(text) {
+  const out = [];
+  let fenced = false;
+  text.replace(/\r$/gm, "").split("\n").forEach((t, i) => {
+    if (/^\s*(```|~~~)/.test(t)) return void (fenced = !fenced);
+    if (fenced) return;
+    const found = [];
+    t.split("`").forEach((seg, k) => {
+      if (k % 2) return found.push(...[...seg.matchAll(PLACEHOLDER_IN_CODE)].map((m) => m[0]));
+      for (const m of seg.matchAll(PLACEHOLDER)) {
+        const inner = m[1];
+        if (/\s$/.test(inner) || inner.includes("://") || /^mailto:/i.test(inner) || HTML_TAG.test(inner)) continue;
+        found.push(m[0]);
+      }
+      found.push(...[...seg.matchAll(MARKER)].map((m) => m[0].replace(/[:(]$/, "")));
+    });
+    if (found.length) out.push({ line: i + 1, found });
+  });
+  return out;
+}
 
 // Arquivo citado num item: nome com extensão comum, sem espaço nem rota HTTP.
 const FILE = /^[\w./-]*[\w-]\.(png|jpe?g|gif|webp|heic|svg|pdf|mp4|mov|webm|mp3|wav|ogg|m4a|txt|csv|json|xml|zip|docx?|xlsx?)$/i;
@@ -62,7 +99,7 @@ function parseItems(section) {
   for (const { n, text, fenced } of section.lines) {
     const h = !fenced && /^#### `([^`]+)`/.exec(text);
     if (h) {
-      it = { id: h[1], line: n, fields: new Set(), then: 0, body: [] };
+      it = { id: h[1], line: n, fields: new Set(), then: 0, thenLines: [], body: [] };
       items.push(it);
       inThen = false;
       continue;
@@ -77,8 +114,12 @@ function parseItems(section) {
     if (f) {
       it.fields.add(f[1].trim());
       inThen = f[1].trim() === "Então";
-    } else if (inThen && /^\s+- /.test(text)) it.then++;
+    } else if (inThen && /^\s+- /.test(text)) {
+      it.then++;
+      it.thenLines.push({ n, text });
+    }
   }
+  for (const i of items) i.subjective = i.body.some((l) => /^- \*\*Nota:\*\*.*subjetiv/i.test(l));
   return items;
 }
 
@@ -101,7 +142,7 @@ function parseManifest(section) {
       continue;
     }
     const ac = /^AC-[\w-]+$/.test(cells[0]) ? cells[0] : null;
-    rows.push({ ac, first: cells[0], covered: cells.length > 1 ? itemIds(cells.at(-1)) : [], line: n });
+    rows.push({ ac, first: cells[0], criterion: cells.length > 2 ? cells[1] : "", covered: cells.length > 1 ? itemIds(cells.at(-1)) : [], line: n });
   }
   return rows;
 }
@@ -150,10 +191,10 @@ export function parsePlan(text) {
 }
 
 /**
- * Confere contract.md (e plan.md, se vier). Devolve os achados; `error` reprova, `warning` só avisa.
- * @param {{ contract: string, plan?: string }} files
+ * Confere contract.md (e plan.md e spec.md, se vierem). Devolve os achados; `error` reprova, `warning` só avisa.
+ * @param {{ contract: string, plan?: string, spec?: string }} files
  */
-export function checkContract({ contract, plan }) {
+export function checkContract({ contract, plan, spec }) {
   const out = [];
   const add = (level, file, line, rule, message) => out.push({ level, file, line, rule, message });
   const err = (line, rule, message) => add("error", "contract.md", line, rule, message);
@@ -207,6 +248,22 @@ export function checkContract({ contract, plan }) {
       }
     }
     for (const [id, line] of ids) if (!cited.has(id)) add("warning", "contract.md", line, "manifest-orphan", `${id} não aparece no Coverage Manifest`);
+    // Critério subjetivo coberto por item-marcador ("Nota: subjetivo") já está tratado como revisão manual.
+    const subjective = new Set(items.filter((it) => it.subjective).map((it) => it.id));
+    for (const r of rows) {
+      const terms = r.ac && !r.covered.some((id) => subjective.has(id)) ? vagueTerms(r.criterion) : [];
+      if (terms.length) add("warning", "contract.md", r.line, "vague-term", `${r.ac}: "${terms.join('", "')}" sem medida no critério; peça o número ou o texto esperado (PRD ou issue), ou marque o item como subjetivo`);
+    }
+  }
+  for (const it of items.filter((i) => !i.subjective)) {
+    for (const { n, text } of it.thenLines) {
+      const terms = vagueTerms(text);
+      if (terms.length) add("warning", "contract.md", n, "vague-term", `${it.id}: "${terms.join('", "')}" sem medida no Então; troque por um valor observável (tempo, código, texto) ou use **Nota:** subjetivo; revisão manual`);
+    }
+  }
+  for (const [file, text] of [["contract.md", contract], ["plan.md", plan], ["spec.md", spec]]) {
+    if (text === undefined) continue;
+    for (const p of placeholders(text)) add("error", file, p.line, "placeholder", `sobra do modelo: ${p.found.join(", ")}; preencha ou remova`);
   }
 
   const prereqs = byTitle("Pré-requisitos");
