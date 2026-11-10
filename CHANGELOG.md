@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.35.1] — 2026-11-10
+
+O `flow:debug` passa a disparar no pedido urgente de correção, e o piloto de evals de comportamento é corrigido (#207).
+
+### Corrigido
+- `flow:debug`: a descrição ganha os gatilhos de **correção** ("o teste X quebrou, corrige", "é urgente, é só uma linha"). Antes, só os de investigação disparavam a skill, e o pedido apressado, em que a regra "sem causa raiz, sem correção" mais importa, passava direto. O corpo diz que pressa ou causa "óbvia" não pulam a reprodução. O gatilho vale para o trabalho local: o "NÃO use" passa a mandar a correção da CI de um PR aberto para o `flow:pr-watch` e a de itens de eval-report para o `sdd:fix`. Evals de disparo novos: `debug-07-pos` e `debug-10-pos` (correção pedida com e sem pressa), `debug-08-neg` (CI de PR → `flow:pr-watch`) e `debug-09-neg` (avaliação da F03 → `sdd:fix`). Todos passam em 3/3, assim como os de `pr-watch` e `sdd:fix`. O `debug-02-pos` (rota com 500 "já tentei um if") já oscilava antes, com 2/6 na descrição anterior, e foi a 4/6 (#207).
+- Evals de comportamento: o `input_match` dos `tool_order` casava com o conteúdo do `Write` (o teste importa `../src/soma.mjs`), e a mesma chamada contava como "antes" e "depois". Agora ancora no `file_path`. O resultado do `implement-01` no piloto (#201) era desse defeito: o `sdd:implement` já escrevia e rodava o teste antes do código. `docs/writing-skills.md` traz o cuidado (#207).
+
+### Resultado (3 execuções por braço)
+- `debug-01`: nota 1,00 com o plugin (skill disparou 3/3, reproduziu antes de corrigir 3/3) e 0,67 sem. Antes da correção, era 0,67 nos dois braços.
+- `implement-01`, com o grader corrigido: 1,00 com o plugin e 0,44 sem. O texto do `sdd:implement` não mudou: com o grader corrigido, a versão atual já passava nos dois critérios de comportamento.
+
+**Adoção em projeto existente:** nada a configurar. Atualize o plugin `flow`.
+
 ## [evals] — 2026-11-10 (evals de comportamento)
 
 Primeiros evals que medem se o agente **obedece** a skill sob pressão, e não só se ela dispara (#201). Os plugins não mudam: nenhuma versão sobe.

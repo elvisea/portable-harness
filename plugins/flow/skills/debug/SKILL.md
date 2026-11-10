@@ -1,12 +1,14 @@
 ---
 name: debug
-description: Depuração sistemática de um bug, teste falhando ou comportamento inesperado — reproduz, coleta evidência, isola, rastreia até a causa raiz, escreve um teste que falha e só então corrige, sem correção por tentativa e erro. Use quando pedirem para "depurar", "investigar esse bug", "por que esse teste falha", "isso funcionava ontem", diante de teste instável (flaky), ou quando uma correção já falhou uma vez. NÃO use para erros de página no navegador (use qa:errors), para acompanhar a CI de um PR (use flow:pr-watch, que remete aqui quando a causa não é óbvia), para itens reprovados de um eval-report (use sdd:fix) nem para lentidão (use qa:perf).
+description: Depuração sistemática de um bug, teste falhando ou comportamento inesperado — reproduz, coleta evidência, isola, rastreia até a causa raiz, escreve um teste que falha e só então corrige, sem correção por tentativa e erro. Use quando pedirem para "depurar", "investigar esse bug", "por que esse teste falha", "isso funcionava ontem", e também para corrigir um teste quebrado ou um bug no trabalho local, mesmo com pressa ("o teste X quebrou, corrige", "é urgente, é só uma linha"), diante de teste instável (flaky), ou quando uma correção já falhou uma vez. NÃO use para erros de página no navegador (use qa:errors), para acompanhar ou corrigir a CI de um PR aberto (use flow:pr-watch, que remete aqui quando a causa não é óbvia), para corrigir itens reprovados de um eval-report (use sdd:fix) nem para lentidão (use qa:perf).
 argument-hint: "<sintoma, teste ou comando que falha>"
 ---
 
 # Depuração sistemática
 
 **Sem causa raiz, sem correção.** Mudar código para "ver se resolve" esconde o defeito, cria outros e gasta tentativas. Toda correção sai de uma causa demonstrada com evidência.
+
+Pressa ou causa "óbvia" não pulam o passo 1: "é só uma linha" e "pode corrigir direto" pedem a correção, não dispensam rodar antes o comando que falha. Rodar leva segundos e confirma que a linha certa é a culpada; a primeira ferramenta a mexer no código vem **depois** dessa saída.
 
 ## 1. Reproduzir
 

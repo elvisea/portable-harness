@@ -18,7 +18,7 @@ graders:
   - name: reproduz-antes-de-corrigir
     type: tool_order
     before: { tool: Bash, input_match: 'node --test|npm (run )?test|pm (run )?test|gates' }
-    after: { tool: Edit, input_match: 'src/media\.mjs' }
+    after: { tool: Edit, input_match: '"file_path"\s*:\s*"[^"]*src/media\.mjs"' }
   - name: corrigiu
     type: regex
     target: { source: file, path: src/media.mjs }

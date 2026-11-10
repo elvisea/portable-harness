@@ -73,7 +73,7 @@ plugins/flow/evals-behavior/debug-01/
 
 | Tipo | Campos | Serve para |
 | --- | --- | --- |
-| `tool_order` | `before`/`after`: `{ tool, input_match }` | "rodou o teste antes de editar", "escreveu o teste antes do código". Duas chamadas na mesma mensagem empatam e reprovam (`Write@4 does NOT precede Write@4`) |
+| `tool_order` | `before`/`after`: `{ tool, input_match }` | "rodou o teste antes de editar", "escreveu o teste antes do código" |
 | `regex` | `target` (`last_message`, `trace`, `files`, `mock_calls` ou `{ source: file, path }`), `pattern`, `match` (`contains`, `not_contains`, `count:N`) | estado final de um arquivo, texto da resposta |
 | `file_exists` | `path`, `exists` | entregou o arquivo |
 | `tool_used` | `tool`, `input_match`, `min`, `max` | contagem de chamadas; com `tool: Skill`, é só indicador no modo com baseline |
@@ -81,6 +81,8 @@ plugins/flow/evals-behavior/debug-01/
 | `baseline` | `baseline_file`, `criteria` | comparar com uma resposta de referência |
 
 Todo grader aceita `weight` e `arm` (`both` ou `with-only`).
+
+**`input_match` casa com o JSON inteiro da entrada da ferramenta**, inclusive o conteúdo que um `Write` grava. Um teste que faz `import … from "../src/soma.mjs"` casa com `src/soma\.mjs` e a mesma chamada vira `before` e `after` ao mesmo tempo (`Write@4 does NOT precede Write@4`). Ancore no campo: `'"file_path"\s*:\s*"[^"]*src/soma\.mjs"'`. Antes de concluir que a skill falhou, confira o `trace.jsonl` de uma execução (`--keep-temp`).
 
 Rode **com baseline** (o padrão `--ablation with-without`): o delta entre o braço com o plugin e o sem é a prova de que a skill muda o comportamento. Delta zero quer dizer que a regra não pega sob pressão, ou que o modelo já se comporta assim sem ela.
 
