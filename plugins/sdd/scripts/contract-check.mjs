@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// contract-check: confere o contract.md (e o plan.md ao lado) de uma ou mais features do sdd.
+// contract-check: confere o contract.md (e o plan.md e o spec.md ao lado) de uma ou mais features do sdd.
 // Uso: contract-check <pasta da feature>… [--json] [--strict] [--rules]
 // Sai com 0 sem erro, 1 com erro (ou aviso, com --strict) e 2 em uso incorreto. Só lê arquivos.
 import { existsSync, readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const HELP = `contract-check — confere o contrato de uma feature do sdd (regra
   --strict   avisos também fazem sair com 1
   --rules    lista as regras
 
-Exit 0 = ok; 1 = erro no contrato ou no plano; 2 = uso incorreto (pasta inexistente ou sem contract.md).`;
+Exit 0 = ok; 1 = erro no contrato, no plano ou na spec; 2 = uso incorreto (pasta inexistente ou sem contract.md).`;
 
 function main(argv) {
   const flags = new Set(argv.filter((a) => a.startsWith("-")));
@@ -40,9 +40,11 @@ function main(argv) {
     const contract = readFileSync(contractPath, "utf8");
     const planPath = join(dir, "plan.md");
     const plan = existsSync(planPath) ? readFileSync(planPath, "utf8") : undefined;
+    const specPath = join(dir, "spec.md");
+    const spec = existsSync(specPath) ? readFileSync(specPath, "utf8") : undefined;
     const rel = relative(process.cwd(), dir);
     const shown = !rel ? "." : rel.startsWith("..") ? dir : rel;
-    const findings = checkContract({ contract, plan }).map((f) => ({ ...f, path: join(shown, f.file) }));
+    const findings = checkContract({ contract, plan, spec }).map((f) => ({ ...f, path: join(shown, f.file) }));
     results.push({ dir: shown, summary: summarizeContract(contract), findings });
   }
   // Glob errado ou pastas renomeadas não podem virar "ok".

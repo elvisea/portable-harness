@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.7.0] — 2026-11-10
+
+O `contract-check` passa a pegar sobra do modelo nos três arquivos da feature e adjetivo sem medida no contrato (#202).
+
+### Adicionado
+- Regra `placeholder` (erro): `spec.md`, `plan.md` e `contract.md` com sobra do modelo, como `<texto literal do critério>`, `<Nome curto>`, `<…>`, `#<N>`, `TODO:`, `TBD`, `FIXME`, `TKTK` ou `???`. Fica de fora o que é legítimo: bloco de código, `<id>` dentro de crase (rota), genérico colado a uma palavra (`Promise<User>`), URL, tag HTML e comparação (`p95 < 150 ms`). Dentro de crase, só acusa o trecho com espaço (`` `<pasta de mídia>` ``). O CLI lê também o `spec.md` ao lado do contrato (#202).
+- Regra `vague-term` (aviso): linha do Então ou critério do Coverage Manifest com adjetivo de qualidade sem medida (rápido, lento, seguro, intuitivo, robusto, escalável, amigável, adequado, eficiente, fácil) e sem número, literal em crase ou texto entre aspas. Item com `Nota: subjetivo` (e o critério que ele cobre) não acusa (#202).
+
+### Alterado
+- `sdd:spec` § 5 e `contract-rules.md` (Antipadrões) citam as duas regras (#202).
+- `sdd:evaluate` e o agente `evaluator`: erro só em `spec.md`, como em `plan.md`, não impede a avaliação. O `sdd:implement` continua parando com qualquer erro e indicando `--regen` (#202).
+
+**Adoção em projeto existente:** rode `node <plugin sdd>/scripts/contract-check.mjs docs/features/*/` nas features já geradas. `placeholder` reprova: preencha o trecho ou regenere com `/sdd:spec <id> --regen`. `vague-term` só avisa: troque o adjetivo por valor observável na fonte (PRD ou issue) e regenere, ou marque o item como subjetivo.
+
 ## [monorepo 0.5.2] — 2026-11-09
 
 Override de complexidade do `biome.json` canônico passa a pegar os e2e do Nest, e o guia prevê exceção por override para apoio de teste e seed (#196).

@@ -77,6 +77,8 @@ Cinco subseções, nesta ordem, omitindo as vazias: **Serviços**, **Estado**, *
 ## Antipadrões (recuse)
 
 - "Então" que só repete o "Quando".
+- "Então" ou critério com adjetivo sem medida ("rápido", "seguro", "intuitivo"): troque por valor observável (tempo, código, texto). Sem número na fonte, pergunte; critério de fato subjetivo ganha `**Nota:** subjetivo; revisão manual`.
+- Sobra do modelo (`<texto literal>`, `<caminho>`, `TODO:`, `TBD`) em qualquer dos três arquivos.
 - Item por classe, função, value object ou arquivo de teste. Unidade interna é assunto da `spec.md` § testes.
 - "Então" do tipo "o teste passa" ou "a função é chamada".
 - Setup operacional no "Dado".

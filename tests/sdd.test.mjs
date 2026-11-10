@@ -1,7 +1,7 @@
 // Testes dos scripts do plugin sdd. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -164,6 +164,46 @@ test("contract-check: uso de apelido e arquivo não declarado", () => {
   assert.deepEqual(check(CONTRACT.replace("com `test/fixtures/video-30s.mp4`", "com `video-30s.mp4`")), []);
 });
 
+test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
+  const at = (findings) => findings.filter((f) => f.rule === "placeholder").map((f) => [f.level, f.file]);
+  assert.deepEqual(at(check(CONTRACT.replace("| envia vídeo |", "| <texto literal do critério> |"))), [["error", "contract.md"]]);
+  assert.deepEqual(at(check(CONTRACT, PLAN.replace("## Fase 1/2 — API", "## Fase 1/2 — <Nome curto>"))), [["error", "plan.md"]]);
+  assert.deepEqual(at(checkContract({ contract: CONTRACT, plan: PLAN, spec: "# Spec\n\nTBD\n" })), [["error", "spec.md"]]);
+  // Marcadores e reticências do modelo; dentro de crase, só o trecho com espaço.
+  for (const t of ["TODO: ver", "FIXME depois", "TKTK", "valor ???", "<…>", "`<caminho de fixtures do projeto>/a.mp4`", "#<N>"]) {
+    assert.equal(at(checkContract({ contract: CONTRACT, plan: PLAN, spec: `x ${t}\n` })).length, 1, t);
+  }
+  // Legítimos: código em bloco, rota com <id> em crase, genérico, URL, tag HTML, comparação, "todo" do domínio.
+  const spec = [
+    "```ts", "type A = <T>(x: T) => T; // <qualquer coisa>", "```",
+    "Rota `GET /videos/<id>`, retorna Promise<Video>.", "Ver <https://example.com/doc>.", "Linha<br>quebrada e <details>.",
+    "p95 < 150 ms e erro > 0.", "Lista de todo e TODOs do usuário.",
+  ].join("\n");
+  assert.deepEqual(at(checkContract({ contract: CONTRACT, plan: PLAN, spec })), []);
+  // O próprio modelo da skill é pego.
+  const modelo = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract.md"), "utf8");
+  assert.ok(at(checkContract({ contract: modelo })).length > 3);
+});
+
+test("contract-check: adjetivo vago no Então e no manifest (#202)", () => {
+  const vague = (c) => check(c).filter((f) => f.rule === "vague-term").map((f) => [f.level, f.line]);
+  const lento = CONTRACT.replace("  - o vídeo existe no banco", "  - a resposta é rápida e segura");
+  assert.equal(vague(lento).length, 1);
+  assert.equal(vague(lento)[0][0], "warning");
+  // Com número, literal ou aspas, a medida existe.
+  assert.deepEqual(vague(CONTRACT.replace("  - o vídeo existe no banco", "  - a resposta é rápida (até 200 ms)")), []);
+  assert.deepEqual(vague(CONTRACT.replace("  - o vídeo existe no banco", '  - mostra "Envio seguro"')), []);
+  // Palavra dentro de outra não conta (inseguro, lentamente não estão na lista; "seguros" está).
+  assert.deepEqual(vague(CONTRACT.replace("  - o vídeo existe no banco", "  - o aviso de inseguro não aparece")), []);
+  // Critério vago no manifest avisa; coberto por item com Nota subjetivo, não.
+  const crit = CONTRACT.replace("| envia vídeo |", "| envio intuitivo |");
+  assert.equal(vague(crit).length, 1);
+  const subj = crit.replace("- **Verificar:** http, db", "- **Verificar:** http, db\n- **Nota:** subjetivo; revisão manual");
+  assert.deepEqual(vague(subj), []);
+  // Item subjetivo também não avisa no Então.
+  assert.deepEqual(vague(lento.replace("- **Verificar:** http, db", "- **Verificar:** http, db\n- **Nota:** subjetivo; revisão manual")), []);
+});
+
 test("contract-check: CLI (saída, --json, --strict e uso incorreto)", () => {
   const bin = join(import.meta.dirname, "../plugins/sdd/scripts/contract-check.mjs");
   const feature = (contract, plan = PLAN) => {
@@ -185,6 +225,12 @@ test("contract-check: CLI (saída, --json, --strict e uso incorreto)", () => {
   const aviso = feature(CONTRACT, PLAN.replace("(~12)", "(~45)"));
   assert.equal(run(aviso).status, 0);
   assert.equal(run(aviso, "--strict").status, 1);
+  // spec.md ao lado também é lida (sobra de modelo reprova).
+  const comSpec = feature(CONTRACT);
+  writeFileSync(join(comSpec, "spec.md"), "# Spec\n\n## 1. Contexto\n\n<O que será implementado>\n");
+  const rs = run(comSpec);
+  assert.equal(rs.status, 1);
+  assert.match(rs.stdout, /ERRO .*spec\.md:5 \[placeholder\]/);
   assert.equal(run(mkdtempSync(join(tmpdir(), "vazio-"))).status, 2);
   assert.equal(run().status, 2);
   assert.equal(run(feature(CONTRACT), "--xyz").status, 2);
