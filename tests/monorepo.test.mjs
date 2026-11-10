@@ -312,6 +312,8 @@ test("biome: dup:check e dup:baseline com as mesmas opções e só o código (--
   assert.ok(check && base, "as duas linhas existem");
   assert.match(check, /^jscpd \. /, "o caminho vem antes das flags");
   assert.match(check, / --format typescript,tsx /);
+  // e2e do Nest (`.e2e-spec.ts`) não casam com `**/*.spec.*` (#198).
+  assert.match(check, /\*\*\/\*\.e2e-spec\.\*/);
   assert.equal(check.replace(" --fail-on-new-clones", ""), base.replace(" --update-baseline", ""));
 });
 

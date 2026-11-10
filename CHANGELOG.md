@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.6.1] — 2026-11-10
+
+O gate `duplication` do guia `monorepo:biome` deixa de medir os e2e do Nest (#198).
+
+### Corrigido
+- `monorepo:biome` (`references/config.md`, "Duplicação"): o `--ignore` do `dup:check` e do `dup:baseline` não pegava `*.e2e-spec.ts`, a convenção do Nest e do `stack:nestjs`, porque `**/*.spec.*` exige `.spec.` no nome e os e2e têm `-spec.`. O setup repetido entre os e2e virava clone `[NEW]`. As duas linhas ganham `**/*.e2e-spec.*`, com as mesmas opções entre si. Verificado com o `jscpd@4`: dois e2e iguais saíam como clone, e com o padrão novo ficam de fora. É o mesmo caso que o #196 corrigiu no override de complexidade (#198).
+
+**Adoção em projeto existente:** acrescente `**/*.e2e-spec.*` ao `--ignore` do `dup:check` e do `dup:baseline`, nas duas linhas, e rode `pm run dup:baseline` de novo para a baseline não guardar os clones dos e2e.
+
 ## [flow 0.35.2] — 2026-11-10
 
 O `wt rm` apaga os volumes do compose do worktree, que antes ficavam órfãos (#195).
