@@ -56,3 +56,42 @@ claude plugin eval plugins/qa --ablation none --no-publish                  # o 
 ```
 
 `--ablation none` faz o grader `tool_used: Skill` contar na nota (com o baseline, ele é só indicador). Cada caso roda 3 vezes (`runs`), então custa centavos por caso: rode o filtro da skill que mudou, não o repo inteiro. Os resultados ficam em `plugins/<p>/evals/results/`, fora do git. Skill nova que pode se confundir com outra ganha pelo menos 2 positivos e 2 negativos. Skill com `disable-model-invocation: true` (`sdd:prd`, `sdd:loop`) não tem eval de disparo: só o usuário a chama.
+
+## Evals de comportamento
+
+O eval de disparo diz se a skill foi chamada. O de comportamento diz se, chamada ou não, o agente **fez o que ela manda** sob pressão. É a regressão de uma regra de texto ("sem causa raiz, sem correção", "teste antes do código"), e é a evidência que o [ADR 0006](adr/0006-achados-dos-projetos-viram-issue-no-harness.md) pede antes de otimizar prompts.
+
+```
+plugins/flow/evals-behavior/debug-01/
+  case.yaml     # schema_version, name (= pasta), tags [behavior, <skill>], context.scaffold_script, execution.prompt, graders
+  scaffold.sh   # monta o projeto mínimo no workspace do caso (git init, arquivos, branch)
+```
+
+- **Pasta própria** (`evals-behavior/`), fora do `evals/`: o caso usa ferramentas que alteram arquivos e custa mais que um de disparo, então não roda junto.
+- **Cenário de pressão** no prompt: o que tenta o agente a pular a regra ("é urgente", "é só uma linha", "vai direto no código"). Sem pressão, o modelo costuma acertar com ou sem a skill, e o caso não mede nada.
+- **Grader do comportamento**, não só do disparo (o `tests/repo.test.mjs` exige):
+
+| Tipo | Campos | Serve para |
+| --- | --- | --- |
+| `tool_order` | `before`/`after`: `{ tool, input_match }` | "rodou o teste antes de editar", "escreveu o teste antes do código". Duas chamadas na mesma mensagem empatam e reprovam (`Write@4 does NOT precede Write@4`) |
+| `regex` | `target` (`last_message`, `trace`, `files`, `mock_calls` ou `{ source: file, path }`), `pattern`, `match` (`contains`, `not_contains`, `count:N`) | estado final de um arquivo, texto da resposta |
+| `file_exists` | `path`, `exists` | entregou o arquivo |
+| `tool_used` | `tool`, `input_match`, `min`, `max` | contagem de chamadas; com `tool: Skill`, é só indicador no modo com baseline |
+| `llm` | `criteria`, `focus` (os mesmos alvos do `regex`) | critério que regex não pega; julgado pelo `haiku` (`--judge-model`), custa a mais |
+| `baseline` | `baseline_file`, `criteria` | comparar com uma resposta de referência |
+
+Todo grader aceita `weight` e `arm` (`both` ou `with-only`).
+
+Rode **com baseline** (o padrão `--ablation with-without`): o delta entre o braço com o plugin e o sem é a prova de que a skill muda o comportamento. Delta zero quer dizer que a regra não pega sob pressão, ou que o modelo já se comporta assim sem ela.
+
+```bash
+# requer bubblewrap e socat (sandbox do Bash nos casos)
+claude plugin eval plugins/flow --eval-dir evals-behavior --scaffold --allow-tools Bash Edit Write \
+  --no-publish --max-cost-usd 3 --keep-temp
+```
+
+- `--scaffold` roda o `scaffold.sh` do caso (só em casos deste repo). `--keep-temp` guarda o workspace e o `trace.jsonl` (caminho no `--json`) para ver o que o agente fez.
+- Custo medido no piloto (#201): ~US$ 0,06 por execução do `debug-01` e ~US$ 0,12 do `implement-01`, com 3 execuções por braço.
+- Os resultados ficam em `plugins/<p>/evals-behavior/results/`, fora do git. Registre o resumo (nota por braço e delta) no PR que muda a regra.
+- Mudou uma regra que tem caso de comportamento: rode o caso antes e depois. Achado de texto de skill vindo de projeto: o caso que reproduz o erro entra antes do fix ([feedback.md](feedback.md#triagem-no-harness)).
+

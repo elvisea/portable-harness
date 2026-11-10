@@ -110,3 +110,34 @@ test("evals de disparo: forma, skill existente e vizinha que existe", () => {
   }
   assert.ok(cases > 0, "nenhum eval de disparo");
 });
+
+test("evals de comportamento: forma, skill existente, fixture e grader de comportamento", () => {
+  const exists = (p, s) => files(`plugins/${p}`, ".md").some((f) => f.endsWith(`/skills/${s}/SKILL.md`) || f.endsWith(`/commands/${s}.md`));
+  let cases = 0;
+  for (const p of PLUGINS) {
+    let dirs;
+    try {
+      dirs = readdirSync(join(ROOT, `plugins/${p}/evals-behavior`), { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== "results");
+    } catch {
+      continue;
+    }
+    for (const { name } of dirs) {
+      cases++;
+      const m = name.match(/^([a-z0-9-]+)-\d{2}$/);
+      assert.ok(m, `plugins/${p}/evals-behavior/${name}: nome fora do padrão <skill>-<nn>`);
+      const [, skill] = m;
+      assert.ok(exists(p, skill), `plugins/${p}/evals-behavior/${name}: skill ou command ${p}:${skill} não existe`);
+      const dir = `plugins/${p}/evals-behavior/${name}`;
+      const y = read(`${dir}/case.yaml`);
+      assert.match(y, /^schema_version: "\d+\.\d+"$/m, `${name}: schema_version`);
+      assert.match(y, new RegExp(`^name: ${name}$`, "m"), `${name}: name igual à pasta`);
+      assert.match(y, new RegExp(`^tags: \\[behavior, ${skill}\\]$`, "m"), `${name}: tags [behavior, ${skill}]`);
+      assert.match(y, /^ {2}prompt: /m, `${name}: prompt em execution`);
+      const scaffold = y.match(/^ {2}scaffold_script: (\S+)$/m)?.[1];
+      if (scaffold) assert.ok(files(dir, "").some((f) => f.endsWith(`/${scaffold}`)), `${name}: scaffold ${scaffold} não existe`);
+      const types = [...y.matchAll(/^ {4}type: (\S+)$/gm)].map((t) => t[1]);
+      assert.ok(types.some((t) => t !== "tool_used"), `${name}: precisa de um grader de comportamento (tool_order, regex, file_exists, llm), não só tool_used`);
+    }
+  }
+  assert.ok(cases > 0, "nenhum eval de comportamento");
+});
