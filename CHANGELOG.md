@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.34.0] — 2026-11-10
+
+Handoff entre sessões pela issue da branch, sem servidor de memória (#199).
+
+### Adicionado
+- `/flow:handoff [foco]` (só o usuário chama): levanta o estado (git, PR, CI, `progress.json`, journal, worktree, achados pendentes) e publica na issue da branch um comentário com objetivo, estado, próximos passos, decisões e descartes, bloqueios, como retomar, referências e skills sugeridas. A primeira linha é o marcador `<!-- harness-handoff -->`. Não copia artefato (spec, contrato, ADR, diff): referencia. Sem issue, grava em `${TMPDIR:-/tmp}` e avisa que não sai da máquina. Mudança não commitada não viaja: o command oferece o commit e o push antes (#199).
+
+### Alterado
+- `/flow:start`: em issue existente, procura o handoff mais recente (`forge issue view --json`), confere o que ele diz contra o estado real. Branch da issue que já existe no remoto passa a ser retomada (`git switch <tipo>/<nº>` ou `wt new <tipo>/<nº>`, com o tipo da branch remota), sem `switch -c`, `branch-link` nem primeiro push (#199).
+
+**Adoção em projeto existente:** nada a configurar. Atualize o plugin `flow`.
+
 ## [sdd 0.7.0] — 2026-11-10
 
 O `contract-check` passa a pegar sobra do modelo nos três arquivos da feature e adjetivo sem medida no contrato (#202).

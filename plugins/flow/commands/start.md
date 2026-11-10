@@ -60,9 +60,15 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
    Use o número devolvido e **nunca invente um**. O `forge` aplica o assignee configurado e adiciona ao board, se houver um.
    Para trabalho com spec (plugin `sdd`), a issue aponta para `docs/features/<id>-<slug>/`.
 
+   **Issue existente: procure um handoff.** `forge issue view <nº> --json` e pegue o **último** comentário (a lista vem em ordem cronológica) cujo corpo começa com `<!-- harness-handoff -->`, publicado pelo `/flow:handoff`. Achou: leia antes de começar e diga ao usuário de onde está retomando. Ele é o retrato de outro momento: confira o que afirma contra o estado real (branch no remoto, commits, PR, CI), e o que diverge vale pelo estado real. Os próximos passos dele são ponto de partida, não ordem.
+
 2. **Confirme o tipo** com o usuário quando ele não estiver óbvio pela issue.
 
 3. **Onde trabalhar.** Na dúvida, veja `/flow:worktree`.
+   - **Branch da issue já existe no remoto** (retomada, com ou sem handoff): `git fetch origin` e procure-a com `git branch -r --list 'origin/*/<nº>'`. Existe: **retome nela**, sem criar outra, e pule os passos 4 e 5 (já foram feitos).
+     - Pasta atual: `git switch <tipo>/<nº>` (cria a local seguindo a remota). Se o git disser que ela já está em outro worktree, trabalhe naquele worktree (`wt ls` mostra o caminho).
+     - Worktree irmão: `wt new <tipo>/<nº>`, com o tipo **da branch remota**. Só o número faria o `wt` deduzir o tipo pelo título da issue, e um tipo diferente criaria outra branch.
+   - Não existe: crie, como abaixo.
    - **Pasta atual**, uma tarefa por vez:
      ```bash
      git fetch origin <base>
