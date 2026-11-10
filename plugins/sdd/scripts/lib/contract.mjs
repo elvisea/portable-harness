@@ -23,16 +23,66 @@ export const RULES = {
   "plan-unknown": "todo item citado no plan.md existe",
   "plan-missing": "existe plan.md com fases e todo item aparece em alguma delas",
   "plan-budget": `fase com até ~${PHASE_FILE_BUDGET} arquivos (conta o número declarado em "Arquivos (~N)" ou os caminhos da linha)`,
-  placeholder: "spec.md, plan.md e contract.md sem sobra de modelo: <texto do modelo>, TODO:, TBD, FIXME, TKTK, ???",
+  placeholder: "spec.md, plan.md e contract.md sem sobra literal dos modelos (<texto literal do critério>, <Nome da feature>, <F03>…) nem TODO:, TBD, FIXME, TKTK, ???",
   "vague-term": "aviso: linha do Então ou critério do manifest com adjetivo sem medida (rápido, seguro, intuitivo…) e sem número nem literal",
 };
 
-// Sobra de modelo fora de código: <…> que começa com letra, dígito ou reticências e não é URL, tag HTML nem
-// genérico colado a uma palavra (Promise<User>). Dentro de crase, só o que tem espaço (`<pasta de mídia>`):
-// `<id>` numa rota é legítimo.
-const PLACEHOLDER = /(?<![\p{L}\d_])<((?:[\p{L}\d]|…|\.\.\.)[^<>\n]*?)>/gu;
-const PLACEHOLDER_IN_CODE = /<([\p{L}…][^<>`]*\s[^<>`]*)>/gu;
-const HTML_TAG = /^\/?(a|abbr|b|br|code|del|details|div|em|hr|i|img|kbd|li|ol|p|pre|s|small|span|strong|sub|summary|sup|table|td|th|tr|u|ul)\b[^>]*$/i;
+// Sobra de modelo: o texto literal de um placeholder dos modelos da spec (skills/spec/references/ e
+// templates/sdd/). Em contrato real, `<…>` também é notação de valor da execução (`<id de ana>`, `<HH:MM>`),
+// componente (`<Marca />`) e tag (`<meta name="robots">`), então só o placeholder distinto do modelo conta.
+// Os genéricos de uma palavra (`<nome>`, `<id>`) ficam de fora: se confundem com variável. O teste
+// tests/sdd.test.mjs confere que todo placeholder dos modelos está numa das duas listas.
+export const TEMPLATE_PLACEHOLDERS = [
+  "<Componente>",
+  "<F01, F02 | nenhuma>",
+  "<F03>",
+  "<Nome curto>",
+  "<Nome da feature>",
+  "<O que será implementado e por quê, em termos técnicos. 2 a 4 parágrafos. Não repita o PRD: cite a seção.>",
+  "<base da API>",
+  "<caminho de fixtures do projeto>",
+  "<capacidade>",
+  "<dado que F05 vai usar>",
+  "<dado vindo de F01: campos principais>",
+  "<dependências de features (F01 pronta), libs novas, variáveis de ambiente>",
+  "<entrada inválida, concorrência, timeout, dado ausente>",
+  "<nome e o que faz. Omita a seção se a feature não toca dados.>",
+  '<o que fazer, 1 a 3 frases, sem código. Referencie a spec: "ver spec § 4".>',
+  "<o que fica funcionando ao fim desta fase, em 1 a 2 frases.>",
+  "<o que fica para outra feature ou versão, com o ID quando houver>",
+  "<o que se aceita>",
+  "<pasta de mídia>",
+  "<rede, sandbox ou mock exigidos por algum item. Omita a subseção se não houver.>",
+  "<regra com número concreto>",
+  "<resposta, mensagem, estado final>",
+  "<rótulos e mensagens que o contrato verifica>",
+  "<server/client, formulários, feedback>",
+  "<sessão | JWT | pública>",
+  "<template de página>",
+  "<testes que entram nesta fase: arquivo e casos.>",
+  "<texto literal do critério>",
+  "<texto literal>",
+  "<índice de seed, catálogo de erros, schema, módulo raiz que a fase edita>",
+  "<índice, unique, FK com ON DELETE>",
+  "<…>",
+  "<…mesma estrutura…>",
+];
+export const GENERIC_PLACEHOLDERS = [
+  "<N>",
+  "<alternativa>",
+  "<arquivo>",
+  "<caminho>",
+  "<casos>",
+  "<escolha>",
+  "<f>",
+  "<id>",
+  "<mecanismo>",
+  "<nome>",
+  "<nível>",
+  "<responsabilidades>",
+  "<rota>",
+  "<tema>",
+];
 const MARKER = /(?<![\p{L}\d])(TODO[:(]|FIXME|TBD|TKTK)|\?\?\?/gu;
 // Adjetivo de qualidade que não diz quanto. Basta um número, um literal em crase ou um texto entre aspas na
 // mesma linha para a medida existir.
@@ -47,15 +97,10 @@ export function placeholders(text) {
   text.replace(/\r$/gm, "").split("\n").forEach((t, i) => {
     if (/^\s*(```|~~~)/.test(t)) return void (fenced = !fenced);
     if (fenced) return;
-    const found = [];
+    const found = TEMPLATE_PLACEHOLDERS.filter((p) => t.includes(p));
+    // Marcadores só fora de crase: dentro, podem ser texto citado (`grep TODO`).
     t.split("`").forEach((seg, k) => {
-      if (k % 2) return found.push(...[...seg.matchAll(PLACEHOLDER_IN_CODE)].map((m) => m[0]));
-      for (const m of seg.matchAll(PLACEHOLDER)) {
-        const inner = m[1];
-        if (/\s$/.test(inner) || inner.includes("://") || /^mailto:/i.test(inner) || HTML_TAG.test(inner)) continue;
-        found.push(m[0]);
-      }
-      found.push(...[...seg.matchAll(MARKER)].map((m) => m[0].replace(/[:(]$/, "")));
+      if (!(k % 2)) found.push(...[...seg.matchAll(MARKER)].map((m) => m[0].replace(/[:(]$/, "")));
     });
     if (found.length) out.push({ line: i + 1, found });
   });
