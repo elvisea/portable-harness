@@ -290,7 +290,8 @@ function cmdRm() {
   }
   // O env gerado pelo wt vai para o info/exclude (comum a todos os worktrees) e some do status. Fora do caso "só as
   // chaves do wt", ele conta como mudança, senão o `git worktree remove` o apagaria com o que a pessoa colou nele.
-  if (s?.envFile && !ownEnvOnly && existsSync(join(w.path, s.envFile)) && !changes.some((c) => c.slice(3) === s.envFile)) {
+  // Só não vale para o env copiado pelo .worktreeinclude (envCreatedByWt: false); estado antigo, sem a flag, entra.
+  if (s?.envFile && s.envCreatedByWt !== false && !ownEnvOnly && existsSync(join(w.path, s.envFile)) && !changes.some((c) => c.slice(3) === s.envFile)) {
     const why = run("git", ["check-ignore", "-v", "--", s.envFile], { cwd: w.path }).stdout;
     if (/info\/exclude:/.test(why.split("\t")[0])) changes.push(`?? ${s.envFile}`);
   }

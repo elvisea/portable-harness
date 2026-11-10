@@ -11,11 +11,13 @@ import { run } from "./sh.mjs";
  * comum vale para todos os checkouts (um env não versionado na raiz nunca deve ir para commit). Devolve se acrescentou.
  */
 export function excludeEnvFile(worktree, rel) {
+  const line = `/${rel.split(sep).join("/")}`;
+  // Nome com caractere de padrão (`*`, `!`, `#`, espaço) viraria glob no exclude: fica de fora.
+  if (!/^[\w./-]+$/.test(line)) return false;
   if (run("git", ["check-ignore", "-q", "--", rel], { cwd: worktree }).code !== 1) return false;
   const common = run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: worktree }).stdout.trim();
   if (!common) return false;
   const file = join(common, "info", "exclude");
-  const line = `/${rel.split(sep).join("/")}`;
   const cur = existsSync(file) ? readFileSync(file, "utf8") : "";
   if (cur.split("\n").some((l) => l.trim() === line)) return false;
   mkdirSync(join(common, "info"), { recursive: true });
