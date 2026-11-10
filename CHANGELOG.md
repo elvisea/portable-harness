@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.35.0] — 2026-11-10
+
+Retrospectiva da sessão com destino para cada achado do ambiente do projeto (#200).
+
+### Adicionado
+- `/flow:retro [foco]` (só o usuário chama): percorre a sessão atual e aponta, com evidência, o que no ambiente do projeto custou caro ou deixou passar erro. Cada achado ganha categoria e destino: navegação (`AGENTS.md` da pasta), checagem automática (lint, teste ou gate; a checagem existente e desligada é o próprio achado), review (`.harness/review.md` ou `testing.md`), regra por tipo de arquivo (`.claude/rules/`), decisão (ADR), `AGENTS.md` da raiz a enxugar, custo de ferramenta, informação que faltou, harness (`findings`) e pendência (issue). Violação mecânica vira checagem, não texto. Nada é escrito sem OK (#200).
+- `docs/feedback.md`: seção "Achados do ambiente do projeto", que liga o `/flow:retro` ao ciclo dos achados do harness (#200).
+- Eval `harness-feedback-07-neg`: pedido de retrospectiva não dispara a skill `flow:harness-feedback` (#200).
+
+**Adoção em projeto existente:** nada a configurar. Atualize o plugin `flow`.
+
 ## [flow 0.34.0] — 2026-11-10
 
 Handoff entre sessões pela issue da branch, sem servidor de memória (#199).
