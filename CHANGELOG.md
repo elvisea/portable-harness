@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.35.3] — 2026-11-10
+
+O env file que o `wt` cria deixa de aparecer como arquivo novo e de entrar no commit (#216).
+
+### Corrigido
+- `wt new` e `wt sync`: quando o projeto não tem env file, o `wt` cria um (`worktree.envFile`, padrão `.env`) com as portas. Se o projeto não o ignorava (biblioteca, CLI, o próprio harness), ele aparecia como `?? .env` e entrava num `git add -A`, como aconteceu no #198. Agora, quando o `wt` cria o arquivo e o git não o ignora, a linha `/<envFile>` entra no `info/exclude` do diretório comum do git. Esse arquivo é local, não é versionado e vale para todos os checkouts, porque o git não lê o `info/exclude` por worktree (testado no 2.56). Env file já ignorado deixa o `info/exclude` intacto, e a linha não se repete (#216).
+- `wt rm`: o env fora do status continua bloqueando a remoção quando tem uma linha além das chaves do `wt`, como um segredo colado. Vale também para worktree criado por versão anterior. Sem isso, o `git worktree remove` o apagaria junto com a pasta (#216).
+- `docs/worktrees.md` e `/flow:worktree` (#216).
+
+**Adoção em projeto existente:** atualize o plugin `flow`. Worktree já criado entra no exclude no próximo `wt sync` que acrescentar porta; para os demais, nada muda.
+
 ## [monorepo 0.6.1] — 2026-11-10
 
 O gate `duplication` do guia `monorepo:biome` deixa de medir os e2e do Nest (#198).

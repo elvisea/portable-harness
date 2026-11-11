@@ -1,9 +1,29 @@
 // Utilidades de worktree: nomes, portas determinísticas, arquivo de env e estado por worktree.
-import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { crc32 } from "node:zlib";
 import { run } from "./sh.mjs";
+
+/**
+ * Env file que o `wt` criou e que o projeto não ignora: vai para o `info/exclude` do diretório comum do git, para
+ * não aparecer como arquivo novo nem entrar num `git add -A`. O `info/exclude` por worktree não é lido pelo git, e o
+ * comum vale para todos os checkouts (um env não versionado na raiz nunca deve ir para commit). Devolve se acrescentou.
+ */
+export function excludeEnvFile(worktree, rel) {
+  const line = `/${rel.split(sep).join("/")}`;
+  // Nome com caractere de padrão (`*`, `!`, `#`, espaço) viraria glob no exclude: fica de fora.
+  if (!/^[\w./-]+$/.test(line)) return false;
+  if (run("git", ["check-ignore", "-q", "--", rel], { cwd: worktree }).code !== 1) return false;
+  const common = run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: worktree }).stdout.trim();
+  if (!common) return false;
+  const file = join(common, "info", "exclude");
+  const cur = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (cur.split("\n").some((l) => l.trim() === line)) return false;
+  mkdirSync(join(common, "info"), { recursive: true });
+  appendFileSync(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}# agent-harness: env gerado pelo wt\n${line}\n`);
+  return true;
+}
 
 export function slugify(s, max = 40) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
