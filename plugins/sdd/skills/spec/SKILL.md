@@ -40,6 +40,13 @@ Pasta: `docs/features/<id>-<slug>/`, ex.: `docs/features/F03-upload-de-video/`.
    - ADRs em `docs/adr/` que afetam a feature;
    - portas e URL: `.harness/config.json` (`app.url`, `worktree.ports`).
    - Repo vazio: as perguntas de stack entram na entrevista.
+5. **Medição:** a feature cria ou altera uma **ação de conversão**, uma etapa do funil AARRR ([metrics.md](../prd/references/metrics.md) do `sdd:prd`)? Exemplos: cadastro, primeira ação-chave, compra, assinatura, toque no CTA principal, compartilhamento. Se não, siga. Se sim:
+   - **Procure a fonte** da métrica dessa etapa, nesta ordem: o plano de medição do PRD § 4 (peça ao `context-reader` também essa tabela e a lista de eventos), uma tabela de negócio que a ação grava (a métrica sai por consulta: tem fonte) ou um evento já declarado no projeto (o enum de eventos do contrato da API). Projeto sem PRD ou sem lista de eventos: a falta da lista também é lacuna.
+   - **Sem fonte, avise** ("F05 cria a compra, mas nada mede paywall → compra") e leve a decisão para a entrevista (§ 3), com duas opções, a primeira recomendada:
+     1. **Medir nesta feature:** um critério de aceite novo, com o próximo número livre (`AC-F05-4: a compra grava o evento purchase_completed com o id da oferta`), proposto à pessoa. Aceito, ele entra no manifest e ganha um item como qualquer outro critério: `API-` quando o servidor grava o evento, `E2E-` quando o cliente dispara (toque, impressão), ID no formato do contrato (`API-COMPRA-01`), uma observação por linha no Então (evento gravado; cada propriedade) e `Verificar: db` (mais `http` ou `browser`). Valores reais, sem `<…>`. O evento entra na lista do projeto; se o critério veio de um PRD, sugira levá-lo ao PRD pelo `sdd:prd --update`.
+     2. **Medir em outra feature:** uma nota na `spec.md` § 8 apontando a feature de medição do PRD que cobre a etapa, ou sugerindo criá-la pelo `sdd:prd --update`.
+
+   A pessoa pode recusar as duas: é aviso, não bloqueio, e a escolha vai para a `spec.md` § 8. Com `--auto`: não crie critério nem item; registre a lacuna como **[hipótese]** na `spec.md` § 8 e cite-a no relatório (linha "Medição").
 
 ## 3. Entrevista (modo único)
 
@@ -99,6 +106,7 @@ Atualize a entrada da feature no `progress.json`: `status: "spec"` (só se estav
 F03 Upload de vídeo (média) → docs/features/F03-upload-de-video/
 Plano: 3 fases · Contrato: 11 itens (API 6, JOB 1, UI 3, E2E 1) · 7/7 critérios cobertos
 Hipóteses: 2 (spec § 8) · Issue: #42 · Sub-issues: #51–#53 (ou "não fatiada")
+Medição: compra → evento purchase_completed (API-COMPRA-01) (ou "sem ação de conversão" / "lacuna: <etapa> sem fonte")
 Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /sdd:loop F03)
                fatiada: /sdd:loop F03 --by-phase
 ```
@@ -117,9 +125,10 @@ Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /s
    leia ${CLAUDE_PLUGIN_ROOT}/skills/spec/SKILL.md e siga para essa feature).
    Não pergunte nada: registre cada escolha como [hipótese] na spec.md § 8.
    Issue: <criar | não criar>. Devolva só: pasta, nº de fases, itens por superfície,
-   critérios cobertos/total, hipóteses, issue, ou o erro que impediu a geração.
+   critérios cobertos/total, hipóteses, issue, medição (ok | sem ação de conversão |
+   lacuna: <etapa>), ou o erro que impediu a geração.
    ```
-5. Consolide: `✓ F04 → docs/features/F04-…/`, `✗ F05 → <motivo>`. Falha de uma não cancela as outras.
+5. Consolide: `✓ F04 → docs/features/F04-…/`, `✗ F05 → <motivo>`. Falha de uma não cancela as outras. Liste à parte as lacunas de medição (`F04: lacuna em receita`), para a pessoa decidir depois.
 
 ## Regras
 

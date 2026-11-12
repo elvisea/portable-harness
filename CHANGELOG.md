@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.9.0] — 2026-11-12
+
+O `sdd:spec` avisa quando uma feature cria uma ação de conversão que nada mede (#222).
+
+### Adicionado
+- `sdd:spec` (§ 2, "Medição"): na pré-análise, a skill verifica se a feature cria ou altera uma etapa do funil AARRR, como cadastro, compra, assinatura ou CTA principal. Nesse caso, procura a fonte da métrica no plano de medição do PRD § 4, numa tabela de negócio ou na lista fechada de eventos. Sem fonte, avisa e leva para a entrevista duas opções. A primeira é um critério de aceite novo, que entra no manifest com um item `API-`/`E2E-` provando o registro do evento. A segunda é uma nota apontando a feature de medição do PRD. É aviso, não bloqueio, e a escolha vai para a `spec.md` § 8. Com `--auto`, a lacuna vira **[hipótese]** e nenhum critério é criado. O relatório e o consolidado do modo batch ganham a linha "Medição". Usa a referência `metrics.md` do `sdd:prd` (#222).
+
+**Adoção em projeto existente:** atualize o plugin `sdd`. Specs já geradas não mudam; o aviso aparece na próxima geração ou num `--regen`.
+
 ## [sdd 0.8.0] — 2026-11-12
 
 O `sdd:prd` passa a gerar o § 4 como um plano de medição: cada métrica tem fonte e painel, e métrica sem fonte vira feature (#221).
