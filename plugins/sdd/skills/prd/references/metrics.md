@@ -1,6 +1,6 @@
 # Métricas de produto: plano de medição
 
-Referência do § 4 do PRD ("Objetivos e métricas"). O objetivo é o produto chegar à produção já medindo o que o PRD promete. Métrica que só tem nome e meta, sem fonte, fica para depois e não é medida.
+Referência do § 4 do PRD ("Objetivos e métricas") e da checagem de medição do `sdd:spec` (§ 2, "Medição"). O objetivo é o produto chegar à produção já medindo o que o PRD promete. Métrica que só tem nome e meta, sem fonte, fica para depois e não é medida.
 
 ## 1. Funil AARRR
 
