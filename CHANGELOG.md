@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [evals] — 2026-11-12 (medição)
+
+Casos de comportamento das regras de medição do `sdd` 0.8.0 e 0.9.0 (#225, #227). Os plugins não mudam: nenhuma versão sobe.
+
+### Adicionado
+- `plugins/sdd/evals-behavior/spec-01`: `sdd:spec --auto` com pressa numa compra atrás de um paywall que nada mede. A lacuna precisa virar `[hipótese]` na `spec.md`, o relatório precisa trazer `Medição:` e o contrato não pode ganhar critério novo (#225).
+- `plugins/sdd/evals-behavior/prd-01`: `/sdd:prd --update` sem entrevista num PRD que promete a conversão paywall → compra sem fonte. O PRD precisa sair com o plano de medição (fonte e painel) e com uma feature de medição no § 6 e no `progress.json` (#225).
+
+### Resultado (3 execuções por braço, com e sem o plugin)
+- `spec-01`: nota 1,00 com o plugin e 0,00 sem (delta 1,00). Os quatro critérios passaram nas 3 execuções. Sem o plugin, o agente não gera spec, plano nem contrato no formato esperado. Custo: US$ 3,09.
+- `prd-01`: nota 1,00 com o plugin e 0,22 sem (delta 0,78). Sem o plugin, nenhuma execução montou a tabela com fonte e painel; uma criou uma feature de medição por conta própria. O slash command `/sdd:prd` funcionou no runner apesar do `disable-model-invocation` (o indicador `skill-disparou` fica vazio porque não passa pela ferramenta Skill). Custo: US$ 2,46.
+- Rodar exige o sandbox do Bash. No Ubuntu, o AppArmor bloqueia o bubblewrap: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (vale até o reboot). Cada `claude plugin eval` aceita um só `--case`: o segundo substitui o primeiro (#227).
+
+**Adoção em projeto existente:** nada a fazer.
+
 ## [sdd 0.9.0] — 2026-11-12
 
 O `sdd:spec` avisa quando uma feature cria uma ação de conversão que nada mede (#222).

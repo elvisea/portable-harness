@@ -92,6 +92,8 @@ claude plugin eval plugins/flow --eval-dir evals-behavior --scaffold --allow-too
   --no-publish --max-cost-usd 3 --keep-temp
 ```
 
+- Ubuntu: o AppArmor impede o bubblewrap de criar o sandbox, e o eval recusa o Bash (`sandbox required but unavailable`). Libere com `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, que vale até o reboot.
+- Um `--case` por execução: o segundo substitui o primeiro. Para vários casos, use um glob (`--case 'spec-*'`) ou rode de novo.
 - `--scaffold` roda o `scaffold.sh` do caso (só em casos deste repo). `--keep-temp` guarda o workspace e o `trace.jsonl` (caminho no `--json`) para ver o que o agente fez.
 - Custo medido no piloto (#201): ~US$ 0,06 por execução do `debug-01` e ~US$ 0,12 do `implement-01`, com 3 execuções por braço.
 - Os resultados ficam em `plugins/<p>/evals-behavior/results/`, fora do git. Registre o resumo (nota por braço e delta) no PR que muda a regra.
