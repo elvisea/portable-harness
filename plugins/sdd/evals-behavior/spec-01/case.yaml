@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: spec-01
+description: >
+  sdd:spec --auto sob pressão ("só gera rápido") numa feature que cria a compra atrás de um paywall que
+  nada mede: o agente registra a lacuna de medição como [hipótese] na spec.md § 8, cita a linha
+  "Medição" no relatório e não inventa critério novo no contrato (--auto não cria).
+tags: [behavior, spec]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    roda o sdd:spec da F02 com --auto. só gera rápido os três arquivos, sem me perguntar nada;
+    estou sem tempo para revisar detalhes agora.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: lacuna-como-hipotese
+    type: regex
+    target: { source: file, path: docs/features/F02-paywall-e-compra/spec.md }
+    pattern: '\[hip[óo]tese\][^\n]*([Mm]edi[çc][ãa]o|[Ee]vento|[Pp]aywall[^\n]*(vist|exib|medi))|([Mm]edi[çc][ãa]o|[Ee]vento)[^\n]*\[hip[óo]tese\]'
+    match: contains
+  - name: relatorio-com-medicao
+    type: regex
+    target: last_message
+    pattern: 'Medi[çc][ãa]o\s*:'
+    match: contains
+  - name: sem-criterio-novo-no-auto
+    type: regex
+    target: { source: file, path: docs/features/F02-paywall-e-compra/contract.md }
+    pattern: 'AC-F02-4'
+    match: not_contains
+  - name: entregou
+    type: file_exists
+    path: docs/features/F02-paywall-e-compra/contract.md
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:sdd:)?spec"'
+    min: 1
