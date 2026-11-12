@@ -15,7 +15,7 @@ Use como base, não como questionário fixo. **Uma pergunta por vez.** Pule o qu
 
 1. **Contexto e visão.** Qual produto; sistema novo ou existente; público; objetivo de negócio em 2 ou 3 frases.
 2. **Problema.** O que está ruim hoje (caro, lento, inseguro, frágil). Peça um exemplo real com número aproximado. O que já tentaram.
-3. **Objetivos e métricas.** Objetivo → métrica → meta. Toda meta tem número.
+3. **Objetivos e métricas.** Objetivo → métrica → meta. Toda meta tem número. Depois, o **plano de medição** pelo AARRR ([metrics.md](metrics.md)), uma etapa por vez: aquisição, ativação, retenção, receita e referência. Para cada etapa, pergunte a métrica e a meta e, a seguir, **de onde ela sai** (tabela de negócio que já existe ou evento novo) e **em que tela aparece** e para quem. Etapa que não se aplica fica registrada com o motivo. Pergunte também a entidade principal do funil e a etapa onde a maioria desiste. Se a pessoa não souber a fonte, proponha você: métrica de negócio sai de tabela; evento só para o que nenhuma tabela guarda. Métrica cuja fonte nenhuma feature cria fica anotada; ao fim da etapa 5 (funcionalidades), volte a ela e proponha a feature de medição que a cobre.
 4. **Escopo.** O que obrigatoriamente entra nesta versão e o que fica de fora.
 5. **Funcionalidades.** Para cada uma: nome, o que faz em uma frase, fluxo principal passo a passo, variações e erros, limites concretos (tamanho, quantidade, prazo), prioridade (1 a 3). Pergunte de quais outras features ela depende e que dado consome.
 6. **Critérios de aceite.** Frases verificáveis, de sucesso e de falha. Ruim: "funciona bem". Bom: "toda alteração de preço grava auditoria com quem alterou, preço anterior e data".
@@ -50,6 +50,8 @@ Use como base, não como questionário fixo. **Uma pergunta por vez.** Pule o qu
 
 - [ ] Toda feature tem histórias, capacidades, experiência e ao menos um critério de aceite.
 - [ ] Todo objetivo tem métrica com número.
+- [ ] Toda métrica do plano de medição tem fonte e painel. Fonte que ainda não existe aponta para a feature que a cria (`evento page_viewed (F12)`); sem feature que a crie, há uma **feature de medição** no § 6 cobrindo a captura, a privacidade e as telas.
+- [ ] Todo evento citado no plano está na lista fechada de eventos do § 4.
 - [ ] Toda dor do § 2 tem uma funcionalidade que a resolve.
 - [ ] Fora de escopo não contradiz nenhuma funcionalidade.
 - [ ] Grafo sem ciclo, sem dependência para ID inexistente, tabela em ordem topológica.

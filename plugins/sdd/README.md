@@ -36,7 +36,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 
 | Tipo | Nome | Para quê |
 | ---- | ---- | -------- |
-| skill | `prd` | entrevista e PRD com features, critérios de aceite e ondas |
+| skill | `prd` | entrevista e PRD com plano de medição (AARRR), features, critérios de aceite e ondas |
 | skill | `spec` | spec, plano e contrato Dado/Quando/Então de uma feature |
 | skill | `implement` | implementação fase a fase, um commit por fase |
 | skill | `evaluate` | veredito do contrato pelo agente `evaluator` |

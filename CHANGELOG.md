@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.8.0] — 2026-11-12
+
+O `sdd:prd` passa a gerar o § 4 como um plano de medição: cada métrica tem fonte e painel, e métrica sem fonte vira feature (#221).
+
+### Adicionado
+- `sdd:prd` (`references/metrics.md`): referência de métricas de produto. Traz o funil AARRR com eventos típicos de marketplace, SaaS e conteúdo pago, a separação entre métrica de negócio (consulta às tabelas que já existem) e evento de topo de funil, a lista fechada de eventos como enum no contrato da API e a medição sem cookie compatível com a LGPD: hash HMAC do visitante com sal diário apagado no dia seguinte, sem IP, User-Agent ou URL completa, evento bruto por 90 dias e totais para sempre, robô e prefetch descartados, beacon com limite por IP. Inclui ainda a comparação entre eventos próprios no banco, GA4, PostHog e Umami/Plausible, e o funil por entidade principal com a etapa de perda à parte. Origem: um projeto consumidor chegou à produção com o § 4 citando contagens e eventos que não existiam (#221).
+
+### Alterado
+- `sdd:prd`: a entrevista do § 4 percorre o AARRR e pergunta, para cada métrica, de onde ela sai e em que tela aparece. O template do PRD ganha a tabela "Plano de medição" (etapa, métrica, meta, fonte e painel), além da lista de eventos, da entidade do funil, da etapa de perda e da ferramenta. A tabela de objetivos perde a coluna "Como medir", substituída pelo plano de medição. A checagem antes de salvar exige fonte e painel em toda métrica. Métrica sem fonte gera uma feature de medição no § 6, com lugar no grafo e no `progress.json` (#221).
+
+**Adoção em projeto existente:** rode `/sdd:prd --update` e peça para completar o plano de medição do § 4. Para cada métrica que ainda não tiver fonte, aceite a feature de medição que a skill propõe e, se o plano tiver evento, registre a ferramenta num ADR (`sdd:adr`). A coluna "Como medir" dos objetivos pode ficar: o conteúdo dela passa para as colunas fonte e painel.
+
 ## [flow 0.35.3] — 2026-11-10
 
 O env file que o `wt` cria deixa de aparecer como arquivo novo e de entrar no commit (#216).
