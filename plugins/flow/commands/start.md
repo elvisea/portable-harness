@@ -60,6 +60,8 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
    Use o número devolvido e **nunca invente um**. O `forge` aplica o assignee configurado e adiciona ao board, se houver um.
    Para trabalho com spec (plugin `sdd`), a issue aponta para `docs/features/<id>-<slug>/`.
 
+   **O número da branch é a issue que o PR resolve.** No merge, ela é fechada pelo `/flow:merge` e, com a branch ligada no passo 4, pelo GitHub, mesmo que o corpo do PR diga só `Refs #N`. Trabalho que só **referencia** uma issue que deve seguir aberta (a spec, o plano ou o contrato de uma feature ainda não implementada; um documento sobre a issue) ganha **issue própria**, como `docs(F03): spec de <título>` com `Parte de #<issue da feature>` no corpo, e a branch leva o número dela (`docs/<nº novo>`). Nunca use o número da issue da feature numa branch que não a conclui.
+
    **Issue existente: procure um handoff.** `forge issue view <nº> --json` e pegue o **último** comentário (a lista vem em ordem cronológica) cujo corpo começa com `<!-- harness-handoff -->`, publicado pelo `/flow:handoff`. Achou: leia antes de começar e diga ao usuário de onde está retomando. Ele é o retrato de outro momento: confira o que afirma contra o estado real (branch no remoto, commits, PR, CI), e o que diverge vale pelo estado real. Os próximos passos dele são ponto de partida, não ordem.
 
 2. **Confirme o tipo** com o usuário quando ele não estiver óbvio pela issue.
@@ -80,7 +82,7 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
      ```
      Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
 
-4. Ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`.
+4. Ligue a branch à issue para aparecer em "Development": `forge branch-link <nº> <branch> <base>`. A ligação faz o GitHub fechar a issue quando um PR dessa branch é mesclado na branch padrão; por isso a branch leva só o número da issue que o trabalho conclui (passo 1).
 
 5. **Publique** no primeiro commit: `git push -u origin <branch>`.
 

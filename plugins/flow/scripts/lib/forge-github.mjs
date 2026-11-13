@@ -205,6 +205,12 @@ export function githubDriver(ctx) {
       api("PATCH", `repos/${ctx.repo}/issues/${n}`, { state: "closed", state_reason: REASONS[reason] });
     },
 
+    /** Reabre e, com texto, comenta depois (o comentário explica a reabertura). */
+    issueReopen(n, { comment: text } = {}) {
+      api("PATCH", `repos/${ctx.repo}/issues/${n}`, { state: "open", state_reason: "reopened" });
+      if (text) comment(n, text);
+    },
+
     prCreate({ title, body, base, head, assignee, draft }) {
       const branch = head ?? run("git", ["branch", "--show-current"], { cwd: ctx.root }).stdout.trim();
       if (!branch) throw new Error("branch atual indefinida (HEAD destacado): use --head");

@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.36.0 · sdd 0.9.1] — 2026-11-12
+
+O PR só de documentação de uma feature deixa de fechar a issue da feature no merge (#229).
+
+No mutualz, o PR de spec da F28 (`docs/732` → `develop`, a branch padrão) dizia só `Refs #732` e fechou a #732 ao ser mesclado, antes da implementação. A branch `{type}/{issue}` diz ao harness que o PR resolve aquela issue, e isso vale por dois caminhos: o `forge pr refs` lista o número da branch, que o `/flow:merge` fecha; e o `forge branch-link` do `/flow:start` liga a branch à issue em "Development", e o GitHub fecha a issue ligada quando um PR dessa branch é mesclado na branch padrão, seja qual for o corpo.
+
+### Adicionado
+- `forge issue reopen N [--comment C]`: reabre a issue (`state_reason: reopened`) e publica o comentário depois. Antes, desfazer exigia `gh` direto (#229).
+
+### Alterado
+- `/flow:start` (passo 1): o número da branch é a issue que o PR resolve. Trabalho que só referencia uma issue que deve seguir aberta (spec, plano ou contrato de uma feature ainda não implementada) ganha issue própria, com `Parte de #N`, e a branch leva o número dela. O passo 4 explica o efeito do `forge branch-link` (#229).
+- `/flow:merge` (passo 6): depois de fechar as issues do PR, confere as citadas só como referência (`Refs #N`, `Parte de #N`); se alguma fechou no merge, avisa e, com OK, reabre com `forge issue reopen` (#229).
+- `sdd:spec` (§ 7): a spec entra no PR da implementação; um PR só da spec ganha issue própria (#229).
+- `docs/forges.md`: linha do `issue reopen` e a seção "Número da branch = issue resolvida" (#229).
+
+**Adoção em projeto existente:** atualize os plugins `flow` e `sdd`. PR de documentação aberto numa branch com o número da issue da feature: antes do merge, crie uma issue própria e abra o PR de novo numa branch com esse número, ou reabra a issue da feature com `forge issue reopen` depois.
+
 ## [evals] — 2026-11-12 (medição)
 
 Casos de comportamento das regras de medição do `sdd` 0.8.0 e 0.9.0 (#225, #227). Os plugins não mudam: nenhuma versão sobe.

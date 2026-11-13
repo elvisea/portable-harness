@@ -530,6 +530,23 @@ test("forge issue list e issue close --reason", () => {
   assert.match(bad.stderr, /--reason inválido/);
 });
 
+test("forge issue reopen: reabre e comenta depois", () => {
+  const g = fakeGh();
+  g.route(`PATCH ${R}/issues/9`, {});
+  g.route(`POST ${R}/issues/9/comments`, {});
+  const r = g.forge("issue", "reopen", "9", "--comment", "Reaberta: fechada pelo merge do PR #10.");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /#9 reaberta/);
+  assert.deepEqual(g.calls(), [`api -X PATCH ${R}/issues/9 --input -`, `api -X POST ${R}/issues/9/comments --input -`]);
+  assert.deepEqual(g.inputs()[0].input, { state: "open", state_reason: "reopened" });
+  assert.deepEqual(g.inputs()[1].input, { body: "Reaberta: fechada pelo merge do PR #10." });
+  g.clearCalls();
+  assert.equal(g.forge("issue", "reopen", "9").status, 0);
+  assert.deepEqual(g.calls(), [`api -X PATCH ${R}/issues/9 --input -`]);
+  assert.equal(g.forge("issue", "reopen").status, 2);
+  assert.equal(g.forge("issue", "reopen", "9", "--comment").status, 2);
+});
+
 test("forge: listagens REST paginadas, pr view por URL e branch sem PR", () => {
   const g = fakeGh();
   const issue = (n, extra = {}) => ({ number: n, title: `i${n}`, state: "open", labels: [], user: { login: "ana" }, html_url: `u${n}`, ...extra });

@@ -111,6 +111,8 @@ Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /s
                fatiada: /sdd:loop F03 --by-phase
 ```
 
+A spec entra no PR da implementação, na branch da issue da feature. Se a pessoa quiser revisá-la e mesclá-la antes, num PR só de documentação, esse PR ganha issue própria (`docs(F03): spec de <título>`, com `Parte de #42`) e a branch leva o número dela: o merge de uma branch com o número da feature fecha a issue da feature (`/flow:start`, passo 1).
+
 ## Modo batch (onda ou lista)
 
 1. Resolva a lista com o script (só lê o `progress.json`; sem `${CLAUDE_PLUGIN_ROOT}` expandido, use o caminho absoluto desta skill + `../../scripts/ready.mjs`):

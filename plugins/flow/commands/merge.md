@@ -53,11 +53,12 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
      - Issue vinda da **branch** (`source: branch`), aberta e não PR: `forge issue close <n> --comment "Concluída no PR #N, mesclado na <base>. Chega à <production> com a próxima release."`
      - Issue vinda do **corpo** (`source: body`): **confirme com o usuário** antes de fechar.
      - Item com `isPr: true` ou já fechado: ignore. Issues e PRs compartilham a numeração.
+   - **Confira as referências.** Issue citada no corpo só como referência (`Refs #N`, `Parte de #N`, sem `Closes`) e fora do `forge pr refs` deve seguir aberta. Veja o estado com `forge issue view <n>`; se fechou no merge (branch ligada a ela, ou a convenção do número da branch usada num PR que não a concluía), avise no relato e pergunte "reabro a #<n>?". Com OK: `forge issue reopen <n> --comment "Reaberta: fechada pelo merge do PR #N, que só a referenciava."`
 
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 
 8. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o workflow de release/deploy do commit de merge: `MERGE=$(forge pr view N --json | jq -r .mergeCommit)` e `forge ci wait --ref "$MERGE" --workflow <release.yml> --appear 300` (exit 3: o workflow não rodou nesse commit; confira com `forge release view`) e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
-9. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas e, se o passo 4 avisou, a branch remota mantida com o motivo.
+9. **Relate:** branch atual, commit de merge, issues fechadas (e as reabertas no passo 6), branch e worktree removidas e, se o passo 4 avisou, a branch remota mantida com o motivo.
 
 ## Release (`integration` → `production`)
 
