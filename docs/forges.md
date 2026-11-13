@@ -35,7 +35,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 
 Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece (uma anotação por run, mais os runs do commit em `actions/runs?head_sha=`). Workflow que nem começou não tem check no PR: sem nenhum outro check, o exit 4 vem depois do prazo `--appear`. Check `cancelled` não impede o exit 4 quando as falhas são todas de infraestrutura.
 
-Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `merge`, `close`) **não** se repetem, para não duplicar o efeito.
+Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `comment`, `merge`, `close`, `reopen`) **não** se repetem, para não duplicar o efeito.
 
 ## Sem GraphQL
 

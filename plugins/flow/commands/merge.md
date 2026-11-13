@@ -48,12 +48,13 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
 
 6. **Feche as issues.** Comece com `forge pr refs N`, que lista os números da branch e das linhas `Closes #N` com o estado de cada um.
+   - **PR que não conclui a issue da branch.** O número da branch conta como resolvido, mas um PR só de documentação de uma feature aberta (branch `docs/<nº>`, corpo com só `Refs #<nº>` ou `Parte de #<nº>`, sem `Closes` para ela) não a conclui. Nesse caso, **não feche** a issue `source: branch`: ela deve seguir aberta. Se o GitHub já a fechou no merge (branch ligada pelo `forge branch-link`), avise e pergunte "reabro a #<n>?"; com OK: `forge issue reopen <n> --comment "Reaberta: fechada pelo merge do PR #N, que só a referenciava."`
    - Se a base do PR é a **branch padrão** do repo (`forge info` → `defaultBranch`), o forge fecha sozinho só as issues do **corpo** (`Closes #N`). Confira; a issue vinda só da **branch** (`source: branch`) que seguir aberta e não for PR, feche: `forge issue close <n> --comment "Concluída no PR #N."`
    - Se não é, por exemplo um PR para `develop` com padrão `main`, feche aqui:
      - Issue vinda da **branch** (`source: branch`), aberta e não PR: `forge issue close <n> --comment "Concluída no PR #N, mesclado na <base>. Chega à <production> com a próxima release."`
      - Issue vinda do **corpo** (`source: body`): **confirme com o usuário** antes de fechar.
      - Item com `isPr: true` ou já fechado: ignore. Issues e PRs compartilham a numeração.
-   - **Confira as referências.** Issue citada no corpo só como referência (`Refs #N`, `Parte de #N`, sem `Closes`) e fora do `forge pr refs` deve seguir aberta. Veja o estado com `forge issue view <n>`; se fechou no merge (branch ligada a ela, ou a convenção do número da branch usada num PR que não a concluía), avise no relato e pergunte "reabro a #<n>?". Com OK: `forge issue reopen <n> --comment "Reaberta: fechada pelo merge do PR #N, que só a referenciava."`
+   - **Confira as referências.** Leia o corpo (`forge pr view N --json`, campo `body`): issue citada só como referência (`Refs #n`, `Parte de #n`, sem `Closes`) deve seguir aberta. Veja o estado com `forge issue view <n>`; se fechou no merge, avise no relato e reabra como acima, com OK.
 
 7. **Release aberta:** se existir um PR `integration → production`, acrescente o PR mesclado à lista e o `Closes #<issue>` na descrição dele (`forge pr edit-body`).
 

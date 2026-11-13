@@ -49,6 +49,7 @@ Closes #N
 
 - Só registre a verificação que foi realmente executada.
 - `Closes #N` vai numa linha própria, só para as issues que o PR resolve. O `/flow:merge` lê essas linhas para saber o que fechar. Para citar a palavra como exemplo, coloque-a entre crases.
+- O número da branch também conta como resolvido: o merge fecha essa issue. Se o PR não a conclui (só a spec de uma feature aberta, com `Refs #N`), avise o usuário antes de abrir: o caminho é uma issue própria e uma branch com o número dela (`/flow:start`, passo 1).
 - Termine com a assinatura de agente quando o PR vier de um agente.
 
 ## Achados do harness

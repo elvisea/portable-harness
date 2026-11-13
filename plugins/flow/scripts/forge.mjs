@@ -171,6 +171,7 @@ async function main() {
       t.f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
       return print(`comentário em ${t.other ? t.repo : ""}#${rest[0]}`);
     case "issue close":
+      if (a.comment === true) fail("--comment pede um texto", 2);
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });
       return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);
     case "issue reopen":

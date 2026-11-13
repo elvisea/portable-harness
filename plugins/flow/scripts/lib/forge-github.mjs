@@ -208,7 +208,12 @@ export function githubDriver(ctx) {
     /** Reabre e, com texto, comenta depois (o comentário explica a reabertura). */
     issueReopen(n, { comment: text } = {}) {
       api("PATCH", `repos/${ctx.repo}/issues/${n}`, { state: "open", state_reason: "reopened" });
-      if (text) comment(n, text);
+      if (!text) return;
+      try {
+        comment(n, text);
+      } catch (e) {
+        throw new Error(`#${n} reaberta, mas o comentário falhou (publique com forge issue comment): ${e.message}`);
+      }
     },
 
     prCreate({ title, body, base, head, assignee, draft }) {

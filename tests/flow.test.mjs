@@ -545,6 +545,12 @@ test("forge issue reopen: reabre e comenta depois", () => {
   assert.deepEqual(g.calls(), [`api -X PATCH ${R}/issues/9 --input -`]);
   assert.equal(g.forge("issue", "reopen").status, 2);
   assert.equal(g.forge("issue", "reopen", "9", "--comment").status, 2);
+  assert.equal(g.forge("issue", "close", "9", "--comment").status, 2);
+  // Comentário recusado: a issue já foi reaberta, e o erro diz isso.
+  g.failRoute(`POST ${R}/issues/9/comments`, 1, "HTTP 422: Validation Failed");
+  const half = g.forge("issue", "reopen", "9", "--comment", "x");
+  assert.notEqual(half.status, 0);
+  assert.match(half.stderr, /#9 reaberta, mas o comentário falhou/);
 });
 
 test("forge: listagens REST paginadas, pr view por URL e branch sem PR", () => {
