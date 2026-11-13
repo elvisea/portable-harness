@@ -62,7 +62,7 @@ Parta **sempre do remoto** (`origin/...`) recém-buscado, nunca da branch local,
 
    **O número da branch é a issue que o PR resolve.** No merge, ela é fechada pelo `/flow:merge` e, com a branch ligada no passo 4, pelo GitHub, mesmo que o corpo do PR diga só `Refs #N`. Trabalho que só **referencia** uma issue que deve seguir aberta (a spec, o plano ou o contrato de uma feature ainda não implementada; um documento sobre a issue) ganha **issue própria**, como `docs(F03): spec de <título>` com a linha `Parte de #<issue da feature>` no corpo, e a branch leva o número dela (`docs/<nº novo>`). Nunca use o número da issue da feature numa branch que não a conclui.
 
-   **Issue existente:** antes de criar a branch com o número dela, confirme que o trabalho a conclui. Só referencia (a spec de uma feature ainda não implementada): crie a issue própria, como acima.
+   **Issue existente: o PR a conclui?** Antes de criar a branch com o número dela, confirme que o trabalho a conclui. Só referencia (a spec de uma feature ainda não implementada): crie a issue própria, como acima.
 
    **Issue existente: procure um handoff.** `forge issue view <nº> --json` e pegue o **último** comentário (a lista vem em ordem cronológica) cujo corpo começa com `<!-- harness-handoff -->`, publicado pelo `/flow:handoff`. Achou: leia antes de começar e diga ao usuário de onde está retomando. Ele é o retrato de outro momento: confira o que afirma contra o estado real (branch no remoto, commits, PR, CI), e o que diverge vale pelo estado real. Os próximos passos dele são ponto de partida, não ordem.
 
