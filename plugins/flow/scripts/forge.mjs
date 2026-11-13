@@ -18,6 +18,7 @@ const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma i
   forge issue list [--state open|closed|all] [--label L] [--assignee U] [--search T] [--limit 50]
                                                --search: título ou corpo contém T (sem a busca do GitHub)
   forge issue close N [--comment C] [--reason completed|not-planned]
+  forge issue reopen N [--comment C]           reabre (ex.: fechada por engano no merge); o comentário vai depois
   forge issue comment N (--body B | --body-file F|-)
   forge issue link N --parent P                liga a issue N como sub-issue de P (já ligada: ok)
 
@@ -170,8 +171,13 @@ async function main() {
       t.f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
       return print(`comentário em ${t.other ? t.repo : ""}#${rest[0]}`);
     case "issue close":
+      if (a.comment === true) fail("--comment pede um texto", 2);
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });
       return print(`#${rest[0]} fechada${a.reason === "not-planned" ? " (não planejada)" : ""}`);
+    case "issue reopen":
+      if (a.comment === true) fail("--comment pede um texto", 2);
+      f.issueReopen(rest[0] ?? fail("número da issue", 2), { comment: a.comment });
+      return print(`#${rest[0]} reaberta`);
     case "pr create": {
       if (!a.title || !a.base) fail("--title e --base são obrigatórios", 2);
       const r = f.prCreate({ title: a.title, base: a.base, head: a.head, body: await body(a), draft: Boolean(a.draft), assignee: a.assignee ?? ctx.config.assignee ?? undefined });

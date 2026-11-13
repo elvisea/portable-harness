@@ -2,6 +2,25 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.36.0 · sdd 0.9.1] — 2026-11-12
+
+O PR só de documentação de uma feature deixa de fechar a issue da feature no merge (#229).
+
+Num projeto consumidor, o PR de spec de uma feature (`docs/<nº>` → a branch padrão) dizia só `Refs #<nº>` e fechou a issue da feature ao ser mesclado, antes da implementação. A branch `{type}/{issue}` diz ao harness que o PR resolve aquela issue, e isso vale por dois caminhos: o `forge pr refs` lista o número da branch, que o `/flow:merge` fecha; e o `forge branch-link` do `/flow:start` liga a branch à issue em "Development", e o GitHub fecha a issue ligada quando um PR dessa branch é mesclado na branch padrão, seja qual for o corpo.
+
+### Adicionado
+- `forge issue reopen N [--comment C]`: reabre a issue (`state_reason: reopened`) e publica o comentário depois. Antes, desfazer exigia `gh` direto (#229).
+
+### Alterado
+- `/flow:start` (passo 1): o número da branch é a issue que o PR resolve. Trabalho que só referencia uma issue que deve seguir aberta (spec, plano ou contrato de uma feature ainda não implementada) ganha issue própria, com `Parte de #N`, e a branch leva o número dela. Vale também para issue existente. O passo 4 explica o efeito do `forge branch-link` (#229).
+- `/flow:merge` (passo 6): não fecha a issue da branch quando o PR só a referencia (`docs/<nº>` com `Refs`/`Parte de`, sem `Closes`) e confere as issues citadas só como referência no corpo; se alguma fechou no merge, avisa e, com OK, reabre com `forge issue reopen` (#229).
+- `/flow:pr`: avisa antes de abrir um PR cuja branch leva o número de uma issue que ele não conclui (#229).
+- `forge issue close` e `forge issue reopen`: `--comment` sem texto sai com 2, em vez de ser ignorado (#229).
+- `sdd:spec` (§ 7): a spec entra no PR da implementação; um PR só da spec ganha issue própria (#229).
+- `docs/forges.md`: linha do `issue reopen` e a seção "Número da branch = issue resolvida" (#229).
+
+**Adoção em projeto existente:** atualize os plugins `flow` e `sdd`. PR de documentação aberto numa branch com o número da issue da feature: antes do merge, crie uma issue própria e abra o PR de novo numa branch com esse número, ou reabra a issue da feature com `forge issue reopen` depois.
+
 ## [evals] — 2026-11-12 (medição)
 
 Casos de comportamento das regras de medição do `sdd` 0.8.0 e 0.9.0 (#225, #227). Os plugins não mudam: nenhuma versão sobe.

@@ -14,6 +14,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Repo do harness | `forge harness-repo [--plugin flow]` | sem `gh`: lê `enabledPlugins` (`flow@<marketplace>`) e `extraKnownMarketplaces` do `.claude/settings.json` (o `settings.local.json` sobrepõe). Overlay ou fork que publica o plugin muda o destino; sem marketplace declarado, erro |
 | Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh api POST repos/{r}/issues/N/comments` |
 | Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh api PATCH repos/{r}/issues/N` com `state_reason` (padrão `completed`); o comentário vai antes |
+| Reabrir issue | `forge issue reopen N [--comment]` | `gh api PATCH repos/{r}/issues/N` com `state: open`; o comentário vai depois |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development"; GraphQL: sem ele, ignora com aviso) |
 | Criar PR | `forge pr create --base … --title … --body-file -` | `gh api POST repos/{r}/pulls` + assignee (`POST …/issues/N/assignees`, falha só avisa) + board se configurado |
 | Listar PRs | `forge pr list [--author] [--base] [--state]` | `gh api repos/{r}/pulls` (paginado; `--author` filtra no cliente) |
@@ -30,9 +31,11 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Reexecutar | `forge ci rerun RUN` | `gh run rerun --failed` |
 | Board | `forge board add URL` | `gh project item-add` (GraphQL: sem ele, pula com aviso e não falha a criação) |
 
+**Número da branch = issue resolvida.** A branch `{type}/{issue}` diz que o PR resolve aquela issue, por dois caminhos: o `forge pr refs` lista o número da branch (`source: branch`) e o `/flow:merge` fecha essa issue; e o `forge branch-link` liga a branch à issue em "Development", e o GitHub fecha a issue ligada quando um PR dessa branch é mesclado na branch padrão, seja qual for o corpo do PR (um `Refs #N` não impede). Por isso, trabalho que só referencia uma issue (a spec ou outro documento de uma feature que segue aberta) ganha **issue própria**, com `Parte de #N` no corpo, e a branch leva o número dela. Fechou por engano: `forge issue reopen N --comment "…"`.
+
 Status normalizados: `success`, `failure`, `pending`, `cancelled` e `skipped`. O `ci wait` sai com 0 (verde), 1 (falhou), 3 (nenhuma CI disparada) ou 4 (só falhas de infraestrutura: job recusado por cota ou cobrança do Actions, ou workflow em `startup_failure`; o check sai com `cause: billing | startup_failure` no `--json`). O diagnóstico só consulta o GitHub quando a CI falha ou não aparece (uma anotação por run, mais os runs do commit em `actions/runs?head_sha=`). Workflow que nem começou não tem check no PR: sem nenhum outro check, o exit 4 vem depois do prazo `--appear`. Check `cancelled` não impede o exit 4 quando as falhas são todas de infraestrutura.
 
-Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `merge`, `close`) **não** se repetem, para não duplicar o efeito.
+Leituras (`issue view`/`list`, `pr view`/`list`, `ci status`/`wait`) tentam de novo quando o erro do `gh` é de rede ou do GitHub (timeout, conexão, HTTP 5xx, rate limit secundário): 5 s, 15 s e 45 s, ajustável por `FORGE_RETRY_DELAYS`. Autenticação e 404 falham na hora. Escritas (`create`, `comment`, `merge`, `close`, `reopen`) **não** se repetem, para não duplicar o efeito.
 
 ## Sem GraphQL
 
