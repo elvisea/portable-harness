@@ -42,7 +42,8 @@ wt rm 42                      # recusa se houver mudança ou processo rodando (-
                               # se tiver compose, derruba o do worktree com os volumes; --keep-db preserva banco e volumes
 wt clean                      # dry-run: prune e branches worktree-agent-* já mescladas; --yes aplica
                               # também lista os volumes do Docker de worktrees já removidos (<repo>_<nº>_*);
-                              # wt clean --yes --volumes apaga (o guard pede confirmação)
+                              # --yes sozinho não toca em volume; wt clean --yes --volumes apaga
+                              # (o guard pede confirmação; mostre a lista ao usuário antes)
 ```
 
 O que o `wt new` faz:
@@ -66,7 +67,8 @@ O que o `wt new` faz:
 
 - Uma branch só pode estar em um worktree por vez. Para inspecionar a integração: `git worktree add --detach ../<repo>-check origin/develop`.
 - `container_name` fixo no compose impede dois stacks ao mesmo tempo. Prefira não fixar o nome, ou suba só o app no worktree.
-- O `wt rm` avisa na última linha (`AVISO: compose … não derrubado`) quando não conseguiu derrubar o compose ou o banco: não descarte a saída. Volume que ficou para trás aparece no `wt clean`; confira a lista antes do `--yes --volumes`, porque ela inclui os volumes preservados com `--keep-db`.
+- O `wt rm` avisa na última linha (`AVISO: compose … não derrubado`) quando não conseguiu derrubar o compose ou o banco: não descarte a saída.
+- Volume que ficou para trás aparece no `wt clean`. Confira a lista antes do `--yes --volumes`: ela inclui os volumes preservados com `--keep-db`. Worktree criado com identificador que não é número (`wt new fix/login`) fica fora dela.
 - Volume com `name:` fixo ou `external: true` é compartilhado entre os worktrees: um corrompe os dados do outro, e o `wt rm` não o apaga. Deixe o compose nomear os volumes pelo projeto.
 - O gitleaks (e outras ferramentas que leem `.git`) não funciona dentro do worktree, porque lá o `.git` é um arquivo. Rode na pasta principal.
 - Worktree `locked` está em uso por uma sessão do Claude Code. Espere ela terminar. `git worktree unlock` só se a sessão já morreu.

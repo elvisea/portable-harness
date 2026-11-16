@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
-import { cpSync, existsSync, globSync, mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { getForge } from "./lib/forge.mjs";
@@ -357,6 +357,8 @@ function cmdClean() {
   const merged = git(["branch", "--merged", `${cfg.remote}/${base}`, "--format=%(refname:short)"]).stdout.split("\n").filter(Boolean);
   const inUse = new Set(listWorktrees(ctx.mainRoot).map((w) => w.branch));
   const agentBranches = merged.filter((b) => /^worktree-agent-/.test(b) && !inUse.has(b));
+  // Só a flag pura: `--volumes=false` não pode apagar (o parseArgs guarda a string, que é truthy).
+  if (a.volumes !== undefined && a.volumes !== true) fail("--volumes não recebe valor (use: wt clean --yes --volumes)", 2);
   const volumes = findOrphanVolumes();
   const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches, volumes: volumes.map((v) => v.name) };
   const volumesHint = volumes.length ? "volumes de worktrees já removidos: confira a lista e apague com wt clean --yes --volumes" : null;
@@ -387,14 +389,21 @@ function findOrphanVolumes() {
     return [];
   }
   const repoSlug = slugify(ctx.repoDirName, 30);
-  // Projeto de cada worktree existente: o do estado e o derivado da pasta (estado ausente ou de um wt antigo).
+  // Projeto de cada worktree registrado: o do estado e o derivado da pasta (estado ausente ou de um wt antigo).
+  // O prunable entra pela pasta: pode ser um disco desmontado, e o worktree volta.
   const live = [];
   for (const w of listWorktrees(ctx.mainRoot)) {
-    if (w.prunable) continue;
-    const project = readState(w.path)?.composeProject;
+    const project = w.prunable ? null : readState(w.path)?.composeProject;
     if (project) live.push(project);
     const dir = basename(w.path);
     if (dir.startsWith(`${ctx.repoDirName}-`)) live.push(`${repoSlug}_${slugify(dir.slice(ctx.repoDirName.length + 1), 20)}`);
+  }
+  // O slug perde informação (`my-app` e `my_app`; pasta `site_2024` ao lado do repo `site`): projeto que bate com
+  // uma pasta irmã existente pode ser de outro repositório, ou de um worktree dele, e não é tratado como órfão.
+  try {
+    for (const d of readdirSync(dirname(ctx.mainRoot), { withFileTypes: true })) if (d.isDirectory()) live.push(slugify(d.name, 51));
+  } catch {
+    // pasta pai ilegível: segue só com os worktrees registrados
   }
   return orphanVolumes(ls.stdout, repoSlug, live);
 }

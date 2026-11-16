@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1122,6 +1122,9 @@ test("guard: banco, docker e flags perigosas", () => {
   assert.equal(bash("docker compose down -v").decision, "ask");
   assert.equal(bash("wt clean --yes --volumes").decision, "ask");
   assert.equal(bash("wt clean --volumes --yes 2>&1 | tail -3").decision, "ask");
+  for (const c of ["wt clean --yes=true --volumes=true", "node /x/plugins/flow/scripts/wt.mjs clean --yes --volumes", "/x/scripts/wt.mjs clean --yes --volumes", "pm exec wt clean --yes --volumes", "npx wt clean --volumes --yes"]) {
+    assert.equal(bash(c).decision, "ask", c);
+  }
   assert.equal(bash("wt clean --yes"), null);
   assert.equal(bash("wt clean --volumes"), null);
   assert.equal(bash("pkill -f 'turbo run dev'").decision, "ask");
@@ -1381,7 +1384,9 @@ test("wt clean: lista os volumes órfãos e só apaga com --yes --volumes (#231)
   mkdirSync(bin);
   const calls = join(base, "docker.log");
   const list = join(base, "volumes.tsv");
-  writeFileSync(list, ["app_20_pg\tapp_20", "app_21_pg\tapp_21", "app_22_preso\tapp_22", "app_pg\tapp", "app_api_pg\tapp_api"].join("\n") + "\n");
+  writeFileSync(list, ["app_20_pg\tapp_20", "app_21_pg\tapp_21", "app_22_preso\tapp_22", "app_pg\tapp", "app_api_pg\tapp_api", "app_2024_pg\tapp_2024", "app_23_pg\tapp_23"].join("\n") + "\n");
+  // Pasta irmã cujo nome dá o mesmo projeto (outro repositório `app_2024`): o volume não é órfão deste repo.
+  mkdirSync(join(base, "app_2024"));
   writeFileSync(join(bin, "docker"), `#!/bin/sh
 echo "$*" >> ${JSON.stringify(calls)}
 [ -n "$DOCKER_FAIL" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
@@ -1395,6 +1400,9 @@ exit 0
   const rmCalls = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "").split("\n").filter((l) => l.startsWith("volume rm"));
   // O worktree 21 existe: o volume dele não é órfão. O do principal (app) e o de outro repo (app_api) também não.
   assert.equal(wt({}, "new", "21", "--no-install").status, 0);
+  // O 23 está prunable (pasta sumiu, como um disco desmontado): o volume dele também fica fora.
+  assert.equal(wt({}, "new", "23", "--no-install").status, 0);
+  renameSync(join(base, "app-23"), join(base, "fora-23"));
 
   const dry = wt({}, "clean");
   assert.equal(dry.status, 0, dry.stderr);
@@ -1408,15 +1416,20 @@ exit 0
   assert.deepEqual(yes.volumes, []);
   assert.deepEqual(yes.volumesKept, ["app_20_pg", "app_22_preso"]);
   assert.equal(JSON.parse(wt({}, "clean", "--volumes").stdout).dryRun, true);
+  // --volumes=false não apaga: a flag não recebe valor.
+  const withValue = wt({}, "clean", "--yes", "--volumes=false");
+  assert.equal(withValue.status, 2);
+  assert.match(withValue.stderr, /--volumes não recebe valor/);
   assert.deepEqual(rmCalls(), []);
 
   // --yes --volumes: apaga um por vez; o que o Docker recusa aparece em volumesFailed e o exit é 1.
   const applied = wt({}, "clean", "--yes", "--volumes");
   assert.equal(applied.status, 1);
   const out = JSON.parse(applied.stdout);
-  assert.deepEqual(out.volumes, ["app_20_pg"]);
+  // O `wt clean --yes` acima fez o prune do 23: sem worktree registrado, o volume dele agora é órfão.
+  assert.deepEqual(out.volumes, ["app_20_pg", "app_23_pg"]);
   assert.deepEqual(out.volumesFailed, [{ name: "app_22_preso", error: "Error response from daemon: volume is in use" }]);
-  assert.deepEqual(rmCalls(), ["volume rm app_20_pg", "volume rm app_22_preso"]);
+  assert.deepEqual(rmCalls(), ["volume rm app_20_pg", "volume rm app_22_preso", "volume rm app_23_pg"]);
 
   // Docker fora do ar: o dry-run segue sem volumes; com --volumes, avisa.
   const off = wt({ DOCKER_FAIL: "1" }, "clean");

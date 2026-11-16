@@ -9,8 +9,8 @@ O `wt clean` lista e apaga os volumes do Docker que sobraram de worktrees removi
 Num projeto consumidor sobraram cerca de 60 volumes `<repo>_<nº>_*`. Os agentes tinham rodado o `wt rm` de cada worktree, mas a sessão usava um flow anterior à 0.35.2, que derrubava o compose sem `--volumes`. O estado do worktree some com ele, então nada mais sabia desses volumes, e a saída do `wt rm` era lida com `| tail -1`, que esconderia o aviso de uma falha no `down`.
 
 ### Adicionado
-- `wt clean`: o dry-run traz `volumes`, os órfãos de worktrees removidos. Órfão é o volume sem contêiner (`dangling`), com label de projeto compose `<repo>_<nº>` e sem worktree com esse projeto. `wt clean --yes --volumes` apaga um por vez; o que o Docker recusar sai em `volumesFailed`, com exit 1. `--yes` sem `--volumes` não toca em volume e devolve a lista em `volumesKept`. Sem Docker, a lista vem vazia (#231).
-- Guard: `wt clean --yes --volumes` pede confirmação, como os outros comandos que apagam volumes (#231).
+- `wt clean`: o dry-run traz `volumes`, os órfãos de worktrees removidos. Órfão é o volume sem contêiner (`dangling`), com label de projeto compose `<repo>_<nº>` e sem worktree com esse projeto. `wt clean --yes --volumes` apaga um por vez; o que o Docker recusar sai em `volumesFailed`, com exit 1. `--yes` sem `--volumes` não toca em volume e devolve a lista em `volumesKept`. Sem Docker, a lista vem vazia. Ficam fora da lista o worktree `prunable` e o projeto que bate com o nome de uma pasta irmã do repo, que pode ser de outro repositório; `--volumes` não recebe valor (#231).
+- Guard: `wt clean --yes --volumes` pede confirmação, como os outros comandos que apagam volumes, também pelo script (`node …/wt.mjs`), por executor de pacotes e com `--flag=valor` (#231).
 
 ### Alterado
 - `wt rm`: quando o compose ou o banco não são removidos, a última linha (`removido …`) termina com `AVISO: …`, além do aviso no stderr (#231).
