@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.37.0] — 2026-11-16
+
+O `wt clean` lista e apaga os volumes do Docker que sobraram de worktrees removidos (#231).
+
+Num projeto consumidor sobraram cerca de 60 volumes `<repo>_<nº>_*`. Os agentes tinham rodado o `wt rm` de cada worktree, mas a sessão usava um flow anterior à 0.35.2, que derrubava o compose sem `--volumes`. O estado do worktree some com ele, então nada mais sabia desses volumes, e a saída do `wt rm` era lida com `| tail -1`, que esconderia o aviso de uma falha no `down`.
+
+### Adicionado
+- `wt clean`: o dry-run traz `volumes`, os órfãos de worktrees removidos. Órfão é o volume sem contêiner (`dangling`), com label de projeto compose `<repo>_<nº>` e sem worktree com esse projeto. `wt clean --yes --volumes` apaga um por vez; o que o Docker recusar sai em `volumesFailed`, com exit 1. `--yes` sem `--volumes` não toca em volume e devolve a lista em `volumesKept`. Sem Docker, a lista vem vazia (#231).
+- Guard: `wt clean --yes --volumes` pede confirmação, como os outros comandos que apagam volumes (#231).
+
+### Alterado
+- `wt rm`: quando o compose ou o banco não são removidos, a última linha (`removido …`) termina com `AVISO: …`, além do aviso no stderr (#231).
+- `docs/worktrees.md`, `docs/hooks.md` e `/flow:worktree`: os volumes órfãos no `wt clean` e o aviso na última linha do `wt rm` (#231).
+
+**Adoção em projeto existente:** atualize o plugin `flow` e abra uma sessão nova (a sessão aberta continua com o `wt` da versão antiga). Depois rode `wt clean` no checkout principal, confira a lista `volumes` e apague com `wt clean --yes --volumes`. Volume de worktree criado com identificador que não é número não entra na lista: apague à mão.
+
 ## [flow 0.36.0 · sdd 0.9.1] — 2026-11-12
 
 O PR só de documentação de uma feature deixa de fechar a issue da feature no merge (#229).

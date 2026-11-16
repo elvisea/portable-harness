@@ -7,8 +7,8 @@ import { getForge } from "./lib/forge.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, devTrees, excludeEnvFile, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, processesIn, processTable, readEnv, readState, readWorktreeInclude,
-  selfAndAncestors, slugify, terminate, typeFromTitle, upsertEnv, withDbName, writeState,
+  allocatePort, devTrees, excludeEnvFile, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, orphanVolumes, processesIn, processTable, readEnv, readState,
+  readWorktreeInclude, selfAndAncestors, slugify, terminate, typeFromTitle, upsertEnv, VOLUME_LS_FORMAT, withDbName, writeState,
 } from "./lib/wt.mjs";
 
 const HELP = `wt — git worktrees para trabalho em paralelo
@@ -27,7 +27,9 @@ const HELP = `wt — git worktrees para trabalho em paralelo
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
                                 para (com --kill), derruba o compose do worktree com os volumes, remove o banco criado
                                 pelo wt, a pasta e a branch local mesclada; --keep-db preserva o banco e os volumes
-  wt clean [--yes]              prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes)`;
+  wt clean [--yes] [--volumes]  prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes); lista os volumes
+                                do Docker que sobraram de worktrees removidos (<repo>_<nº>_*, sem contêiner) e, com
+                                --yes --volumes, apaga`;
 
 const a = parseArgs(process.argv.slice(2));
 const [verb, arg] = a._;
@@ -308,12 +310,17 @@ function cmdRm() {
     }
   }
 
+  // O que não deu para limpar vai também na última linha: quem lê só ela (`wt rm … | tail -1`) não perde o aviso.
+  const left = [];
   // Os volumes são do projeto compose do worktree (dados de dev descartáveis). O compose só apaga volume com o
   // label desse projeto: volume `external` ou com `name:` fixo criado pelo checkout principal fica intacto.
   if (s?.composeProject && hasCompose(w.path)) {
     const keep = Boolean(a["keep-db"]);
     const down = run("docker", ["compose", "-p", s.composeProject, "down", "--remove-orphans", ...(keep ? [] : ["--volumes"])], { cwd: w.path });
-    if (down.code !== 0) process.stderr.write(`aviso: não derrubei o compose ${s.composeProject}${keep ? "" : " nem os volumes dele"}: ${down.stderr.trim().split("\n").pop()}\n`);
+    if (down.code !== 0) {
+      process.stderr.write(`aviso: não derrubei o compose ${s.composeProject}${keep ? "" : " nem os volumes dele"}: ${down.stderr.trim().split("\n").pop()}\n`);
+      left.push(`compose ${s.composeProject} não derrubado${keep ? "" : " (os volumes ficaram: veja wt clean)"}`);
+    }
   }
   if (s?.db?.createdByWt && !a["keep-db"]) {
     const env = { ...readEnv(join(w.path, s.envFile)) };
@@ -323,7 +330,10 @@ function cmdRm() {
       const drop = cfg.db.drop
         ? fill(cfg.db.drop, { db: s.db.name, url, adminUrl })
         : `psql ${sq(adminUrl)} -v ON_ERROR_STOP=1 -c ${sq(`DROP DATABASE IF EXISTS "${s.db.name}"`)}`;
-      if (sh(drop, ctx.mainRoot).code !== 0) process.stderr.write(`aviso: não removi o banco ${s.db.name}\n`);
+      if (sh(drop, ctx.mainRoot).code !== 0) {
+        process.stderr.write(`aviso: não removi o banco ${s.db.name}\n`);
+        left.push(`banco ${s.db.name} não removido`);
+      }
     }
   }
 
@@ -337,7 +347,7 @@ function cmdRm() {
     branchMsg = d.code === 0 ? `branch ${w.branch} apagada` : `branch ${w.branch} mantida (não mesclada: investigar antes de -D)`;
   }
   git(["worktree", "prune"]);
-  print(`removido ${w.path}${branchMsg ? `; ${branchMsg}` : ""}`);
+  print(`removido ${w.path}${branchMsg ? `; ${branchMsg}` : ""}${left.length ? `; AVISO: ${left.join("; ")}` : ""}`);
 }
 
 function cmdClean() {
@@ -347,14 +357,46 @@ function cmdClean() {
   const merged = git(["branch", "--merged", `${cfg.remote}/${base}`, "--format=%(refname:short)"]).stdout.split("\n").filter(Boolean);
   const inUse = new Set(listWorktrees(ctx.mainRoot).map((w) => w.branch));
   const agentBranches = merged.filter((b) => /^worktree-agent-/.test(b) && !inUse.has(b));
-  const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches };
+  const volumes = findOrphanVolumes();
+  const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches, volumes: volumes.map((v) => v.name) };
+  const volumesHint = volumes.length ? "volumes de worktrees já removidos: confira a lista e apague com wt clean --yes --volumes" : null;
   if (!a.yes) {
-    print({ dryRun: true, ...plan, hint: "rode com --yes para aplicar" }, true);
+    print({ dryRun: true, ...plan, hint: `rode com --yes para aplicar${volumesHint ? `; ${volumesHint}` : ""}` }, true);
     return;
   }
   git(["worktree", "prune", "-v"]);
   for (const b of agentBranches) git(["branch", "-d", b]);
-  print({ applied: true, ...plan }, true);
+  if (!a.volumes) return print({ applied: true, ...plan, volumes: [], ...(volumes.length && { volumesKept: plan.volumes, hint: volumesHint }) }, true);
+  // Um por vez: o Docker recusa volume que voltou a ter contêiner, e o resto segue.
+  const removed = [];
+  const failed = [];
+  for (const v of volumes) {
+    const r = run("docker", ["volume", "rm", v.name]);
+    if (r.code === 0) removed.push(v.name);
+    else failed.push({ name: v.name, error: r.stderr.trim().split("\n").pop() });
+  }
+  print({ applied: true, ...plan, volumes: removed, ...(failed.length && { volumesFailed: failed }) }, true);
+  if (failed.length) process.exit(1);
+}
+
+/** Volumes órfãos deste repo (lib/wt.mjs → orphanVolumes). Sem Docker, lista vazia; com --volumes, avisa. */
+function findOrphanVolumes() {
+  const ls = run("docker", ["volume", "ls", "--filter", "dangling=true", "--format", VOLUME_LS_FORMAT], { timeout: 15000 });
+  if (ls.code !== 0) {
+    if (a.volumes) process.stderr.write(`aviso: não listei os volumes do Docker: ${ls.stderr.trim().split("\n").pop() || "docker não respondeu"}\n`);
+    return [];
+  }
+  const repoSlug = slugify(ctx.repoDirName, 30);
+  // Projeto de cada worktree existente: o do estado e o derivado da pasta (estado ausente ou de um wt antigo).
+  const live = [];
+  for (const w of listWorktrees(ctx.mainRoot)) {
+    if (w.prunable) continue;
+    const project = readState(w.path)?.composeProject;
+    if (project) live.push(project);
+    const dir = basename(w.path);
+    if (dir.startsWith(`${ctx.repoDirName}-`)) live.push(`${repoSlug}_${slugify(dir.slice(ctx.repoDirName.length + 1), 20)}`);
+  }
+  return orphanVolumes(ls.stdout, repoSlug, live);
 }
 
 const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, sync: cmdSync, stop: cmdStop, rm: cmdRm, remove: cmdRm, clean: cmdClean };

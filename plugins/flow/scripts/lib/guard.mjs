@@ -442,6 +442,10 @@ function evaluateCore(toolName, input, ctx) {
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {
       return { decision: "ask", reason: "remove volumes do Docker (dados persistidos)" };
     }
+    // O `wt rm` apaga os volumes do worktree que ele mesmo criou; os órfãos do `wt clean` não têm estado que os confirme.
+    if (bin === "wt" && t[1] === "clean" && t.includes("--volumes") && t.includes("--yes")) {
+      return { decision: "ask", reason: "wt clean --yes --volumes apaga volumes do Docker de worktrees removidos (dados persistidos): confira a lista do dry-run" };
+    }
     if (["gh", "tea"].includes(bin) && /\brepo\s+delete\b/.test(joined)) return { decision: "deny", reason: "apagar repositório" };
     if (bin === "gh" && /\bpr\s+merge\b/.test(joined) && /--admin/.test(joined)) return { decision: "deny", reason: "gh pr merge --admin pula a proteção de branch" };
   }
