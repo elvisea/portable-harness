@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
-import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, orphanVolumes, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -1120,6 +1120,13 @@ test("guard: banco, docker e flags perigosas", () => {
   assert.equal(bash("npx prisma migrate reset").decision, "ask");
   assert.equal(bash("psql -c 'DROP DATABASE x'").decision, "ask");
   assert.equal(bash("docker compose down -v").decision, "ask");
+  assert.equal(bash("wt clean --yes --volumes").decision, "ask");
+  assert.equal(bash("wt clean --volumes --yes 2>&1 | tail -3").decision, "ask");
+  for (const c of ["wt clean --yes=true --volumes=true", "node /x/plugins/flow/scripts/wt.mjs clean --yes --volumes", "/x/scripts/wt.mjs clean --yes --volumes", "pm exec wt clean --yes --volumes", "npx wt clean --volumes --yes"]) {
+    assert.equal(bash(c).decision, "ask", c);
+  }
+  assert.equal(bash("wt clean --yes"), null);
+  assert.equal(bash("wt clean --volumes"), null);
   assert.equal(bash("pkill -f 'turbo run dev'").decision, "ask");
   assert.equal(bash("killall node").decision, "ask");
   assert.equal(bash("kill 4242"), null);
@@ -1352,6 +1359,86 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   assert.equal(rm14.status, 0, rm14.stderr);
   assert.match(rm14.stderr, /aviso: não derrubei o compose app_14 nem os volumes dele: Cannot connect to the Docker daemon/);
   assert.equal(existsSync(wtDir(14)), false);
+  // O aviso vai também na última linha, para quem roda `wt rm … | tail -1` (#231).
+  assert.match(rm14.stdout.trim().split("\n").pop(), /^removido .*app-14; branch feat\/14 apagada; AVISO: compose app_14 não derrubado \(os volumes ficaram: veja wt clean\)$/);
+  assert.doesNotMatch(rm10.stdout, /AVISO/);
+});
+
+test("orphanVolumes: só volume de projeto <repo>_<nº> sem worktree (#231)", () => {
+  const ls = ["app_10_pg\tapp_10", "app_11_pg\tapp_11", "app_pg\tapp", "app_api_pg\tapp_api", "app_12x_pg\tapp_12x", "solto\t", "outro_10_pg\toutro_10", "fixo\tapp_13", ""].join("\n");
+  assert.deepEqual(orphanVolumes(ls, "app", ["app_11"]), [{ name: "app_10_pg", project: "app_10" }, { name: "fixo", project: "app_13" }]);
+  assert.deepEqual(orphanVolumes("", "app", []), []);
+});
+
+test("wt clean: lista os volumes órfãos e só apaga com --yes --volumes (#231)", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-vol-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main });
+  writeFileSync(join(main, "compose.yaml"), "services: {}\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  // docker falso: `volume ls` devolve a lista do arquivo; `volume rm` registra e falha para o volume "preso".
+  const bin = join(base, "bin");
+  mkdirSync(bin);
+  const calls = join(base, "docker.log");
+  const list = join(base, "volumes.tsv");
+  writeFileSync(list, ["app_20_pg\tapp_20", "app_21_pg\tapp_21", "app_22_preso\tapp_22", "app_pg\tapp", "app_api_pg\tapp_api", "app_2024_pg\tapp_2024", "app_23_pg\tapp_23"].join("\n") + "\n");
+  // Pasta irmã cujo nome dá o mesmo projeto (outro repositório `app_2024`): o volume não é órfão deste repo.
+  mkdirSync(join(base, "app_2024"));
+  writeFileSync(join(bin, "docker"), `#!/bin/sh
+echo "$*" >> ${JSON.stringify(calls)}
+[ -n "$DOCKER_FAIL" ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+case "$1 $2" in
+  "volume ls") cat ${JSON.stringify(list)} ;;
+  "volume rm") case "$3" in *preso) echo "Error response from daemon: volume is in use" >&2; exit 1 ;; esac ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  const wt = (env, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env } });
+  const rmCalls = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "").split("\n").filter((l) => l.startsWith("volume rm"));
+  // O worktree 21 existe: o volume dele não é órfão. O do principal (app) e o de outro repo (app_api) também não.
+  assert.equal(wt({}, "new", "21", "--no-install").status, 0);
+  // O 23 está prunable (pasta sumiu, como um disco desmontado): o volume dele também fica fora.
+  assert.equal(wt({}, "new", "23", "--no-install").status, 0);
+  renameSync(join(base, "app-23"), join(base, "fora-23"));
+
+  const dry = wt({}, "clean");
+  assert.equal(dry.status, 0, dry.stderr);
+  const plan = JSON.parse(dry.stdout);
+  assert.deepEqual(plan.volumes, ["app_20_pg", "app_22_preso"]);
+  assert.match(plan.hint, /wt clean --yes --volumes/);
+  assert.match(readFileSync(calls, "utf8"), /^volume ls --filter dangling=true --format /m);
+
+  // --yes sem --volumes e --volumes sem --yes não apagam volume.
+  const yes = JSON.parse(wt({}, "clean", "--yes").stdout);
+  assert.deepEqual(yes.volumes, []);
+  assert.deepEqual(yes.volumesKept, ["app_20_pg", "app_22_preso"]);
+  assert.equal(JSON.parse(wt({}, "clean", "--volumes").stdout).dryRun, true);
+  // --volumes=false não apaga: a flag não recebe valor.
+  const withValue = wt({}, "clean", "--yes", "--volumes=false");
+  assert.equal(withValue.status, 2);
+  assert.match(withValue.stderr, /--volumes não recebe valor/);
+  assert.deepEqual(rmCalls(), []);
+
+  // --yes --volumes: apaga um por vez; o que o Docker recusa aparece em volumesFailed e o exit é 1.
+  const applied = wt({}, "clean", "--yes", "--volumes");
+  assert.equal(applied.status, 1);
+  const out = JSON.parse(applied.stdout);
+  // O `wt clean --yes` acima fez o prune do 23: sem worktree registrado, o volume dele agora é órfão.
+  assert.deepEqual(out.volumes, ["app_20_pg", "app_23_pg"]);
+  assert.deepEqual(out.volumesFailed, [{ name: "app_22_preso", error: "Error response from daemon: volume is in use" }]);
+  assert.deepEqual(rmCalls(), ["volume rm app_20_pg", "volume rm app_22_preso", "volume rm app_23_pg"]);
+
+  // Docker fora do ar: o dry-run segue sem volumes; com --volumes, avisa.
+  const off = wt({ DOCKER_FAIL: "1" }, "clean");
+  assert.equal(off.status, 0);
+  assert.deepEqual(JSON.parse(off.stdout).volumes, []);
+  assert.equal(off.stderr, "");
+  const offYes = wt({ DOCKER_FAIL: "1" }, "clean", "--yes", "--volumes");
+  assert.equal(offYes.status, 0);
+  assert.match(offYes.stderr, /aviso: não listei os volumes do Docker: Cannot connect to the Docker daemon/);
 });
 
 test("wt new: env file já ignorado pelo projeto deixa o info/exclude intacto (#216)", () => {
@@ -1759,6 +1846,7 @@ test("guard: autonomia aprova o que fica dentro do workspace (repo + worktrees)"
   assert.equal(b("cat .env").decision, "deny");
   assert.equal(b('sh -c "rm -rf /"').decision, "deny");
   assert.equal(b("docker compose down -v").decision, "ask");
+  assert.equal(b("wt clean --yes --volumes").decision, "ask");
   // ferramentas de arquivo
   assert.ok(allow(evaluate("Edit", { file_path: "/repo-9/src/a.ts" }, A)));
   assert.ok(allow(evaluate("Read", { file_path: "../repo-9/README.md" }, A)));

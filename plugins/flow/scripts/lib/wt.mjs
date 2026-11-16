@@ -109,6 +109,25 @@ export function isWtOnlyEnv(content, keys, marker = "agent-harness wt") {
 export const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 export const hasCompose = (dir) => COMPOSE_FILES.some((f) => existsSync(join(dir, f)));
 
+/** Formato do `docker volume ls` lido por `orphanVolumes`: nome, tab, projeto compose do volume. */
+export const VOLUME_LS_FORMAT = '{{.Name}}\t{{.Label "com.docker.compose.project"}}';
+
+/**
+ * Volumes que sobraram de worktrees removidos. Recebe a saída de `docker volume ls --filter dangling=true`
+ * (só volume sem contêiner) no VOLUME_LS_FORMAT. Órfão é o volume cujo projeto compose é `<repo>_<nº>` e
+ * não pertence a um worktree existente. Só número de issue: `<repo>_api` pode ser outro repositório.
+ */
+export function orphanVolumes(lsOutput, repoSlug, liveProjects) {
+  const live = new Set(liveProjects);
+  const out = [];
+  for (const line of String(lsOutput).split("\n")) {
+    const [name, project] = line.split("\t");
+    if (!name || !project || live.has(project)) continue;
+    if (project.startsWith(`${repoSlug}_`) && /^\d+$/.test(project.slice(repoSlug.length + 1))) out.push({ name, project });
+  }
+  return out;
+}
+
 /** Troca o nome do banco numa URL postgres://.../<db>?... */
 export function withDbName(url, db) {
   const u = new URL(url);
