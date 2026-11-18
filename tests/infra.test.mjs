@@ -1,7 +1,7 @@
 // Testes do plugin infra: guard de infraestrutura (hook PreToolUse). Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -164,4 +164,71 @@ test("infra guard: hook lê infra.guard do .harness/config.json, respeita enable
   assert.equal(decision(run("{ não é json")), "ask");
   writeFileSync(join(d, ".harness", "config.json"), JSON.stringify({ infra: { guard: { enabled: false } } }));
   assert.equal(decision(run({ tool_name: "Bash", tool_input: { command: "sudo reboot" }, cwd: d })), null);
+});
+
+// ------------------------------------------------------------------ gates de infra (flow)
+import { execFileSync } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { INFRA_ORDER, detectInfraGate, isInfraRepo, shellFiles } from "../plugins/flow/scripts/lib/infra-gates.mjs";
+
+function infraRepo(files) {
+  const d = mkdtempSync(join(tmpdir(), "infra-gates-"));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: d });
+  for (const [f, c] of Object.entries(files)) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), c);
+  }
+  return d;
+}
+
+test("gates de infra: detecção pelos arquivos versionados e ferramenta ausente vira pulado", () => {
+  const d = infraRepo({
+    "ansible.cfg": "[defaults]\n",
+    "playbooks/site.yml": "- hosts: all\n",
+    "scripts/deploy.sh": "#!/bin/sh\necho ok\n",
+    "bin/tool": "#!/usr/bin/env bash\necho ok\n",
+    "services/x/docker-compose.yml": "services: {}\n",
+    ".github/workflows/ci.yml": "on: push\n",
+  });
+  assert.equal(isInfraRepo(d), true);
+  assert.deepEqual(shellFiles(d, ["scripts/deploy.sh", "bin/tool", "playbooks/site.yml"]).sort(), ["bin/tool", "scripts/deploy.sh"]);
+  const all = (bin) => resolveGates(d, { name: null }, {}, null, { infraDetect: (n, dir) => detectInfraGate(n, dir, { bin }) });
+  const yes = all(() => true);
+  assert.deepEqual(yes.gates.map((g) => g.name), INFRA_ORDER);
+  assert.match(yes.gates[0].cmd.join(" "), /infra-check\.mjs secrets$/);
+  const none = all(() => false);
+  assert.deepEqual(none.gates, []);
+  assert.deepEqual(none.skipped.map((s) => s.name), INFRA_ORDER);
+  assert.match(none.skipped[1].reason, /shellcheck não instalado/);
+});
+
+test("gates de infra: repo com package.json só roda os de infra listados em gates.steps", () => {
+  const d = infraRepo({ "package.json": JSON.stringify({ scripts: { test: "node --test" } }), "compose.yaml": "services: {}\n" });
+  const r = (cfg) => resolveGates(d, { name: "npm" }, cfg, null, { infraDetect: (n, dir) => detectInfraGate(n, dir, { bin: () => true }) }).gates.map((g) => g.name);
+  assert.deepEqual(r({}), ["test"]);
+  assert.deepEqual(r({ steps: ["compose", "test"] }), ["compose", "test"]);
+  assert.deepEqual(r({ steps: ["ansible"] }), [], "sem ansible.cfg nem playbooks, o gate não se aplica");
+});
+
+test("infra-check: roda a ferramenta nos arquivos versionados e devolve o exit dela", () => {
+  const d = infraRepo({ "scripts/a.sh": "#!/bin/sh\n", "services/x/docker-compose.yml": "services: {}\n", "services/x/.env.example": "A=1\n" });
+  const bin = mkdtempSync(join(tmpdir(), "infra-bin-"));
+  const log = join(bin, "calls.log");
+  for (const [tool, code] of [["shellcheck", 1], ["docker", 0]]) {
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $* @ $(basename "$PWD")" >> "${log}"\nexit ${code}\n`);
+    chmodSync(join(bin, tool), 0o755);
+  }
+  const check = (gate) =>
+    spawnSync(process.execPath, [new URL("../plugins/flow/scripts/infra-check.mjs", import.meta.url).pathname, gate], {
+      cwd: d,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    }).status;
+  assert.equal(check("shell"), 1);
+  assert.equal(check("compose"), 0);
+  assert.equal(check("nada"), 2);
+  const calls = readFileSync(log, "utf8");
+  assert.match(calls, /shellcheck -x --source-path=SCRIPTDIR --severity=warning scripts\/a\.sh/);
+  assert.match(calls, /docker compose -f docker-compose\.yml --env-file \.env\.example config --quiet @ x/);
 });

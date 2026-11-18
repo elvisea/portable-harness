@@ -2,6 +2,22 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.38.0] — 2026-11-18
+
+Gates de repositório de infraestrutura: `secrets`, `shell`, `compose`, `ansible` e `actions` (#244, épico #238).
+
+Repos de infra (Ansible, Compose, scripts) ficavam sem "pronto = gates verde": o `gates` saía com 2 sem `package.json`, e o perfil `infra` desligava o hook Stop.
+
+### Adicionado
+- `plugins/flow/scripts/infra-check.mjs` e `lib/infra-gates.mjs`: cada gate roda a ferramenta só nos arquivos versionados. `secrets` = `gitleaks detect --no-git --redact` (árvore de trabalho); `shell` = `shellcheck -x --severity=warning`; `compose` = `docker compose config --quiet`, com o `.env.example` quando falta o `.env`; `ansible` = `ansible-lint` (se instalado), `--syntax-check` de cada playbook e `ansible-inventory --list`, com senha de vault fictícia quando o `vault_password_file` do `ansible.cfg` não existe; `actions` = `actionlint` (#244).
+- `gates` sem `package.json` e sem `gates.steps` usa esses gates num repo de infra; ferramenta ausente vai para "sem:" e não reprova. `--fast` e o hook Stop rodam `shell`, `compose` e `ansible` quando o diff da sessão toca scripts, YAML, templates ou Dockerfile (#244).
+- Em repo com `package.json`, os gates de infra entram só se listados em `gates.steps` (#244).
+
+### Alterado
+- Perfil `infra`: o hook Stop volta a valer (sai o `hooks.stopGates: false`) (#244).
+
+**Adoção em projeto existente:** atualize o plugin `flow`. Repo de infra: instale `shellcheck`, `gitleaks`, `actionlint` e `ansible-lint` (os que se aplicam), rode `gates --list` para ver o plano e remova `hooks.stopGates: false` do `.harness/config.json`. Projeto de app com Compose: acrescente `"compose"` ao `gates.steps` se quiser validar os arquivos.
+
 ## [infra 0.2.0] — 2026-11-18
 
 Guard de infraestrutura no plugin `infra`: um hook `PreToolUse` que pede confirmação ou bloqueia o que é destrutivo, tranca a máquina ou expõe segredo em Docker, Compose, Ansible, host Linux e ssh (#239, épico #238).
