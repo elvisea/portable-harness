@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [infra 0.2.0] — 2026-11-18
+
+Guard de infraestrutura no plugin `infra`: um hook `PreToolUse` que pede confirmação ou bloqueia o que é destrutivo, tranca a máquina ou expõe segredo em Docker, Compose, Ansible, host Linux e ssh (#239, épico #238).
+
+O guard do `flow` cobria só `docker volume rm/prune` e `compose down -v`. O homelab mantinha um guard próprio de 676 linhas; as regras genéricas vieram de lá, e o que é do ambiente (pastas de dados, header LUKS, scripts de deploy) passa a ser declarado no `.harness/config.json`.
+
+### Adicionado
+- `plugins/infra/hooks/hooks.json` e `plugins/infra/scripts/`: guard de infra. Nunca aprova; roda junto com o guard do `flow` e vale o veredito mais restritivo. Analisa `ssh host '<cmd>'`, `ssh host bash <<EOF`, `bash -c`, `su -c`, `eval`, `xargs`, `find -exec` e crase. Falha fechada (erro vira `ask`) (#239).
+- `.harness/config.json` → `infra.guard`: `dataPaths`, `irreplaceable`, `criticalEtc`, `confirmScripts`, `host` e `enabled`, no JSON Schema (#239).
+- `docs/hooks.md`: seção do guard de infra, com a tabela de regras, a config e os pontos cegos (#239).
+
+**Adoção em projeto existente:** atualize o plugin `infra` e abra uma sessão nova. Em repo de infra, declare `infra.guard` com as pastas de dados e os scripts que pedem confirmação. Repo com guard próprio: confira os casos dele contra `tests/infra.test.mjs` e apague o local quando o do harness cobrir. Projeto de app com o `infra` ativo: `docker compose config` sem `--quiet` e `docker inspect` sem `--format` passam a pedir confirmação.
+
 ## [flow 0.37.0] — 2026-11-16
 
 O `wt clean` lista e apaga os volumes do Docker que sobraram de worktrees removidos (#231).
