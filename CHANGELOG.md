@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-18
+
+`harness ci` gera o CI de repositório de infraestrutura (#245, épico #238).
+
+### Adicionado
+- `harness ci` sem `package.json` e com arquivos de infra: um job `Gates` com os gates de infra que se aplicam ao repo (`secrets`, `shell`, `compose`, `ansible`, `actions`; com `gates.steps`, só os listados), os mesmos do `gates` local (#245).
+- `cli/lib/actions.mjs` → `INFRA_TOOLS`: ansible-core, ansible-lint, shellcheck-py e actionlint-py pinados (venv no runner) e a imagem do gitleaks. O passo do Ansible instala o `requirements.yml` e usa senha de vault fictícia (#245).
+- `docs/getting-started.md`: o CI de repo de infra (#245).
+
+**Adoção em projeto existente:** num repo de infra, rode `harness ci` (plano) e `harness ci --yes`. Um `ci.yml` escrito à mão não é sobrescrito: o gerado vai para `ci.harness.yml` para comparar. Com runner self-hosted (`CI_RUNNER`), instale Docker e `python3-venv` nele.
+
 ## [flow 0.38.0] — 2026-11-18
 
 Gates de repositório de infraestrutura: `secrets`, `shell`, `compose`, `ansible` e `actions` (#244, épico #238).

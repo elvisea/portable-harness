@@ -979,3 +979,27 @@ test("install-bin: links na pasta pedida; arquivo comum fica", () => {
   assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
   assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links
 });
+
+test("ci: repo de infra sem package.json gera o CI com os gates de infra que se aplicam", async () => {
+  const { renderInfraCi } = await import("../cli/lib/ci.mjs");
+  const yml = renderInfraCi({ branches: { integration: "develop", production: "main" }, checks: ["secrets", "shell", "compose"] });
+  assert.match(yml, /branches: \[develop, main\]/);
+  assert.match(yml, /zricethezav\/gitleaks:v\d+\.\d+\.\d+ detect --no-git/);
+  assert.match(yml, /shellcheck -x --source-path=SCRIPTDIR --severity=warning/);
+  assert.match(yml, /docker compose "\$@" config --quiet/);
+  assert.match(yml, /shellcheck-py==/, "shell precisa do venv com o shellcheck pinado");
+  assert.doesNotMatch(yml, /ansible-lint --nocolor|actionlint$/m);
+
+  const d = repo();
+  rmSync(join(d, "package.json"));
+  rmSync(join(d, "pnpm-lock.yaml"));
+  writeFileSync(join(d, "ansible.cfg"), "[defaults]\nvault_password_file = ~/.ansible-vault/prod\n");
+  execFileSync("mkdir", ["-p", join(d, "playbooks")]);
+  writeFileSync(join(d, "playbooks/site.yml"), "- hosts: all\n");
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  assert.equal(harness(d, "ci", "--yes").status, 0);
+  const out = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(out, /name: Ansible/);
+  assert.match(out, /ANSIBLE_VAULT_PASSWORD_FILE: \$\{\{ runner\.temp \}\}\/vault-pass/);
+  assert.doesNotMatch(out, /name: Compose/);
+});
