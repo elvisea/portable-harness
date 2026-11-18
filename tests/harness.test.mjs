@@ -113,7 +113,7 @@ test("init: preserva settings existentes e perfil infra troca os plugins", () =>
   assert.equal(s.enabledPlugins["infra@agent-harness"], true);
   assert.equal(s.enabledPlugins["qa@agent-harness"], undefined);
   const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
-  assert.equal(cfg.hooks.stopGates, false);
+  assert.equal(cfg.hooks?.stopGates, undefined, "perfil infra mantém o Stop com os gates de infra");
   assert.equal(cfg.profile, "infra");
 });
 

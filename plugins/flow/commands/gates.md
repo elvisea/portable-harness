@@ -31,6 +31,15 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
 - Um script que **altera arquivos** (`--fix`, `--write`) não serve como gate. Por exemplo, o `lint` padrão do NestJS é `eslint ... --fix`. Crie um `lint:check` sem a flag.
 - Com Biome, `lint:check` é `biome check --error-on-warnings .`: o `biome lint` não confere a ordem dos imports, que o `biome ci` da CI confere, e sem o flag aviso de lint não reprova. O `gates` avisa quando encontra `biome lint` no `lint:check`, ou o Biome sem `--error-on-warnings`. O aviso lê só o texto do script: Biome chamado por `turbo run` ou por um script de shell não é visto.
 - Para trocar a lista inteira, use `gates.steps` no `.harness/config.json`.
+- **Repo de infraestrutura** (sem `package.json`: Ansible, Compose, scripts de shell): a ordem vira `secrets` → `shell` → `compose` → `ansible` → `actions`, cada um só quando há o que checar. Rodam pelo `infra-check` do harness, só nos arquivos versionados; ferramenta ausente aparece em "sem:" e não reprova. O `--fast` (e o hook Stop) roda `shell`, `compose` e `ansible`. Em repo com `package.json`, entram só se listados em `gates.steps` (ex.: `"steps": ["compose", "lint", "test"]`).
+
+  | Gate | Ferramenta | O que checa |
+  | --- | --- | --- |
+  | `secrets` | `gitleaks detect --no-git --redact` | segredo na árvore de trabalho (o histórico é do `qa:release-check`) |
+  | `shell` | `shellcheck -x --severity=warning` | `*.sh` e arquivos sem extensão com shebang de shell |
+  | `compose` | `docker compose config --quiet` | cada `docker-compose*.yml`/`compose*.yaml`; sem `.env`, usa o `.env.example` ao lado |
+  | `ansible` | `ansible-lint` (se instalado), `ansible-playbook --syntax-check`, `ansible-inventory --list` | playbooks em `playbooks/` e inventários em `inventory/*/hosts.*`; `vault_password_file` ausente vira senha fictícia; instale as coleções antes (`ansible-galaxy collection install -r requirements.yml`) |
+  | `actions` | `actionlint` | `.github/workflows/*.yml` |
 - **`architecture`** checa as camadas de dados (`stack:nestjs` → `references/architecture.md`): client do banco (`PrismaService`, token do Drizzle) injetado fora de `repositories/` ou `*.repository.ts` falha em `mode: "error"`; imports de select/builder na direção errada são aviso. A infra autorizada vai em `allow`. Use `warn` durante uma migração declarada em ADR. Não entra no CI gerado pelo `harness ci` (roda o script do harness local):
 
   ```json
