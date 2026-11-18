@@ -1,5 +1,4 @@
 {
   "replacePlugins": true,
-  "plugins": ["flow", "infra"],
-  "config": { "branches": { "integration": null, "production": "main" } }
+  "plugins": ["flow", "infra"]
 }

@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-18 (perfil infra)
+
+Repo de infraestrutura entra no mesmo fluxo de branches de todo projeto, e o guia de migração cobre as cópias locais (#247, épico #238).
+
+### Alterado
+- Perfil `infra`: sai o `integration: null`; vale o padrão (`develop` → `main`). Com `--create-develop`, o `harness init` cria a `develop` no remoto. Decisão do dono: nenhum projeto fica fora da regra de branches, e o commit de operação direto na `main` acaba (#247).
+
+### Adicionado
+- `docs/adoption.md` → "Repo de infraestrutura": comandos, a regra de branches (e o que muda numa automação que commitava na `main`), a tabela do que apagar e o substituto no harness, para onde vai o que é do ambiente (`infra.guard`, `docs/SECURITY.md`, `AGENTS.md`, `.claude/rules/`, `.harness/review.md`) e a ordem segura da migração (#247).
+
+**Adoção em projeto existente:** repo de infra com `integration: null`: `harness init --create-develop --yes` (ou crie a `develop` a partir da `main`), troque `branches.integration` para `"develop"`, proteja as duas branches e ajuste as automações que commitavam na `main`.
+
 ## [CLI · qa 0.1.11] — 2026-11-18
 
 Os perfis de app ativam o `security-guidance`, plugin oficial da Anthropic que revisa as edições do Claude e corrige na mesma sessão (#246, épico #238).
