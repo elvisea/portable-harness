@@ -3,7 +3,7 @@
 // Importa do guard.mjs só funções (usadas em tempo de execução), então o ciclo de import é seguro.
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expandVars, gitSub, isSecretEnv } from "./guard.mjs";
@@ -40,6 +40,60 @@ function gitWorktrees(dir) {
   const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: dir, encoding: "utf8", timeout: 5000 });
   if (r.status !== 0) return [];
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => resolve(l.slice(9)));
+}
+
+/**
+ * Repos de `autonomy.roots` que valem: pastas relativas ao checkout principal (ou absolutas, ou com `~`)
+ * que são a raiz de um checkout git com `.harness/config.json`. É a config de lá que dá as branches
+ * protegidas e o OK de merge; pasta qualquer não abre autonomia.
+ */
+export function siblingRepos(main, list = []) {
+  if (!main || !Array.isArray(list)) return [];
+  const out = [];
+  for (const raw of list) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const r = resolve(main, raw.trim().replace(/^~(?=\/|$)/, homedir()));
+    if (r === resolve(main) || !existsSync(join(r, ".git")) || !existsSync(join(r, ".harness/config.json"))) continue;
+    if (!out.includes(r)) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * O repo roda o guard de infra nas sessões abertas nele? Sim com a seção `infra.guard` (sem `enabled: false`)
+ * ou com o plugin `infra` habilitado no `.claude/settings.json`. Arquivo ilegível conta como sim (o lado seguro).
+ */
+export function hasInfraGuard(root) {
+  try {
+    const g = JSON.parse(readFileSync(join(root, ".harness/config.json"), "utf8")).infra?.guard;
+    if (g !== undefined && g !== null) return g.enabled !== false;
+    const settings = join(root, ".claude/settings.json");
+    if (!existsSync(settings)) return false;
+    const enabled = JSON.parse(readFileSync(settings, "utf8")).enabledPlugins ?? {};
+    return Object.entries(enabled).some(([id, on]) => /^infra@/.test(id) && on !== false);
+  } catch {
+    return true;
+  }
+}
+
+/** owner/nome do remoto `origin` de um repo, em minúsculas (null sem remoto reconhecível). */
+export function repoSlug(dir) {
+  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: dir, encoding: "utf8", timeout: 5000 });
+  const m = r.status === 0 ? r.stdout.trim().match(/[:/]([\w.-]+\/[\w.-]+?)(\.git)?\/?$/) : null;
+  return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * O que `autonomy.roots` acrescenta à sessão: `workspace` = as raízes válidas e os worktrees delas, menos as
+ * que têm guard de infra (o hook de infra lê a config do projeto da sessão, não a da raiz; aprovar sozinho
+ * lá pularia o guard daquele repo); `repos` = owner/nome de cada raiz válida, para `forge issue … --repo`.
+ */
+export function autonomyRoots(main, list, { worktrees = workspaceRoots, infraGuard = hasInfraGuard, slug = repoSlug } = {}) {
+  const siblings = siblingRepos(main, list);
+  return {
+    workspace: siblings.filter((r) => !infraGuard(r)).flatMap((r) => worktrees(r)),
+    repos: () => siblings.map((r) => slug(r)).filter(Boolean),
+  };
 }
 
 // Instalação do harness, quatro níveis acima de lib/: o cache do marketplace (<mkt>/<plugin>/<versão>/scripts)
@@ -83,7 +137,9 @@ export function workspaceMatcher(roots) {
 }
 
 // Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
-export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+// O conteúdo de `.claude/skills/` e `.claude/rules/` é instrução, não permissão: fica de fora, como arquivo
+// comum do workspace. As pastas `skills/` e `rules/` em si continuam controle (apagar ou mover a pasta pede OK).
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/(?!(skills|rules)\/)|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
 // Prefixos de ambiente que mudam o que o comando carrega ou executa.
 export const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
 const LOCAL_HOST = /^([a-z][\w+.-]*:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;

@@ -1,6 +1,6 @@
 {
   "name": "flow",
-  "version": "0.38.1",
+  "version": "0.39.0",
   "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
   "author": {
     "name": "Elvis Amancio",

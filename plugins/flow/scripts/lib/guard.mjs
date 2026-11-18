@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
-export { workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
+export { autonomyRoots, workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -426,10 +426,12 @@ function evaluateCore(toolName, input, ctx) {
       return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     // Issue, comentário ou vínculo de sub-issue em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
-    // --repo dinâmico ($(forge harness-repo)) ou repo da sessão desconhecido também pedem.
+    // --repo dinâmico ($(forge harness-repo)) ou repo fora da sessão e de autonomy.roots também pedem.
     if (isForge && /\bissue\s+(create|comment|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
       const target = forgeFlag(t, "repo", vars);
-      if (!target || !ctx.repo || target.toLowerCase() !== String(ctx.repo).toLowerCase()) {
+      // Repo da sessão ou de uma raiz de autonomy.roots: segue. Fora deles, pede.
+      const known = target ? [ctx.repo, ...(ctx.trustedRepos?.() ?? [])].filter(Boolean).map((x) => String(x).toLowerCase()) : [];
+      if (!target || !known.includes(target.toLowerCase())) {
         return { decision: "ask", remote: true, reason: `issue em outro repo (${target ?? "repo dinâmico"}): confirme que o achado deve ir para lá` };
       }
     }

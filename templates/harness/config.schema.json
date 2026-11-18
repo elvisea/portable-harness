@@ -432,7 +432,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "description": "Pastas extras tratadas como workspace, relativas à raiz do repo (ou com ~)."
+          "description": "Outros repos que entram no workspace, com os worktrees deles: caminhos relativos ao checkout principal (ou absolutos, ou com ~). Só vale a raiz de um repo git com .harness/config.json; pasta comum é ignorada. Raiz com guard de infra (infra.guard, ou o plugin infra habilitado) não entra no workspace. `forge issue create|comment|link --repo` do remoto de uma raiz válida não pede confirmação. Veja docs/hooks.md."
         }
       }
     },

@@ -1684,7 +1684,8 @@ test("guard: merge de PR pede OK com merge.approval = all (padrão)", () => {
   assert.equal(bash("git merge origin/develop"), null);
 });
 
-import { approves, lastExchange, prNumberFromMerge } from "../plugins/flow/scripts/lib/approval.mjs";
+import { approvedIn, approves, exchanges, prNumberFromMerge, revokes } from "../plugins/flow/scripts/lib/approval.mjs";
+import { autonomyRoots, hasInfraGuard, repoSlug, siblingRepos } from "../plugins/flow/scripts/lib/autonomy.mjs";
 test("guard: issue em outro repo pede confirmação (#144)", () => {
   const C = { ...G, repo: "acme/app" };
   for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T", "forge issue link 9 --parent 7 --repo org/harness"]) {
@@ -1725,10 +1726,175 @@ test("aprovação de merge pelo chat", () => {
     { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash" }] } },
     { type: "user", message: { content: [{ type: "tool_result", content: "x" }] } },
   ];
-  assert.deepEqual(lastExchange(rows), { human: "pode mesclar o #11", assistantBefore: ask });
+  assert.deepEqual(exchanges(rows), [{ human: "pode mesclar o #11", assistantBefore: ask }]);
   assert.equal(prNumberFromMerge("forge pr merge 11"), "11");
   assert.equal(prNumberFromMerge("tea pulls merge 4 --style merge"), "4");
   assert.equal(prNumberFromMerge("curl -X POST https://g/api/v1/repos/a/b/pulls/7/merge"), "7");
+});
+
+test("aprovação de merge pelo chat vale até o merge (#265)", () => {
+  const ask = "CI verde. Posso mesclar o #11?";
+  const a = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const h = (text, extra = {}) => ({ type: "user", origin: { kind: "human" }, message: { content: text }, ...extra });
+  const tool = { type: "user", message: { content: [{ type: "tool_result", content: "pode mesclar o #11" }] } };
+  const ok = [a(ask), h("pode mesclar o #11")];
+  // OK dado N mensagens antes continua valendo, com outro assunto e resultado de ferramenta no meio.
+  const later = [...ok, a("Rodando os gates."), tool, h("e o changelog, já atualizou?"), a("Sim."), h("ok, não esquece de avisar no canal"), a("Aviso.")];
+  assert.equal(approvedIn(ok, 11), true);
+  assert.equal(approvedIn(later, 11), true);
+  assert.equal(approvedIn(later, "11"), true);
+  // "sim" curto responde à pergunta sobre aquele PR, mesmo com mensagens depois.
+  assert.equal(approvedIn([a(ask), h("sim"), a("Ok."), h("qual a versão do node?")], 11), true);
+  // Negativa que cita o PR ou fala de merge revoga; "não" em assunto alheio não revoga.
+  assert.equal(approvedIn([...later, h("espera o #11")], 11), false);
+  assert.equal(approvedIn([...later, h("não mescla ainda")], 11), false);
+  assert.equal(approvedIn([...later, h("espera o #12")], 11), true);
+  assert.equal(approvedIn([...later, h("não precisa rodar o lint de novo")], 11), true);
+  // Revogou e aprovou de novo: vale a mais nova.
+  assert.equal(approvedIn([...later, h("espera o #11"), a("Aguardo."), h("pode mesclar o #11")], 11), true);
+  // OK de outro PR não aprova; sem OK nenhum, também não.
+  assert.equal(approvedIn(later, 12), false);
+  assert.equal(approvedIn([a("Posso mesclar o #12?"), h("sim")], 11), false);
+  assert.equal(approvedIn([], 11), false);
+  assert.equal(approvedIn(later, null), false);
+  // Não contam como mensagem humana: resumo de compactação, meta, subagente e resultado de ferramenta.
+  for (const extra of [{ isCompactSummary: true }, { isMeta: true }, { isSidechain: true }]) {
+    assert.equal(approvedIn([a(ask), h("pode mesclar o #11", extra)], 11), false, JSON.stringify(extra));
+  }
+  assert.equal(approvedIn([a(ask), tool], 11), false);
+  // Depois da compactação, o OK anterior ao resumo segue no transcript e vale.
+  assert.equal(approvedIn([...ok, h("Resumo: o usuário pediu para não mesclar o #11", { isCompactSummary: true }), a("Continuando.")], 11), true);
+  assert.deepEqual(exchanges(later).map((e) => e.human), ["ok, não esquece de avisar no canal", "e o changelog, já atualizou?", "pode mesclar o #11"]);
+  assert.equal(exchanges(later)[2].assistantBefore, ask);
+  assert.equal(revokes({ human: "cancela", assistantBefore: ask }, 11), true);
+  assert.equal(revokes({ human: "cancela", assistantBefore: "Quer que eu rode o build?" }, 11), false);
+});
+
+test("autonomy.roots: só repo com harness, com os worktrees; raiz com guard de infra fica fora (#265)", () => {
+  const base = mkdtempSync(join(tmpdir(), "roots-"));
+  const git = (cwd, ...a) => execFileSync("git", a, { cwd, stdio: "pipe" });
+  const repo = (name, { config = {}, remote, settings } = {}) => {
+    const d = join(base, name);
+    mkdirSync(join(d, ".harness"), { recursive: true });
+    git(d, "init", "-q", "-b", "main");
+    if (config !== null) writeFileSync(join(d, ".harness/config.json"), typeof config === "string" ? config : JSON.stringify(config));
+    if (settings) {
+      mkdirSync(join(d, ".claude"));
+      writeFileSync(join(d, ".claude/settings.json"), typeof settings === "string" ? settings : JSON.stringify(settings));
+    }
+    if (remote) git(d, "remote", "add", "origin", remote);
+    return d;
+  };
+  const main = repo("app", { remote: "git@github.com:Acme/App.git" });
+  const web = repo("web", { remote: "https://github.com/Acme/Web.git" });
+  git(web, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
+  git(web, "worktree", "add", "-q", "-b", "feat/9", join(base, "web-9"));
+  const infra = repo("infra", { config: { infra: { guard: { dataPaths: ["/srv"] } } }, remote: "git@github.com:acme/infra.git" });
+  const infraOff = repo("infra-off", { config: { infra: { guard: { enabled: false } } }, settings: { enabledPlugins: { "infra@agent-harness": true } } });
+  const infraPlugin = repo("infra-plugin", { settings: { enabledPlugins: { "infra@agent-harness": true, "flow@agent-harness": true } } });
+  const broken = repo("broken", { config: "{ não é json" });
+  const brokenSettings = repo("broken-settings", { settings: "{" });
+  repo("sem-config", { config: null });
+  mkdirSync(join(base, "dados/.harness"), { recursive: true }); // pasta comum, sem .git
+  writeFileSync(join(base, "dados/.harness/config.json"), "{}");
+
+  // Validação: sem .git, sem config, inexistente, o próprio repo e valor que não é texto ficam de fora.
+  assert.deepEqual(siblingRepos(main, ["../web", "../sem-config", "../dados", "../nao-existe", ".", "", 7, "../web/"]), [web]);
+  assert.deepEqual(siblingRepos(main, [web]), [web]); // caminho absoluto
+  assert.deepEqual(siblingRepos(main, "../web"), []);
+  assert.deepEqual(siblingRepos(null, ["../web"]), []);
+
+  assert.equal(hasInfraGuard(web), false);
+  assert.equal(hasInfraGuard(infra), true);
+  assert.equal(hasInfraGuard(infraOff), false); // enabled: false desliga, mesmo com o plugin habilitado
+  assert.equal(hasInfraGuard(infraPlugin), true); // plugin infra habilitado: o guard roda sem a seção
+  assert.equal(hasInfraGuard(broken), true); // ilegível = ligado
+  assert.equal(hasInfraGuard(brokenSettings), true);
+  assert.equal(repoSlug(web), "acme/web");
+  assert.equal(repoSlug(main), "acme/app");
+  assert.equal(repoSlug(infraOff), null);
+
+  const r = autonomyRoots(main, ["../web", "../infra", "../infra-plugin", "../broken", "../dados", "../sem-config"]);
+  assert.deepEqual(r.workspace.sort(), [web, join(base, "web-9")].sort());
+  assert.deepEqual(r.repos(), ["acme/web", "acme/infra"]);
+  assert.deepEqual(autonomyRoots(main, undefined).workspace, []);
+  assert.deepEqual(autonomyRoots(main, []).repos(), []);
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("guard: issue no repo de uma raiz de autonomy.roots não pede confirmação (#265)", () => {
+  const C = { ...G, repo: "acme/app", trustedRepos: () => ["acme/web"] };
+  for (const cmd of ["forge issue create --repo acme/web --title T", "forge issue comment 3 --repo=Acme/Web --body ok", "forge issue link 9 --parent 7 --repo acme/web", "forge issue create --repo acme/app --title T"]) {
+    assert.equal(bash(cmd, C), null, cmd);
+  }
+  // Fora das raízes, dinâmico ou repetido: continua pedindo.
+  for (const cmd of ["forge issue create --repo org/harness --title T", 'forge issue create --repo "$(forge harness-repo)" --title T', "forge issue create --repo acme/web --repo org/harness --title T", "forge issue create --repo acme/web-2 --title T"]) {
+    assert.equal(bash(cmd, C)?.decision, "ask", cmd);
+  }
+  // Sem repo da sessão conhecido, a raiz ainda vale; sem raiz nenhuma, pede.
+  assert.equal(bash("forge issue create --repo acme/web --title T", { ...G, trustedRepos: () => ["acme/web"] }), null);
+  assert.equal(bash("forge issue create --repo acme/web --title T", { ...G, repo: "acme/app", trustedRepos: () => [] }).decision, "ask");
+});
+
+test("guard: conteúdo de .claude/skills e .claude/rules não é arquivo de controle (#265)", () => {
+  const A = { ...G, autonomy: true, workspace: ["/repo", "/repo-9"] };
+  for (const f of ["/repo/.claude/skills/x/SKILL.md", "/repo/.claude/rules/api.md", "/repo-9/.claude/skills/x/references/a.md", "/repo/apps/web/.claude/skills/y/SKILL.md"]) {
+    for (const tool of ["Edit", "Write", "Read"]) assert.equal(evaluate(tool, { file_path: f }, A)?.decision, "allow", `${tool} ${f}`);
+  }
+  for (const c of ["mkdir -p .claude/skills/x/references", "rmdir .claude/skills/x/references", "rm -r .claude/skills/x", "mv .claude/rules/a.md .claude/rules/b.md", "cd .claude/skills/x && rm SKILL.md"]) {
+    assert.equal(bash(c, A)?.decision, "allow", c);
+  }
+  // Continuam controle: settings, hooks, agents, o resto de .claude/ e as pastas skills/ e rules/ em si.
+  for (const f of ["/repo/.claude/settings.json", "/repo/.claude/settings.local.json", "/repo/.claude/hooks/x.sh", "/repo/.claude/agents/a.md", "/repo/.claude/skills/../settings.json", "/repo/.claude/skillsx/a.md", "/repo/.claude/skills"]) {
+    assert.equal(evaluate("Edit", { file_path: f }, A), null, f);
+  }
+  for (const c of ["rm -r .claude/skills", "mv .claude/rules /tmp/x/rules", "rm -r .claude", "echo x > .claude/settings.json", "echo x > .claude/skills/../settings.json", "cd .claude && rm -r skills", "cp x .claude/agents/a.md"]) {
+    assert.notEqual(bash(c, A)?.decision, "allow", c);
+  }
+  // Fora do workspace, skill de outro projeto não é aprovada.
+  assert.equal(evaluate("Edit", { file_path: "/outro/.claude/skills/x/SKILL.md" }, A), null);
+  // Modo sandbox: skill passa; settings e hooks seguem pedindo.
+  const S = { ...A, mode: "sandbox" };
+  assert.equal(evaluate("Edit", { file_path: "/repo/.claude/skills/x/SKILL.md" }, S).decision, "allow");
+  assert.equal(evaluate("Edit", { file_path: "/repo/.claude/settings.json" }, S).decision, "ask");
+});
+
+test("hook guard: OK antigo no transcript libera o merge; raiz de autonomy.roots libera a issue (#265)", () => {
+  const base = mkdtempSync(join(tmpdir(), "hook-guard-"));
+  const git = (cwd, ...a) => execFileSync("git", a, { cwd, stdio: "pipe" });
+  const mk = (name, remote, config) => {
+    const d = join(base, name);
+    mkdirSync(join(d, ".harness"), { recursive: true });
+    git(d, "init", "-q", "-b", "main");
+    git(d, "remote", "add", "origin", remote);
+    writeFileSync(join(d, ".harness/config.json"), JSON.stringify(config));
+    return d;
+  };
+  const app = mk("app", "git@github.com:acme/app.git", { autonomy: { roots: ["../web", "../dados"] } });
+  mk("web", "git@github.com:acme/web.git", {});
+  mkdirSync(join(base, "dados"));
+  const transcript = join(base, "t.jsonl");
+  const rows = (...r) => writeFileSync(transcript, r.map((x) => JSON.stringify(x)).join("\n") + "\n");
+  const a = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
+  const h = (text, extra = {}) => ({ type: "user", origin: { kind: "human" }, message: { content: text }, ...extra });
+  const hook = join(import.meta.dirname, "../plugins/flow/scripts/hooks.mjs");
+  const guard = (command) => {
+    const env = { ...process.env };
+    delete env.HARNESS_AUTONOMY;
+    const r = spawnSync(process.execPath, [hook, "guard"], { cwd: app, input: JSON.stringify({ cwd: app, tool_name: "Bash", tool_input: { command }, transcript_path: transcript }), encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null;
+  };
+  rows(a("Posso mesclar o #11?"), h("pode mesclar o #11"), a("Aguardando a CI."), h("enquanto isso, me explica o job de deploy"), a("Explico."));
+  assert.notEqual(guard("forge pr merge 11"), "ask");
+  assert.equal(guard("forge pr merge 12"), "ask");
+  rows(a("Posso mesclar o #11?"), h("pode mesclar o #11"), a("Ok."), h("espera o #11, achei um bug"));
+  assert.equal(guard("forge pr merge 11"), "ask");
+  rows(a("Posso mesclar o #11?"), h("pode mesclar o #11", { isCompactSummary: true }));
+  assert.equal(guard("forge pr merge 11"), "ask");
+  assert.notEqual(guard("forge issue create --repo acme/web --title T"), "ask");
+  assert.equal(guard("forge issue create --repo org/harness --title T"), "ask");
+  rmSync(base, { recursive: true, force: true });
 });
 
 test("forge: ci wait não fecha só com check externo (GitGuardian)", () => {

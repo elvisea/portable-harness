@@ -18,9 +18,9 @@ disable-model-invocation: true
 
 Sem CI verde ou com conflito, não se mescla em nenhum caso.
 
-A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário.
+A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário, menos o sub-PR mesclado pelo `forge` com `--base` na epic branch. Rode o merge **num comando só dele**: encadeado com outros (`git commit … && git push && forge pr merge N`), um pedido de OK segura a linha inteira.
 
-**O OK é no chat.** Mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **pergunte** "posso mesclar o #N?". Espere a resposta. Com o OK ("pode mesclar o #N", "sim"), rode o `forge pr merge N`: o hook lê a última mensagem do usuário e, se ela autoriza **aquele** PR, libera sem perguntar de novo. Sem OK no chat, o hook abre a confirmação do Claude Code como rede de segurança. Não tente mesclar antes da resposta. Com `release-only`, PR para a integração com CI verde não precisa de OK; release e hotfix sim, no chat.
+**O OK é no chat.** Mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **pergunte** "posso mesclar o #N?". Espere a resposta. Com o OK ("pode mesclar o #N", "sim"), rode o `forge pr merge N`: o hook procura no chat a mensagem mais recente do usuário sobre o merge **daquele** PR e, se ela autoriza, libera sem perguntar de novo. **O OK vale até o merge**, mesmo com outras mensagens depois ("ok, quando a CI ficar verde pode mesclar o #N") ou com o contexto compactado: não peça de novo o OK que já foi dado. "Espera" ou "cancela" sobre o PR ou sobre o merge desfaz o OK. Sem OK no chat, o hook abre a confirmação do Claude Code como rede de segurança. Não tente mesclar antes da resposta. Com `release-only`, PR para a integração com CI verde não precisa de OK; release e hotfix sim, no chat.
 
 ## Workflow
 

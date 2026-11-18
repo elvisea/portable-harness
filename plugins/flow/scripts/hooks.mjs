@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Hooks do Claude Code do plugin flow: guard (PreToolUse), session (SessionStart), stop (Stop).
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadContext } from "./lib/config.mjs";
-import { evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
-import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
+import { autonomyRoots, evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
+import { approvedIn, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
 import { isInfraRepo } from "./lib/infra-gates.mjs";
 import { pluginVersions } from "./lib/findings.mjs";
@@ -39,22 +39,24 @@ if (event === "guard") {
   const b = ctx?.config.branches ?? {};
   // Autonomia: só com contexto do harness; o workspace é o repo principal + worktrees + autonomy.roots.
   const autonomy = Boolean(ctx) && ctx.config.autonomy?.enabled !== false;
-  const extra = (ctx?.config.autonomy?.roots ?? []).map((r) => resolve(ctx.root, String(r).replace(/^~(?=\/|$)/, homedir())));
+  // Só raiz de repo com harness entra, com os worktrees dela; raiz com guard de infra fica fora do workspace.
+  const extra = autonomy ? autonomyRoots(ctx.mainRoot ?? ctx.root, ctx.config.autonomy?.roots) : { workspace: [], repos: () => [] };
   const verdict = evaluate(input.tool_name, input.tool_input ?? {}, {
     root: ctx?.root ?? cwd,
     cwd,
     branch: ctx?.branch ?? null,
-    repo: ctx?.repo ?? null, // issue em outro repo (forge issue create --repo) pede confirmação
+    repo: ctx?.repo ?? null, // issue em outro repo (forge issue create --repo) pede confirmação…
+    trustedRepos: extra.repos, // …menos no repo de uma raiz de autonomy.roots
     protectedBranches: [b.integration, b.production, "main", "master"].filter(Boolean),
     allowEnvRead: ctx?.config.hooks.allowEnvRead ?? false,
     mergeApproval: ctx?.config.merge?.approval ?? "all",
     epicPrefix: b.epicPrefix || "epic/",
-    approvedInChat: (n) => approves(lastExchange(readTranscript(input.transcript_path)), n),
+    approvedInChat: (n) => approvedIn(readTranscript(input.transcript_path), n), // o OK vale até o merge
     repoAt, // regras de fluxo pelo repo alvo do comando (cd / git -C), só se ele tiver .harness/config.json
     autonomy,
     // Só pelo ambiente da máquina, nunca pela config versionada: um PR não liga o modo em quem não optou.
     mode: autonomy && process.env.HARNESS_AUTONOMY === "sandbox" ? "sandbox" : "workspace",
-    workspace: autonomy ? [...workspaceRoots(ctx.root), ...extra] : [],
+    workspace: autonomy ? [...workspaceRoots(ctx.root), ...extra.workspace] : [],
   });
   if (verdict) {
     process.stdout.write(JSON.stringify({
