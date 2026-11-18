@@ -132,7 +132,9 @@ function vars(ctx, profile, cfg) {
     harnessRepo: profile.marketplaces[mk]?.repo ?? "elvisea/agent-harness",
     dbNote: cfg.db?.perWorktree ? " e banco próprio" : "",
     marketplace: `${mk} (${describeSource(profile.marketplaces[mk])})`,
-    plugins: profile.plugins.join(", "),
+    plugins: profile.plugins.filter((p) => !p.includes("@") || p.endsWith(`@${mk}`)).map((p) => p.replace(`@${mk}`, "")).join(", "),
+    otherPlugins: Object.entries(Object.groupBy(profile.plugins.filter((p) => p.includes("@") && !p.endsWith(`@${mk}`)), (p) => p.split("@")[1]))
+      .map(([m, ids]) => ` Do marketplace \`${m}\`: ${ids.map((p) => `\`${p.split("@")[0]}\``).join(", ")}.`).join(""),
     branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
     integration: integration ?? production,
     protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),

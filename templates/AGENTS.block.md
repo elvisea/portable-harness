@@ -2,7 +2,7 @@
 
 ## Harness de agentes (agent-harness)
 
-Este repositório usa o [agent-harness](https://github.com/{{harnessRepo}}). Os plugins do Claude Code (`{{plugins}}`) vêm do marketplace `{{marketplace}}`, declarado em `.claude/settings.json`. A configuração do projeto fica em `.harness/config.json`.
+Este repositório usa o [agent-harness](https://github.com/{{harnessRepo}}). Os plugins do Claude Code (`{{plugins}}`) vêm do marketplace `{{marketplace}}`, declarado em `.claude/settings.json`.{{otherPlugins}} A configuração do projeto fica em `.harness/config.json`.
 
 ### Fluxo
 
