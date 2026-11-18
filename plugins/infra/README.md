@@ -7,6 +7,7 @@ Revisão de infraestrutura e auditoria de segurança de configuração, para rep
 | `/infra:review`           | command | antes do PR de infra: revisa o diff contra `origin/<production>`            |
 | `infra-reviewer`          | agent   | revisor read-only usado pelo command e pela skill (diff ou modo auditoria)  |
 | `infra:security-audit`    | skill   | varredura do repo inteiro, periódica ou antes de mudança estrutural         |
+| `infra:provision`         | skill   | serviço, app, banco, hostname ou rede novos, de ponta a ponta, pelo mecanismo do repo (Compose GitOps ou Ansible declarativo) |
 | guard de infra            | hook    | `PreToolUse`: ask/deny em Docker, Compose, Ansible, host e ssh; config em `infra.guard` ([docs/hooks.md](../../docs/hooks.md#pretooluse-guard-de-infra-plugin-infra)) |
 
 ## Regras vêm do projeto

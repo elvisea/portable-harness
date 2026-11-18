@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [infra 0.4.0] — 2026-11-18
+
+Skill `infra:provision`: provisionar serviço, app, banco, hostname ou rede de ponta a ponta (#240, épico #238).
+
+Veio da skill `provision` do homelab, sem nada de ambiente: o mecanismo (Compose GitOps ou Ansible declarativo), as ferramentas (scaffold, gerador de `.env`, criador de banco, deploy) e o roteiro vêm do repo, e o roteiro do projeto vence o da skill.
+
+### Adicionado
+- `infra:provision` com `references/kinds.md` (serviço de terceiros, app própria, banco, hostname, rede) e `references/checklist.md` (arquivos, runtime, docs). Segredo gerado no destino, deploy só do alvo novo, verificação com evidência e pendências do dono no relatório (#240).
+- Evals de disparo `provision-01..04` (vizinha: `infra:security-audit`) (#240).
+
+### Alterado
+- `infra:security-audit`: anti-gatilho para provisionar (#240).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Repo com skill `provision` própria: leve os roteiros específicos para o `docs/` (ex.: `docs/provision/`), aponte-os no `AGENTS.md` e apague a skill local.
+
 ## [infra 0.3.0] — 2026-11-18
 
 Regras por caminho para repositório de infraestrutura (#243, épico #238).
