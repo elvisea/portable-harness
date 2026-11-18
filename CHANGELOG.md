@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI · qa 0.1.11] — 2026-11-18
+
+Os perfis de app ativam o `security-guidance`, plugin oficial da Anthropic que revisa as edições do Claude e corrige na mesma sessão (#246, épico #238).
+
+### Adicionado
+- Perfis `next` e `nest`: marketplace `claude-plugins-official` (`anthropics/claude-plugins-official`) e `security-guidance@claude-plugins-official` no `enabledPlugins` (#246).
+- `harness doctor`: aviso quando um projeto com `package.json` não tem o plugin ativo; opt-out com `conventions.ignore: ["security-guidance"]` (#246).
+- `docs/security.md`: as camadas de segurança (security-guidance, guards, gates, `/security-review`, `qa:security`, `infra:security-audit`, `qa:release-check`), quando cada uma roda e a ordem prática num projeto de app (#246).
+
+### Alterado
+- `qa:security`: diz onde fica a revisão contínua (`security-guidance`) e a passada única (`/security-review`) (#246).
+
+**Adoção em projeto existente:** num projeto de app, acrescente ao `.claude/settings.json` o marketplace `"claude-plugins-official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } }` em `extraKnownMarketplaces` e `"security-guidance@claude-plugins-official": true` em `enabledPlugins` (ou `/plugin install security-guidance@claude-plugins-official`). Requer Python 3 no `PATH`. Não quer o plugin: `conventions.ignore: ["security-guidance"]`.
+
 ## [infra 0.6.0] — 2026-11-18
 
 Skill `infra:rotate-secret`: rotacionar um segredo em uso sem o valor passar pelo chat (#242, épico #238).

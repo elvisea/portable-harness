@@ -211,3 +211,20 @@ export function prune(markets, { yes = false, log = () => {} } = {}) {
   }
   return { summary: `\n${list.length - failed} removidas${failed ? `, ${failed} com falha` : ""}.`, failed };
 }
+
+/** Plugin oficial da Anthropic que revisa as edições de código (perfis de app). Id no settings. */
+export const SECURITY_GUIDANCE = "security-guidance@claude-plugins-official";
+
+/**
+ * Linha do `harness doctor`: projeto de app (com package.json) sem o security-guidance. Só aviso;
+ * `conventions.ignore: ["security-guidance"]` cala (opt-out deliberado).
+ */
+export function securityGuidanceCheck(settings, { hasPackage, ignore = [] }) {
+  if (!hasPackage || [ignore].flat().includes("security-guidance")) return [];
+  if (settings?.enabledPlugins?.[SECURITY_GUIDANCE]) return [{ name: "security-guidance ativo", pass: true, detail: SECURITY_GUIDANCE }];
+  return [{
+    name: "aviso: security-guidance desligado",
+    pass: false,
+    detail: `ative o plugin oficial que revisa as edições (docs/security.md do harness): "enabledPlugins": { "${SECURITY_GUIDANCE}": true } no .claude/settings.json; opt-out: conventions.ignore ["security-guidance"]`,
+  }];
+}

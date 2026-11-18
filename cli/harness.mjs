@@ -17,7 +17,7 @@ import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, 
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
-import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -444,6 +444,7 @@ function cmdDoctor() {
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  for (const c of securityGuidanceCheck(settings, { hasPackage: Boolean(ctx.pm.name), ignore: ctx.config.conventions?.ignore })) ok(c.name, c.pass, c.detail);
   if (!a.offline) refreshMarketplaces(ctx.root);
   const ps = pluginStatus(ctx.root, ctx.mainRoot);
   if (!ps.available) ok("plugins instalados", false, ps.reason);

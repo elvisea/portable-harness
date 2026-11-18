@@ -1003,3 +1003,17 @@ test("ci: repo de infra sem package.json gera o CI com os gates de infra que se 
   assert.match(out, /ANSIBLE_VAULT_PASSWORD_FILE: \$\{\{ runner\.temp \}\}\/vault-pass/);
   assert.doesNotMatch(out, /name: Compose/);
 });
+
+test("perfis de app ativam o security-guidance oficial; doctor avisa quando falta e respeita o opt-out", async () => {
+  const { securityGuidanceCheck, SECURITY_GUIDANCE } = await import("../cli/lib/plugins.mjs");
+  const d = repo();
+  assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
+  const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins[SECURITY_GUIDANCE], true);
+  assert.equal(s.enabledPlugins["flow@agent-harness"], true, "o marketplace padrão continua sendo o do harness");
+  assert.equal(s.extraKnownMarketplaces["claude-plugins-official"].source.repo, "anthropics/claude-plugins-official");
+  assert.equal(securityGuidanceCheck(s, { hasPackage: true })[0].pass, true);
+  assert.equal(securityGuidanceCheck({}, { hasPackage: true })[0].pass, false);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: true, ignore: ["security-guidance"] }), []);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: false }), [], "repo de infra sem package.json não recebe o aviso");
+});
