@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [infra 0.3.0] — 2026-11-18
+
+Regras por caminho para repositório de infraestrutura (#243, épico #238).
+
+### Adicionado
+- `plugins/infra/templates/rules/`: `ansible-roles.md` (idempotência, `no_log`, senha padrão `changeme` com `fail`, Docker em `127.0.0.1`, `become` explícito, `validate:` em sshd e sudoers, handlers, template como fonte da verdade), `ansible-vault.md` (segredo só no vault, vault por valor, prefixo `vault_`, nunca imprimir), `compose.md` (versão fixa, porta em `127.0.0.1`, sem `privileged`, `mem_limit`, segredo no `.env`, redes por função) e `shell-scripts.md` (`set -euo pipefail`, idempotência, `--dry-run`/`--yes`, segredo gerado no destino) (#243).
+- `infra-reviewer`: as rules do projeto contam como regra, e o `gates --keep-going` substitui os validadores um a um quando o projeto tem os gates de infra (#243).
+
+**Adoção em projeto existente:** copie para `.claude/rules/` os modelos que servem ao repo, ajustando os `paths:` (veja `plugins/infra/README.md`). O `harness doctor` avisa quando a cópia diverge do modelo.
+
 ## [CLI] — 2026-11-18
 
 `harness ci` gera o CI de repositório de infraestrutura (#245, épico #238).
