@@ -17,7 +17,7 @@ import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, 
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
-import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, installGapsNotice, pluginLists, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -132,9 +132,7 @@ function vars(ctx, profile, cfg) {
     harnessRepo: profile.marketplaces[mk]?.repo ?? "elvisea/agent-harness",
     dbNote: cfg.db?.perWorktree ? " e banco próprio" : "",
     marketplace: `${mk} (${describeSource(profile.marketplaces[mk])})`,
-    plugins: profile.plugins.filter((p) => !p.includes("@") || p.endsWith(`@${mk}`)).map((p) => p.replace(`@${mk}`, "")).join(", "),
-    otherPlugins: Object.entries(Object.groupBy(profile.plugins.filter((p) => p.includes("@") && !p.endsWith(`@${mk}`)), (p) => p.split("@")[1]))
-      .map(([m, ids]) => ` Do marketplace \`${m}\`: ${ids.map((p) => `\`${p.split("@")[0]}\``).join(", ")}.`).join(""),
+    ...pluginLists(profile.plugins, mk),
     branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
     integration: integration ?? production,
     protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),
