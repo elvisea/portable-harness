@@ -113,7 +113,7 @@ test("init: preserva settings existentes e perfil infra troca os plugins", () =>
   assert.equal(s.enabledPlugins["infra@agent-harness"], true);
   assert.equal(s.enabledPlugins["qa@agent-harness"], undefined);
   const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
-  assert.equal(cfg.hooks.stopGates, false);
+  assert.equal(cfg.hooks?.stopGates, undefined, "perfil infra mantém o Stop com os gates de infra");
   assert.equal(cfg.profile, "infra");
 });
 
@@ -978,4 +978,42 @@ test("install-bin: links na pasta pedida; arquivo comum fica", () => {
   assert.match(r.stderr, /pulado .*\/pm: já existe e não é symlink/);
   assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
   assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links
+});
+
+test("ci: repo de infra sem package.json gera o CI com os gates de infra que se aplicam", async () => {
+  const { renderInfraCi } = await import("../cli/lib/ci.mjs");
+  const yml = renderInfraCi({ branches: { integration: "develop", production: "main" }, checks: ["secrets", "shell", "compose"] });
+  assert.match(yml, /branches: \[develop, main\]/);
+  assert.match(yml, /zricethezav\/gitleaks:v\d+\.\d+\.\d+ detect --no-git/);
+  assert.match(yml, /shellcheck -x --source-path=SCRIPTDIR --severity=warning/);
+  assert.match(yml, /docker compose "\$@" config --quiet/);
+  assert.match(yml, /shellcheck-py==/, "shell precisa do venv com o shellcheck pinado");
+  assert.doesNotMatch(yml, /ansible-lint --nocolor|actionlint$/m);
+
+  const d = repo();
+  rmSync(join(d, "package.json"));
+  rmSync(join(d, "pnpm-lock.yaml"));
+  writeFileSync(join(d, "ansible.cfg"), "[defaults]\nvault_password_file = ~/.ansible-vault/prod\n");
+  execFileSync("mkdir", ["-p", join(d, "playbooks")]);
+  writeFileSync(join(d, "playbooks/site.yml"), "- hosts: all\n");
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  assert.equal(harness(d, "ci", "--yes").status, 0);
+  const out = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(out, /name: Ansible/);
+  assert.match(out, /ANSIBLE_VAULT_PASSWORD_FILE: \$\{\{ runner\.temp \}\}\/vault-pass/);
+  assert.doesNotMatch(out, /name: Compose/);
+});
+
+test("perfis de app ativam o security-guidance oficial; doctor avisa quando falta e respeita o opt-out", async () => {
+  const { securityGuidanceCheck, SECURITY_GUIDANCE } = await import("../cli/lib/plugins.mjs");
+  const d = repo();
+  assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
+  const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins[SECURITY_GUIDANCE], true);
+  assert.equal(s.enabledPlugins["flow@agent-harness"], true, "o marketplace padrão continua sendo o do harness");
+  assert.equal(s.extraKnownMarketplaces["claude-plugins-official"].source.repo, "anthropics/claude-plugins-official");
+  assert.equal(securityGuidanceCheck(s, { hasPackage: true })[0].pass, true);
+  assert.equal(securityGuidanceCheck({}, { hasPackage: true })[0].pass, false);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: true, ignore: ["security-guidance"] }), []);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: false }), [], "repo de infra sem package.json não recebe o aviso");
 });

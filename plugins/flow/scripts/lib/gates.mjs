@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
 import { structureOn } from "./structure.mjs";
+import { INFRA_GATES, INFRA_ORDER, detectInfraGate } from "./infra-gates.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
 export const CANDIDATES = {
@@ -45,10 +46,12 @@ export function layersFindings(output) {
  * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
  * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
  * duplication (opcional): script `dup:check`; sem ele, só aparece como pulado se estiver em cfg.steps.
+ * Sem package.json e sem cfg.steps, valem os gates de infra (INFRA_ORDER, em infra-gates.mjs).
  * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
  * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
  */
-export function resolveGates(dir, pm, cfg = {}, architecture = null) {
+export function resolveGates(dir, pm, cfg = {}, architecture = null, { infraDetect = detectInfraGate } = {}) {
+  const hasPkg = Boolean(readPackageJson(dir));
   const pkg = readPackageJson(dir) ?? { scripts: {} };
   const scripts = pkg.scripts ?? {};
   const gates = [];
@@ -58,6 +61,13 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const fromScript = (name, script) => ({ name, cmd: runCmd(pm, script), source: `script ${script}` });
 
   const detect = (name) => {
+    // Gates de infra (secrets, shell, compose, ansible, actions): padrão em repo sem package.json; em repo com
+    // package.json, só quando listados em gates.steps. Ferramenta ausente: pulado com aviso, não falha.
+    if (INFRA_GATES.has(name) && !scripts[name]) {
+      const r = infraDetect(name, dir);
+      if (r?.skip) skipped.push({ name, reason: r.skip });
+      return r?.gate ?? null;
+    }
     if (name === "architecture") {
       const on = ["dataLayer", "nest", "next"].filter((k) => (architecture?.[k]?.mode ?? "off") !== "off" || (k !== "dataLayer" && structureOn(architecture?.[k])));
       if (!on.length) return null;
@@ -103,7 +113,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     return null;
   };
 
-  const steps = cfg.steps ?? ORDER;
+  const steps = cfg.steps ?? (hasPkg || pm?.name ? ORDER : INFRA_ORDER);
   for (const s of steps) {
     if (typeof s === "object") gates.push({ name: s.name, cmd: s.run, source: ".harness/config.json" });
     else if (s.startsWith("script:")) gates.push(fromScript(s.slice(7), s.slice(7)));

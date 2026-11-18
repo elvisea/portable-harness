@@ -36,7 +36,7 @@ argument-hint: "[rotas ou URL base]"
 
 ## Evals de disparo
 
-Os pares de skills que se confundem (`flow:debug` × `qa:errors` × `sdd:fix` × `flow:pr-watch`, `flow:harness-feedback` × `flow:debug` × `flow:pr-watch`, `qa:smoke` × `qa:perf`, `qa:security` × `infra:security-audit`, `sdd:spec` × `sdd:prd` × `sdd:implement`, `sdd:fix` × `sdd:evaluate`) têm casos em `plugins/<p>/evals/`, no formato do `claude plugin eval`:
+Os pares de skills que se confundem (`flow:debug` × `qa:errors` × `sdd:fix` × `flow:pr-watch`, `flow:harness-feedback` × `flow:debug` × `flow:pr-watch`, `qa:smoke` × `qa:perf`, `qa:security` × `infra:security-audit` × `infra:provision` × `infra:rotate-secret`, `infra:checkup` × `infra:incident` × `infra:host-update` × `flow:debug`, `sdd:spec` × `sdd:prd` × `sdd:implement`, `sdd:fix` × `sdd:evaluate`) têm casos em `plugins/<p>/evals/`, no formato do `claude plugin eval`:
 
 ```
 plugins/flow/evals/debug-01-pos/

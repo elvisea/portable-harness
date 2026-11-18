@@ -50,6 +50,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Forge: GitHub](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
 - [Hooks](docs/hooks.md)
+- [Segurança: as camadas e quando cada uma roda](docs/security.md)
 - [Achados dos projetos: o ciclo projeto → harness → projeto](docs/feedback.md)
 - [Release: semantic-release, GHCR e deploy](docs/release.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)

@@ -1,6 +1,6 @@
 # Hooks
 
-O plugin `flow` registra três hooks (`plugins/flow/hooks/hooks.json`). As regras do `AGENTS.md` dependem de o modelo obedecer. Os hooks garantem o mínimo mesmo quando ele não obedece.
+O plugin `flow` registra três hooks (`plugins/flow/hooks/hooks.json`) e o plugin `infra`, um guard de infraestrutura ([abaixo](#pretooluse-guard-de-infra-plugin-infra)). As regras do `AGENTS.md` dependem de o modelo obedecer. Os hooks garantem o mínimo mesmo quando ele não obedece.
 
 ## PreToolUse: `guard`
 
@@ -131,6 +131,49 @@ O `/sdd:loop` em paralelo (§ Em paralelo) dispara uma sessão `claude -p` por w
 - **MCP fica fora do guard.** O matcher do guard cobre `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `Grep`; ferramentas `mcp__*` seguem só as permissões do Claude Code. O `sdd:evaluator` usa `mcp__chrome-devtools__*` nos itens `UI-` e `E2E-` (inclusive os de Lighthouse e desempenho), e sem aprovação esses itens viram `BLOCKED`. **Caminho escolhido:** a linha do `claude -p` passa `--allowedTools "mcp__chrome-devtools"`, que vale só para aquela sessão. O `harness sync` **não** acrescenta o servidor ao `permissions.allow` do projeto: isso liberaria o navegador em toda sessão, inclusive as interativas, para resolver um problema que só existe no `-p`.
 
 Limite por memória e encadeamento de levas: `/sdd:loop` § Em paralelo, passos 7 e 9.
+
+## PreToolUse: guard de infra (plugin `infra`)
+
+Com o plugin `infra` ativo, um segundo hook PreToolUse (`plugins/infra/hooks/hooks.json`) avalia `Bash`, `Read`, `Edit`, `Write`, `MultiEdit` e `NotebookEdit`. Ele **nunca aprova** (`allow`): só devolve **deny** ou **ask**. O Claude Code roda os dois hooks e fica com o veredito mais restritivo, então a autonomia do `flow` continua valendo para o resto. Regras em `plugins/infra/scripts/lib/guard.mjs`, testes em `tests/infra.test.mjs`. Veio do guard do homelab, sem nada específico de ambiente.
+
+Analisa a linha como o guard do `flow` (`&&`, `;`, `|`, `sudo`, `env`) e também o que roda dentro: `ssh host '<cmd>'` e `ssh host bash <<EOF` (avaliados como "no host"), `bash -c`, `su -c`, `eval`, `xargs`, `find -exec` e crase.
+
+| Bloqueia (deny) | Pede confirmação (ask) |
+| --- | --- |
+| Ler chave e credencial (`id_*`, `*.pem`, `*.key`, `.secrets`, `.netrc`, `.pgpass`, senha do vault, `~/.docker/config.json`), por `Read` ou `cat` e afins | Gravar, copiar, mover ou mandar (`scp`, `rsync`, `curl -d @`) arquivo de segredo |
+| Ler `.env` **no host** (`ssh h 'cat …/.env'`); o `.env` local é do guard do `flow` | `grep`/`sed`/`awk` em arquivo de segredo (`grep -c/-q/-l` só confere e passa) |
+| `rm -r` em `/`, `~`, `*` | Docker: `run`/`create` `--privileged`, `--pid/--net/--ipc host`, `--cap-add`; montar `/`, `/etc`, `/home`, o socket do Docker ou um `dataPaths`; `-p` fora de `127.0.0.1` (o Docker fura o UFW) |
+| | `docker compose config` sem `--quiet` (imprime o `.env` interpolado), `docker inspect` sem `--format`, `docker exec … env/printenv` |
+| | `docker network rm`, `image/container/builder prune`, `compose rm -v`, `docker rm $(…)`; `DELETE` sem `WHERE`, `DROP ROLE`, `TRUNCATE`, `pg_restore --clean` |
+| | Ansible: `ansible-playbook` sem `--check`/`--syntax-check`/`--list-*`; `ansible-vault view/decrypt/edit/rekey`; `debug` de variável do vault |
+| | Host: `reboot`/`shutdown`; `systemctl stop/restart` de ssh, docker, ufw, fail2ban, cloudflared, tailscale; `cryptsetup` que altera; `mkfs`, `fdisk`, `wipefs`, `dd of=/dev/…`; `mount`/`umount`; `ufw`, `iptables`, `nft`; `apt upgrade/remove`; contas (`useradd`, `passwd`, `visudo`); `chmod/chown -R` em pasta de sistema |
+| | Gravar em `/etc/fstab`, `crypttab`, `sshd_config`, `sudoers`, `ufw`, `fail2ban`, `netplan`, `grub` (por `Edit`, `tee`, `>>`, `sed -i`, `cp`) |
+| | `rsync --delete`, `ssh -R`, `find -delete` fora do projeto e do `/tmp`, `gh secret delete` |
+
+### Config: `.harness/config.json` → `infra.guard`
+
+Nada de caminho do ambiente fica no plugin. O projeto declara:
+
+```json
+{
+  "infra": {
+    "guard": {
+      "dataPaths": ["/opt/stack", "/srv/data"],
+      "irreplaceable": ["luks-header*", ".hdd-keyfile"],
+      "criticalEtc": ["/etc/cloudflared/*"],
+      "confirmScripts": ["deploy.sh all", "migrate-layout.sh"]
+    }
+  }
+}
+```
+
+- `dataPaths`: apagar, mover, gravar, `find -exec` ou montar num container pede confirmação.
+- `irreplaceable`: arquivos que não se recuperam. Glob sem barra casa o nome em qualquer pasta. Ler um com `key`, `secret` ou `pass` no nome é negado.
+- `confirmScripts`: o script (nome do arquivo) com os argumentos listados pede confirmação; `--dry-run` libera.
+- `host: true` (ou `--host` no comando do hook): modo **host**, para o Claude que roda na própria máquina gerenciada. Apagar fora do `/tmp` e do repo e listar o ambiente (`env`, `printenv`) pedem confirmação.
+- `enabled: false` desliga o guard de infra no projeto.
+
+Falha fechada: entrada ilegível ou erro interno viram `ask`. Pontos cegos: código dentro de interpretador (`python3 -c`, `node -e`, script novo) e comandos montados em variável passam. A regra do `AGENTS.md` continua valendo quando o guard não pega.
 
 ## SessionStart: `session`
 

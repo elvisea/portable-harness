@@ -10,14 +10,14 @@ import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh
 import { keepNewerPins } from "./lib/actions.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
-import { ciPath, renderCi } from "./lib/ci.mjs";
+import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
-import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune } from "./lib/plugins.mjs";
+import { describe as describePlugin, fixCommands, installGapsNotice, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
 
@@ -260,7 +260,16 @@ function putWorkflow(plan, root, p, yml) {
 
 function cmdCi() {
   const ctx = loadContext();
-  if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
+  if (!ctx.pm.name) {
+    // Repo de infraestrutura: os gates de infra que se aplicam (ou os de gates.steps), com as ferramentas pinadas.
+    if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+    const checks = infraChecks(ctx.pkgDir, ctx.config.gates.steps);
+    if (!checks.length) fail("sem package.json e nenhum gate de infra se aplica (ansible.cfg, playbooks, Compose, scripts de shell, workflows): gere o CI manualmente");
+    const plan = new Plan(ctx.root);
+    putWorkflow(plan, ctx.root, ciPath(), renderInfraCi({ branches: ctx.config.branches, checks }));
+    plan.apply(Boolean(a.yes));
+    return;
+  }
   // Sem o gate `architecture`: ele roda o layers.mjs do harness local, que não existe no runner.
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
@@ -435,6 +444,7 @@ function cmdDoctor() {
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
   ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  for (const c of securityGuidanceCheck(settings, { hasPackage: Boolean(ctx.pm.name), ignore: ctx.config.conventions?.ignore })) ok(c.name, c.pass, c.detail);
   if (!a.offline) refreshMarketplaces(ctx.root);
   const ps = pluginStatus(ctx.root, ctx.mainRoot);
   if (!ps.available) ok("plugins instalados", false, ps.reason);

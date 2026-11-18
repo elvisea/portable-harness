@@ -524,6 +524,61 @@
           "description": "all: todo merge pede OK do usuário (garantido pelo hook). release-only: PR para a integração com CI verde é mesclado sem perguntar."
         }
       }
+    },
+    "infra": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Plugin infra. `guard`: hook PreToolUse de infraestrutura (Docker, Compose, Ansible, host Linux, ssh), que roda junto com o guard do flow; vale o veredito mais restritivo. Veja docs/hooks.md.",
+      "properties": {
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false desliga o guard de infra neste projeto."
+            },
+            "dataPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Diretórios com dados de verdade (runtime, volumes, HDD): apagar, mover, gravar ou montar num container pede confirmação. Absolutos, `~` ou relativos à raiz do repo."
+            },
+            "irreplaceable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Arquivos que não se recuperam (ex.: `luks-header*`, keyfile). Glob sem barra casa o nome em qualquer pasta; com barra, o caminho. Apagar, mover ou alterar pede confirmação; ler um que tenha key, secret ou pass no nome é negado."
+            },
+            "criticalEtc": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Globs extras de arquivos do host que, errados, trancam a máquina (somam aos padrões: fstab, crypttab, sshd_config, sudoers, ufw, fail2ban, netplan)."
+            },
+            "confirmScripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Scripts do projeto que pedem confirmação: nome do arquivo e, opcionalmente, argumentos que precisam aparecer (ex.: `deploy.sh all`). `--dry-run` libera."
+            },
+            "host": {
+              "type": "boolean",
+              "default": false,
+              "description": "Modo host: o Claude roda na própria máquina gerenciada; apagar fora do /tmp e do repo e listar o ambiente pedem confirmação. Também liga com `--host` no comando do hook."
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -8,6 +8,7 @@ import { loadContext } from "./lib/config.mjs";
 import { evaluate, repoAt, workspaceRoots } from "./lib/guard.mjs";
 import { approves, lastExchange, readTranscript } from "./lib/approval.mjs";
 import { readState } from "./lib/wt.mjs";
+import { isInfraRepo } from "./lib/infra-gates.mjs";
 import { pluginVersions } from "./lib/findings.mjs";
 import { sessionNotice } from "./lib/harness-update.mjs";
 import { run, readStdin } from "./lib/sh.mjs";
@@ -110,14 +111,18 @@ if (event === "stop") {
   // Evita laço: se já estamos continuando por causa deste hook, deixa parar.
   if (input.stop_hook_active) process.exit(0);
   const ctx = ctxOrNull();
-  if (!ctx || ctx.config.hooks.stopGates === false || !ctx.pm.name) process.exit(0);
+  if (!ctx || ctx.config.hooks.stopGates === false) process.exit(0);
+  // Repo de infra sem package.json: gates de infra (shell, compose, ansible) sobre scripts, YAML e templates.
+  const infra = !ctx.pm.name && !ctx.config.gates.steps && isInfraRepo(ctx.pkgDir);
+  if (!ctx.pm.name && !infra) process.exit(0);
+  const CODE = infra ? /(\.(sh|bash|ya?ml|j2|cfg|ini)|(^|\/)Dockerfile[\w.-]*)$/ : /\.(m?[jt]sx?|cts|mts|vue|svelte)$/;
   let startedAt = 0;
   try {
     startedAt = JSON.parse(readFileSync(sessionFile(input.session_id), "utf8")).startedAt ?? 0;
   } catch {}
   // Só arquivos de código alterados NESTA sessão (mtime depois do início); sessão de leitura não dispara.
   const changed = run("git", ["status", "--porcelain"], { cwd: ctx.root }).stdout
-    .split("\n").map((l) => l.slice(3).replace(/^.* -> /, "")).filter((f) => /\.(m?[jt]sx?|cts|mts|vue|svelte)$/.test(f))
+    .split("\n").map((l) => l.slice(3).replace(/^.* -> /, "")).filter((f) => CODE.test(f))
     .filter((f) => {
       try {
         return statSync(join(ctx.root, f)).mtimeMs > startedAt;

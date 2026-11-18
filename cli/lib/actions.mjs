@@ -37,6 +37,15 @@ export const RELEASE_PACKAGES = [
   "conventional-changelog-conventionalcommits@9",
 ];
 
+/**
+ * Ferramentas do CI de repo de infraestrutura (`harness ci` sem package.json), pinadas. Python num venv
+ * (funciona no hospedado e no self-hosted com python3-venv); gitleaks pela imagem oficial.
+ */
+export const INFRA_TOOLS = {
+  pip: ["ansible-core==2.22.0", "ansible-lint==26.11.0", "actionlint-py==1.7.12.25", "shellcheck-py==0.11.0.1"],
+  gitleaksImage: "zricethezav/gitleaks:v8.30.1",
+};
+
 const PIN_RE = /uses: ([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) # v?(\d+)\.(\d+)\.(\d+)/g;
 
 /**

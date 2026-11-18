@@ -13,7 +13,7 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.37.0",
+      "version": "0.38.1",
       "category": "development"
     },
     {
@@ -27,14 +27,14 @@
       "name": "qa",
       "source": "./plugins/qa",
       "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "category": "development"
     },
     {
       "name": "infra",
       "source": "./plugins/infra",
-      "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS) e auditoria de segurança de configuração.",
-      "version": "0.1.1",
+      "description": "Infraestrutura (Ansible, Docker Compose, homelab/VPS): revisão, auditoria de segurança, provisionamento, operação de host (checkup, incidente, atualização) e guard de infraestrutura (hook).",
+      "version": "0.6.0",
       "category": "development"
     },
     {

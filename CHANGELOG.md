@@ -2,6 +2,126 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-18 (perfil infra)
+
+Repo de infraestrutura entra no mesmo fluxo de branches de todo projeto, e o guia de migração cobre as cópias locais (#247, épico #238).
+
+### Alterado
+- Perfil `infra`: sai o `integration: null`; vale o padrão (`develop` → `main`). Com `--create-develop`, o `harness init` cria a `develop` no remoto. Decisão do dono: nenhum projeto fica fora da regra de branches, e o commit de operação direto na `main` acaba (#247).
+
+### Adicionado
+- `docs/adoption.md` → "Repo de infraestrutura": comandos, a regra de branches (e o que muda numa automação que commitava na `main`), a tabela do que apagar e o substituto no harness, para onde vai o que é do ambiente (`infra.guard`, `docs/SECURITY.md`, `AGENTS.md`, `.claude/rules/`, `.harness/review.md`) e a ordem segura da migração (#247).
+
+**Adoção em projeto existente:** repo de infra com `integration: null`: `harness init --create-develop --yes` (ou crie a `develop` a partir da `main`), troque `branches.integration` para `"develop"`, proteja as duas branches e ajuste as automações que commitavam na `main`.
+
+## [CLI · qa 0.1.11] — 2026-11-18
+
+Os perfis de app ativam o `security-guidance`, plugin oficial da Anthropic que revisa as edições do Claude e corrige na mesma sessão (#246, épico #238).
+
+### Adicionado
+- Perfis `next` e `nest`: marketplace `claude-plugins-official` (`anthropics/claude-plugins-official`) e `security-guidance@claude-plugins-official` no `enabledPlugins` (#246).
+- `harness doctor`: aviso quando um projeto com `package.json` não tem o plugin ativo; opt-out com `conventions.ignore: ["security-guidance"]` (#246).
+- `docs/security.md`: as camadas de segurança (security-guidance, guards, gates, `/security-review`, `qa:security`, `infra:security-audit`, `qa:release-check`), quando cada uma roda e a ordem prática num projeto de app (#246).
+
+### Alterado
+- `qa:security`: diz onde fica a revisão contínua (`security-guidance`) e a passada única (`/security-review`) (#246).
+
+**Adoção em projeto existente:** num projeto de app, acrescente ao `.claude/settings.json` o marketplace `"claude-plugins-official": { "source": { "source": "github", "repo": "anthropics/claude-plugins-official" } }` em `extraKnownMarketplaces` e `"security-guidance@claude-plugins-official": true` em `enabledPlugins` (ou `/plugin install security-guidance@claude-plugins-official`). Requer Python 3 no `PATH`. Não quer o plugin: `conventions.ignore: ["security-guidance"]`.
+
+## [infra 0.6.0] — 2026-11-18
+
+Skill `infra:rotate-secret`: rotacionar um segredo em uso sem o valor passar pelo chat (#242, épico #238).
+
+### Adicionado
+- `infra:rotate-secret`: mapeia onde o valor vive e quem o consome, segue a ordem segura (gerar no destino → provedor → consumidores → reiniciar → verificar → revogar o antigo) e lembra o dono de atualizar o gerenciador de senhas. Segredo que vazou no Git: rotação, não só remoção (#242).
+- `references/backends.md`: `.env` por projeto no host, Ansible Vault por valor (`encrypt_string`; `view` e `rekey` não funcionam) e por arquivo, GitHub secrets do repo da app (#242).
+- Evals de disparo `rotate-secret-01..04` (vizinhas: `infra:security-audit`, `infra:provision`) (#242).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Mantenha no `docs/` a tabela de onde cada segredo vive (só os nomes): a skill parte dela para achar todos os consumidores.
+
+## [infra 0.5.0 · flow 0.38.1] — 2026-11-18
+
+Skills de operação de host: `infra:checkup`, `infra:incident` e `infra:host-update` (#241, épico #238).
+
+Vieram do harness de host de um projeto consumidor (`checkup`, `incidente`, `atualizar-host`) e de um runbook de triagem, sem nada de ambiente: o host, as montagens, o volume criptografado, a borda e o checklist de reboot vêm do `AGENTS.md` e do `docs/` do projeto, e o runbook do projeto vence o roteiro da skill.
+
+### Adicionado
+- `infra:checkup`: relatório de saúde só leitura numa tabela OK / Atenção / Problema, com limiares e `references/collect.md` (#241).
+- `infra:incident`: triagem por sintoma de fora para dentro (borda → proxy → container → banco → disco), sem correção antes da causa provada, com `references/playbook.md` (#241).
+- `infra:host-update`: `apt upgrade`, kernel e reboot com dois OKs separados e o checklist do projeto (#241).
+- Evals de disparo das três (vizinhas entre si e `flow:debug`) e o par `checkup` × `security-audit` (#241).
+
+### Alterado
+- `infra:security-audit`: o gatilho "revisa o servidor" vira "revisa a segurança da infra do servidor", com anti-gatilho para `infra:checkup` (#241).
+- `flow:debug`: anti-gatilho para pane de servidor ou container fora do ar (`infra:incident`) (#241).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Documente no `AGENTS.md` (ou num doc que ele aponte) o host, as montagens de dados, o volume LUKS, a URL pública e o checklist de reboot. Harness de host próprio (ex.: `host/claude/skills/`): leve o específico para o doc e apague as skills locais.
+
+## [infra 0.4.0] — 2026-11-18
+
+Skill `infra:provision`: provisionar serviço, app, banco, hostname ou rede de ponta a ponta (#240, épico #238).
+
+Veio da skill `provision` do homelab, sem nada de ambiente: o mecanismo (Compose GitOps ou Ansible declarativo), as ferramentas (scaffold, gerador de `.env`, criador de banco, deploy) e o roteiro vêm do repo, e o roteiro do projeto vence o da skill.
+
+### Adicionado
+- `infra:provision` com `references/kinds.md` (serviço de terceiros, app própria, banco, hostname, rede) e `references/checklist.md` (arquivos, runtime, docs). Segredo gerado no destino, deploy só do alvo novo, verificação com evidência e pendências do dono no relatório (#240).
+- Evals de disparo `provision-01..04` (vizinha: `infra:security-audit`) (#240).
+
+### Alterado
+- `infra:security-audit`: anti-gatilho para provisionar (#240).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Repo com skill `provision` própria: leve os roteiros específicos para o `docs/` (ex.: `docs/provision/`), aponte-os no `AGENTS.md` e apague a skill local.
+
+## [infra 0.3.0] — 2026-11-18
+
+Regras por caminho para repositório de infraestrutura (#243, épico #238).
+
+### Adicionado
+- `plugins/infra/templates/rules/`: `ansible-roles.md` (idempotência, `no_log`, senha padrão `changeme` com `fail`, Docker em `127.0.0.1`, `become` explícito, `validate:` em sshd e sudoers, handlers, template como fonte da verdade), `ansible-vault.md` (segredo só no vault, vault por valor, prefixo `vault_`, nunca imprimir), `compose.md` (versão fixa, porta em `127.0.0.1`, sem `privileged`, `mem_limit`, segredo no `.env`, redes por função) e `shell-scripts.md` (`set -euo pipefail`, idempotência, `--dry-run`/`--yes`, segredo gerado no destino) (#243).
+- `infra-reviewer`: as rules do projeto contam como regra, e o `gates --keep-going` substitui os validadores um a um quando o projeto tem os gates de infra (#243).
+
+**Adoção em projeto existente:** copie para `.claude/rules/` os modelos que servem ao repo, ajustando os `paths:` (veja `plugins/infra/README.md`). O `harness doctor` avisa quando a cópia diverge do modelo.
+
+## [CLI] — 2026-11-18
+
+`harness ci` gera o CI de repositório de infraestrutura (#245, épico #238).
+
+### Adicionado
+- `harness ci` sem `package.json` e com arquivos de infra: um job `Gates` com os gates de infra que se aplicam ao repo (`secrets`, `shell`, `compose`, `ansible`, `actions`; com `gates.steps`, só os listados), os mesmos do `gates` local (#245).
+- `cli/lib/actions.mjs` → `INFRA_TOOLS`: ansible-core, ansible-lint, shellcheck-py e actionlint-py pinados (venv no runner) e a imagem do gitleaks. O passo do Ansible instala o `requirements.yml` e usa senha de vault fictícia (#245).
+- `docs/getting-started.md`: o CI de repo de infra (#245).
+
+**Adoção em projeto existente:** num repo de infra, rode `harness ci` (plano) e `harness ci --yes`. Um `ci.yml` escrito à mão não é sobrescrito: o gerado vai para `ci.harness.yml` para comparar. Com runner self-hosted (`CI_RUNNER`), instale Docker e `python3-venv` nele.
+
+## [flow 0.38.0] — 2026-11-18
+
+Gates de repositório de infraestrutura: `secrets`, `shell`, `compose`, `ansible` e `actions` (#244, épico #238).
+
+Repos de infra (Ansible, Compose, scripts) ficavam sem "pronto = gates verde": o `gates` saía com 2 sem `package.json`, e o perfil `infra` desligava o hook Stop.
+
+### Adicionado
+- `plugins/flow/scripts/infra-check.mjs` e `lib/infra-gates.mjs`: cada gate roda a ferramenta só nos arquivos versionados. `secrets` = `gitleaks detect --no-git --redact` (árvore de trabalho); `shell` = `shellcheck -x --severity=warning`; `compose` = `docker compose config --quiet`, com o `.env.example` quando falta o `.env`; `ansible` = `ansible-lint` (se instalado), `--syntax-check` de cada playbook e `ansible-inventory --list`, com senha de vault fictícia quando o `vault_password_file` do `ansible.cfg` não existe; `actions` = `actionlint` (#244).
+- `gates` sem `package.json` e sem `gates.steps` usa esses gates num repo de infra; ferramenta ausente vai para "sem:" e não reprova. `--fast` e o hook Stop rodam `shell`, `compose` e `ansible` quando o diff da sessão toca scripts, YAML, templates ou Dockerfile (#244).
+- Em repo com `package.json`, os gates de infra entram só se listados em `gates.steps` (#244).
+
+### Alterado
+- Perfil `infra`: o hook Stop volta a valer (sai o `hooks.stopGates: false`) (#244).
+
+**Adoção em projeto existente:** atualize o plugin `flow`. Repo de infra: instale `shellcheck`, `gitleaks`, `actionlint` e `ansible-lint` (os que se aplicam), rode `gates --list` para ver o plano e remova `hooks.stopGates: false` do `.harness/config.json`. Projeto de app com Compose: acrescente `"compose"` ao `gates.steps` se quiser validar os arquivos.
+
+## [infra 0.2.0] — 2026-11-18
+
+Guard de infraestrutura no plugin `infra`: um hook `PreToolUse` que pede confirmação ou bloqueia o que é destrutivo, tranca a máquina ou expõe segredo em Docker, Compose, Ansible, host Linux e ssh (#239, épico #238).
+
+O guard do `flow` cobria só `docker volume rm/prune` e `compose down -v`. O homelab mantinha um guard próprio de 676 linhas; as regras genéricas vieram de lá, e o que é do ambiente (pastas de dados, header LUKS, scripts de deploy) passa a ser declarado no `.harness/config.json`.
+
+### Adicionado
+- `plugins/infra/hooks/hooks.json` e `plugins/infra/scripts/`: guard de infra. Nunca aprova; roda junto com o guard do `flow` e vale o veredito mais restritivo. Analisa `ssh host '<cmd>'`, `ssh host bash <<EOF`, `bash -c`, `su -c`, `eval`, `xargs`, `find -exec` e crase. Falha fechada (erro vira `ask`) (#239).
+- `.harness/config.json` → `infra.guard`: `dataPaths`, `irreplaceable`, `criticalEtc`, `confirmScripts`, `host` e `enabled`, no JSON Schema (#239).
+- `docs/hooks.md`: seção do guard de infra, com a tabela de regras, a config e os pontos cegos (#239).
+
+**Adoção em projeto existente:** atualize o plugin `infra` e abra uma sessão nova. Em repo de infra, declare `infra.guard` com as pastas de dados e os scripts que pedem confirmação. Repo com guard próprio: confira os casos dele contra `tests/infra.test.mjs` e apague o local quando o do harness cobrir. Projeto de app com o `infra` ativo: `docker compose config` sem `--quiet` e `docker inspect` sem `--format` passam a pedir confirmação.
+
 ## [flow 0.37.0] — 2026-11-16
 
 O `wt clean` lista e apaga os volumes do Docker que sobraram de worktrees removidos (#231).
