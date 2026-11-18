@@ -61,6 +61,13 @@ gates do `gates` local, com actions pinadas por SHA (tabela em `cli/lib/actions.
 PR para a integração e a produção, em push na integração (na produção quem roda é o `release.yml`;
 repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 
+- **Repo de infraestrutura** (sem `package.json`: Ansible, Compose, scripts): um job `Gates` com os
+  gates de infra que se aplicam (`secrets`, `shell`, `compose`, `ansible`, `actions`, os mesmos do
+  `gates` local; com `gates.steps`, só os listados). As ferramentas vêm pinadas em
+  `cli/lib/actions.mjs` → `INFRA_TOOLS`: Python num venv (ansible-core, ansible-lint, shellcheck,
+  actionlint) e a imagem do gitleaks. O Ansible instala o `requirements.yml` e usa uma senha de vault
+  fictícia: o CI valida sintaxe e inventário, nunca lê o valor de um segredo. Self-hosted precisa de
+  Docker e `python3-venv`.
 - **Sem a chave `ci`** no `.harness/config.json`: um job `Gates` (install, audit e gates).
 - **Audit padrão** (sem gate `security` no projeto): só as dependências de produção, nível alto ou
   crítico, porque só elas vão para a imagem; as de dev ficam com o Dependabot (`harness deps`). Para

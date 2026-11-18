@@ -1,7 +1,8 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
 // Sem `ci` na config: um job `Gates`. Com `ci`: o mesmo job, com a ordem security → quality → test, services e env por passo (docs/getting-started.md).
 import { auditCmd, cmdLine, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
-import { uses } from "./actions.mjs";
+import { INFRA_TOOLS, uses } from "./actions.mjs";
+import { INFRA_ORDER, detectInfraGate } from "../../plugins/flow/scripts/lib/infra-gates.mjs";
 
 const PATHS_IGNORE = "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.harness/**', 'AGENTS.md', 'CLAUDE.md']";
 
@@ -203,4 +204,97 @@ function stages(o) {
 
 export function ciPath() {
   return ".github/workflows/ci.yml";
+}
+
+/** Gates de infra que se aplicam ao repo (com `gates.steps`, só os listados), na ordem de INFRA_ORDER. */
+export function infraChecks(dir, steps) {
+  const wanted = steps ? INFRA_ORDER.filter((n) => steps.includes(n)) : INFRA_ORDER;
+  // secrets sempre se aplica; num repo sem nada de infra, ele sozinho não justifica o CI.
+  const found = wanted.filter((n) => detectInfraGate(n, dir, { bin: () => true })?.gate);
+  return found.some((n) => n !== "secrets") ? found : [];
+}
+
+/**
+ * CI de repositório de infraestrutura (sem package.json): os mesmos gates do `infra-check` local
+ * (`secrets`, `shell`, `compose`, `ansible`, `actions`), com as ferramentas pinadas em INFRA_TOOLS.
+ * Só entram os gates que se aplicam ao repo (lista `checks`, na ordem de INFRA_ORDER).
+ * @param {{ branches: {integration, production}, checks: string[] }} o
+ */
+export function renderInfraCi(o) {
+  const prBranches = [o.branches.integration, o.branches.production].filter(Boolean);
+  const pushBranch = o.branches.integration ?? o.branches.production;
+  const has = (c) => o.checks.includes(c);
+  const venv = has("ansible") || has("actions") || has("shell");
+  const block = (name, lines, env) => [
+    `      - name: ${name}`,
+    ...(env ? ["        env:", ...Object.entries(env).map(([k, v]) => `          ${k}: ${v}`)] : []),
+    "        run: |",
+    ...lines.map((l) => `          ${l}`),
+  ].join("\n");
+  const steps = [
+    ...checkout(),
+    ...(venv
+      ? [block("Ferramentas", [
+          'python3 -m venv "$RUNNER_TEMP/infra-venv"',
+          `"$RUNNER_TEMP/infra-venv/bin/pip" install --quiet ${INFRA_TOOLS.pip.join(" ")}`,
+          'echo "$RUNNER_TEMP/infra-venv/bin" >> "$GITHUB_PATH"',
+        ])]
+      : []),
+    ...(has("secrets")
+      ? [block("Secrets", [`docker run --rm -v "$PWD:/repo" ${INFRA_TOOLS.gitleaksImage} detect --no-git --source /repo --redact --no-banner --exit-code 1`])]
+      : []),
+    ...(has("shell")
+      ? [block("Shell", [
+          "files=$(git ls-files | while read -r f; do",
+          "  case \"$f\" in *.sh|*.bash) echo \"$f\";; */*.*|*.*) ;; *) head -1 \"$f\" 2>/dev/null | grep -Eq '^#!.*\\b(ba|da|k|z)?sh\\b' && echo \"$f\";; esac",
+          "done)",
+          "[ -z \"$files\" ] || echo \"$files\" | xargs shellcheck -x --source-path=SCRIPTDIR --severity=warning",
+        ])]
+      : []),
+    ...(has("compose")
+      ? [block("Compose", [
+          "git ls-files | grep -E '(^|/)(docker-)?compose(\\.[A-Za-z0-9_-]+)?\\.ya?ml$' | while read -r f; do",
+          "  d=$(dirname \"$f\"); set -- -f \"$(basename \"$f\")\"",
+          "  if [ ! -f \"$d/.env\" ] && [ -f \"$d/.env.example\" ]; then set -- \"$@\" --env-file .env.example; fi",
+          "  (cd \"$d\" && docker compose \"$@\" config --quiet) || exit 1",
+          "done",
+        ])]
+      : []),
+    ...(has("ansible")
+      ? [block("Ansible", [
+          "[ ! -f requirements.yml ] || ansible-galaxy collection install -r requirements.yml",
+          'printf "stub-sem-segredo\\n" > "$RUNNER_TEMP/vault-pass"',
+          "ansible-lint --nocolor",
+          "for p in $(git ls-files 'playbooks/*.yml' 'playbooks/*.yaml'); do ansible-playbook \"$p\" --syntax-check; done",
+          "for i in $(git ls-files 'inventory/*/hosts.yml' 'inventory/*/hosts.yaml' 'inventory/*/hosts.ini' | xargs -r -n1 dirname); do ansible-inventory -i \"$i\" --list > /dev/null; done",
+        ], { ANSIBLE_VAULT_PASSWORD_FILE: "${{ runner.temp }}/vault-pass" })]
+      : []),
+    ...(has("actions") ? [block("Actions", ["actionlint"])] : []),
+  ];
+  return [
+    "# Gerado por `harness ci` (agent-harness). Repo de infraestrutura: os mesmos gates do `gates` local",
+    "# (secrets, shell, compose, ansible, actions), com as ferramentas pinadas no harness.",
+    "name: CI",
+    "",
+    "on:",
+    "  pull_request:",
+    `    branches: [${prBranches.join(", ")}]`,
+    PATHS_IGNORE,
+    "  push:",
+    `    branches: [${pushBranch}]`,
+    PATHS_IGNORE,
+    "  workflow_dispatch:",
+    "",
+    "permissions:",
+    "  contents: read",
+    "",
+    "concurrency:",
+    "  group: ci-${{ github.ref }}",
+    "  cancel-in-progress: true",
+    "",
+    "# Runner: com a variável de repo CI_RUNNER, no self-hosted (precisa de Docker e python3-venv); sem ela, no ubuntu-latest.",
+    "jobs:",
+    ...job("gates", { title: "Gates", runsOn: RUNNER, timeout: 20, steps }),
+    "",
+  ].join("\n");
 }
