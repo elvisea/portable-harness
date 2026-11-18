@@ -27,7 +27,7 @@
       "name": "qa",
       "source": "./plugins/qa",
       "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "category": "development"
     },
     {

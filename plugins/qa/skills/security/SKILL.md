@@ -6,6 +6,8 @@ argument-hint: "[--diff [base] | --repo] [--url <url para checar headers>]"
 
 # Auditoria de segurança da aplicação
 
+É a auditoria completa e sob demanda. A revisão contínua das edições é do plugin oficial `security-guidance`, e a passada única na branch é o `/security-review` do Claude Code ([docs/security.md](https://github.com/elvisea/agent-harness/blob/main/docs/security.md) do harness).
+
 **Só reporta.** Não aplica correção, não faz deploy, não roda migração, não faz merge.
 
 ## Escopo
