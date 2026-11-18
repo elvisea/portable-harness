@@ -8,6 +8,9 @@ Revisão de infraestrutura e auditoria de segurança de configuração, para rep
 | `infra-reviewer`          | agent   | revisor read-only usado pelo command e pela skill (diff ou modo auditoria)  |
 | `infra:security-audit`    | skill   | varredura do repo inteiro, periódica ou antes de mudança estrutural         |
 | `infra:provision`         | skill   | serviço, app, banco, hostname ou rede novos, de ponta a ponta, pelo mecanismo do repo (Compose GitOps ou Ansible declarativo) |
+| `infra:checkup`           | skill   | relatório de saúde de um servidor, só leitura (OK / Atenção / Problema) |
+| `infra:incident`          | skill   | triagem de pane por sintoma, de fora para dentro, causa com evidência antes da correção mínima |
+| `infra:host-update`       | skill   | `apt upgrade`, kernel e reboot com o checklist do projeto, com dois OKs |
 | guard de infra            | hook    | `PreToolUse`: ask/deny em Docker, Compose, Ansible, host e ssh; config em `infra.guard` ([docs/hooks.md](../../docs/hooks.md#pretooluse-guard-de-infra-plugin-infra)) |
 
 ## Regras vêm do projeto
@@ -23,7 +26,7 @@ Nada de IP, domínio, porta, rede ou topologia fica no plugin. O revisor lê do 
 
 Rodados quando instalados, sempre só leitura: `ansible-lint`, `ansible-playbook --syntax-check`, Molecule (se houver cenário), `docker compose config`, `hadolint`, `shellcheck`, `terraform validate`, `actionlint`, `gitleaks`. Lista e comandos em `skills/security-audit/references/validators.md`.
 
-Nada aqui aplica mudança: sem apply, deploy ou merge. O guard de infra protege as sessões que aplicam: pede confirmação antes de `ansible-playbook` sem `--check`, reboot, firewall, disco e do que expõe segredo.
+A revisão e a auditoria não aplicam mudança: sem apply, deploy ou merge. `provision`, `incident` e `host-update` aplicam, com o OK que o projeto exige. O guard de infra protege as sessões que aplicam: pede confirmação antes de `ansible-playbook` sem `--check`, reboot, firewall, disco e do que expõe segredo.
 
 ## Regras por caminho
 

@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [infra 0.5.0 · flow 0.38.1] — 2026-11-18
+
+Skills de operação de host: `infra:checkup`, `infra:incident` e `infra:host-update` (#241, épico #238).
+
+Vieram do harness de host de um projeto consumidor (`checkup`, `incidente`, `atualizar-host`) e de um runbook de triagem, sem nada de ambiente: o host, as montagens, o volume criptografado, a borda e o checklist de reboot vêm do `AGENTS.md` e do `docs/` do projeto, e o runbook do projeto vence o roteiro da skill.
+
+### Adicionado
+- `infra:checkup`: relatório de saúde só leitura numa tabela OK / Atenção / Problema, com limiares e `references/collect.md` (#241).
+- `infra:incident`: triagem por sintoma de fora para dentro (borda → proxy → container → banco → disco), sem correção antes da causa provada, com `references/playbook.md` (#241).
+- `infra:host-update`: `apt upgrade`, kernel e reboot com dois OKs separados e o checklist do projeto (#241).
+- Evals de disparo das três (vizinhas entre si e `flow:debug`) e o par `checkup` × `security-audit` (#241).
+
+### Alterado
+- `infra:security-audit`: o gatilho "revisa o servidor" vira "revisa a segurança da infra do servidor", com anti-gatilho para `infra:checkup` (#241).
+- `flow:debug`: anti-gatilho para pane de servidor ou container fora do ar (`infra:incident`) (#241).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Documente no `AGENTS.md` (ou num doc que ele aponte) o host, as montagens de dados, o volume LUKS, a URL pública e o checklist de reboot. Harness de host próprio (ex.: `host/claude/skills/`): leve o específico para o doc e apague as skills locais.
+
 ## [infra 0.4.0] — 2026-11-18
 
 Skill `infra:provision`: provisionar serviço, app, banco, hostname ou rede de ponta a ponta (#240, épico #238).
