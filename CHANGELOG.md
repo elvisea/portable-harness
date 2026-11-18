@@ -7,11 +7,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 O guard pede menos confirmação repetida: o OK de merge vale até o merge, e `autonomy.roots` cobre os worktrees dos repos listados (#265). Decisão no [ADR 0008](docs/adr/0008-ok-de-merge-duravel-e-raizes-validadas.md).
 
 ### Alterado
-- OK de merge no chat: o hook procura a mensagem humana mais recente que trata do merge daquele PR, em vez de olhar só a última mensagem. O OK vale até o merge, mesmo com outras mensagens depois ou com o contexto compactado; "espera o #N" ou "não mescla ainda" desfaz. Resumo de compactação, resultado de ferramenta e mensagem de subagente não contam como mensagem do usuário (#265).
+- OK de merge no chat: o hook procura a mensagem humana mais recente que trata do merge daquele PR, em vez de olhar só a última mensagem. O OK vale até o merge, mesmo com outras mensagens depois ou com o contexto compactado; "espera o #N", "não mescla ainda" ou um pedido de parar sem citar o PR ("espera, achei um bug", "pare tudo") desfaz. Pergunta (`?`) e número colado em branch ou link (`feat/11`, `pull/11`) deixam de contar como autorização. Resumo de compactação, resultado de ferramenta e mensagem de subagente não contam como mensagem do usuário (#265).
 - `autonomy.roots`: só vale a raiz de um checkout git com `.harness/config.json`, e os worktrees dela entram no workspace. Pasta comum deixa de abrir autonomia. Os caminhos passam a ser relativos ao checkout principal (antes, à pasta da sessão) (#265).
-- `autonomy.roots`: raiz com guard de infra (seção `infra.guard`, ou o plugin `infra` habilitado no `.claude/settings.json` dela) fica fora do workspace, porque o guard de infra daquele repo não roda na sessão de outro projeto (#265).
+- `autonomy.roots`: raiz com guard de infra (seção `infra.guard`, ou o plugin `infra` habilitado no `.claude/settings.json` ou no `settings.local.json` dela) fica fora do workspace, porque o guard de infra daquele repo não roda na sessão de outro projeto (#265).
 - `forge issue create|comment|link --repo <owner/nome>` não pede confirmação quando o repo é o remoto de uma raiz de `autonomy.roots` (#265).
-- Arquivos de controle: o conteúdo de `.claude/skills/` e `.claude/rules/` deixa de ser controle e passa como arquivo comum do workspace (Edit, Write, `mkdir`, `rm`). `.claude/settings*.json`, hooks, agents e as pastas `skills/` e `rules/` em si continuam como antes (#265).
+- Arquivos de controle: o conteúdo de `.claude/skills/` e `.claude/rules/` deixa de ser controle e passa como arquivo comum do workspace (Edit, Write, `mkdir`, `rm`). `.claude/settings*.json`, hooks, agents e as pastas `skills/` e `rules/` em si continuam como antes. `SKILL.md` com `allowed-tools`, `hooks` ou ``!`cmd` `` no texto novo, e `SKILL.md` alterado pelo Bash, seguem o prompt normal (#265).
+
+### Corrigido
+- Arquivos de controle passam a ser conferidos também pelo caminho real: um symlink para `.claude/` (dentro ou fora de `skills/`) não leva mais aos settings e hooks sem confirmação (#265).
 - `/flow:merge` e `/flow:epic`: dizem que o OK dado vale até o merge e que o merge vai num comando só dele, sem encadear com commit, push ou `forge pr create` (#265).
 
 ### Adicionado

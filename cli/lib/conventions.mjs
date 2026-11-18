@@ -1,8 +1,8 @@
 // Regras canônicas com verificação barata: diz se o projeto adota cada uma e o que falta. Os projetos criados antes
 // de uma regra não ficam sabendo dela pelo plugin. Só avisa: `conventions.ignore` no config cala as que não se aplicam.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { stripJsonc } from "./json.mjs";
 
 // Pasta no lugar do arquivo vale como ausente: checagem opcional não derruba o doctor nem o sync.
@@ -82,13 +82,10 @@ export function checkConventions(root, config = {}) {
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 
-  // Mesma validação do guard (plugins/flow/scripts/lib/autonomy.mjs → siblingRepos): raiz que não é repo com harness é ignorada lá.
+  // A validação é a do guard (siblingRepos): raiz que não é repo com harness é ignorada lá.
   const roots = [config.autonomy?.roots ?? []].flat().filter((r) => typeof r === "string" && r.trim());
   if (roots.length) {
-    const valid = (r) => {
-      const d = resolve(root, r.trim().replace(/^~(?=\/|$)/, homedir()));
-      return existsSync(join(d, ".git")) && existsSync(join(d, ".harness/config.json"));
-    };
+    const valid = (r) => siblingRepos(root, [r]).length === 1;
     add("autonomy-roots", "flow 0.39.0", "autonomy.roots só com repo que usa o harness", roots.every(valid), "raiz que não é checkout git com .harness/config.json é ignorada pelo guard: tire-a de autonomy.roots ou rode harness init nela (docs/hooks.md)");
   }
 

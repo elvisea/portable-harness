@@ -26,15 +26,15 @@ Um `ask` do hook vence as regras de allow do `settings.json`, então a saída é
 
 Opção 1, em quatro mudanças.
 
-**O OK de merge no chat vale até o merge.** O hook percorre as mensagens humanas da mais nova para a mais antiga (`approvedIn`, em `lib/approval.mjs`). A primeira que trata do merge daquele PR decide: se autoriza, o merge passa, mesmo com outras mensagens depois; se manda esperar ou cancelar (citando o PR, ou falando de merge sem número), não passa. Um "não" sobre outro assunto ou outro PR não revoga. Resultado de ferramenta, resumo de compactação e mensagem de subagente não contam como mensagem humana. A busca não é cortada no último merge: PR já mesclado falha no `forge pr merge`, que exige o PR aberto.
+**O OK de merge no chat vale até o merge.** O hook percorre as mensagens humanas da mais nova para a mais antiga (`approvedIn`, em `lib/approval.mjs`). A primeira que trata do merge daquele PR decide: se autoriza, o merge passa, mesmo com outras mensagens depois; se manda parar, não passa. Como o OK agora dura a sessão, a revogação falha para o lado seguro: um pedido de parar ("espera, achei um bug", "pare tudo", "cancela") desfaz o OK mesmo sem citar o PR nem a palavra merge, e uma negativa ("não", "don't") desfaz quando cita o PR ou fala de merge. Só um "não" sobre outro assunto e um pedido que cita outro PR não revogam. Pelo mesmo motivo, pergunta (`?`) e número colado em branch ou link (`feat/11`, `pull/11`) deixam de contar como autorização. Resultado de ferramenta, resumo de compactação e mensagem de subagente não contam como mensagem humana. A busca não é cortada no último merge: PR já mesclado falha no `forge pr merge`, que exige o PR aberto.
 
-**`autonomy.roots` só aceita repo com harness, e os worktrees dele entram junto.** Vale a raiz de um checkout git com `.harness/config.json` (`siblingRepos`, em `lib/autonomy.mjs`); o resto é ignorado. Cada raiz válida passa por `workspaceRoots`. Os caminhos são relativos ao checkout principal, para a sessão num worktree resolver igual.
+**`autonomy.roots` só aceita repo com harness, e os worktrees dele entram junto.** Vale a raiz de um checkout git com `.harness/config.json` (`siblingRepos`, em `lib/autonomy.mjs`); o resto é ignorado, inclusive raiz ampla (o home ou um ancestral). Cada raiz válida passa por `workspaceRoots`. Os caminhos são relativos ao checkout principal, para a sessão num worktree resolver igual.
 
-**Raiz com guard de infra fica fora do workspace.** Conta a seção `infra.guard` (sem `enabled: false`) ou o plugin `infra` habilitado no `.claude/settings.json` da raiz, porque aqui o hook de infra roda com o plugin habilitado mesmo sem a seção. Config ilegível conta como ligado. Lá nada é aprovado sozinho: segue o prompt do Claude Code.
+**Raiz com guard de infra fica fora do workspace.** Conta a seção `infra.guard` (sem `enabled: false`) ou o plugin `infra` habilitado no `.claude/settings.json` ou no `settings.local.json` da raiz, porque aqui o hook de infra roda com o plugin habilitado mesmo sem a seção. Config ilegível conta como ligado. Lá nada é aprovado sozinho: segue o prompt do Claude Code.
 
 **`forge issue create|comment|link --repo X` passa quando `X` é o remoto de uma raiz válida** (`ctx.trustedRepos`), inclusive da que tem guard de infra: abrir issue não toca a máquina. Repo fora das raízes e `--repo` dinâmico continuam pedindo.
 
-**O conteúdo de `.claude/skills/` e `.claude/rules/` não é arquivo de controle.** É instrução, não permissão. Continuam controle `.claude/settings*.json`, hooks, agents, o resto de `.claude/` e as pastas `skills/` e `rules/` em si.
+**O conteúdo de `.claude/skills/` e `.claude/rules/` não é arquivo de controle.** É instrução, não permissão, com duas ressalvas achadas no review. Primeira: o caminho passa a ser conferido também pelo real (`isControl`), porque um symlink dentro de `skills/` apontando para `.claude/` levaria aos settings. Segunda: o `SKILL.md` pode conceder ferramentas (`allowed-tools`), declarar `hooks` e executar comandos ao carregar (``!`cmd` ``). Edit ou Write cujo texto novo traz um desses não é aprovado sozinho; pelo Bash, onde o guard não vê o conteúdo, o `SKILL.md` e a entrada de arquivos de fora em `skills/` (`mv`, `cp`, `ln`, `tar`, `git mv`) seguem o prompt normal. Continuam controle `.claude/settings*.json`, hooks, agents, o resto de `.claude/` e as pastas `skills/` e `rules/` em si.
 
 A opção 4 fica registrada como limitação, não como mudança.
 
@@ -42,6 +42,8 @@ A opção 4 fica registrada como limitação, não como mudança.
 
 - **Melhora:** o OK dado uma vez não é pedido de novo, o trabalho no worktree de um repo listado não para, e skill e regra do projeto são editadas como código.
 - **Piora:** uma skill alterada por um agente muda o que os próximos agentes fazem, e o guard deixa de ser o lugar dessa conferência. A revisão passa a ser a do PR, como para qualquer código.
+- **Limitação conhecida:** a ressalva do `SKILL.md` é por forma do comando, não por conteúdo: um caminho que o guard não acompanha (um script do workspace que grava o arquivo, `git checkout <ref> -- .claude/skills`) ainda põe um `SKILL.md` com `allowed-tools` sem confirmação. Vale a revisão do PR.
+- **Limitação conhecida:** o plugin `infra` habilitado só no escopo do usuário não é visto na raiz; o repo de infra deve declarar `infra.guard`.
 - **Limitação conhecida:** o OK de chat é por número de PR. Na mesma sessão, o OK para o `#12` de um repo vale para o `#12` de outro repo em `autonomy.roots`. O merge ainda exige que um OK exista para aquele número.
 - **Passa a exigir:** quem usava `autonomy.roots` com uma pasta comum (dados de teste, por exemplo) perde a aprovação automática nela. A saída é pôr a pasta dentro do repo ou num temporário, ou liberar o caminho no `permissions.allow` do `settings.json`. O `harness doctor` avisa (`autonomy-roots`).
 - Rodar o merge num comando só dele passa a ser a orientação do `/flow:merge` e do `/flow:epic`: encadeado, um trecho que pede OK segura a linha inteira.
@@ -52,4 +54,4 @@ A opção 4 fica registrada como limitação, não como mudança.
 node --test tests/flow.test.mjs --test-name-pattern "#265"
 ```
 
-Os testes conferem: OK dado mensagens antes aprova e "espera o #N" revoga; resumo de compactação não conta; worktree de uma raiz entra no workspace; raiz sem `.git`, sem config ou com guard de infra não entra; issue no repo de uma raiz não pede confirmação; `Edit` em `.claude/skills/x/SKILL.md` é aprovado e em `.claude/settings.json` não.
+Os testes conferem: OK dado mensagens antes aprova e "espera o #N" revoga; resumo de compactação não conta; worktree de uma raiz entra no workspace; raiz sem `.git`, sem config ou com guard de infra não entra; issue no repo de uma raiz não pede confirmação; `Edit` em `.claude/skills/x/SKILL.md` é aprovado e em `.claude/settings.json` não; symlink dentro de `skills/` não chega aos settings; "espera, achei um bug" revoga; pergunta não autoriza.

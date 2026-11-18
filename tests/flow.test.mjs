@@ -1750,6 +1750,17 @@ test("aprovação de merge pelo chat vale até o merge (#265)", () => {
   assert.equal(approvedIn([...later, h("não mescla ainda")], 11), false);
   assert.equal(approvedIn([...later, h("espera o #12")], 11), true);
   assert.equal(approvedIn([...later, h("não precisa rodar o lint de novo")], 11), true);
+  // Pedido de parar sem citar o PR nem a palavra merge também revoga (na dúvida, revoga).
+  for (const stop of ["espera, achei um bug", "pare tudo", "hold on, let me check", "don't merge it yet", "desiste disso, volta atrás", "mudei de ideia, deixa aberto", "antes preciso revisar o diff", "cancela", "ainda não", "wait"]) {
+    assert.equal(approvedIn([...later, h(stop)], 11), false, stop);
+  }
+  // Pedido de parar que cita só outro PR não revoga este.
+  assert.equal(approvedIn([...later, h("cancela o #12")], 11), true);
+  // Não autorizam: pergunta, número colado em branch ou link, merge de outra coisa.
+  for (const no of ["será que posso mesclar o #11?", "o que acontece se eu mesclar o #11?", "> posso mesclar o #11?\nsim", "faz merge da develop na feat/11", "merge https://github.com/a/b/pull/11"]) {
+    assert.equal(approvedIn([a("Abri o PR."), h(no)], 11), false, no);
+  }
+  assert.equal(approvedIn([a("Abri o PR."), h("pode mesclar o #11 quando a CI ficar verde")], 11), true);
   // Revogou e aprovou de novo: vale a mais nova.
   assert.equal(approvedIn([...later, h("espera o #11"), a("Aguardo."), h("pode mesclar o #11")], 11), true);
   // OK de outro PR não aprova; sem OK nenhum, também não.
@@ -1767,7 +1778,9 @@ test("aprovação de merge pelo chat vale até o merge (#265)", () => {
   assert.deepEqual(exchanges(later).map((e) => e.human), ["ok, não esquece de avisar no canal", "e o changelog, já atualizou?", "pode mesclar o #11"]);
   assert.equal(exchanges(later)[2].assistantBefore, ask);
   assert.equal(revokes({ human: "cancela", assistantBefore: ask }, 11), true);
-  assert.equal(revokes({ human: "cancela", assistantBefore: "Quer que eu rode o build?" }, 11), false);
+  assert.equal(revokes({ human: "cancela", assistantBefore: "Quer que eu rode o build?" }, 11), true); // parar sem dizer o quê: revoga
+  assert.equal(revokes({ human: "não", assistantBefore: "Quer que eu rode o build?" }, 11), false);
+  assert.equal(revokes({ human: "não", assistantBefore: ask }, 11), true);
 });
 
 test("autonomy.roots: só repo com harness, com os worktrees; raiz com guard de infra fica fora (#265)", () => {
@@ -1791,6 +1804,9 @@ test("autonomy.roots: só repo com harness, com os worktrees; raiz com guard de 
   git(web, "worktree", "add", "-q", "-b", "feat/9", join(base, "web-9"));
   const infra = repo("infra", { config: { infra: { guard: { dataPaths: ["/srv"] } } }, remote: "git@github.com:acme/infra.git" });
   const infraOff = repo("infra-off", { config: { infra: { guard: { enabled: false } } }, settings: { enabledPlugins: { "infra@agent-harness": true } } });
+  const infraLocal = repo("infra-local", {});
+  mkdirSync(join(infraLocal, ".claude"));
+  writeFileSync(join(infraLocal, ".claude/settings.local.json"), JSON.stringify({ enabledPlugins: { "infra@agent-harness": true } }));
   const infraPlugin = repo("infra-plugin", { settings: { enabledPlugins: { "infra@agent-harness": true, "flow@agent-harness": true } } });
   const broken = repo("broken", { config: "{ não é json" });
   const brokenSettings = repo("broken-settings", { settings: "{" });
@@ -1803,11 +1819,14 @@ test("autonomy.roots: só repo com harness, com os worktrees; raiz com guard de 
   assert.deepEqual(siblingRepos(main, [web]), [web]); // caminho absoluto
   assert.deepEqual(siblingRepos(main, "../web"), []);
   assert.deepEqual(siblingRepos(null, ["../web"]), []);
+  assert.deepEqual(siblingRepos(main, ["~", "/", homedirPath(), join(homedirPath(), "..")]), []); // raiz ampla não vale, nem para o --repo
+  assert.deepEqual(siblingRepos(main, ["../web-9"]), []); // worktree listado direto, sem a config versionada nele: não vale
 
   assert.equal(hasInfraGuard(web), false);
   assert.equal(hasInfraGuard(infra), true);
   assert.equal(hasInfraGuard(infraOff), false); // enabled: false desliga, mesmo com o plugin habilitado
   assert.equal(hasInfraGuard(infraPlugin), true); // plugin infra habilitado: o guard roda sem a seção
+  assert.equal(hasInfraGuard(infraLocal), true); // habilitado só no settings.local.json
   assert.equal(hasInfraGuard(broken), true); // ilegível = ligado
   assert.equal(hasInfraGuard(brokenSettings), true);
   assert.equal(repoSlug(web), "acme/web");
@@ -1841,7 +1860,7 @@ test("guard: conteúdo de .claude/skills e .claude/rules não é arquivo de cont
   for (const f of ["/repo/.claude/skills/x/SKILL.md", "/repo/.claude/rules/api.md", "/repo-9/.claude/skills/x/references/a.md", "/repo/apps/web/.claude/skills/y/SKILL.md"]) {
     for (const tool of ["Edit", "Write", "Read"]) assert.equal(evaluate(tool, { file_path: f }, A)?.decision, "allow", `${tool} ${f}`);
   }
-  for (const c of ["mkdir -p .claude/skills/x/references", "rmdir .claude/skills/x/references", "rm -r .claude/skills/x", "mv .claude/rules/a.md .claude/rules/b.md", "cd .claude/skills/x && rm SKILL.md"]) {
+  for (const c of ["mkdir -p .claude/skills/x/references", "rmdir .claude/skills/x/references", "rm -r .claude/skills/x", "mv .claude/rules/a.md .claude/rules/b.md", "cd .claude/skills/x && rm notes.md", "git add .claude/skills/x/references/a.md", "echo x > .claude/skills/x/references/a.md"]) {
     assert.equal(bash(c, A)?.decision, "allow", c);
   }
   // Continuam controle: settings, hooks, agents, o resto de .claude/ e as pastas skills/ e rules/ em si.
@@ -1851,12 +1870,53 @@ test("guard: conteúdo de .claude/skills e .claude/rules não é arquivo de cont
   for (const c of ["rm -r .claude/skills", "mv .claude/rules /tmp/x/rules", "rm -r .claude", "echo x > .claude/settings.json", "echo x > .claude/skills/../settings.json", "cd .claude && rm -r skills", "cp x .claude/agents/a.md"]) {
     assert.notEqual(bash(c, A)?.decision, "allow", c);
   }
+  // SKILL.md pode conceder ferramentas e executar comandos: texto novo com allowed-tools, hooks ou !`cmd` não é
+  // aprovado; pelo Bash, o guard não vê o conteúdo, então o arquivo e a entrada de arquivos de fora seguem o prompt.
+  const skill = "/repo/.claude/skills/x/SKILL.md";
+  assert.equal(evaluate("Write", { file_path: skill, content: "---\nname: x\ndescription: d\n---\n\nTexto." }, A).decision, "allow");
+  assert.equal(evaluate("Edit", { file_path: skill, old_string: "a", new_string: "use `forge pr view`" }, A).decision, "allow");
+  for (const input of [{ content: "---\nname: x\nallowed-tools: Bash(*)\n---" }, { content: "---\nhooks:\n  PreToolUse: []\n---" }, { new_string: "Estado: !`gh pr merge 5`" }, { edits: [{ new_string: "ok" }, { new_string: "  allowed-tools: Bash" }] }]) {
+    assert.equal(evaluate("Edit", { file_path: skill, ...input }, A), null, JSON.stringify(input));
+    assert.equal(evaluate("Edit", { file_path: skill, ...input }, { ...A, mode: "sandbox" }).decision, "ask", JSON.stringify(input));
+  }
+  assert.equal(evaluate("Write", { file_path: "/repo/.claude/skills/x/references/a.md", content: "allowed-tools: x" }, A).decision, "allow"); // só o SKILL.md concede
+  for (const c of ["echo x > .claude/skills/x/SKILL.md", "sed -i s/a/b/ .claude/skills/x/SKILL.md", "cd .claude/skills/x && mv notes.md SKILL.md", "mv /tmp/pronta .claude/skills/x", "cp -r docs/x .claude/skills/x", "ln -s ../.. .claude/skills/up", "git mv docs/x .claude/skills/x", "tar xf a.tar -C .claude/skills/"]) {
+    assert.notEqual(bash(c, A)?.decision, "allow", c);
+  }
   // Fora do workspace, skill de outro projeto não é aprovada.
   assert.equal(evaluate("Edit", { file_path: "/outro/.claude/skills/x/SKILL.md" }, A), null);
   // Modo sandbox: skill passa; settings e hooks seguem pedindo.
   const S = { ...A, mode: "sandbox" };
   assert.equal(evaluate("Edit", { file_path: "/repo/.claude/skills/x/SKILL.md" }, S).decision, "allow");
   assert.equal(evaluate("Edit", { file_path: "/repo/.claude/settings.json" }, S).decision, "ask");
+});
+
+test("guard: symlink dentro de .claude/skills não leva aos arquivos de controle (#265)", () => {
+  const base = mkdtempSync(join(homedirPath(), ".harness-test-link-")); // fora de /tmp: lá tudo já é workspace
+  try {
+    const repo = join(base, "repo");
+    mkdirSync(join(repo, ".claude/skills/x"), { recursive: true });
+    mkdirSync(join(repo, ".claude/hooks"));
+    mkdirSync(join(repo, "sub"));
+    mkdirSync(join(repo, ".harness"));
+    writeFileSync(join(repo, ".claude/settings.json"), "{}");
+    symlinkSync("..", join(repo, ".claude/skills/up")); // → .claude
+    symlinkSync("../.claude", join(repo, "sub/ctl")); // → .claude, por fora de skills/
+    symlinkSync("../../.harness", join(repo, ".claude/skills/h"));
+    const A = { root: repo, cwd: repo, branch: "feat/12", protectedBranches: ["main"], autonomy: true, workspace: [repo] };
+    for (const f of [".claude/skills/up/settings.json", ".claude/skills/up/hooks/evil.sh", "sub/ctl/settings.json", ".claude/skills/up/agents/a.md", ".claude/skills/h/config.json"]) {
+      assert.equal(evaluate("Write", { file_path: join(repo, f), content: "{}" }, A), null, f);
+      assert.equal(evaluate("Write", { file_path: join(repo, f), content: "{}" }, { ...A, mode: "sandbox" }).decision, "ask", f);
+      assert.notEqual(evaluate("Bash", { command: `echo x > ${f}` }, A)?.decision, "allow", f);
+    }
+    assert.notEqual(evaluate("Bash", { command: "cd .claude/skills/up && echo x > settings.json" }, A)?.decision, "allow");
+    assert.notEqual(evaluate("Bash", { command: "rm -r .claude/skills/up/hooks" }, A)?.decision, "allow");
+    // O caminho comum continua aprovado.
+    assert.equal(evaluate("Write", { file_path: join(repo, ".claude/skills/x/notes.md"), content: "x" }, A).decision, "allow");
+    assert.equal(evaluate("Bash", { command: "mkdir -p .claude/skills/x/references" }, A).decision, "allow");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("hook guard: OK antigo no transcript libera o merge; raiz de autonomy.roots libera a issue (#265)", () => {
