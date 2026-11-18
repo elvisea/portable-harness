@@ -11,6 +11,7 @@ Revisão de infraestrutura e auditoria de segurança de configuração, para rep
 | `infra:checkup`           | skill   | relatório de saúde de um servidor, só leitura (OK / Atenção / Problema) |
 | `infra:incident`          | skill   | triagem de pane por sintoma, de fora para dentro, causa com evidência antes da correção mínima |
 | `infra:host-update`       | skill   | `apt upgrade`, kernel e reboot com o checklist do projeto, com dois OKs |
+| `infra:rotate-secret`     | skill   | rotação de segredo em uso sem o valor passar pelo chat: `.env` no host, Ansible Vault (por valor ou por arquivo), GitHub secrets |
 | guard de infra            | hook    | `PreToolUse`: ask/deny em Docker, Compose, Ansible, host e ssh; config em `infra.guard` ([docs/hooks.md](../../docs/hooks.md#pretooluse-guard-de-infra-plugin-infra)) |
 
 ## Regras vêm do projeto

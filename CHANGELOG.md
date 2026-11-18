@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [infra 0.6.0] — 2026-11-18
+
+Skill `infra:rotate-secret`: rotacionar um segredo em uso sem o valor passar pelo chat (#242, épico #238).
+
+### Adicionado
+- `infra:rotate-secret`: mapeia onde o valor vive e quem o consome, segue a ordem segura (gerar no destino → provedor → consumidores → reiniciar → verificar → revogar o antigo) e lembra o dono de atualizar o gerenciador de senhas. Segredo que vazou no Git: rotação, não só remoção (#242).
+- `references/backends.md`: `.env` por projeto no host, Ansible Vault por valor (`encrypt_string`; `view` e `rekey` não funcionam) e por arquivo, GitHub secrets do repo da app (#242).
+- Evals de disparo `rotate-secret-01..04` (vizinhas: `infra:security-audit`, `infra:provision`) (#242).
+
+**Adoção em projeto existente:** atualize o plugin `infra`. Mantenha no `docs/` a tabela de onde cada segredo vive (só os nomes): a skill parte dela para achar todos os consumidores.
+
 ## [infra 0.5.0 · flow 0.38.1] — 2026-11-18
 
 Skills de operação de host: `infra:checkup`, `infra:incident` e `infra:host-update` (#241, épico #238).
