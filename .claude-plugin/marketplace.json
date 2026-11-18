@@ -34,7 +34,7 @@
       "name": "infra",
       "source": "./plugins/infra",
       "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS), auditoria de segurança de configuração e guard de infraestrutura (hook).",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "category": "development"
     },
     {
