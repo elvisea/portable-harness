@@ -15,7 +15,7 @@ Avalia `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `G
 | `rm -r` em `/`, `~`, `$HOME`, `..`, `*` | `prisma migrate reset`, `db push --accept-data-loss`, `DROP/TRUNCATE`, `dropdb` |
 | `cat`/`head`/`tail`/`less` (e afins) de `.env*` real; `Read` de `.env*` | `grep`/`sed`/`awk` em `.env*`; `Edit`/`Write` em `.env*` |
 | `--dangerously-skip-permissions`, `gh pr merge --admin`, `repo delete` | `docker volume rm/prune`, `docker system prune`, `compose down -v`, `wt clean --yes --volumes` |
-| | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando a sua última mensagem no chat autoriza aquele PR ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12), e sub-PR de épico mesclada com `forge pr merge N --base epic/<nº>` (o `forge` confere a base e falha se não for ela; o prefixo vem de `branches.epicPrefix`) |
+| | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando você autorizou aquele PR no chat ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12; o OK vale até o merge, veja "OK de merge no chat" abaixo), e sub-PR de épico mesclada com `forge pr merge N --base epic/<nº>` (o `forge` confere a base e falha se não for ela; o prefixo vem de `branches.epicPrefix`) |
 | | Extrair token para a linha de comando (`gh auth token`, config do `tea`) |
 
 ### Repo alvo: regras de fluxo × regras de segurança
@@ -42,7 +42,7 @@ O guard avalia cada comando no **repo que ele mexe**, não na pasta da sessão. 
 
 ### Autonomia no workspace
 
-Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guard **aprova** (`allow`) o que fica inteiro dentro do **workspace**. O workspace é formado pelo checkout principal, por todos os worktrees do repo (`git worktree list`), pelos temporários (`/tmp`, tmpdir) e pelas pastas de `autonomy.roots`. Não é a pasta-mãe: projetos vizinhos, backups e o resto do disco ficam de fora.
+Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guard **aprova** (`allow`) o que fica inteiro dentro do **workspace**. O workspace é formado pelo checkout principal, por todos os worktrees do repo (`git worktree list`), pelos temporários (`/tmp`, tmpdir) e pelos repos de `autonomy.roots` (veja "Repos de `autonomy.roots`" abaixo). Não é a pasta-mãe: projetos vizinhos, backups e o resto do disco ficam de fora.
 
 - **Bash** é aprovado quando **todo** segmento da linha (`&&`, `|`, `;`) cumpre três condições:
   - usa um comando da **allowlist** (`lib/autonomy.mjs`), com os subcomandos e as opções seguros dele;
@@ -69,7 +69,7 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
   - ambiente que muda o que é carregado: `LD_PRELOAD`, `PATH=`, `NODE_OPTIONS`, `GIT_*`;
   - `sed` com `e`/`w`, `awk` com `system()`;
   - **segredos**: `.env` em qualquer posição;
-  - **arquivos de controle**, por Bash, Edit ou Write, inclusive via `cd`: `.harness/config.json`, `.claude/`, `.git/`, `.husky/`, `.envrc`, `.npmrc`, `.mcp.json`.
+  - **arquivos de controle**, por Bash, Edit ou Write, inclusive via `cd`: `.harness/config.json`, `.claude/`, `.git/`, `.husky/`, `.envrc`, `.npmrc`, `.mcp.json`. O **conteúdo** de `.claude/skills/` e de `.claude/rules/` não é controle: skill e regra são instrução, não permissão, e passam como qualquer arquivo do workspace. Continuam controle os `.claude/settings*.json`, os hooks, os agents, o resto de `.claude/` e as pastas `skills/` e `rules/` em si (apagar ou mover a pasta inteira pede confirmação). O caminho é conferido também pelo real: um symlink dentro de `skills/` que aponta para `.claude/` não leva aos settings. O **`SKILL.md`** tem uma ressalva, porque pode conceder ferramentas e executar comandos ao carregar: Edit ou Write cujo texto novo traz `allowed-tools:`, `hooks:` ou a injeção ``!`cmd` `` segue o prompt normal, e pelo Bash (onde o guard não vê o conteúdo) o `SKILL.md` e a entrada de arquivos de fora em `skills/` (`mv`, `cp`, `ln`, `tar`, `git mv`) também.
 - **Temporários:** só subpastas de `/tmp`. Ficam de fora as de sistema e de outras sessões (`claude-*`, `ssh-*`, `tmux-*`, `.X11-unix`…), com uma exceção: o scratchpad do Claude Code (`/tmp/claude-<uid>/<projeto>/<sessão>/scratchpad` e o que tem dentro), que é descartável. O resto de `claude-*` (`tasks/`, com transcripts de subagentes) continua fora. `rm -rf /tmp`, `/tmp/*`, `./*` na raiz e `src/..` pedem confirmação ou são negados.
 - **Raízes amplas:** `/`, o home ou um ancestral dele, vindos de `autonomy.roots` ou de um worktree, são descartados.
 - **Continuam como estão** as regras das tabelas acima que saem da pasta ou atingem outras sessões:
@@ -82,7 +82,27 @@ Para o agente trabalhar sem interromper (épicos, worktrees em paralelo), o guar
   - token;
   - `.env`.
 
-Para voltar ao comportamento anterior, use `"autonomy": { "enabled": false }` no `.harness/config.json`. Para incluir uma pasta, use `"autonomy": { "roots": ["../dados-de-teste"] }`. O `hooks.guard: false` desliga também a autonomia. Decisão em [ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md).
+Para voltar ao comportamento anterior, use `"autonomy": { "enabled": false }` no `.harness/config.json`. O `hooks.guard: false` desliga também a autonomia. Decisão em [ADR 0005](adr/0005-guarda-aprova-dentro-do-workspace.md) e [ADR 0008](adr/0008-ok-de-merge-duravel-e-raizes-validadas.md).
+
+#### Repos de `autonomy.roots`
+
+`"autonomy": { "roots": ["../outro-repo"] }` põe outro repo no workspace da sessão. Os caminhos são relativos ao checkout principal (ou absolutos, ou com `~`).
+
+- **Só vale a raiz de um repo com harness:** um checkout git com `.harness/config.json`. Pasta comum, repo sem a config, caminho que não existe e raiz ampla (o home ou um ancestral dele) são ignorados, sem erro; o `harness doctor` avisa (`autonomy-roots`). É a config de lá que dá as branches protegidas e o OK de merge daquele repo.
+- **Os worktrees da raiz entram junto** (`git worktree list` dela): o `../outro-repo-12` criado pelo `wt new` de lá também é workspace.
+- **Raiz com guard de infra fica fora do workspace.** O hook do plugin `infra` lê a config do projeto da sessão, não a da raiz; aprovar sozinho `docker compose`, `rm` e edições lá pularia o guard de infra daquele repo. Conta como "com guard de infra" a raiz com a seção `infra.guard` (sem `enabled: false`) ou com o plugin `infra` habilitado no `.claude/settings.json` ou no `settings.local.json` dela; config ilegível conta como ligado. O plugin habilitado só no escopo do usuário (`~/.claude/settings.json`) não é visto: nesse caso, declare a seção `infra.guard` no repo de infra. Nela, tudo segue o prompt normal do Claude Code.
+- **`forge issue create|comment|link --repo <owner/nome>`** não pede confirmação quando o repo é o remoto `origin` de uma raiz válida (com ou sem guard de infra). Repo fora das raízes e `--repo` dinâmico continuam pedindo.
+
+#### OK de merge no chat
+
+Com `merge.approval: "all"`, o hook lê o transcript da sessão e percorre as suas mensagens **da mais nova para a mais antiga**. A primeira que trata do merge daquele PR decide:
+
+- **autoriza** ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12): o merge passa, mesmo com outras mensagens suas depois;
+- **manda parar**: o merge volta a pedir confirmação. Vale um pedido de parar mesmo sem citar o PR ("espera, achei um bug", "pare tudo", "cancela", "mudei de ideia", "hold on") e uma negativa que cita o PR ou fala de merge ("não mescla ainda", "don't merge"). Na dúvida, o hook desfaz o OK: o custo é uma confirmação a mais. Não desfazem: um "não" sobre outro assunto ("não precisa rodar o lint") e um pedido que cita só outro PR ("cancela o #13").
+
+Não contam como autorização: pergunta (mensagem com `?`, como "será que posso mesclar o #12?"), número colado em nome de branch ou link (`feat/12`, `pull/12`) e mensagem sobre outro PR. O OK condicional ("pode mesclar o #12 quando a CI ficar verde") vale como OK: a CI verde é conferida pelo `/flow:merge` e pelo `forge`, não pelo hook.
+
+Resultado de ferramenta, resumo de compactação e mensagem de subagente não contam como mensagem sua. O OK é **por número de PR**: na mesma sessão, o OK para o `#12` de um repo vale para o `#12` de outro repo em `autonomy.roots`. PR já mesclado não é mesclado de novo: o `forge pr merge` falha quando o PR não está aberto.
 
 ### Modo sandbox (máquina isolada)
 

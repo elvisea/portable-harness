@@ -1,13 +1,13 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
 // autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
 import { basename, dirname, isAbsolute, resolve } from "node:path";
-import { CONTROL_FILE, RISKY_ENV, SHELLS, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
+import { RISKY_ENV, SHELLS, SKILL_FILE, isControl, isInside, segmentContained, skillGrants, workspaceMatcher } from "./autonomy.mjs";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
-export { workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
+export { autonomyRoots, workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -212,13 +212,21 @@ export function evaluate(toolName, input, ctx) {
 const POLICY_FILE = /\.harness\/config\.json|\.claude\/settings[\w.-]*\.json|\.claude\/hooks\b/;
 const REACHES_GITHUB = /(^|[\s;&|(])(gh|hub|forge|git|eval|exec|xargs|env)(\s|$)|github\.com|\$\(|`|(^|[\s;&|(])(python3?|node|deno|bun|perl|ruby|php|bash|sh|zsh)\s+-[a-zA-Z]*[ce]\b|(^|[;&|]\s*)\$\{?\w/;
 
+/** Edit/Write num SKILL.md cujo texto novo concede ferramenta ou executa comando (o resto do SKILL.md é instrução). */
+function skillWriteGrants(toolName, input, abs) {
+  if (toolName === "Read" || !SKILL_FILE.test(abs)) return false;
+  const texts = [input.content, input.new_string, input.new_source, ...(Array.isArray(input.edits) ? input.edits.map((e) => e?.new_string) : [])];
+  return texts.some((x) => skillGrants(x));
+}
+
 export function sandboxVerdict(v, toolName, input, ctx) {
   if (v?.decision === "deny" || v?.decision === "allow" || (v?.decision === "ask" && v.remote)) return v;
   if (toolName === "Bash" && !v && REACHES_GITHUB.test(stripHeredocs(input.command ?? ""))) {
     return { decision: "ask", remote: true, reason: "modo sandbox: o comando pode alcançar o GitHub e o guard não o reconhece como seguro" };
   }
   const p = toolName === "Read" ? null : input.file_path ?? input.notebook_path;
-  if (p && CONTROL_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `alterar ${p} muda as regras do harness ou as permissões` };
+  if (p && isControl(resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `alterar ${p} muda as regras do harness ou as permissões` };
+  if (p && skillWriteGrants(toolName, input, resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `${p} passaria a conceder ferramentas ou executar comandos (allowed-tools, hooks ou !\`cmd\`)` };
   if (toolName === "Bash" && POLICY_FILE.test(input.command ?? "")) return { decision: "ask", reason: "o comando cita a config do harness ou as permissões do Claude Code" };
   return { decision: "allow", reason: v?.decision === "ask" ? `modo sandbox (seria: ${v.reason})` : "modo sandbox" };
 }
@@ -244,7 +252,8 @@ function evaluateCore(toolName, input, ctx) {
       if (toolName === "Read" && !ctx.allowEnvRead) return { decision: "deny", reason: `ler ${p} traria segredos para o contexto; use o .env.example ou peça ao usuário o valor específico` };
       if (toolName !== "Read") return { decision: "ask", reason: `alterar ${p} (arquivo de segredos)` };
     }
-    if (!p || CONTROL_FILE.test(resolve(ctx.cwd ?? root ?? "/", p))) return null;
+    if (!p || isControl(resolve(ctx.cwd ?? root ?? "/", p))) return null;
+    if (skillWriteGrants(toolName, input, resolve(ctx.cwd ?? root ?? "/", p))) return null;
     return inWs(resolve(ctx.cwd ?? root ?? "/", p)) ? ALLOW : null;
   }
   if (toolName === "Glob" || toolName === "Grep") {
@@ -286,7 +295,7 @@ function evaluateCore(toolName, input, ctx) {
 
     if (bin === "cd" || bin === "pushd") {
       dir = cdTarget(t, dir, vars);
-      if (!dir || !inWs(dir) || CONTROL_FILE.test(dir + "/")) contained = false;
+      if (!dir || !inWs(dir) || isControl(dir + "/")) contained = false;
       continue;
     }
 
@@ -426,10 +435,12 @@ function evaluateCore(toolName, input, ctx) {
       return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
     // Issue, comentário ou vínculo de sub-issue em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
-    // --repo dinâmico ($(forge harness-repo)) ou repo da sessão desconhecido também pedem.
+    // --repo dinâmico ($(forge harness-repo)) ou repo fora da sessão e de autonomy.roots também pedem.
     if (isForge && /\bissue\s+(create|comment|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
       const target = forgeFlag(t, "repo", vars);
-      if (!target || !ctx.repo || target.toLowerCase() !== String(ctx.repo).toLowerCase()) {
+      // Repo da sessão ou de uma raiz de autonomy.roots: segue. Fora deles, pede.
+      const known = target ? [ctx.repo, ...(ctx.trustedRepos?.() ?? [])].filter(Boolean).map((x) => String(x).toLowerCase()) : [];
+      if (!target || !known.includes(target.toLowerCase())) {
         return { decision: "ask", remote: true, reason: `issue em outro repo (${target ?? "repo dinâmico"}): confirme que o achado deve ir para lá` };
       }
     }

@@ -3,7 +3,7 @@
 // Importa do guard.mjs só funções (usadas em tempo de execução), então o ciclo de import é seguro.
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expandVars, gitSub, isSecretEnv } from "./guard.mjs";
@@ -40,6 +40,63 @@ function gitWorktrees(dir) {
   const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: dir, encoding: "utf8", timeout: 5000 });
   if (r.status !== 0) return [];
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => resolve(l.slice(9)));
+}
+
+/**
+ * Repos de `autonomy.roots` que valem: pastas relativas ao checkout principal (ou absolutas, ou com `~`)
+ * que são a raiz de um checkout git com `.harness/config.json`. É a config de lá que dá as branches
+ * protegidas e o OK de merge; pasta qualquer não abre autonomia.
+ */
+export function siblingRepos(main, list = []) {
+  if (!main || !Array.isArray(list)) return [];
+  const out = [];
+  for (const raw of list) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const r = resolve(main, raw.trim().replace(/^~(?=\/|$)/, homedir()));
+    if (r === "/" || isInside(r, resolve(homedir()))) continue; // raiz ampla (o home ou um ancestral) não vale
+    if (r === resolve(main) || !existsSync(join(r, ".git")) || !existsSync(join(r, ".harness/config.json"))) continue;
+    if (!out.includes(r)) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * O repo roda o guard de infra nas sessões abertas nele? Sim com a seção `infra.guard` (sem `enabled: false`)
+ * ou com o plugin `infra` habilitado no `.claude/settings.json` ou no `settings.local.json`. Arquivo ilegível conta como sim (o lado seguro).
+ */
+export function hasInfraGuard(root) {
+  try {
+    const g = JSON.parse(readFileSync(join(root, ".harness/config.json"), "utf8")).infra?.guard;
+    if (g !== undefined && g !== null) return g.enabled !== false;
+    return ["settings.json", "settings.local.json"].some((f) => {
+      const settings = join(root, ".claude", f);
+      if (!existsSync(settings)) return false;
+      const enabled = JSON.parse(readFileSync(settings, "utf8")).enabledPlugins ?? {};
+      return Object.entries(enabled).some(([id, on]) => /^infra@/.test(id) && on !== false);
+    });
+  } catch {
+    return true;
+  }
+}
+
+/** owner/nome do remoto `origin` de um repo, em minúsculas (null sem remoto reconhecível). */
+export function repoSlug(dir) {
+  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: dir, encoding: "utf8", timeout: 5000 });
+  const m = r.status === 0 ? r.stdout.trim().match(/[:/]([\w.-]+\/[\w.-]+?)(\.git)?\/?$/) : null;
+  return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * O que `autonomy.roots` acrescenta à sessão: `workspace` = as raízes válidas e os worktrees delas, menos as
+ * que têm guard de infra (o hook de infra lê a config do projeto da sessão, não a da raiz; aprovar sozinho
+ * lá pularia o guard daquele repo); `repos` = owner/nome de cada raiz válida, para `forge issue … --repo`.
+ */
+export function autonomyRoots(main, list, { worktrees = workspaceRoots, infraGuard = hasInfraGuard, slug = repoSlug } = {}) {
+  const siblings = siblingRepos(main, list);
+  return {
+    workspace: siblings.filter((r) => !infraGuard(r)).flatMap((r) => worktrees(r)),
+    repos: () => siblings.map((r) => slug(r)).filter(Boolean),
+  };
 }
 
 // Instalação do harness, quatro níveis acima de lib/: o cache do marketplace (<mkt>/<plugin>/<versão>/scripts)
@@ -83,7 +140,19 @@ export function workspaceMatcher(roots) {
 }
 
 // Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
-export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+// O conteúdo de `.claude/skills/` e `.claude/rules/` é instrução, não permissão: fica de fora, como arquivo
+// comum do workspace. As pastas `skills/` e `rules/` em si continuam controle (apagar ou mover a pasta pede OK).
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.claude(\/(?!(skills|rules)\/)|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+/** Arquivo de controle pelo caminho escrito ou pelo real: um symlink dentro de `.claude/skills/` não leva aos settings. */
+export const isControl = (abs) => CONTROL_FILE.test(abs) || CONTROL_FILE.test(realish(abs));
+// O SKILL.md pode conceder ferramentas e executar comandos ao carregar (frontmatter `allowed-tools` e `hooks`,
+// e a injeção !`cmd`). Pelo Bash o guard não vê o conteúdo: o arquivo segue o prompt normal, e trazer arquivos
+// de fora para skills/ (mv, cp, ln…) também. Pelo Edit/Write, o texto novo é conferido (skillGrants).
+export const SKILL_FILE = /(^|\/)\.claude\/skills\/(.*\/)?SKILL\.md$/i;
+const SKILL_TREE = /(^|\/)\.claude\/skills\//;
+const BRINGS_FILES = new Set(["mv", "cp", "ln", "install", "rsync", "tar", "unzip", "git mv"]);
+/** O texto novo de um SKILL.md concede ferramenta ou executa comando? */
+export const skillGrants = (text) => /(^|\n)\s*(allowed-tools|hooks)\s*:|!`/.test(String(text ?? ""));
 // Prefixos de ambiente que mudam o que o comando carrega ou executa.
 export const RISKY_ENV = /(?:^|[\s;&|(])(LD_\w+|DYLD_\w+|PATH|NODE_OPTIONS|BASH_ENV|ENV|PYTHON\w*|PERL5\w*|RUBYOPT|GIT_\w+)=/;
 const LOCAL_HOST = /^([a-z][\w+.-]*:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/?#]|$)/i;
@@ -103,7 +172,7 @@ function pathCandidates(tok, text) {
 }
 
 /** false se algum pedaço do token sai do workspace, é segredo, controle ou não dá para resolver. */
-function tokenContained(tok, dir, vars, inWs, text = false) {
+function tokenContained(tok, dir, vars, inWs, text = false, bin = "") {
   const x = expandVars(tok, vars).replace(/\$\{?PWD\}?|\$\(pwd\)/g, dir).replace(/\$\?/g, "0");
   if (/[$`]|\\$/.test(x)) return false; // variável sem valor, $(…), barra no fim (continuação de linha)
   if (!text) {
@@ -115,7 +184,8 @@ function tokenContained(tok, dir, vars, inWs, text = false) {
   for (let c of pathCandidates(x, text)) {
     c = c.replace(/^~(?=\/|$)/, homedir());
     const abs = resolve(dir, c);
-    if (isSecretEnv(c) || isSecretEnv(abs) || CONTROL_FILE.test(c) || CONTROL_FILE.test(abs)) return false;
+    if (isSecretEnv(c) || isSecretEnv(abs) || CONTROL_FILE.test(c) || isControl(abs)) return false;
+    if (!text && (SKILL_FILE.test(abs) || SKILL_FILE.test(realish(abs)) || (BRINGS_FILES.has(bin) && SKILL_TREE.test(realish(abs) + "/")))) return false;
     if (DEVICES.has(abs)) continue;
     if (isAbsolute(c) || /(^|\/)\.\.(\/|$)/.test(c) || existsSync(abs)) {
       if (!inWs(abs)) return false; // inclui symlink relativo que aponta para fora (inWs resolve o real)
@@ -239,7 +309,7 @@ function commandAllowed(t, bin, vars) {
 
 /** O segmento fica inteiro dentro do workspace? (comando na allowlist, pasta efetiva e caminhos citados) */
 export function segmentContained(t, dir, vars, inWs) {
-  if (!dir || !inWs(dir) || CONTROL_FILE.test(dir + "/")) return false;
+  if (!dir || !inWs(dir) || isControl(dir + "/")) return false;
   const bin = t[0].split("/").pop();
   // Binário com caminho: o do sistema, ou um script dentro do workspace (vale como `bash script`).
   if (t[0].includes("/") && !/^\/(usr\/)?(local\/)?s?bin\/[^/]+$/.test(t[0])) {
@@ -254,5 +324,6 @@ export function segmentContained(t, dir, vars, inWs) {
   }
   // Depois de um operador de redirecionamento solto (`>`, `2>>`, `&>`, `<`), o token é sempre caminho.
   t.forEach((x, i) => { if (/^(\d|&)?[<>]{1,2}&?$/.test(t[i - 1] ?? "")) text.delete(i); });
-  return t.slice(1).every((tok, i) => tokenContained(tok, dir, vars, inWs, text.has(i + 1)));
+  const mover = bin === "git" ? (gitSub(t).sub === "mv" ? "git mv" : "") : bin;
+  return t.slice(1).every((tok, i) => tokenContained(tok, dir, vars, inWs, text.has(i + 1), mover));
 }

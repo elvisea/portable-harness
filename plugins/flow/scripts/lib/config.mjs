@@ -32,7 +32,8 @@ export const DEFAULTS = {
   // com CI verde é mesclado sem perguntar (só release/hotfix para a produção pedem OK).
   merge: { approval: "all" },
   hooks: { guard: true, stopGates: true, allowEnvRead: false },
-  // O guarda aprova sozinho o que fica dentro do repo principal, dos worktrees e de `roots`.
+  // O guard aprova sozinho o que fica dentro do repo principal, dos worktrees e de `roots` (outros repos com
+  // harness, relativos ao checkout principal, com os worktrees deles).
   autonomy: { enabled: true, roots: [] },
 };
 

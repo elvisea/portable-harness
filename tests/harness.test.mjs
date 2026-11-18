@@ -841,6 +841,24 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   assert.ok(!("biome-complexity" in byId(checkConventions(d, { ...cfg, conventions: { ignore: ["biome-complexity"] } }))));
 });
 
+test("conventions: autonomy.roots só com repo que usa o harness (#265)", async () => {
+  const { checkConventions } = await import("../cli/lib/conventions.mjs");
+  const base = mkdtempSync(join(tmpdir(), "harness-roots-"));
+  for (const f of ["app", "web/.git", "web/.harness", "dados", "sem-config/.git"]) mkdirSync(join(base, f), { recursive: true });
+  writeFileSync(join(base, "web/.harness/config.json"), "{}");
+  const app = join(base, "app");
+  const roots = (...r) => byId(checkConventions(app, { autonomy: { roots: r } }));
+  assert.deepEqual(roots("../web"), { "autonomy-roots": true });
+  assert.deepEqual(roots(join(base, "web")), { "autonomy-roots": true });
+  assert.deepEqual(roots("../web", "../dados"), { "autonomy-roots": false });
+  assert.deepEqual(roots("../sem-config"), { "autonomy-roots": false });
+  assert.deepEqual(roots("../nao-existe"), { "autonomy-roots": false });
+  // Sem roots, a regra não aparece; com ignore, também não.
+  assert.deepEqual(roots(), {});
+  assert.deepEqual(byId(checkConventions(app, {})), {});
+  assert.deepEqual(byId(checkConventions(app, { autonomy: { roots: ["../dados"] }, conventions: { ignore: ["autonomy-roots"] } })), {});
+});
+
 test("conventions: projeto sem Next, Nest nem Biome não recebe nada; ESLint no Next", async () => {
   const { checkConventions, conventionsNotice } = await import("../cli/lib/conventions.mjs");
   assert.deepEqual(checkConventions(conventionsProject({ "package.json": {} })), []);
