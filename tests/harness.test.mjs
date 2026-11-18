@@ -1012,6 +1012,9 @@ test("perfis de app ativam o security-guidance oficial; doctor avisa quando falt
   assert.equal(s.enabledPlugins[SECURITY_GUIDANCE], true);
   assert.equal(s.enabledPlugins["flow@agent-harness"], true, "o marketplace padrão continua sendo o do harness");
   assert.equal(s.extraKnownMarketplaces["claude-plugins-official"].source.repo, "anthropics/claude-plugins-official");
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.match(agents, /Os plugins do Claude Code \(`flow, qa, sdd, stack`\) vêm do marketplace `agent-harness/);
+  assert.match(agents, /Do marketplace `claude-plugins-official`: `security-guidance`\./);
   assert.equal(securityGuidanceCheck(s, { hasPackage: true })[0].pass, true);
   assert.equal(securityGuidanceCheck({}, { hasPackage: true })[0].pass, false);
   assert.deepEqual(securityGuidanceCheck({}, { hasPackage: true, ignore: ["security-guidance"] }), []);

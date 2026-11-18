@@ -228,3 +228,16 @@ export function securityGuidanceCheck(settings, { hasPackage, ignore = [] }) {
     detail: `ative o plugin oficial que revisa as edições (docs/security.md do harness): "enabledPlugins": { "${SECURITY_GUIDANCE}": true } no .claude/settings.json; opt-out: conventions.ignore ["security-guidance"]`,
   }];
 }
+
+/**
+ * Listas do bloco do AGENTS.md: `plugins` (do marketplace padrão `mk`, sem o sufixo) e `otherPlugins` (frase
+ * por marketplace, ex.: " Do marketplace `claude-plugins-official`: `security-guidance`.").
+ */
+export function pluginLists(ids, mk) {
+  const own = (p) => !p.includes("@") || p.endsWith(`@${mk}`);
+  const others = Object.groupBy(ids.filter((p) => !own(p)), (p) => p.split("@")[1]);
+  return {
+    plugins: ids.filter(own).map((p) => p.replace(`@${mk}`, "")).join(", "),
+    otherPlugins: Object.entries(others).map(([m, list]) => ` Do marketplace \`${m}\`: ${list.map((p) => `\`${p.split("@")[0]}\``).join(", ")}.`).join(""),
+  };
+}

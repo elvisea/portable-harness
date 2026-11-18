@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-18 (bloco do AGENTS.md)
+
+### Corrigido
+- Bloco do `AGENTS.md`: plugin de outro marketplace (ex.: `security-guidance@claude-plugins-official`) saía na lista dos que "vêm do marketplace `agent-harness`". Agora a lista tem só os do marketplace do harness, e os outros vêm numa frase própria ("Do marketplace `claude-plugins-official`: `security-guidance`.") (#260).
+
+**Adoção em projeto existente:** `harness sync --yes`.
+
 ## [CLI] — 2026-11-18 (perfil infra)
 
 Repo de infraestrutura entra no mesmo fluxo de branches de todo projeto, e o guia de migração cobre as cópias locais (#247, épico #238).
