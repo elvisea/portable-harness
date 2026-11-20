@@ -298,14 +298,14 @@ test("ci/deps: remote fora do GitHub falha com mensagem clara", () => {
 import { renderDependabot, renderRenovate } from "../cli/lib/deps.mjs";
 test("deps: dependabot com a política central e overrides", () => {
   const y = renderDependabot({ deps: { ignoreMajors: [{ name: "next", reason: "migração 16", issue: "#9" }] }, pm: "pnpm", target: "develop", hasActions: true });
-  assert.match(y, /package-ecosystem: 'npm'/);
-  assert.match(y, /target-branch: 'develop'/);
+  assert.match(y, /package-ecosystem: "npm"/);
+  assert.match(y, /target-branch: "develop"/);
   assert.match(y, /default-days: 7/);
-  assert.match(y, /exclude-patterns:\n {10}- 'prettier'/);
+  assert.match(y, /exclude-patterns:\n {10}- "prettier"/);
   assert.match(y, /# next: migração 16 #9/);
   assert.doesNotMatch(y, /@types\/node/); // override substitui a lista
-  assert.match(y, /package-ecosystem: 'github-actions'/);
-  assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: 'bun'/);
+  assert.match(y, /package-ecosystem: "github-actions"/);
+  assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: "bun"/);
 });
 test("deps: renovate opcional", () => {
   const r = JSON.parse(renderRenovate({ deps: { day: "tuesday" }, target: "develop" }));
@@ -1086,7 +1086,7 @@ test("agent: GitHub Packages só com escopo no .npmrc; sem integração, base e 
   const withPkg = renderAgent(agentInput());
   assert.match(withPkg, /packages: read # @acme no GitHub Packages/);
   assert.match(withPkg, /NODE_AUTH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(withPkg, /registry-url: https:\/\/npm\.pkg\.github\.com\n {10}scope: '@acme'/);
+  assert.match(withPkg, /registry-url: https:\/\/npm\.pkg\.github\.com\n {10}scope: "@acme"/);
   const plain = renderAgent(agentInput({ scopes: [], dispatch: [], branches: { integration: null, production: "main" } }));
   assert.doesNotMatch(plain, /packages: read|NODE_AUTH_TOKEN|registry-url/);
   assert.match(plain, /BASE: main/);

@@ -51,7 +51,7 @@ const shellList = (xs) => xs.join(" ");
 function setupSteps(o) {
   const node = o.nodeVersionFile ? `          node-version-file: ${o.nodeVersionFile}` : "          node-version: 24";
   const registry = o.scopes.length
-    ? ["          registry-url: https://npm.pkg.github.com", `          scope: '${o.scopes[0]}'`]
+    ? ["          registry-url: https://npm.pkg.github.com", `          scope: "${o.scopes[0]}"`]
     : [];
   const setupNode = [`      - uses: ${uses("actions/setup-node")}`, "        with:", node, ...registry];
   switch (o.pm.name) {
