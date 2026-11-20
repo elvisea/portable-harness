@@ -10,6 +10,7 @@ import { autoDeleteReport, branchReport, decideIntegration, protectionReport } f
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
+import { dispatchableWorkflows, githubPackageScopes, harnessRepo, renderAgent, resolveAgent } from "../cli/lib/agent.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
 import { notInstalledHere } from "../cli/lib/plugins.mjs";
 import { ruleBody, rulesChecks, staleRules } from "../cli/lib/rules.mjs";
@@ -1037,4 +1038,95 @@ test("perfis de app ativam o security-guidance oficial; doctor avisa quando falt
   assert.equal(securityGuidanceCheck({}, { hasPackage: true })[0].pass, false);
   assert.deepEqual(securityGuidanceCheck({}, { hasPackage: true, ignore: ["security-guidance"] }), []);
   assert.deepEqual(securityGuidanceCheck({}, { hasPackage: false }), [], "repo de infra sem package.json não recebe o aviso");
+});
+
+// ---------- agent (fábrica) ----------
+
+const agentInput = (over = {}) => ({
+  pm: { name: "pnpm" },
+  branches: { integration: "develop", production: "main" },
+  plugins: ["flow", "sdd"],
+  harnessRepo: "acme/agent-harness",
+  scopes: ["@acme"],
+  dispatch: ["api.yml", "web.yml"],
+  nodeVersionFile: ".nvmrc",
+  ...over,
+});
+
+test("agent: label, permissão de quem rotulou, plugins, base e CI disparada na branch", () => {
+  const yml = renderAgent(agentInput());
+  assert.match(yml, /^# Gerado por `harness agent`/);
+  assert.match(yml, /types: \[labeled\]/);
+  assert.match(yml, /if: github\.event\.label\.name == 'agent' && github\.event\.sender\.type == 'User'/);
+  assert.match(yml, /collaborators\/\$\{SENDER\}\/permission/, "confere a permissão de quem rotulou, não do autor da issue");
+  assert.match(yml, /case "\$perm" in admin\|maintain\|write\)/);
+  assert.match(yml, /for p in flow sdd; do/);
+  assert.match(yml, /clone --depth 1 https:\/\/github\.com\/acme\/agent-harness /);
+  assert.match(yml, /BASE: develop/);
+  assert.match(yml, /PROTECTED: develop main/, "não dispara CI se o agente ficou na integração ou na produção");
+  assert.match(yml, /for wf in api\.yml web\.yml; do gh workflow run "\$wf" --ref "\$branch"; done/);
+  assert.match(yml, /--permission-mode bypassPermissions/);
+  assert.match(yml, /--max-turns 200 /);
+  assert.doesNotMatch(yml, /--model/);
+  assert.match(yml, /hasTrustDialogAccepted: true/, "sem confiar no workspace, o settings do projeto é ignorado");
+  assert.match(yml, /runs-on: \$\{\{ vars\.AGENT_RUNNER \|\| vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(yml, /token: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/);
+  assert.match(yml, /--add-assignee "\$SENDER"/);
+  for (const name of ["actions/checkout", "actions/setup-node", "pnpm/action-setup", "actions/create-github-app-token"]) {
+    assert.ok(yml.includes(`${name}@${ACTIONS[name][0]} # ${ACTIONS[name][1]}`), `${name} pinado por SHA`);
+  }
+  assert.doesNotMatch(yml, /elvisea/, "nada de dono fixo: o repo do harness vem do marketplace do projeto");
+});
+
+test("agent: GitHub Packages só com escopo no .npmrc; sem integração, base e proteção = produção", () => {
+  const withPkg = renderAgent(agentInput());
+  assert.match(withPkg, /packages: read # @acme no GitHub Packages/);
+  assert.match(withPkg, /NODE_AUTH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(withPkg, /registry-url: https:\/\/npm\.pkg\.github\.com\n {10}scope: '@acme'/);
+  const plain = renderAgent(agentInput({ scopes: [], dispatch: [], branches: { integration: null, production: "main" } }));
+  assert.doesNotMatch(plain, /packages: read|NODE_AUTH_TOKEN|registry-url/);
+  assert.match(plain, /BASE: main/);
+  assert.match(plain, /PROTECTED: main\n/);
+  assert.match(plain, /Nenhum workflow com pull_request e workflow_dispatch para disparar/);
+});
+
+test("agent: config agent (label, turnos, timeout, modelo) e erros", () => {
+  assert.deepEqual(resolveAgent(), { label: "agent", maxTurns: 200, timeoutMinutes: 60, model: null });
+  const yml = renderAgent(agentInput({ agent: { label: "bot", maxTurns: 50, timeoutMinutes: 30, model: "claude-sonnet-5-5" } }));
+  assert.match(yml, /label\.name == 'bot'/);
+  assert.match(yml, /LABEL: bot/);
+  assert.match(yml, /timeout-minutes: 30/);
+  assert.match(yml, /--max-turns 50 \\\n {12}--model claude-sonnet-5-5 \\/);
+  assert.throws(() => renderAgent(agentInput({ plugins: [] })), /nenhum plugin/);
+  assert.throws(() => renderAgent(agentInput({ pm: { name: "cargo" } })), /sem suporte/);
+});
+
+test("agent: helpers do .npmrc, dos workflows e do marketplace", () => {
+  assert.deepEqual(githubPackageScopes("@acme:registry=https://npm.pkg.github.com\n@x:registry=https://registry.npmjs.org\n"), ["@acme"]);
+  assert.deepEqual(githubPackageScopes(""), []);
+  const files = [
+    { name: "api.yml", content: "on:\n  pull_request:\n  workflow_dispatch:\n" },
+    { name: "release.yml", content: "on:\n  push:\n  workflow_dispatch:\n" },
+    { name: "web.yml", content: "on:\n  pull_request:\n    paths: [x]\n  workflow_dispatch:\n" },
+    { name: "agent.yml", content: "on:\n  pull_request:\n  workflow_dispatch:\n" },
+  ];
+  assert.deepEqual(dispatchableWorkflows(files), ["api.yml", "web.yml"]);
+  assert.equal(harnessRepo({ extraKnownMarketplaces: { "agent-harness": { source: { source: "github", repo: "acme/h" } } } }), "acme/h");
+  assert.throws(() => harnessRepo({}), /marketplace agent-harness/);
+});
+
+test("agent: harness agent --yes gera o workflow num repo com o harness", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  mkdirSync(join(d, ".github/workflows"), { recursive: true });
+  writeFileSync(join(d, ".github/workflows/ci.yml"), "on:\n  pull_request:\n  workflow_dispatch:\n");
+  writeFileSync(join(d, ".npmrc"), "@acme:registry=https://npm.pkg.github.com\n");
+  const r = harness(d, "agent", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  const yml = readFileSync(join(d, ".github/workflows/agent.yml"), "utf8");
+  assert.match(yml, /^# Gerado por `harness agent`/);
+  assert.match(yml, /for wf in ci\.yml; do/);
+  assert.match(yml, /packages: read/);
+  assert.match(yml, /Install|pnpm install --frozen-lockfile/);
+  assert.equal(harness(d, "agent", "--yes").status, 0, "idempotente");
 });

@@ -16,6 +16,7 @@ export const ACTIONS = {
   "docker/login-action": ["dbcb813823bdd20940b903addbd779551569679f", "v4.6.0"],
   "docker/metadata-action": ["dc802804100637a589fabce1cb79ff13a1411302", "v6.2.0"],
   "docker/build-push-action": ["c3c9e263c25d99ce0380d002d59b67737d91b0dc", "v7.4.0"],
+  "actions/create-github-app-token": ["f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", "v3.4.0"],
 };
 
 /** `uses:` pinado: `owner/repo@<sha> # vX.Y.Z`. */
