@@ -15,7 +15,8 @@ export const DEPS_DEFAULTS = {
 };
 
 const ECOSYSTEM = { npm: "npm", pnpm: "npm", yarn: "npm", bun: "bun" };
-const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
+// Aspas duplas, como o formatador de YAML do Biome (2.6) deixa: o arquivo gerado passa no `biome ci`.
+const q = (s) => JSON.stringify(String(s));
 
 export function resolveDeps(cfg = {}) {
   return { ...DEPS_DEFAULTS, ...cfg, limits: { ...DEPS_DEFAULTS.limits, ...(cfg.limits ?? {}) } };
@@ -36,21 +37,21 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
     `    directory: ${q(d.directory)}`,
     `    target-branch: ${q(target)}`,
     "    schedule:",
-    "      interval: 'weekly'",
+    '      interval: "weekly"',
     `      day: ${q(d.day)}`,
     `    open-pull-requests-limit: ${d.limits.packages}`,
     "    labels:",
-    "      - 'dependencies'",
+    '      - "dependencies"',
     "    commit-message:",
-    "      prefix: 'chore(deps)'",
+    '      prefix: "chore(deps)"',
     "    cooldown:",
     `      default-days: ${d.cooldownDays}`,
     "    groups:",
     "      patch-minor:",
     "        applies-to: version-updates",
     "        update-types:",
-    "          - 'patch'",
-    "          - 'minor'",
+    '          - "patch"',
+    '          - "minor"',
   ];
   if (d.ownPr.length) {
     lines.push("        exclude-patterns:", ...d.ownPr.map((p) => `          - ${q(p)}`));
@@ -61,32 +62,32 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
       // O motivo costuma já começar pelo nome do pacote ("dotenv 18: …"); não repetir.
       const label = i.reason.toLowerCase().startsWith(i.name.toLowerCase()) ? i.reason : `${i.name}: ${i.reason}`;
       lines.push(`      # ${label}${i.issue && !i.reason.includes(i.issue) ? ` ${i.issue}` : ""}`);
-      lines.push(`      - dependency-name: ${q(i.name)}`, "        update-types:", "          - 'version-update:semver-major'");
+      lines.push(`      - dependency-name: ${q(i.name)}`, "        update-types:", '          - "version-update:semver-major"');
     }
   }
   if (hasActions) {
     lines.push(
       "",
       "  # Actions dos workflows. Major de action é atualizado à mão (política, regra 5).",
-      "  - package-ecosystem: 'github-actions'",
-      "    directory: '/'",
+      '  - package-ecosystem: "github-actions"',
+      '    directory: "/"',
       `    target-branch: ${q(target)}`,
       "    schedule:",
-      "      interval: 'weekly'",
+      '      interval: "weekly"',
       `      day: ${q(d.day)}`,
       `    open-pull-requests-limit: ${d.limits.actions}`,
       "    labels:",
-      "      - 'dependencies'",
+      '      - "dependencies"',
       "    commit-message:",
-      "      prefix: 'chore(ci)'",
+      '      prefix: "chore(ci)"',
       "    cooldown:",
       `      default-days: ${d.cooldownDays}`,
       "    groups:",
       "      actions-patch-minor:",
       "        applies-to: version-updates",
       "        update-types:",
-      "          - 'patch'",
-      "          - 'minor'",
+      '          - "patch"',
+      '          - "minor"',
     );
   }
   return lines.join("\n") + "\n";

@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-20 (YAML com aspas duplas)
+
+### Alterado
+- `harness deps` (`.github/dependabot.yml`) e `harness agent` (`scope:` do `agent.yml`) geram YAML com aspas duplas, como o formatador de YAML do Biome 2.6 deixa: o arquivo regenerado passa no `biome ci` sem `pm run check` (#275).
+
+**Adoção em projeto existente:** opcional. Com o Biome formatando YAML, `pm run check` uma vez já deixa os arquivos no mesmo formato; rodar `harness deps --yes` de novo não muda mais nada.
+
 ## [CLI] — 2026-11-20 (harness agent)
 
 A fábrica: `harness agent --yes` gera `.github/workflows/agent.yml`. A label `agent` numa issue roda o Claude Code sem interação (`claude -p`), com os plugins do harness do projeto, no runner de `vars.AGENT_RUNNER` (senão `CI_RUNNER`). O agente segue `/flow:start` → gates → `/flow:commit` → `/flow:pr`, abre o PR e para. Validado num projeto de laboratório: issue pequena em 1 a 2 minutos, e issue vaga termina em comentário, sem PR (#270, [docs/factory.md](docs/factory.md)).
