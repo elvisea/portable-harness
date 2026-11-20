@@ -1076,6 +1076,10 @@ test("agent: label, permissão de quem rotulou, plugins, base e CI disparada na 
     assert.ok(yml.includes(`${name}@${ACTIONS[name][0]} # ${ACTIONS[name][1]}`), `${name} pinado por SHA`);
   }
   assert.doesNotMatch(yml, /elvisea/, "nada de dono fixo: o repo do harness vem do marketplace do projeto");
+  const steps = [...yml.matchAll(/^ {6}- (?:name|id|uses): (.+)$/gm)].map((m) => m[1]);
+  assert.equal(steps[0], "Instala o gh", "o gh vem antes de tudo: a checagem de permissão e o relato dependem dele");
+  assert.equal(steps[1], "Quem rotulou pode escrever no repo");
+  assert.match(yml, /summary="❌ o agente não rodou \(veja a execução\)"\n.*\n {10}command -v node >\/dev\/null && summary=/, "relato sem node quando o job falha cedo");
 });
 
 test("agent: GitHub Packages só com escopo no .npmrc; sem integração, base e proteção = produção", () => {
