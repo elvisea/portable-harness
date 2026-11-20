@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-11-20 (harness agent)
+
+A fábrica: `harness agent --yes` gera `.github/workflows/agent.yml`. A label `agent` numa issue roda o Claude Code sem interação (`claude -p`), com os plugins do harness do projeto, no runner de `vars.AGENT_RUNNER` (senão `CI_RUNNER`). O agente segue `/flow:start` → gates → `/flow:commit` → `/flow:pr`, abre o PR e para. Validado num projeto de laboratório: issue pequena em 1 a 2 minutos, e issue vaga termina em comentário, sem PR (#270, [docs/factory.md](docs/factory.md)).
+
+### Adicionado
+- `harness agent [--yes]`: o repo do harness vem do marketplace `agent-harness` do `.claude/settings.json`; a base do PR e as branches protegidas, de `branches`. Escopos do GitHub Packages no `.npmrc` ligam `packages: read` + `NODE_AUTH_TOKEN` do `GITHUB_TOKEN`. Os workflows com `pull_request` e `workflow_dispatch` são disparados na branch do agente quando não há GitHub App (#270).
+- Só aciona com label posta por uma pessoa com `write`, `maintain` ou `admin` (o papel `triage` consegue rotular). Workspace marcado como confiável no runner; resposta final e erro do agente no log; relato na issue com ✅/❌, turnos, tempo e custo estimado; quem rotulou vira assignee do PR (#270).
+- GitHub App opcional (`vars.AGENT_APP_ID` + `secrets.AGENT_APP_PRIVATE_KEY`, `actions/create-github-app-token` pinado): o PR sai em nome do App e dispara a CI sozinho (#270).
+- Config `agent` no `.harness/config.json`: `label`, `maxTurns`, `timeoutMinutes`, `model` (#270).
+- `docs/factory.md`: quando usar, requisitos de uma issue para o agente, pré-requisitos e como ler o resultado (#270).
+
+**Adoção em projeto existente:** opcional. `harness agent --yes`, secrets `CLAUDE_CODE_OAUTH_TOKEN` e `HARNESS_TOKEN`, label `agent` e, sem App, "Allow GitHub Actions to create and approve pull requests" (docs/factory.md).
+
 ## [flow 0.39.0 · CLI] — 2026-11-18
 
 O guard pede menos confirmação repetida: o OK de merge vale até o merge, e `autonomy.roots` cobre os worktrees dos repos listados (#265). Decisão no [ADR 0008](docs/adr/0008-ok-de-merge-duravel-e-raizes-validadas.md).

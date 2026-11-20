@@ -7,7 +7,6 @@ import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
-import { keepNewerPins } from "./lib/actions.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
@@ -20,6 +19,9 @@ import { rulesChecks, staleRules } from "./lib/rules.mjs";
 import { describe as describePlugin, fixCommands, installGapsNotice, pluginLists, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
+import { agentInput, agentPath, renderAgent } from "./lib/agent.mjs";
+import { bunVersionFile, nodeVersionFile, putWorkflow as putWf } from "./lib/workflow.mjs";
+const putWorkflow = (plan, root, p, yml) => putWf(plan, root, p, yml, Boolean(a.force));
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
@@ -38,6 +40,9 @@ const HELP = `harness — agent-harness no projeto atual
   harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
                              produção, imagem no GHCR por imagem declarada e deploy no homelab;
                              config em .harness/config.json → release (docs/release.md)
+  harness agent [--yes]      gera .github/workflows/agent.yml: a label "agent" numa issue roda o Claude Code com os
+                             plugins do harness até abrir o PR (fábrica); config em .harness/config.json → agent
+                             (docs/factory.md)
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (padrão) ou renovate.json com a política
                              central de dependências; ajustes em .harness/config.json → deps
@@ -237,27 +242,6 @@ function cmdInit({ managedOnly = false } = {}) {
   if (a.yes && !managedOnly) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
-/** `.bun-version` ao lado do package.json, se existir (senão o setup-bun lê o packageManager do package.json). */
-const bunVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".bun-version")) ? relative(ctx.root, join(ctx.pkgDir, ".bun-version")) : null);
-
-/** `.nvmrc` ao lado do package.json, se existir (senão os workflows usam Node 22). */
-const nodeVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".nvmrc")) ? relative(ctx.root, join(ctx.pkgDir, ".nvmrc")) : null);
-
-/**
- * Workflow gerado: mantém os pins mais novos do arquivo atual (Dependabot) e atualiza em cima do que o
- * harness gerou antes. Um workflow escrito à mão vai para <nome>.harness.yml para comparar (--force sobrescreve).
- */
-function putWorkflow(plan, root, p, yml) {
-  const abs = join(root, p);
-  const existing = existsSync(abs) ? readFileSync(abs, "utf8") : null;
-  const content = keepNewerPins(existing, yml);
-  if (existing && !existing.includes("Gerado por `harness") && !a.force) {
-    const alt = p.replace(/\.yml$/, ".harness.yml");
-    print(`${p} já existe e não foi gerado pelo harness; o gerado vai para ${alt} para você comparar (--force sobrescreve)`);
-    plan.put(alt, content);
-  } else plan.put(p, content);
-}
-
 function cmdCi() {
   const ctx = loadContext();
   if (!ctx.pm.name) {
@@ -313,6 +297,22 @@ function cmdRelease() {
   plan.put(releasercPath(), renderReleaserc({ production, style: jsonStyle(ctx.root) }));
   plan.apply(Boolean(a.yes));
   if (a.yes) print("\nPróximo passo: apague tags, jobs e tokens de release manuais. Sem tag semver no repo a primeira versão é 1.0.0 (crie `v0.1.0` antes para começar em 0.x). Ver docs/release.md.");
+}
+
+function cmdAgent() {
+  const ctx = loadContext();
+  if (!ctx.pm.name) fail("sem package.json: o agente roda os gates do projeto, que precisam de um gerenciador");
+  if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+  let input;
+  try {
+    input = agentInput(ctx);
+  } catch (e) {
+    fail(e.message);
+  }
+  const plan = new Plan(ctx.root);
+  putWorkflow(plan, ctx.root, agentPath(), renderAgent({ ...input, nodeVersionFile: nodeVersionFile(ctx), bunVersionFile: bunVersionFile(ctx) }));
+  plan.apply(Boolean(a.yes));
+  if (a.yes) print("\nPróximos passos (docs/factory.md): secrets CLAUDE_CODE_OAUTH_TOKEN e HARNESS_TOKEN, label do agente no repo e, sem GitHub App, \"Allow GitHub Actions to create and approve pull requests\".");
 }
 
 function cmdDeps() {
@@ -489,7 +489,7 @@ function report(checks) {
   process.exit(bad.length ? 1 : 0);
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, ci: cmdCi, agent: cmdAgent, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

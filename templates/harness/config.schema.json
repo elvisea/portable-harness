@@ -51,6 +51,17 @@
         "syncAutoMerge": { "type": "boolean", "default": false, "description": "O job sync mescla o PR quando a integração só está atrás (sem commits próprios). Desligado por padrão por causa do merge.approval." }
       }
     },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Agente da fábrica gerado por `harness agent` (.github/workflows/agent.yml): a label numa issue roda o Claude Code sem interação, com os plugins do harness, até abrir o PR (docs/factory.md). Fica fora de `ci` de propósito, porque a chave `ci` muda o formato do `ci.yml`.",
+      "properties": {
+        "label": { "type": "string", "default": "agent", "description": "Label que aciona o agente." },
+        "maxTurns": { "type": "integer", "minimum": 1, "default": 200, "description": "Teto de turnos do `claude -p`." },
+        "timeoutMinutes": { "type": "integer", "minimum": 5, "default": 60, "description": "timeout-minutes do job." },
+        "model": { "type": "string", "description": "Modelo do `claude -p` (--model). Sem a chave, o padrão da conta." }
+      }
+    },
     "ci": {
       "type": "object",
       "additionalProperties": false,
