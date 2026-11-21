@@ -72,6 +72,8 @@ O advisory não tem versão corrigida (ou só num major que exige migração) e 
    ```
 
    `until` curto (30 a 90 dias): é a data de revisão, não de esquecimento. Rode `harness ci --yes` para o passo Audit do CI levar a lista, `pm audit` para conferir e commite junto (`fix(deps)`). Sem issue, a exceção não entra.
+
+   **Correção só num major** que exige migração: em vez de uma issue nova, reaproveite a issue da migração (caso 5) como a de acompanhamento. O `until` segue curto (até 90 dias) e é renovado na revisão enquanto a migração não sai. Alcançável em produção: a mitigação do passo 2 é do mesmo dia, e a migração sai da fila do backlog mensal.
 4. **Vencida:** o `pm audit`, o CI e o `harness doctor` falham. Revise: saiu a correção, passo 5; não saiu, refaça a triagem, anote na issue e renove o `until`.
 5. **Remover quando sair a correção:** aplique pela [ordem de correção](#ordem-de-correção), apague a entrada do `deps.auditIgnore`, `harness ci --yes` e feche a issue no mesmo PR. O `pm audit` avisa quando uma exceção não aparece mais no relatório.
 
