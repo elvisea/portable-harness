@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { auditIgnoreChecks } from "../plugins/flow/scripts/lib/audit.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
 import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
@@ -259,8 +260,7 @@ function cmdCi() {
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const yml = renderCi({
-    pm: ctx.pm,
-    gates,
+    pm: ctx.pm, gates, auditIgnore: ctx.config.deps?.auditIgnore,
     branches: ctx.config.branches,
     ci: ctx.config.ci,
     workdir: relative(ctx.root, ctx.pkgDir) || ".",
@@ -454,9 +454,9 @@ function cmdDoctor() {
     if (ps.items.some((i) => i.state !== "ok")) ok("como resolver", false, "harness plugins --install (ou os comandos de `harness plugins`)");
   }
   if (ctx.pm.name) {
-    const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
+    const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture, { auditIgnore: ctx.config.deps?.auditIgnore });
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
-    for (const w of warnings) ok("aviso: gates", false, w);
+    for (const c of [...warnings.map((w) => ({ name: "aviso: gates", pass: false, detail: w })), ...auditIgnoreChecks(ctx.config.deps?.auditIgnore)]) ok(c.name, c.pass, c.detail);
   }
   // Camadas de dados: projeto Nest sem o gate `architecture` recebe a sugestão com o client detectado.
   const deps = (() => {

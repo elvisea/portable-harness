@@ -184,20 +184,24 @@ export function packageDirFor(cwd, root) {
 /**
  * Comando para auditoria de dependências (alta ou crítica). Padrão: só as de produção, que são as que vão
  * para a imagem; as de dev ficam com o Dependabot. `prod: false` audita tudo. O bun não tem filtro e audita tudo.
+ * `json: true` pede o relatório em JSON (NDJSON no yarn), para o filtro de deps.auditIgnore (lib/audit.mjs): quem
+ * decide a falha é o filtro, não o exit code.
  */
-export function auditCmd(pm, { prod = true } = {}) {
+export function auditCmd(pm, { prod = true, json = false } = {}) {
+  const j = json ? ["--json"] : [];
   switch (pm.name) {
     case "npm":
-      return ["npm", "audit", "--audit-level=high", ...(prod ? ["--omit=dev"] : [])];
+      return ["npm", "audit", "--audit-level=high", ...(prod ? ["--omit=dev"] : []), ...j];
     case "pnpm":
-      return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : [])];
+      return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : []), ...j];
     case "yarn":
       // berry: sem --all --recursive, só as dependências diretas do workspace atual.
-      if (yarnBerry(pm.version)) return ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", ...(prod ? ["--environment", "production"] : [])];
+      if (yarnBerry(pm.version)) return ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", ...(prod ? ["--environment", "production"] : []), ...j];
+      if (json) return ["yarn", "audit", ...(prod ? ["--groups", "dependencies"] : []), "--json"];
       // yarn 1: --level só filtra a tabela; a saída é a máscara de todas as severidades (8 alta, 16 crítica).
       return ["sh", "-c", `yarn audit --level high${prod ? " --groups dependencies" : ""} || [ $(( $? & 24 )) -eq 0 ]`];
     case "bun":
-      return ["bun", "audit", "--audit-level=high"];
+      return ["bun", "audit", "--audit-level=high", ...j];
   }
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }

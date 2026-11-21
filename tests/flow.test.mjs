@@ -6,6 +6,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { auditFindings, auditIgnoreStatus, auditScript, auditVerdict } from "../plugins/flow/scripts/lib/audit.mjs";
 import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
@@ -950,6 +951,163 @@ test("pm cmd audit: produção por padrão, --all inclui dev", () => {
   execFileSync("git", ["init", "-q"], { cwd: y });
   const out = execFileSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "audit"], { cwd: y, encoding: "utf8" }).trim();
   assert.match(out, /^(corepack )?yarn audit --level high --groups dependencies \|\| \[ \$\(\( \$\? & 24 \)\) -eq 0 \]$/);
+});
+
+// Relatórios JSON reais (recortados) de cada gerenciador: lodash 4.17.20 e minimist 1.2.0 em produção.
+const LODASH = "https://github.com/advisories/GHSA-35jh-r3h4-6jhm";
+const MINIMIST = "https://github.com/advisories/GHSA-xvch-5gv4-984h";
+const AUDIT_JSON = {
+  npm: JSON.stringify({ auditReportVersion: 2, vulnerabilities: {
+    lodash: { name: "lodash", severity: "high", via: [{ source: 1106913, name: "lodash", title: "Command Injection in lodash", url: LODASH, severity: "high" }, { source: 1108258, name: "lodash", title: "ReDoS", url: "https://github.com/advisories/GHSA-29mw-wpgm-hmr9", severity: "moderate" }] },
+    pai: { name: "pai", severity: "critical", via: ["minimist"] },
+    minimist: { name: "minimist", severity: "critical", via: [{ source: 1097678, name: "minimist", title: "Prototype Pollution in minimist", url: MINIMIST, severity: "critical" }] },
+  }, metadata: { vulnerabilities: { high: 1, critical: 2 } } }),
+  pnpm: JSON.stringify({ advisories: {
+    1106913: { id: 1106913, title: "Command Injection in lodash", module_name: "lodash", severity: "high", github_advisory_id: "GHSA-35jh-r3h4-6jhm", url: LODASH },
+    1097678: { id: 1097678, title: "Prototype Pollution in minimist", module_name: "minimist", severity: "critical", github_advisory_id: "GHSA-xvch-5gv4-984h", url: MINIMIST },
+  }, metadata: {} }),
+  // yarn 1: as references citam GHSA de outros advisories; vale o github_advisory_id.
+  yarn1: [
+    { type: "warning", data: "package.json: No license field" },
+    { type: "auditAdvisory", data: { advisory: { id: 1106913, title: "Command Injection in lodash", module_name: "lodash", severity: "high", github_advisory_id: "GHSA-35jh-r3h4-6jhm", references: "- https://github.com/advisories/GHSA-r5fr-rjxr-66jc", url: LODASH } } },
+    { type: "auditAdvisory", data: { advisory: { id: 1097678, title: "Prototype Pollution in minimist", module_name: "minimist", severity: "critical", github_advisory_id: "GHSA-xvch-5gv4-984h", url: MINIMIST } } },
+    { type: "auditSummary", data: { vulnerabilities: { high: 1, critical: 1 } } },
+  ].map((l) => JSON.stringify(l)).join("\n"),
+  yarn4: [
+    { value: "lodash", children: { ID: 1106913, Issue: "Command Injection in lodash", URL: LODASH, Severity: "high" } },
+    { value: "minimist", children: { ID: 1097678, Issue: "Prototype Pollution in minimist", URL: MINIMIST, Severity: "critical" } },
+  ].map((l) => JSON.stringify(l)).join("\n"),
+  bun: JSON.stringify({ lodash: [{ id: 1106913, url: LODASH, title: "Command Injection in lodash", severity: "high" }], minimist: [{ id: 1097678, url: MINIMIST, title: "Prototype Pollution in minimist", severity: "critical" }] }),
+};
+const ign = (id, until, extra = {}) => ({ id, reason: "sem alcance: só em script de build", issue: "#9", until, ...extra });
+
+test("audit: lê o JSON de npm, pnpm, yarn 1, yarn ≥ 2 e bun (GHSA, severidade e pacote)", () => {
+  for (const [pm, text] of Object.entries(AUDIT_JSON)) {
+    const grave = auditFindings(text).filter((f) => ["high", "critical"].includes(f.severity)).map((f) => `${f.id} ${f.severity} ${f.name}`).sort();
+    assert.deepEqual(grave, ["GHSA-35jh-r3h4-6jhm high lodash", "GHSA-xvch-5gv4-984h critical minimist"], pm);
+  }
+  assert.deepEqual(auditFindings(""), []);
+  assert.throws(() => auditFindings("npm ERR! network"), /JSON/);
+  assert.throws(() => auditFindings(JSON.stringify({ error: { code: "ENOAUDIT", summary: "registry fora" } })), /erro/);
+});
+
+test("audit: exceção vigente filtra pelo GHSA; sem exceções, qualquer alta ou crítica falha", () => {
+  const today = "2026-11-21";
+  for (const [pm, text] of Object.entries(AUDIT_JSON)) {
+    assert.equal(auditVerdict(text, 1, [], today).ok, false, pm);
+    const one = auditVerdict(text, 1, [ign("GHSA-35jh-r3h4-6jhm", "2026-12-31")], today);
+    assert.equal(one.ok, false, pm);
+    assert.match(one.lines.join("\n"), /✗ GHSA-xvch-5gv4-984h \(critical, minimist\)/);
+    assert.match(one.lines.join("\n"), /GHSA-35jh-r3h4-6jhm \(high, lodash\) ignorado até 2026-12-31 \(issue #9\)/);
+    // o id é comparado sem diferenciar caixa no corpo do GHSA
+    const both = auditVerdict(text, 1, [ign("GHSA-35JH-R3H4-6JHM", "2026-12-31"), ign("GHSA-xvch-5gv4-984h", today)], today);
+    assert.equal(both.ok, true, `${pm}: ${both.lines.join("\n")}`);
+  }
+  // Exceção que não aparece mais: aviso para remover, não falha.
+  const stale = auditVerdict(AUDIT_JSON.pnpm, 1, [ign("GHSA-35jh-r3h4-6jhm", "2026-12-31"), ign("GHSA-xvch-5gv4-984h", "2026-12-31"), ign("GHSA-aaaa-bbbb-cccc", "2026-12-31")], today);
+  assert.equal(stale.ok, true);
+  assert.match(stale.lines.join("\n"), /GHSA-aaaa-bbbb-cccc não aparece neste audit/);
+  // Saída limpa (yarn ≥ 2 não imprime nada) passa; exit ≠ 0 sem relatório falha (rede, registry).
+  assert.equal(auditVerdict("", 0, [ign("GHSA-35jh-r3h4-6jhm", "2026-12-31")], today).ok, true);
+  assert.equal(auditVerdict("", 1, [ign("GHSA-35jh-r3h4-6jhm", "2026-12-31")], today).ok, false);
+  assert.equal(auditVerdict("<html>", 0, [], today).ok, false);
+});
+
+test("audit: exceção vencida falha mesmo sem o advisory no relatório (data injetada)", () => {
+  const e = ign("GHSA-35jh-r3h4-6jhm", "2026-11-20");
+  const r = auditVerdict(AUDIT_JSON.pnpm, 1, [e, ign("GHSA-xvch-5gv4-984h", "2027-01-01")], "2026-11-21");
+  assert.equal(r.ok, false);
+  assert.match(r.lines.join("\n"), /exceção GHSA-35jh-r3h4-6jhm venceu em 2026-11-20 \(issue #9\): revise-a em deps\.auditIgnore/);
+  // O próprio dia de `until` ainda vale.
+  assert.equal(auditVerdict(AUDIT_JSON.pnpm, 1, [ign("GHSA-35jh-r3h4-6jhm", "2026-11-21"), ign("GHSA-xvch-5gv4-984h", "2026-11-21")], "2026-11-21").ok, true);
+  assert.equal(auditVerdict(JSON.stringify({ advisories: {} }), 0, [e], "2026-11-21").ok, false);
+  const st = auditIgnoreStatus([e, ign("GHSA-xvch-5gv4-984h", "2026-11-21")], "2026-11-21");
+  assert.deepEqual([st.active.map((x) => x.id), st.expired.map((x) => x.id), st.errors], [["GHSA-xvch-5gv4-984h"], ["GHSA-35jh-r3h4-6jhm"], []]);
+});
+
+test("audit: entrada sem GHSA, motivo, issue ou data válida é inválida", () => {
+  const today = "2026-11-21";
+  assert.deepEqual(auditIgnoreStatus(undefined, today), { active: [], expired: [], errors: [] });
+  assert.deepEqual(auditIgnoreStatus([], today), { active: [], expired: [], errors: [] });
+  assert.match(auditIgnoreStatus({}, today).errors[0], /lista/);
+  const errs = (e) => auditIgnoreStatus([e], today).errors.join("\n");
+  assert.match(errs(ign("CVE-2021-23337", "2026-12-31")), /id deve ser um GHSA/);
+  assert.match(errs(ign("GHSA-35jh-r3h4-6jhm", "2026-12-31", { issue: undefined })), /falta issue/);
+  assert.match(errs(ign("GHSA-35jh-r3h4-6jhm", "2026-12-31", { issue: "" })), /falta issue/);
+  assert.match(errs(ign("GHSA-35jh-r3h4-6jhm", "2026-12-31", { reason: " " })), /falta reason/);
+  assert.match(errs(ign("GHSA-35jh-r3h4-6jhm", "31/12/2026")), /until/);
+  assert.match(errs(ign("GHSA-35jh-r3h4-6jhm", "2026-02-30")), /until/);
+  assert.equal(errs(ign("GHSA-35jh-r3h4-6jhm", "2026-12-31", { issue: 12 })), "");
+  assert.match(auditIgnoreStatus([ign("GHSA-35jh-r3h4-6jhm", "2026-12-31"), ign("GHSA-35JH-r3h4-6jhm", "2026-12-31")], today).errors[0], /repetido/);
+});
+
+test("audit: o script do CI é o mesmo filtro, com as exceções embutidas e a data do runner", () => {
+  const d = mkdtempSync(join(tmpdir(), "audit-ci-"));
+  writeFileSync(join(d, "audit.json"), AUDIT_JSON.npm);
+  const script = auditScript([ign("GHSA-35jh-r3h4-6jhm", "2999-12-31"), ign("GHSA-xvch-5gv4-984h", "2999-12-31")]);
+  assert.doesNotMatch(script, /\$\{\{/, "nada que o Actions interprete como expressão");
+  const ok = spawnSync(process.execPath, ["-", join(d, "audit.json"), "1"], { input: script, encoding: "utf8" });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const expired = auditScript([ign("GHSA-35jh-r3h4-6jhm", "2000-01-01"), ign("GHSA-xvch-5gv4-984h", "2999-12-31")]);
+  const bad = spawnSync(process.execPath, ["-", join(d, "audit.json"), "1"], { input: expired, encoding: "utf8" });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /venceu em 2000-01-01/);
+});
+
+test("pm audit: com deps.auditIgnore lê o JSON e filtra; sem exceções, o comando de sempre", () => {
+  const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  mkdirSync(join(d, ".harness"));
+  // npm falso: com --json imprime o relatório; sem ele, registra a chamada e sai 1 (o audit de sempre).
+  const bin = mkdtempSync(join(tmpdir(), "npm-audit-"));
+  writeFileSync(join(d, "report.json"), AUDIT_JSON.npm);
+  writeFileSync(join(bin, "npm"), `#!/bin/sh\necho "$*" > "${d}/args"\ncase "$*" in *--json*) cat "${d}/report.json"; exit 1;; esac\nexit 1\n`, { mode: 0o755 });
+  const cfg = (auditIgnore) => writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ deps: { auditIgnore } }));
+  const pmAudit = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "audit", ...args], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  cfg(undefined);
+  assert.equal(pmAudit().status, 1);
+  assert.equal(readFileSync(join(d, "args"), "utf8").trim(), "audit --audit-level=high --omit=dev");
+  cfg([ign("GHSA-35jh-r3h4-6jhm", "2999-12-31"), ign("GHSA-xvch-5gv4-984h", "2999-12-31")]);
+  const ok = pmAudit();
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(readFileSync(join(d, "args"), "utf8").trim(), "audit --audit-level=high --omit=dev --json");
+  assert.match(ok.stdout, /ignorado até 2999-12-31/);
+  assert.equal(pmAudit("--all").status, 0);
+  assert.equal(readFileSync(join(d, "args"), "utf8").trim(), "audit --audit-level=high --json");
+  cfg([ign("GHSA-35jh-r3h4-6jhm", "2999-12-31")]);
+  assert.match(pmAudit().stdout, /✗ GHSA-xvch-5gv4-984h \(critical, minimist\)/);
+  cfg([ign("GHSA-35jh-r3h4-6jhm", "2000-01-01"), ign("GHSA-xvch-5gv4-984h", "2999-12-31")]);
+  const exp = pmAudit();
+  assert.equal(exp.status, 1);
+  assert.match(exp.stdout, /venceu em 2000-01-01/);
+  cfg([{ id: "GHSA-35jh-r3h4-6jhm", reason: "x", until: "2999-12-31" }]);
+  const inv = pmAudit();
+  assert.equal(inv.status, 1);
+  assert.match(inv.stderr, /falta issue/);
+});
+
+test("gates: com deps.auditIgnore e sem script, o gate security é o pm audit; script próprio ganha aviso", () => {
+  const d = dir({ "package.json": pkg({ scripts: { build: "tsc" } }) });
+  assert.equal(resolveGates(d, { name: "npm" }, {}).gates.some((g) => g.name === "security"), false, "sem exceções, nada muda");
+  assert.equal(resolveGates(d, { name: "npm" }, {}, null, { auditIgnore: [] }).gates.some((g) => g.name === "security"), false);
+  const g = resolveGates(d, { name: "npm" }, {}, null, { auditIgnore: [ign("GHSA-35jh-r3h4-6jhm", "2999-12-31")] }).gates.find((x) => x.name === "security");
+  assert.equal(g.display, "pm audit (deps.auditIgnore)");
+  assert.deepEqual(g.cmd.slice(0, 1), [process.execPath]);
+  assert.match(g.cmd[1], /pm\.mjs$/);
+  assert.deepEqual(g.cmd.slice(2), ["audit"]);
+  const s = dir({ "package.json": pkg({ scripts: { "security:check": "npm audit --audit-level=high" } }) });
+  const r = resolveGates(s, { name: "npm" }, {}, null, { auditIgnore: [ign("GHSA-35jh-r3h4-6jhm", "2999-12-31")] });
+  assert.equal(r.gates.find((x) => x.name === "security").source, "script security:check");
+  assert.match(r.warnings.join("\n"), /não lê deps\.auditIgnore/);
+});
+
+test("pm: auditCmd com json para o filtro das exceções", () => {
+  assert.deepEqual(auditCmd({ name: "npm" }, { json: true }), ["npm", "audit", "--audit-level=high", "--omit=dev", "--json"]);
+  assert.deepEqual(auditCmd({ name: "pnpm" }, { json: true }), ["pnpm", "audit", "--audit-level", "high", "--prod", "--json"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "1.22.22" }, { json: true }), ["yarn", "audit", "--groups", "dependencies", "--json"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "1.22.22" }, { json: true, prod: false }), ["yarn", "audit", "--json"]);
+  assert.deepEqual(auditCmd({ name: "yarn", version: "4.1.0" }, { json: true }), ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", "--environment", "production", "--json"]);
+  assert.deepEqual(auditCmd({ name: "bun" }, { json: true }), ["bun", "audit", "--audit-level=high", "--json"]);
 });
 
 test("pm: --filter traduz para o workspace de cada gerenciador", () => {

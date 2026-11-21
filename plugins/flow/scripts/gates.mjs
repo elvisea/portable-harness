@@ -33,7 +33,7 @@ const infraOnly = !ctx.pm.name && !ctx.config.gates.steps && isInfraRepo(ctx.pkg
 if (!ctx.pm.name && !ctx.config.gates.steps && !infraOnly) fail(`nenhum package.json em ${ctx.pkgDir}, nenhum gates.steps no .harness/config.json e nada de infra (ansible.cfg, playbooks, Compose, scripts de shell)`, 2);
 
 const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : undefined);
-const { gates: all, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
+const { gates: all, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture, { auditIgnore: ctx.config.deps?.auditIgnore });
 const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: infraOnly && String(ctx.config.gates.fast) === "typecheck" ? INFRA_FAST : ctx.config.gates.fast });
 
 if (a.list) {

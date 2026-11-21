@@ -21,6 +21,8 @@ export const ORDER = ["security", "format", "lint", "architecture", "duplication
 
 // Gate embutido: roda o layers.mjs do próprio harness pelo node, sem depender de binário no PATH.
 const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs");
+// Gate `security` embutido quando há deps.auditIgnore e o projeto não tem script: o `pm audit` com as exceções.
+const PM = join(dirname(fileURLToPath(import.meta.url)), "..", "pm.mjs");
 
 const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
@@ -49,8 +51,10 @@ export function layersFindings(output) {
  * Sem package.json e sem cfg.steps, valem os gates de infra (INFRA_ORDER, em infra-gates.mjs).
  * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
  * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
+ * auditIgnore (opcional): `.harness/config.json → deps.auditIgnore`. Com exceções e sem script de security, o gate
+ * `security` vira o `pm audit` do harness, que as aplica e falha com exceção vencida. Script próprio continua valendo.
  */
-export function resolveGates(dir, pm, cfg = {}, architecture = null, { infraDetect = detectInfraGate } = {}) {
+export function resolveGates(dir, pm, cfg = {}, architecture = null, { infraDetect = detectInfraGate, auditIgnore = null } = {}) {
   const hasPkg = Boolean(readPackageJson(dir));
   const pkg = readPackageJson(dir) ?? { scripts: {} };
   const scripts = pkg.scripts ?? {};
@@ -89,8 +93,14 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null, { infraDete
       if (name === "lint" && BIOME_CHECK.test(scripts[script]) && !ERROR_ON_WARNINGS.test(scripts[script])) {
         warnings.push(`"${script}" roda o Biome sem --error-on-warnings: aviso de lint não reprova o gate nem a CI. Zere os avisos e use \`biome check --error-on-warnings .\``);
       }
+      if (name === "security" && Array.isArray(auditIgnore) && auditIgnore.length) {
+        warnings.push(`"${script}" não lê deps.auditIgnore: as exceções valem no \`pm audit\` e no passo Audit do CI gerado. Troque o script pelo \`pm audit\` ou aplique as exceções nele`);
+      }
       if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
+    }
+    if (name === "security" && Array.isArray(auditIgnore) && auditIgnore.length && !mutating.length) {
+      return { name, cmd: [process.execPath, PM, "audit"], display: "pm audit (deps.auditIgnore)", source: "pm audit com deps.auditIgnore" };
     }
     if (mutating.length) {
       skipped.push({ name, reason: `"${mutating[0]}" altera arquivos (${scripts[mutating[0]].match(MUTATING)[0]}); crie um ${names[0]} sem ele` });
