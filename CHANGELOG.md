@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [qa 0.1.15] — 2026-11-21
+
+Ajustes de texto da revisão do `skill-reviewer` sobre os PRs #281, #282 e #283 (#285).
+
+### Alterado
+- `qa:deps-update`: na regra 9 da política, correção só num major que exige migração conta como "sem correção" enquanto a migração não sai. A receita "Alerta sem correção" do playbook ganha o caso: reaproveita a issue da migração, `until` de até 90 dias renovado na revisão, mitigação no mesmo dia se alcançável em produção (#285).
+- `qa:deps-update`, política: a linha de alerta na tabela de cadência inclui a KEV em produção. "Mesmo dia" não espera o `cooldown` do bot; com `minimumReleaseAge` (pnpm), a versão corrigida entra no `minimumReleaseAgeExclude` com comentário e sai quando a janela passar (#285).
+
 ## [flow 0.40.0 · qa 0.1.14 · CLI] — 2026-11-21
 
 Alerta alto ou crítico sem correção publicada não trava mais todos os PRs: vira exceção versionada em `.harness/config.json → deps.auditIgnore`, com GHSA, motivo, issue e validade. Exceção vencida falha o audit até ser revista (#279).

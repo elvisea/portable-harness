@@ -14,7 +14,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 6. **O lockfile é gerado com o gerenciador e a versão do campo `packageManager`**, os mesmos do CI e do Dockerfile. Lockfile gerado com outra versão causa diferença falsa e derruba o CI.
 7. **Todo `ignore` tem dono.** Cada entrada tem comentário com o motivo e o número da issue que vai removê-la. O PR da migração remove a própria linha.
 8. **Ignorar pelo arquivo, não por comentário.** A entrada de `ignore` versionada é revisável; o comando `@dependabot ignore …` no PR fica invisível para o resto da equipe.
-9. **Alerta sem correção vira exceção com dono e validade, não audit desligado.** Depois da [triagem de alerta](playbook.md#triagem-de-alerta) (não alcançável, ou mitigado), o alerta alto ou crítico sem versão corrigida entra em `.harness/config.json → deps.auditIgnore` com GHSA, motivo, issue e validade (`until`). Sem issue, não entra. Vencida a data, o audit falha até alguém revisar a exceção. Nunca desligar ou rebaixar o step de audit, nem criar `override` que não corrige só para o aviso sumir.
+9. **Alerta sem correção vira exceção com dono e validade, não audit desligado.** Depois da [triagem de alerta](playbook.md#triagem-de-alerta) (não alcançável, ou mitigado), o alerta alto ou crítico sem versão corrigida entra em `.harness/config.json → deps.auditIgnore` com GHSA, motivo, issue e validade (`until`). Sem issue, não entra. Vencida a data, o audit falha até alguém revisar a exceção. Nunca desligar ou rebaixar o step de audit, nem criar `override` que não corrige só para o aviso sumir. Correção **só num major** que exige migração conta como "sem correção" enquanto a migração não sai (receita "Alerta sem correção" do playbook, caso major).
 
 ## Cadência sugerida
 
@@ -22,7 +22,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 | ----------------------------------- | ------------------------------------ |
 | Bot abre PRs                        | semanal, num dia fixo                |
 | Triagem                             | até um dia útil depois               |
-| Alerta de segurança (alta/crítica)  | conforme a triagem; mesmo dia se alcançável em produção |
+| Alerta de segurança (alta/crítica)  | conforme a triagem; mesmo dia se alcançável ou na KEV, em produção |
 | Rebuild da imagem (base nova)       | mensal, mesmo sem mudança de código  |
 | Revisão do backlog de majors        | mensal                               |
 
@@ -46,7 +46,7 @@ O `pm audit` e os PRs de pacote não veem o Node da imagem nem a base (Alpine, D
 
 1. **Versão exata no `FROM`**: `node:<x.y.z>-<variante>` (ex.: `node:24.22.1-alpine3.24`), opcionalmente com `@sha256:…`. Só a major, `lts` ou sem tag é tag flutuante.
 2. **Uma versão só**: `.nvmrc`, `engines.node`, o `FROM` de todos os estágios e o Node do CI andam juntos. Patch do Node chega num PR só com os quatro; divergência é bug.
-3. **Patch de segurança do Node é o caso 7 do playbook**: o Node da imagem roda em produção, então CVE alcançável ou na KEV da CISA é mesmo dia ([triagem de alerta](playbook.md#triagem-de-alerta)), sem esperar a cadência nem o `cooldown`. Com PR do bot (ecossistema `docker`), complete o `.nvmrc`/`engines` no próprio PR; sem PR, bump manual `fix(deps)` dos quatro.
+3. **Patch de segurança do Node é o caso 7 do playbook**: o Node da imagem roda em produção, então CVE alcançável ou na KEV da CISA é mesmo dia ([triagem de alerta](playbook.md#triagem-de-alerta)), sem esperar a cadência. Com PR do bot (ecossistema `docker`), complete o `.nvmrc`/`engines` no próprio PR. Sem PR (o `cooldown` ainda segura o do bot), faça o bump manual `fix(deps)` dos quatro, como em § Alertas de segurança.
 4. **Rebuild periódico** da imagem, mesmo sem mudança de código (ex.: mensal), para pegar as correções da base e das camadas de sistema.
 5. **Major do Node é migração de plataforma** ([major-migration.md](major-migration.md)): o bot não a propõe (`ignore` de major de `node`).
 
@@ -79,5 +79,6 @@ Quando o bot trocar de versão e os PRs dele voltarem a divergir no lockfile, um
 - A auditoria do CI (`pm audit`, nível alto, dependências de produção) barra o que for grave.
 - Alerta **alto/crítico** passa pela [triagem de alerta](playbook.md#triagem-de-alerta) antes de qualquer ação. É ela que decide a urgência: código de produção alcançável por entrada de terceiros é "mesmo dia"; o que não é alcançável espera a triagem semanal, com nota; o que é só de dev ou build segue a cadência normal.
 - **KEV da CISA ou exploração pública conhecida** em pacote de produção é sempre "mesmo dia", qualquer que seja a conclusão de alcance.
+- "Mesmo dia" não espera o `cooldown` do bot: sem PR ainda, o bump manual `fix(deps)` sai na hora, com a versão corrigida que o advisory indica. Se o gerenciador também barra versão recente na instalação (`minimumReleaseAge` do pnpm), inclua só essa versão no `minimumReleaseAgeExclude`, com comentário (GHSA e issue), e remova a linha quando a janela passar.
 - Sem correção publicada: mitigação e exceção com validade (regra 9; receita "Alerta sem correção" no playbook).
 - A correção segue a [ordem do playbook](playbook.md#ordem-de-correção), do menos ao mais invasivo. **Nunca** `npm audit fix --force` ou equivalente: aplica major ou downgrade sem revisão.
