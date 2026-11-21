@@ -856,6 +856,50 @@ test("doctor: valida o .harness/config.json contra o schema", () => {
   assert.match(harness(d, "doctor", "--offline").stdout, /✗ \.harness\/config\.json segue o schema.*\$\.branches\.integracao: chave não prevista/);
 });
 
+test("ci: deps.auditIgnore troca o Audit pelo JSON filtrado; sem exceções, o comando de sempre", () => {
+  const gates = [{ name: "typecheck", cmd: ["pnpm", "run", "typecheck"] }];
+  const br = { integration: null, production: "main" };
+  const auditIgnore = [{ id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", issue: "#9", until: "2026-12-31" }];
+  for (const ci of [undefined, {}]) {
+    assert.match(renderCi({ pm: { name: "pnpm" }, gates, branches: br, ci, auditIgnore: [] }), /run: pnpm audit --audit-level high --prod\n/);
+    const yml = renderCi({ pm: { name: "pnpm" }, gates, branches: br, ci, auditIgnore });
+    assert.match(yml, /- name: Audit\n {8}# Exceções de \.harness\/config\.json → deps\.auditIgnore.*\n {8}run: \|\n {10}code=0\n {10}pnpm audit --audit-level high --prod --json > "\$RUNNER_TEMP\/audit\.json" \|\| code=\$\?\n {10}node - "\$RUNNER_TEMP\/audit\.json" "\$code" <<'EOF'\n/);
+    assert.match(yml, /const ignore = \[\{"id":"GHSA-35jh-r3h4-6jhm","issue":"#9","until":"2026-12-31","reason":"sem alcance"\}\];/);
+    assert.match(yml, /\n {10}EOF\n/);
+    assert.doesNotMatch(yml, /(^|\s)pm audit/m, "o pm não existe no runner");
+  }
+  // yarn 1: no modo JSON não há a máscara de saída (quem decide é o filtro).
+  const y1 = renderCi({ pm: { name: "yarn", version: "1.22.22" }, gates, branches: br, auditIgnore });
+  assert.match(y1, /yarn audit --groups dependencies --json > "\$RUNNER_TEMP\/audit\.json" \|\| code=\$\?/);
+});
+
+test("doctor e ci: exceções do audit vigentes, vencidas e inválidas", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const f = join(d, ".harness/config.json");
+  const base = JSON.parse(readFileSync(f, "utf8"));
+  const set = (auditIgnore) => writeFileSync(f, JSON.stringify({ ...base, deps: { ...base.deps, auditIgnore } }));
+  set([
+    { id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", issue: "#9", until: "2999-12-31" },
+    { id: "GHSA-xvch-5gv4-984h", reason: "mitigado", issue: 12, until: "2000-01-01" },
+  ]);
+  const out = harness(d, "doctor", "--offline").stdout;
+  assert.match(out, /✓ \.harness\/config\.json segue o schema/);
+  assert.match(out, /✓ exceção do audit GHSA-35jh-r3h4-6jhm — até 2999-12-31 · issue #9 · sem alcance/);
+  assert.match(out, /✗ exceção do audit GHSA-xvch-5gv4-984h — exceção GHSA-xvch-5gv4-984h venceu em 2000-01-01 \(issue 12\): revise-a/);
+  // A vencida entra no CI gerado: lá ela falha com a data do runner.
+  const ci = harness(d, "ci");
+  assert.equal(ci.status, 0, ci.stderr);
+  const yml = harness(d, "ci", "--yes").status === 0 && readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(yml, /"id":"GHSA-xvch-5gv4-984h","issue":12,"until":"2000-01-01"/);
+  set([{ id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", until: "2999-12-31" }]);
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ exceção do audit inválida — deps\.auditIgnore\[0\] \(GHSA-35jh-r3h4-6jhm\): falta issue/);
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ \.harness\/config\.json segue o schema.*falta a chave obrigatória "issue"/);
+  const bad = harness(d, "ci");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /exceções do audit inválidas \(deps\.auditIgnore\):\n  deps\.auditIgnore\[0\].*falta issue/);
+});
+
 // ---------- conventions ----------
 const conventionsProject = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-conv-"));

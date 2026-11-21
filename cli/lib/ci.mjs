@@ -1,6 +1,7 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
 // Sem `ci` na config: um job `Gates`. Com `ci`: o mesmo job, com a ordem security → quality → test, services e env por passo (docs/getting-started.md).
 import { auditCmd, cmdLine, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
+import { auditScript, validAuditIgnore } from "../../plugins/flow/scripts/lib/audit.mjs";
 import { INFRA_TOOLS, uses } from "./actions.mjs";
 import { INFRA_ORDER, detectInfraGate } from "../../plugins/flow/scripts/lib/infra-gates.mjs";
 
@@ -34,6 +35,23 @@ function setupSteps(o) {
 
 const checkout = () => [`      - uses: ${uses("actions/checkout")}`, "        with:", "          persist-credentials: false"];
 const install = (o) => [`      - name: Install\n        run: ${installCmd(o.pm).join(" ")}`];
+/**
+ * Passo Audit. Sem exceções, o comando do gerenciador. Com `auditIgnore` (deps.auditIgnore; inválida lança), o audit em JSON vai para um
+ * arquivo e o mesmo filtro do `pm audit` (lib/audit.mjs) decide: o `pm` não existe no runner.
+ */
+function auditStep(o) {
+  const ignore = validAuditIgnore(o.auditIgnore);
+  if (!ignore.length) return `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`;
+  const lines = [
+    "code=0",
+    `${auditCmd(o.pm, { json: true }).join(" ")} > "$RUNNER_TEMP/audit.json" || code=$?`,
+    `node - "$RUNNER_TEMP/audit.json" "$code" <<'EOF'`,
+    ...auditScript(ignore).split("\n"),
+    "EOF",
+  ];
+  return ["      - name: Audit", "        # Exceções de .harness/config.json → deps.auditIgnore: regenere com `harness ci` ao mudá-las.", "        run: |", ...lines.map((l) => (l ? `          ${l}` : ""))].join("\n");
+}
+
 const gateStep = (g) => `      - name: ${g.name[0].toUpperCase()}${g.name.slice(1)}\n        run: ${g.display ?? g.cmd.join(" ")}`;
 
 /** `pm run <script>` e `pm exec <bin>` da config viram o comando do gerenciador (o `pm` não existe no runner). */
@@ -101,7 +119,7 @@ const trivySteps = () => [
 
 /**
  * @param {{ pm: {name, version}, gates: {name, cmd: string[], display?: string}[], branches: {integration, production},
- *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null,
+ *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null, auditIgnore?: object[],
  *   ci?: { services?: object, env?: object, qualityEnv?: object, test?: string[], preSteps?: string[], trivy?: boolean } }} o
  */
 export function renderCi(input) {
@@ -153,7 +171,7 @@ function gatesJob(o) {
       ...checkout(),
       ...setupSteps(o),
       ...install(o),
-      `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
+      auditStep(o),
       ...o.gates.map(gateStep),
     ],
   });
@@ -193,7 +211,7 @@ function stages(o) {
       ...checkout(),
       ...setupSteps(o),
       ...install(o),
-      security ? gateStep(security) : `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
+      security ? gateStep(security) : auditStep(o),
       ...(ci.trivy ? trivySteps() : []),
       ...(ci.preSteps ?? []).map((c) => withEnv(cmdStep(o.pm, c), ci.qualityEnv)),
       ...quality.map((g) => withEnv(gateStep(g), ci.qualityEnv)),

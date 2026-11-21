@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
+import { auditIgnoreStatus, auditVerdict, todayUtc } from "./lib/audit.mjs";
 import { auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, packageDirFor, resolveCmd, runCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
@@ -13,7 +14,9 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm dlx <pacote> [args]   baixa e roda sem instalar: npx --yes | pnpm dlx | yarn dlx | bunx (Yarn 1: npx --yes)
   pm --filter <pkg> run|exec …   no pacote <pkg> do workspace (repita para mais de um; yarn: um só)
   pm --root run|exec …           na raiz do projeto, de qualquer pasta (ex.: turbo prune)
-  pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev
+  pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev.
+                           Com deps.auditIgnore no .harness/config.json, lê o JSON do audit e ignora os GHSA das
+                           exceções vigentes; exceção vencida ou inválida falha
   pm has <script>          exit 0 se o script existe no package.json
   pm cmd <install|run|exec|dlx|audit> [...]   só imprime o comando, sem executar
 
@@ -102,9 +105,26 @@ switch (verb) {
     print(cmdLine(resolveCmd(build(v, argsOf(v, argv.indexOf(verb) + 1, rest.slice(1))))));
     break;
   }
+  case "audit": {
+    const st = auditIgnoreStatus(ctx.config.deps?.auditIgnore, todayUtc());
+    if (st.errors.length) fail(`exceções do audit inválidas:\n${st.errors.map((e) => `  ${e}`).join("\n")}`);
+    const ignore = [...st.active, ...st.expired];
+    if (!ignore.length) {
+      // Sem exceções: o comando do gerenciador, como sempre.
+      const plain = resolveCmd(build(verb, []));
+      process.exit(run(plain[0], plain.slice(1), { cwd: ctx.pkgDir, inherit: true }).code);
+    }
+    const cmd = resolveCmd(auditCmd(pm, { prod: !a.all, json: true }));
+    process.stderr.write(`→ ${cmd.join(" ")} (filtrando ${ignore.length} exceção(ões) de deps.auditIgnore)\n`);
+    const r = run(cmd[0], cmd.slice(1), { cwd: ctx.pkgDir });
+    const v = auditVerdict(r.stdout, r.code, ignore, todayUtc());
+    if (!v.ok && r.stderr.trim()) process.stderr.write(`${r.stderr.trim()}\n`);
+    print(v.lines.join("\n"));
+    process.exit(v.ok ? 0 : 1);
+  }
   default: {
     const cmd = resolveCmd(build(verb, argsOf(verb, 0, rest)));
-    // install e audit agem no projeto inteiro; run, exec e dlx, no pacote.
+    // install age no projeto inteiro; run, exec e dlx, no pacote.
     const r = run(cmd[0], cmd.slice(1), { cwd: ["run", "exec", "dlx"].includes(verb) ? cwd : ctx.pkgDir, inherit: true });
     process.exit(r.code);
   }
