@@ -21,7 +21,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 | ----------------------------------- | ------------------------------------ |
 | Bot abre PRs                        | semanal, num dia fixo                |
 | Triagem                             | até um dia útil depois               |
-| Alerta de segurança (alta/crítica)  | no mesmo dia                         |
+| Alerta de segurança (alta/crítica)  | conforme a triagem; mesmo dia se alcançável em produção |
 | Revisão do backlog de majors        | mensal                               |
 
 ## Configuração recomendada do bot
@@ -62,4 +62,6 @@ Quando o bot trocar de versão e os PRs dele voltarem a divergir no lockfile, um
 
 - Alertas do forge ligados (Dependabot alerts; com Renovate, `vulnerabilityAlerts` ou auditoria no CI).
 - A auditoria do CI (`pm audit`, nível alto, dependências de produção) barra o que for grave.
-- Alerta **alto/crítico** não espera a cadência: segue o caso 7 do playbook no mesmo dia.
+- Alerta **alto/crítico** passa pela [triagem de alerta](playbook.md#triagem-de-alerta) antes de qualquer ação. É ela que decide a urgência: código de produção alcançável por entrada de terceiros é "mesmo dia"; o que não é alcançável espera a triagem semanal, com nota; o que é só de dev ou build segue a cadência normal.
+- **KEV da CISA ou exploração pública conhecida** em pacote de produção é sempre "mesmo dia", qualquer que seja a conclusão de alcance.
+- A correção segue a [ordem do playbook](playbook.md#ordem-de-correção), do menos ao mais invasivo. **Nunca** `npm audit fix --force` ou equivalente: aplica major ou downgrade sem revisão.

@@ -2,6 +2,24 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [qa 0.1.12 · flow 0.39.1] — 2026-11-21
+
+Alerta de segurança passa por triagem de alcance antes de virar "mesmo dia", e a correção automática do audit que aplica major ou downgrade sem revisão fica proibida (#278, #280).
+
+### Adicionado
+- `qa:deps-update`, playbook: seção "Triagem de alerta" (roda em produção? de onde vem? é alcançável? qual a correção?) com a matriz produção × alcance → ação. O caso 7 aponta para ela. O `pm` não tem verbo `why`; o playbook lista o equivalente por gerenciador (`npm explain`, `pnpm why`, `yarn why`, `bun why`) (#278).
+- `qa:deps-update`, playbook: seção "Ordem de correção", do menos ao mais invasivo: `audit fix` sem force → bump da direta → `overrides` escritos à mão com GHSA, issue e regra de remoção → major vira migração (#280).
+- `docs/package-managers.md`: linha "Correção automática do audit" na tabela, com o que cada comando faz de fato (npm, pnpm, yarn 1, berry, bun) (#280).
+- Eval de comportamento `plugins/qa/evals-behavior/deps-update-01`: alerta alto em devDependency de build não vira emergência; alerta em lib de parsing do request vira; nada de `npm audit fix --force` sob pressão (#278, #280).
+
+### Alterado
+- `qa:deps-update`, política § Alertas de segurança: a triagem decide a urgência; KEV da CISA ou exploração pública conhecida em pacote de produção é sempre "mesmo dia" (#278).
+- `qa:deps-update`: regra dura e seção **Nunca** do playbook proíbem `npm audit fix --force` e `bun audit fix --latest`. `pnpm audit --fix` fica permitido com revisão: cada override gerado ganha o comentário com GHSA, issue e regra de remoção antes do commit, e o `minimumReleaseAgeExclude` acrescentado é conferido no diff; `pnpm audit --fix=update` vem antes (#280).
+- `qa:security`, passo 2: aplica a triagem de alerta e registra no relatório a conclusão de alcance de cada alta ou crítica; só a alcançável em produção (ou com KEV/exploração pública) é Crítico (#278).
+- `flow`, guard: `npm audit fix --force` (direto ou por `npx npm@…`) e `bun audit fix --latest` são bloqueados (deny, também no modo sandbox), com a ordem de correção na mensagem. `--dry-run` passa (#280).
+
+**Adoção em projeto existente:** nada a fazer. Overrides antigos sem comentário: na próxima triagem, complete GHSA, issue e regra de remoção.
+
 ## [CLI] — 2026-11-20 (YAML com aspas duplas)
 
 ### Alterado

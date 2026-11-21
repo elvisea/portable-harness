@@ -13,7 +13,7 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.39.0",
+      "version": "0.39.1",
       "category": "development"
     },
     {
@@ -27,7 +27,7 @@
       "name": "qa",
       "source": "./plugins/qa",
       "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "category": "development"
     },
     {

@@ -1116,6 +1116,19 @@ test("guard: rm e segredos", () => {
   assert.equal(evaluate("Edit", { file_path: "/repo/.env" }, G).decision, "ask");
 });
 
+test("guard: correção automática do audit fora dos ranges é bloqueada", () => {
+  for (const c of ["npm audit fix --force", "npm audit fix -f", "npx -y npm@11.6.0 audit fix --force", "cd app && npm audit fix --force 2>&1 | tail", "bun audit fix --latest", "sudo npm audit fix --force=true"]) {
+    const v = bash(c);
+    assert.equal(v?.decision, "deny", c);
+    assert.match(v.reason, /ordem de correção/, c);
+  }
+  for (const c of ["npm audit fix", "npm audit fix --force --dry-run", "npm audit", "bun audit fix", "pnpm audit --fix", "pnpm audit --fix=update", "yarn npm audit --all", "echo npm audit fix --force", 'git commit -m "npm audit fix --force"']) {
+    assert.notEqual(bash(c)?.decision, "deny", c);
+  }
+  // O modo sandbox mantém o deny.
+  assert.equal(evaluate("Bash", { command: "npm audit fix --force" }, { ...G, mode: "sandbox" }).decision, "deny");
+});
+
 test("guard: banco, docker e flags perigosas", () => {
   assert.equal(bash("npx prisma migrate reset").decision, "ask");
   assert.equal(bash("psql -c 'DROP DATABASE x'").decision, "ask");

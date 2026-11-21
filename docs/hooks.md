@@ -15,6 +15,7 @@ Avalia `Bash`, `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Glob` e `G
 | `rm -r` em `/`, `~`, `$HOME`, `..`, `*` | `prisma migrate reset`, `db push --accept-data-loss`, `DROP/TRUNCATE`, `dropdb` |
 | `cat`/`head`/`tail`/`less` (e afins) de `.env*` real; `Read` de `.env*` | `grep`/`sed`/`awk` em `.env*`; `Edit`/`Write` em `.env*` |
 | `--dangerously-skip-permissions`, `gh pr merge --admin`, `repo delete` | `docker volume rm/prune`, `docker system prune`, `compose down -v`, `wt clean --yes --volumes` |
+| `npm audit fix --force` e `bun audit fix --latest` (instalam fora dos ranges, major ou downgrade, sem revisão; `--dry-run` passa) | |
 | | **Merge de PR** (`forge pr merge`, `gh pr merge`, `tea pulls merge`, `POST …/pulls/N/merge`) com `merge.approval: "all"` (padrão), **exceto** quando você autorizou aquele PR no chat ("pode mesclar o #12", ou "sim" logo depois de o agente perguntar sobre o #12; o OK vale até o merge, veja "OK de merge no chat" abaixo), e sub-PR de épico mesclada com `forge pr merge N --base epic/<nº>` (o `forge` confere a base e falha se não for ela; o prefixo vem de `branches.epicPrefix`) |
 | | Extrair token para a linha de comando (`gh auth token`, config do `tea`) |
 
@@ -36,6 +37,7 @@ O guard avalia cada comando no **repo que ele mexe**, não na pasta da sessão. 
   - `--dangerously-skip-permissions`;
   - `merge --admin`;
   - `reset --hard`;
+  - `npm audit fix --force`;
   - **push forçado ou apagar `main`/`master`**, que destroem histórico.
 - **Pasta que não dá para resolver** (`cd $VAR` não atribuído na linha): o guard fica conservador e usa o repo da sessão.
 - **Corpo de heredoc** (`<<'EOF' … EOF`) é texto, não comando: ele é ignorado.

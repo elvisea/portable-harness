@@ -176,6 +176,27 @@ export function forgeFlag(t, name, vars = {}) {
   return /[$`]/.test(v) ? null : v;
 }
 
+/**
+ * `npm audit fix --force` e `bun audit fix --latest`: instalam fora do range declarado (major, ou versão mais
+ * antiga sem o aviso) sem revisão. Direto ou por executor (`npx -y npm@11 audit fix --force`). O `--dry-run`
+ * só mostra o plano. Devolve o motivo do bloqueio ou null.
+ */
+export function auditFixRisk(t) {
+  const i = t.findIndex((x, k) => x === "audit" && t[k + 1] === "fix");
+  if (i < 1 || !["npm", "bun", "npx", "bunx", "pnpx", "pnpm", "yarn", "pm"].includes(t[0].split("/").pop())) return null;
+  const pmTok = t[i - 1].split("/").pop().replace(/@.*$/, "");
+  const args = t.slice(i + 2);
+  if (args.includes("--dry-run")) return null;
+  const order = "siga a ordem de correção do qa:deps-update (audit fix sem force → bump da direta → overrides com GHSA e issue → major vira migração)";
+  if (pmTok === "npm" && args.some((x) => x === "--force" || x === "-f" || x === "--force=true")) {
+    return `npm audit fix --force instala fora dos ranges (major às cegas, às vezes downgrade): ${order}`;
+  }
+  if (pmTok === "bun" && args.some((x) => x === "--latest" || x === "--latest=true")) {
+    return `bun audit fix --latest reescreve os ranges do package.json e aceita major sem revisão: ${order}`;
+  }
+  return null;
+}
+
 /** Pasta depois de um `cd` (null = não dá para saber: alvo dinâmico). */
 function cdTarget(t, dir, vars) {
   const raw = t[1] === undefined || t[1] === "~" ? homedir() : expandVars(t[1], vars).replace(/^~(?=\/)/, homedir()).replace(/^\$HOME(?=\/|$)/, homedir());
@@ -400,6 +421,9 @@ function evaluateCore(toolName, input, ctx) {
 
     const joined = t.join(" ");
 
+    // Correção automática do audit fora dos ranges: troca major às cegas e pode até rebaixar o pacote.
+    const auditFix = auditFixRisk(t);
+    if (auditFix) return { decision: "deny", reason: auditFix };
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
     if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
