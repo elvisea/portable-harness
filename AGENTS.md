@@ -35,7 +35,7 @@ Para testar um plugin local num projeto sem publicar: `claude --plugin-dir ~/pro
 
 ## Harness de agentes (agent-harness)
 
-Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`flow, sdd`) vêm do marketplace `agent-harness (github.com/elvisea/agent-harness)`, declarado em `.claude/settings.json`. A configuração do projeto fica em `.harness/config.json`.
+Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`flow, sdd`) vêm do marketplace `agent-harness (github.com/elvisea/agent-harness)`, declarado em `.claude/settings.json`. Do marketplace `claude-plugins-official`: `security-guidance`. A configuração do projeto fica em `.harness/config.json`.
 
 ### Fluxo
 
