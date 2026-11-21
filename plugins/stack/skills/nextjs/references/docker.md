@@ -8,13 +8,22 @@ Modelos em `plugins/stack/templates/docker/next/`: `Dockerfile` e `.dockerignore
 |---|---|
 | `output: "standalone"` no `next.config` | o runner leva só o `server.js` e as dependências que o build rastreou |
 | `base → deps → dev → builder → runner` | o estágio `dev` serve o compose de desenvolvimento (`target: dev`); a produção não passa por ele |
-| Alpine, Node do `.nvmrc`, lockfile congelado | imagem pequena e reproduzível |
+| Alpine com a versão exata do Node (`node:<x.y.z>-alpine<3.zz>`, a do `.nvmrc`), lockfile congelado | imagem pequena e reproduzível; o Node não muda com o dia do build |
 | Imagem independente do ambiente | URL de API e segredos vêm em runtime (Server Components, proxy). A mesma imagem vale para staging e produção |
 | Usuário `nextjs` 1001:`nodejs` 1001 | o processo não roda como root |
 | `HOSTNAME=0.0.0.0`, `PORT=3000` | o `server.js` escuta fora do container |
 | `HEALTHCHECK` com `wget --spider` em `127.0.0.1` | o deploy espera o container ficar *healthy*. `localhost` pode resolver para `::1` |
 | `public` e `.next/static` copiados à parte | o standalone não os inclui |
 | `NEXT_TELEMETRY_DISABLED=1` | o build não manda telemetria |
+
+## Versão do Node na imagem
+
+O modelo fixa a versão exata (`node:24.22.1-alpine3.24`), não só a major. Com `node:24-alpine`, o Node da imagem é o do Docker Hub **no dia do build**: app sem deploy há semanas segue com aquele Node, com CVE corrigido ou não, e o `pm audit` não vê essa camada. Com a versão no `FROM`, o `harness deps` (ecossistema `docker`) abre o PR do patch.
+
+- `.nvmrc`, `engines.node`, o `FROM` e o Node do CI com a mesma versão; o patch do Node chega num PR só.
+- Opcional: `@sha256:<digest>` no fim do `FROM`.
+- Reconstrua e publique a imagem periodicamente (ex.: mensal), mesmo sem mudança de código, para pegar as correções da base.
+- Major do Node é migração de plataforma (`qa:deps-update` → `references/major-migration.md`); o bot não a propõe.
 
 ## Ajustes por projeto
 
