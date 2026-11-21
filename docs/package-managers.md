@@ -24,6 +24,7 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 | Binário avulso (sem instalar; `pm dlx`) | `npx -y b@v` | `pnpm dlx b@v` | `npx -y b@v` | `yarn dlx b@v` | `bunx b@v` |
 | Auditoria (produção; `pm audit`) | `npm audit --audit-level=high --omit=dev` | `pnpm audit --audit-level high --prod` | `yarn audit --level high --groups dependencies` ¹ | `yarn npm audit --all --recursive --severity high --environment production` | `bun audit --audit-level=high` (sem filtro) |
 | Auditoria completa (`pm audit --all`) | `npm audit --audit-level=high` | `pnpm audit --audit-level high` | `yarn audit --level high` ¹ | `yarn npm audit --all --recursive --severity high` | `bun audit --audit-level=high` |
+| Correção automática do audit ² | `npm audit fix`: só dentro dos ranges. **Nunca** `--force` | `pnpm audit --fix=update`: atualiza o lockfile. `pnpm audit --fix`: escreve `overrides` | não tem: `yarn upgrade` ou `resolutions` à mão | não tem: `yarn up -R` ou `resolutions` à mão | `bun audit fix`: dentro dos ranges. **Nunca** `--latest` |
 | Atualizar dentro do range | `npm update` | `pnpm update` | `yarn upgrade` | `yarn up -R` | `bun update` |
 | Ver desatualizados | `npm outdated` | `pnpm outdated` | `yarn outdated` | `yarn upgrade-interactive` | `bun outdated` |
 | Workspaces | `-w <ws>` | `--filter <ws>` | `workspace <ws>` | `workspace <ws>` | `--filter <ws>` |
@@ -31,6 +32,13 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 `pm install`, `pm run`, `pm exec`, `pm dlx`, `pm audit` e `pm cmd <verbo>` cobrem as linhas automatizáveis. O `pm dlx` baixa código de fora das dependências, então a autonomia do workspace sempre pede confirmação para ele. Em monorepo, `pm --filter <ws> run|exec …` traduz a linha "Workspaces" (o yarn aceita um workspace por vez; o `bunx` não tem filtro). Sem `--filter`, `pm run`, `pm exec` e `pm has` agem no `package.json` mais próximo da pasta atual, como o npm e o pnpm fazem (`pm --root run|exec …` força a raiz); `pm install` e `pm audit` agem na raiz. O `--omit=dev` do npm exige npm ≥ 7 (o Node 22 traz o 10). O `pm` assume um shell POSIX (`sh` no PATH): Linux, macOS ou WSL.
 
 ¹ No yarn 1, `--level` só filtra a tabela: a saída é a máscara de todas as severidades encontradas (1 info, 2 low, 4 moderate, 8 high, 16 critical). O `pm audit` e o CI gerado completam com `|| [ $(( $? & 24 )) -eq 0 ]`, que só falha com alta ou crítica. No yarn ≥ 2, sem `--all --recursive` o `yarn npm audit` cobre só as dependências diretas do workspace atual. Os outros comandos ficam na tabela para consulta.
+
+² O que cada correção faz de fato (o `pm` não a automatiza; a ordem de uso está no playbook do `qa:deps-update`, § Ordem de correção):
+
+- **npm:** `npm audit fix` aplica só o que cabe nos ranges do `package.json` (`--dry-run` mostra o plano; `--package-lock-only` não mexe no `node_modules`). Com `--force`, instala fora do range declarado, inclusive major, e a versão escolhida pode ser mais antiga que a atual. A própria documentação do npm desaconselha. O guard do `flow` bloqueia.
+- **pnpm:** `pnpm audit --fix` acrescenta `overrides` no `pnpm-workspace.yaml` (nas versões antigas, `pnpm.overrides` no `package.json`), sem comentário, e com `minimumReleaseAge` ligado põe a versão corrigida no `minimumReleaseAgeExclude`. `pnpm audit --fix=update` atualiza os pacotes vulneráveis no lockfile, sem override. Permitido com revisão: cada override gerado ganha o comentário com GHSA, issue e regra de remoção antes do commit.
+- **yarn 1 e berry:** o `yarn audit` e o `yarn npm audit` só reportam. A correção é `yarn upgrade`/`yarn up -R` dentro do range, bump da direta ou `resolutions` escritas à mão. O `yarn why <pkg>` mostra quem puxa o pacote.
+- **bun:** `bun audit` só lê. `bun audit fix` sobe os vulneráveis para a menor versão segura que os ranges aceitam (só `bun.lock` e `node_modules`; reescreve pins exatos do próprio `package.json`). Com `--latest`, reescreve os ranges do `package.json`, dos catalogs e dos `overrides` para aceitar versões novas, inclusive major: o guard do `flow` bloqueia.
 
 ## Pegadinhas
 

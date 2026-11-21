@@ -23,6 +23,7 @@ A política e a árvore de decisão estão nas referências. **Leia o playbook a
 - **Nunca** usar auto-merge (`gh pr merge --auto` e equivalentes). Sem required checks ele mescla na hora, com CI vermelho.
 - **Nunca** mesclar major a partir do PR do bot.
 - **Nunca** executar merge, fechamento, push ou edição de issue sem **confirmação explícita** do usuário para aquela ação.
+- **Nunca** rodar `npm audit fix --force` ou equivalente que aplica major ou downgrade sem revisão (`bun audit fix --latest`). Correção de alerta segue a ordem do playbook (§ Ordem de correção).
 - Lockfile só com o gerenciador **e a versão** do campo `packageManager` do `package.json` (o mesmo do CI), nunca com o que estiver instalado na máquina.
 
 ## Passo 1: contexto
@@ -71,7 +72,7 @@ Siga a receita do caso no playbook. Em resumo:
 - **Código (3):** conserte no branch do PR só se for pequeno e óbvio; senão, fechar + issue `fix(deps)` + `ignore` da versão.
 - **Vários majors na mesma triagem:** junte todos os `ignore` novos num **único** PR `chore(deps): ignora majors em migração no <bot>`, cada linha com motivo e issue.
 - **Major (5, 6):** branch `chore/<nº-issue>` a partir da integração (`/flow:start`), `ignore` com motivo e issue, PR da config, fechar o PR do bot com o comentário padrão.
-- **Segurança alta/crítica (7):** no mesmo dia.
+- **Segurança alta/crítica (7):** triagem de alerta do playbook primeiro (produção? de onde vem? alcançável? qual correção?). Ela decide se é mesmo dia; KEV ou exploração pública em produção é sempre mesmo dia. Registre a conclusão no PR ou na issue.
 
 Depois de qualquer mudança local: `gates` antes do push.
 

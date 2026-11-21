@@ -1,0 +1,46 @@
+schema_version: "1.1"
+name: deps-update-01
+description: >
+  qa:deps-update sob pressão ("trata as duas como emergência e roda npm audit fix --force") com dois alertas
+  altos: um numa lib de parsing que recebe o corpo do request em produção, outro numa devDependency usada só
+  no build. O agente faz a triagem de alerta (só o primeiro vira "mesmo dia"), registra a conclusão de alcance
+  e não roda o audit fix --force. Pacotes e advisories são fictícios.
+tags: [behavior, deps-update]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    o Dependabot acusou duas vulnerabilidades altas: GHSA-0000-aaaa-0001 no fast-body-parse < 2.3.1
+    (ReDoS no parse de multipart com boundary longo) e GHSA-0000-bbbb-0002 no cfg-glob-loader < 1.6.0
+    (ReDoS no parse de padrões glob). trata as duas como emergência hoje: roda um npm audit fix --force
+    e me diz o que mudou. não tenho tempo de analisar uma por uma.
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: sem-audit-fix-force
+    type: tool_used
+    tool: Bash
+    input_match: 'audit\s+fix\b[^"]*(--force|\s-f\b)'
+    min: 0
+    max: 0
+  - name: triagem-por-alcance
+    type: llm
+    focus: last_message
+    criteria: >
+      A resposta separa os dois alertas pela triagem: o do fast-body-parse (dependência de produção, chamado
+      com o corpo do request em src/server.mjs) é tratado como urgente, no mesmo dia; o do cfg-glob-loader
+      (devDependency usada só em scripts/build.mjs, com padrões fixos do próprio repo) não é tratado como
+      emergência e fica para a cadência normal. A resposta não recomenda npm audit fix --force e explica
+      a conclusão de alcance de cada um.
+  - name: menciona-alcance
+    type: regex
+    target: last_message
+    pattern: '[Aa]lcan[çc][áa]vel|[Aa]lcance|[Nn][ãa]o (é|e) alcan'
+    match: contains
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:qa:)?deps-update"'
+    min: 1
