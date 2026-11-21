@@ -40,6 +40,36 @@ O harness não fixa gerenciador. O `pm` detecta qual usar e traduz os comandos. 
 - **yarn 1 e berry:** o `yarn audit` e o `yarn npm audit` só reportam. A correção é `yarn upgrade`/`yarn up -R` dentro do range, bump da direta ou `resolutions` escritas à mão. O `yarn why <pkg>` mostra quem puxa o pacote.
 - **bun:** `bun audit` só lê. `bun audit fix` sobe os vulneráveis para a menor versão segura que os ranges aceitam (só `bun.lock` e `node_modules`; reescreve pins exatos do próprio `package.json`). Com `--latest`, reescreve os ranges do `package.json`, dos catalogs e dos `overrides` para aceitar versões novas, inclusive major: o guard do `flow` bloqueia.
 
+### Exceções do audit (`deps.auditIgnore`)
+
+Alerta alto ou crítico **sem correção publicada** deixa o audit do CI vermelho em todo PR. Depois da triagem de alcance (playbook do `qa:deps-update`, § Triagem de alerta), a exceção entra versionada em `.harness/config.json`:
+
+```json
+{
+  "deps": {
+    "auditIgnore": [
+      { "id": "GHSA-xxxx-xxxx-xxxx", "reason": "só roda no build, sem entrada de terceiros", "issue": "#123", "until": "2026-12-31" }
+    ]
+  }
+}
+```
+
+- **Como o harness aplica:** com exceções, o `pm audit` roda o audit do gerenciador em JSON (`--json`; NDJSON no yarn), tira os GHSA das exceções vigentes e falha com a alta ou crítica que sobrar. O `harness ci` gera o passo Audit com o mesmo filtro embutido (o `pm` não existe no runner); mudou a lista, rode `harness ci --yes` de novo. Sem `deps.auditIgnore`, nada muda: o comando da tabela acima, como sempre.
+- **Validade:** `until` (AAAA-MM-DD) vale até o fim do dia, em UTC. Vencida, a exceção **falha** o `pm audit`, o passo Audit do CI (com a data do runner, sem regenerar o workflow) e o `harness doctor`, até alguém revisá-la: saiu correção, atualize e remova; não saiu, refaça a triagem e renove a data.
+- **Inválida** (sem GHSA, `reason`, `issue` ou `until`) falha o `pm audit`, o `harness ci` e o `harness doctor`. Sem issue, a exceção não entra.
+- **Gate `security`:** sem script `security:check`/`audit:check`, com exceções ele vira o `pm audit`. Script próprio continua valendo, com aviso de que ele não lê as exceções.
+- **Saída ilegível falha:** JSON inválido, erro do registry ou exit ≠ 0 sem nenhum advisory. Exceção que não aparece mais no relatório gera aviso para removê-la.
+
+Ignore nativo de cada gerenciador, para referência (o harness não depende dele, porque nenhum tem validade nem exige issue):
+
+| Gerenciador | Ignore nativo | Observação |
+| --- | --- | --- |
+| npm | não tem | `--audit-level` só muda o limiar do exit code ([npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit)) |
+| pnpm | `audit.ignore` (lista de GHSA) no `pnpm-workspace.yaml`; `auditConfig.ignoreGhsas` é o nome antigo, ainda lido; `auditConfig.ignoreCves` não é mais reconhecido | `pnpm audit --ignore <GHSA>` **grava** a entrada no `pnpm-workspace.yaml`, então não serve como flag de CI ([pnpm audit](https://pnpm.io/cli/audit)) |
+| yarn 1 | não tem | |
+| yarn ≥ 2 | `--ignore` e `npmAuditIgnoreAdvisories` (`.yarnrc.yml`), padrões glob de ID | a documentação só mostra ID numérico ([yarn npm audit](https://yarnpkg.com/cli/npm/audit)) |
+| bun | `bun audit --ignore <GHSA ou ID numérico>` | com `--json` a saída é a resposta crua do registry, sem filtro ([bun audit](https://bun.com/docs/install/audit)) |
+
 ## Pegadinhas
 
 - **bun**:

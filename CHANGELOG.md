@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.40.0 · qa 0.1.14 · CLI] — 2026-11-21
+
+Alerta alto ou crítico sem correção publicada não trava mais todos os PRs: vira exceção versionada em `.harness/config.json → deps.auditIgnore`, com GHSA, motivo, issue e validade. Exceção vencida falha o audit até ser revista (#279).
+
+### Adicionado
+- `flow`, `pm audit`: com `deps.auditIgnore`, roda o audit do gerenciador em JSON (npm, pnpm, yarn 1, yarn ≥ 2 e bun), ignora os GHSA das exceções vigentes e falha com a alta ou crítica que sobrar, com exceção vencida (`until` antes de hoje, em UTC) ou inválida (sem GHSA, `reason`, `issue` ou `until`), e com saída ilegível. Exceção que sumiu do relatório gera aviso para removê-la. Sem exceções, o comando de sempre (#279).
+- `flow`, gate `security`: sem script `security:check`/`audit:check` e com exceções, vira o `pm audit`. Script próprio continua valendo, com aviso de que não lê as exceções (#279).
+- CLI, `harness ci`: com exceções, o passo Audit salva o JSON do audit e aplica o mesmo filtro do `pm audit`, embutido no workflow (o `pm` não existe no runner), com a data do runner: a exceção vence sem regenerar o workflow. Entrada inválida faz o `harness ci` falhar (#279).
+- CLI, `harness doctor`: lista as exceções do audit vigentes (✓, com validade, issue e motivo) e as vencidas e inválidas (✗) (#279).
+- Schema da config: `deps.auditIgnore` (`id` GHSA, `reason`, `issue`, `until` obrigatórios). Campo opcional novo: a config existente continua válida (#279).
+- `docs/package-managers.md`: seção "Exceções do audit", com o ignore nativo de cada gerenciador para referência (pnpm `audit.ignore` no `pnpm-workspace.yaml`; yarn ≥ 2 `--ignore`/`npmAuditIgnoreAdvisories`; bun `--ignore`; npm e yarn 1 sem) (#279).
+- `qa:deps-update`: política, regra 9 (alerta sem correção, depois da triagem de alcance, entra em `deps.auditIgnore` com GHSA, motivo, issue e validade; sem issue não entra); playbook, receita "Alerta sem correção" (triagem → mitigação → exceção com issue → revisão ao vencer → remoção quando sair a correção); passo 3 lista as exceções vigentes e vencidas no quadro (#279).
+
+**Adoção em projeto existente:** nada a fazer sem alerta travado. Com alerta sem correção: triagem (playbook § Triagem de alerta), issue, entrada em `deps.auditIgnore`, `harness ci --yes` para o passo Audit levar a lista, e `harness doctor` para conferir. Se o projeto desligou ou rebaixou o audit do CI para contornar, volte ao passo gerado.
+
 ## [qa 0.1.13 · monorepo 0.6.2 · stack 0.17.1 · CLI] — 2026-11-21
 
 A política de dependências passa a cobrir o runtime e a imagem base. Com `FROM node:24-alpine` (tag flutuante), o Node em produção era o do dia do último build, e o `pm audit` não via essa camada: no CVE-2026-111497 (Node2Shell, KEV da CISA), as apps escaparam só porque tinham sido reconstruídas há pouco (#277).

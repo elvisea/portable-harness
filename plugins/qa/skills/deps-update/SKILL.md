@@ -59,6 +59,8 @@ Tabela **antes de qualquer ação**:
 | #123 | grupo patch-minor (12) | verde               | 1                | mesclar                    |
 | #124 | next 15 → 16           | vermelho (build)    | 5                | fechar + ignore + issue #… |
 
+Liste também as exceções do audit (`harness doctor` mostra `deps.auditIgnore`): as **vigentes** (GHSA, issue, validade) e as **vencidas**, que já derrubam o audit. Vencida entra no quadro como ação: remover (saiu correção) ou renovar com nova triagem (playbook § Alerta sem correção).
+
 Para majors, procure issue de migração aberta antes de propor outra. Veja se o pacote já tem `ignore` na config do bot; se tem e o PR veio mesmo assim, é outra versão ou outro ecossistema: mostre isso.
 
 Peça confirmação: **tudo**, **só alguns** (por número) ou **nada**.
@@ -72,7 +74,7 @@ Siga a receita do caso no playbook. Em resumo:
 - **Código (3):** conserte no branch do PR só se for pequeno e óbvio; senão, fechar + issue `fix(deps)` + `ignore` da versão.
 - **Vários majors na mesma triagem:** junte todos os `ignore` novos num **único** PR `chore(deps): ignora majors em migração no <bot>`, cada linha com motivo e issue.
 - **Major (5, 6):** branch `chore/<nº-issue>` a partir da integração (`/flow:start`), `ignore` com motivo e issue, PR da config, fechar o PR do bot com o comentário padrão.
-- **Segurança alta/crítica (7):** triagem de alerta do playbook primeiro (produção? de onde vem? alcançável? qual correção?). Ela decide se é mesmo dia; KEV ou exploração pública em produção é sempre mesmo dia. Registre a conclusão no PR ou na issue.
+- **Segurança alta/crítica (7):** triagem de alerta do playbook primeiro (produção? de onde vem? alcançável? qual correção?). Ela decide se é mesmo dia; KEV ou exploração pública em produção é sempre mesmo dia. Registre a conclusão no PR ou na issue. Sem correção publicada: mitigação e exceção em `deps.auditIgnore` com issue e validade (playbook § Alerta sem correção).
 
 Depois de qualquer mudança local: `gates` antes do push.
 

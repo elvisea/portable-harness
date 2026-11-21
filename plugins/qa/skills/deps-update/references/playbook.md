@@ -53,9 +53,29 @@ Do menos ao mais invasivo. Pare no primeiro passo que resolve:
 3. **`overrides` escritos à mão** (`overrides` no npm e no bun, `overrides` do pnpm, `resolutions` no yarn), para transitiva com o pai parado. Cada entrada leva o GHSA, a issue e a regra de remoção. Em YAML (`pnpm-workspace.yaml`), num comentário na linha: `# GHSA-xxxx-xxxx-xxxx (#<issue>): remova quando <pai> trouxer <pacote> >= <versão>`. Em JSON não há comentário: registre o mesmo texto na issue e na mensagem do commit.
 4. **Major** → migração (caso 5).
 
-Sem versão corrigida em nenhum passo: mitigue no código e registre o risco numa issue.
+Sem versão corrigida em nenhum passo: receita [Alerta sem correção](#alerta-sem-correção).
 
 **`pnpm audit --fix`:** permitido, com revisão. Ele escreve os `overrides` sozinho, sem comentário, e com `minimumReleaseAge` ligado acrescenta a versão corrigida ao `minimumReleaseAgeExclude` (pula o cooldown para ela). Depois de rodar: complete o comentário de cada override gerado (GHSA, issue, regra de remoção), apague o que não for necessário e confira o `minimumReleaseAgeExclude` no diff. Override sem comentário não entra no commit. Prefira antes `pnpm audit --fix=update`, que atualiza o lockfile sem criar override.
+
+## Alerta sem correção
+
+O advisory não tem versão corrigida (ou só num major que exige migração) e o audit do CI fica vermelho em todo PR. Não desligue nem rebaixe o step de audit, e não crie `override` para uma versão que não corrige.
+
+1. **Triagem** ([Triagem de alerta](#triagem-de-alerta)): produção? de onde vem? alcançável? A conclusão vai na issue.
+2. **Mitigação:** alcançável em produção é "mesmo dia" mesmo sem correção: desligue a feature, valide ou restrinja a entrada que chega à função vulnerável.
+3. **Exceção com issue:** só com a triagem concluída (não alcançável, ou mitigado). Abra a issue de acompanhamento (`fix(deps): <pacote> <GHSA> sem correção`) e acrescente em `.harness/config.json`:
+
+   ```json
+   { "deps": { "auditIgnore": [
+     { "id": "GHSA-xxxx-xxxx-xxxx", "reason": "<por que não é explorável aqui, ou a mitigação>", "issue": "#<issue>", "until": "<AAAA-MM-DD>" }
+   ] } }
+   ```
+
+   `until` curto (30 a 90 dias): é a data de revisão, não de esquecimento. Rode `harness ci --yes` para o passo Audit do CI levar a lista, `pm audit` para conferir e commite junto (`fix(deps)`). Sem issue, a exceção não entra.
+4. **Vencida:** o `pm audit`, o CI e o `harness doctor` falham. Revise: saiu a correção, passo 5; não saiu, refaça a triagem, anote na issue e renove o `until`.
+5. **Remover quando sair a correção:** aplique pela [ordem de correção](#ordem-de-correção), apague a entrada do `deps.auditIgnore`, `harness ci --yes` e feche a issue no mesmo PR. O `pm audit` avisa quando uma exceção não aparece mais no relatório.
+
+O `override` de segurança (passo 3 da ordem de correção) segue a mesma exigência: GHSA e issue no comentário (`# GHSA-… (#<issue>): …`).
 
 ## Receita: consertar o lockfile num PR do bot
 

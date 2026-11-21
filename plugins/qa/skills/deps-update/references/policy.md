@@ -14,6 +14,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 6. **O lockfile é gerado com o gerenciador e a versão do campo `packageManager`**, os mesmos do CI e do Dockerfile. Lockfile gerado com outra versão causa diferença falsa e derruba o CI.
 7. **Todo `ignore` tem dono.** Cada entrada tem comentário com o motivo e o número da issue que vai removê-la. O PR da migração remove a própria linha.
 8. **Ignorar pelo arquivo, não por comentário.** A entrada de `ignore` versionada é revisável; o comando `@dependabot ignore …` no PR fica invisível para o resto da equipe.
+9. **Alerta sem correção vira exceção com dono e validade, não audit desligado.** Depois da [triagem de alerta](playbook.md#triagem-de-alerta) (não alcançável, ou mitigado), o alerta alto ou crítico sem versão corrigida entra em `.harness/config.json → deps.auditIgnore` com GHSA, motivo, issue e validade (`until`). Sem issue, não entra. Vencida a data, o audit falha até alguém revisar a exceção. Nunca desligar ou rebaixar o step de audit, nem criar `override` que não corrige só para o aviso sumir.
 
 ## Cadência sugerida
 
@@ -78,4 +79,5 @@ Quando o bot trocar de versão e os PRs dele voltarem a divergir no lockfile, um
 - A auditoria do CI (`pm audit`, nível alto, dependências de produção) barra o que for grave.
 - Alerta **alto/crítico** passa pela [triagem de alerta](playbook.md#triagem-de-alerta) antes de qualquer ação. É ela que decide a urgência: código de produção alcançável por entrada de terceiros é "mesmo dia"; o que não é alcançável espera a triagem semanal, com nota; o que é só de dev ou build segue a cadência normal.
 - **KEV da CISA ou exploração pública conhecida** em pacote de produção é sempre "mesmo dia", qualquer que seja a conclusão de alcance.
+- Sem correção publicada: mitigação e exceção com validade (regra 9; receita "Alerta sem correção" no playbook).
 - A correção segue a [ordem do playbook](playbook.md#ordem-de-correção), do menos ao mais invasivo. **Nunca** `npm audit fix --force` ou equivalente: aplica major ou downgrade sem revisão.

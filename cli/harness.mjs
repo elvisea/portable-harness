@@ -456,8 +456,7 @@ function cmdDoctor() {
   if (ctx.pm.name) {
     const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture, { auditIgnore: ctx.config.deps?.auditIgnore });
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
-    for (const w of warnings) ok("aviso: gates", false, w);
-    for (const c of auditIgnoreChecks(ctx.config.deps?.auditIgnore)) ok(c.name, c.pass, c.detail); // vigentes, vencidas e inválidas
+    for (const c of [...warnings.map((w) => ({ name: "aviso: gates", pass: false, detail: w })), ...auditIgnoreChecks(ctx.config.deps?.auditIgnore)]) ok(c.name, c.pass, c.detail);
   }
   // Camadas de dados: projeto Nest sem o gate `architecture` recebe a sugestão com o client detectado.
   const deps = (() => {
