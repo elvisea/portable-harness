@@ -11,7 +11,7 @@ import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
-import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
+import { depsPath, dockerDirectories, renderDependabot, renderRenovate } from "./lib/deps.mjs";
 import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
@@ -45,7 +45,8 @@ const HELP = `harness — agent-harness no projeto atual
                              (docs/factory.md)
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (padrão) ou renovate.json com a política
-                             central de dependências; ajustes em .harness/config.json → deps
+                             central de dependências (pacotes, Actions e, com Dockerfile, imagem base);
+                             ajustes em .harness/config.json → deps
   harness plugins [--install] [--offline] | --prune [--yes]
                              estado dos plugins declarados × instalados × publicados; --install instala, atualiza
                              e habilita o que faltar (escopo project); --prune lista as versões do cache sem uso (--yes apaga)
@@ -325,7 +326,7 @@ function cmdDeps() {
   const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
   const content = bot === "renovate"
     ? renderRenovate({ deps, target, style: jsonStyle(ctx.root) })
-    : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions });
+    : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions, dockerDirs: dockerDirectories(ctx.root, deps) });
   // Não perder decisões do arquivo atual: ignores e ecossistemas que a config ainda não tem.
   const cur = join(ctx.root, depsPath(bot));
   if (existsSync(cur)) {

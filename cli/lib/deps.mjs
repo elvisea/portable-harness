@@ -1,18 +1,73 @@
 // Gera a configuração do bot de dependências (Dependabot por padrão, Renovate opcional) a partir da
 // política central do harness (plugins/qa/skills/deps-update/references/policy.md) e do .harness/config.json.
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { discoverWorkspaces } from "../../plugins/monorepo/scripts/lib/discover.mjs";
 import { formatJson } from "./json.mjs";
 
 export const DEPS_DEFAULTS = {
   bot: null, // null = dependabot; "renovate" se o repo usar o app do Renovate
   day: "monday",
   cooldownDays: 7,
-  limits: { packages: 8, actions: 5 },
+  limits: { packages: 8, actions: 5, docker: 5 },
   // Formatadores reescrevem código: chegam em PR próprio, com o reformat no mesmo PR.
   ownPr: ["prettier", "eslint-plugin-prettier"],
   // Majors ignorados de forma permanente ou até uma migração: { name, reason, issue }.
   ignoreMajors: [{ name: "@types/node", reason: "acompanha o runtime do projeto (.nvmrc), não a última major", issue: null }],
   directory: "/",
+  // Imagens base dos Dockerfiles: null = descobre as pastas com Dockerfile; false desliga; lista = pastas explícitas.
+  docker: null,
 };
+
+// Imagens de runtime: major é migração de plataforma (references/major-migration.md), nunca PR do bot.
+export const RUNTIME_IMAGES = ["node", "oven/bun"];
+const RUNTIME_REASON = "major do runtime é migração de plataforma (qa:deps-update → references/major-migration.md)";
+
+// Nomes que o Dependabot e o Renovate tratam como Dockerfile: Dockerfile, Dockerfile.<x>, <x>.Dockerfile.
+const DOCKERFILE = /^(?:dockerfile(?:\..+)?|.+\.dockerfile)$/i;
+
+function filesIn(abs) {
+  try {
+    return readdirSync(abs, { withFileTypes: true }).filter((e) => e.isFile() && DOCKERFILE.test(e.name)).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+function childDirs(root, rel) {
+  try {
+    return readdirSync(join(root, rel), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules").map((e) => `${rel}/${e.name}`);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Dockerfiles do projeto: a raiz, cada workspace (pnpm-workspace.yaml ou `workspaces` do package.json) e as
+ * pastas diretas de `apps/` e `packages/` (que valem mesmo sem config de workspace). Devolve [{ dir, files }], com
+ * `dir` relativo à raiz ("" = raiz), em ordem.
+ */
+export function findDockerfiles(root) {
+  let workspaces = [];
+  try {
+    workspaces = discoverWorkspaces(root).workspaces.map((w) => w.dir);
+  } catch {
+    // package.json ou pnpm-workspace.yaml ilegível: segue só com as pastas convencionais
+  }
+  const dirs = new Set(["", ...workspaces, ...childDirs(root, "apps"), ...childDirs(root, "packages")]);
+  return [...dirs]
+    .sort()
+    .map((dir) => ({ dir, files: filesIn(join(root, dir)) }))
+    .filter((d) => d.files.length);
+}
+
+/** Pastas do ecossistema docker no formato do Dependabot ("/", "/apps/api"), conforme deps.docker. */
+export function dockerDirectories(root, deps = {}) {
+  const cfg = resolveDeps(deps).docker;
+  if (cfg === false) return [];
+  if (Array.isArray(cfg)) return cfg.map((d) => `/${String(d).replace(/^\.?\/*/, "").replace(/\/+$/, "")}`);
+  return findDockerfiles(root).map((d) => `/${d.dir}`);
+}
 
 const ECOSYSTEM = { npm: "npm", pnpm: "npm", yarn: "npm", bun: "bun" };
 // Aspas duplas, como o formatador de YAML do Biome (2.6) deixa: o arquivo gerado passa no `biome ci`.
@@ -23,7 +78,7 @@ export function resolveDeps(cfg = {}) {
 }
 
 /** .github/dependabot.yml */
-export function renderDependabot({ deps, pm, target, hasActions }) {
+export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = [] }) {
   const d = resolveDeps(deps);
   const eco = ECOSYSTEM[pm] ?? "npm";
   const lines = [
@@ -90,16 +145,46 @@ export function renderDependabot({ deps, pm, target, hasActions }) {
       '          - "minor"',
     );
   }
+  if (dockerDirs.length) {
+    lines.push(
+      "",
+      "  # Imagens base dos Dockerfiles: patch do Node chega por aqui (política, \"Runtime e imagem base\").",
+      '  - package-ecosystem: "docker"',
+      ...(dockerDirs.length === 1 ? [`    directory: ${q(dockerDirs[0])}`] : ["    directories:", ...dockerDirs.map((dir) => `      - ${q(dir)}`)]),
+      `    target-branch: ${q(target)}`,
+      "    schedule:",
+      '      interval: "weekly"',
+      `      day: ${q(d.day)}`,
+      `    open-pull-requests-limit: ${d.limits.docker}`,
+      "    labels:",
+      '      - "dependencies"',
+      "    commit-message:",
+      '      prefix: "chore(deps)"',
+      "    cooldown:",
+      `      default-days: ${d.cooldownDays}`,
+      "    groups:",
+      "      docker-patch-minor:",
+      "        applies-to: version-updates",
+      "        update-types:",
+      '          - "patch"',
+      '          - "minor"',
+      "    ignore:",
+      `      # ${RUNTIME_REASON}`,
+      ...RUNTIME_IMAGES.flatMap((name) => [`      - dependency-name: ${q(name)}`, "        update-types:", '          - "version-update:semver-major"']),
+    );
+  }
   return lines.join("\n") + "\n";
 }
 
 /** renovate.json (com deps.bot = "renovate") */
 export function renderRenovate({ deps, target, style = 80 }) {
   const d = resolveDeps(deps);
+  // O manager dockerfile vem no config:recommended e acha os Dockerfiles sozinho; deps.docker = false o desliga.
+  const docker = d.docker !== false;
   const rules = [
     {
       description: "patch e minor agrupados num PR semanal (formatadores ficam de fora)",
-      matchManagers: ["npm", "bun"],
+      matchManagers: docker ? ["npm", "bun", "dockerfile"] : ["npm", "bun"],
       matchUpdateTypes: ["minor", "patch"],
       matchPackageNames: ["*", ...d.ownPr.map((p) => `!${p}`)],
       groupName: "patch-minor",
@@ -115,6 +200,9 @@ export function renderRenovate({ deps, target, style = 80 }) {
       matchUpdateTypes: ["major"],
       enabled: false,
     })),
+    docker
+      ? { description: `imagens de runtime: ${RUNTIME_REASON}`, matchManagers: ["dockerfile"], matchPackageNames: RUNTIME_IMAGES, matchUpdateTypes: ["major"], enabled: false }
+      : { description: "imagens base fora do bot (deps.docker = false)", matchManagers: ["dockerfile"], enabled: false },
     {
       description: "actions dos workflows: patch e minor agrupados, commit chore(ci)",
       matchManagers: ["github-actions"],
