@@ -75,9 +75,11 @@ harness deps --yes      # aplica
 | Espera de 7 dias após publicação (supply-chain) | `cooldownDays` |
 | Patch e minor agrupados; prettier fora do grupo | `ownPr` |
 | Major nunca pelo bot; `@types/node` ignorado | `ignoreMajors: [{ name, reason, issue }]` |
-| Limite de PRs abertos | `limits.packages`, `limits.actions` |
+| Imagem base dos Dockerfiles (ecossistema `docker`), major de `node` e `oven/bun` ignorada | `docker`: `false` desliga; lista de pastas (`["/", "/apps/api"]`) fixa as do Dependabot |
+| Limite de PRs abertos | `limits.packages`, `limits.actions`, `limits.docker` |
 
 - Os `ignore` de um repo (majors em migração) vão em `deps.ignoreMajors`, cada um com motivo e issue. Se o arquivo atual tiver `ignore` que a config não tem, o `harness deps` avisa e **não aplica** sem `--force`.
+- Com Dockerfile no projeto, o Dependabot ganha o ecossistema `docker` (mesmo `cooldown`, grupo `docker-patch-minor`, commit `chore(deps)`). As pastas são descobertas: a raiz, cada workspace (`pnpm-workspace.yaml` ou `workspaces` do `package.json`) e as pastas diretas de `apps/` e `packages/` que tenham `Dockerfile`, `Dockerfile.<x>` ou `<x>.Dockerfile`. Dockerfile fora disso entra pela lista em `deps.docker`. O `FROM` precisa da versão exata do Node para o bot ter o que atualizar (política, "Runtime e imagem base").
 - **Renovate** exige o app do Renovate instalado no repo. Sem bot, use o modo manual do `qa:deps-update`.
 - Organização com decisões próprias: coloque os valores no perfil do overlay (`config.deps`). Tudo o que for texto de política fica em `.harness/deps-policy.md`.
 

@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [qa 0.1.13 · monorepo 0.6.2 · stack 0.17.1 · CLI] — 2026-11-21
+
+A política de dependências passa a cobrir o runtime e a imagem base. Com `FROM node:24-alpine` (tag flutuante), o Node em produção era o do dia do último build, e o `pm audit` não via essa camada: no CVE-2026-111497 (Node2Shell, KEV da CISA), as apps escaparam só porque tinham sido reconstruídas há pouco (#277).
+
+### Adicionado
+- `harness deps`: ecossistema `docker` no Dependabot para cada pasta com Dockerfile (raiz, workspaces, `apps/*`, `packages/*`), com o mesmo `cooldown`, grupo `docker-patch-minor`, commit `chore(deps)` e `ignore` de major de `node` e `oven/bun` (major do runtime é migração de plataforma). Renovate: o manager `dockerfile` entra no grupo `patch-minor` e a major das imagens de runtime fica desabilitada. Config em `deps.docker` (`false` desliga; lista de pastas fixa as do Dependabot) e `deps.limits.docker` (#277).
+- `harness doctor`: convenção `node-image-pinned` avisa `FROM node:` só com a major, `lts` ou sem tag (aviso, não erro) (#277).
+- qa: `deps-update` → `references/policy.md` ganha a seção "Runtime e imagem base": versão exata no `FROM`, `.nvmrc`/`engines`/`FROM`/CI em sincronia, patch de segurança do Node como caso 7 (o Node da imagem roda em produção: alcançável ou na KEV = mesmo dia) e rebuild periódico da imagem (#277).
+
+### Alterado
+- monorepo: `deploy` → `references/dockerfile.md` usa `FROM node:<x.y.z>-alpine<3.zz>` e explica por que não a tag só com a major (#277).
+- stack: modelos `templates/docker/{next,nest}/Dockerfile` fixam `node:24.22.1-alpine3.24` e `node:24.22.1-bookworm-slim`; `nextjs` e `nestjs` → `references/docker.md` ganham "Versão do Node na imagem" (#277).
+
+**Adoção em projeto existente:** troque `FROM node:<major>-…` pela versão exata do `.nvmrc` em todos os Dockerfiles, confira `engines` e o Node do CI, rode `harness deps --yes` e agende o rebuild periódico da imagem. O `harness doctor` aponta os `FROM` pendentes.
+
 ## [qa 0.1.12 · flow 0.39.1] — 2026-11-21
 
 Alerta de segurança passa por triagem de alcance antes de virar "mesmo dia", e a correção automática do audit que aplica major ou downgrade sem revisão fica proibida (#278, #280).
