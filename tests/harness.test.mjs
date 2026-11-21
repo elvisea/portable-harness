@@ -318,6 +318,67 @@ test("deps: renovate opcional", () => {
   assert.match(r.schedule[0], / 2$/);
 });
 
+import { dockerDirectories, findDockerfiles } from "../cli/lib/deps.mjs";
+const dockerProject = (files) => {
+  const d = mkdtempSync(join(tmpdir(), "harness-docker-"));
+  for (const [f, c] of Object.entries(files)) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), typeof c === "string" ? c : JSON.stringify(c));
+  }
+  return d;
+};
+test("deps: ecossistema docker nas pastas com Dockerfile; sem Dockerfile, nada (#277)", () => {
+  const mono = dockerProject({
+    "package.json": { workspaces: ["apps/*", "services/*"] },
+    "apps/api/package.json": {},
+    "apps/api/Dockerfile": "FROM node:24.22.1-alpine3.24\n",
+    "apps/web/package.json": {},
+    "services/worker/package.json": {},
+    "services/worker/worker.Dockerfile": "FROM node:24.22.1-alpine3.24\n",
+    "packages/ui/package.json": {},
+    "Dockerfile.dev": "FROM node:24.22.1-alpine3.24\n",
+  });
+  assert.deepEqual(findDockerfiles(mono).map((d) => d.dir), ["", "apps/api", "services/worker"]);
+  const dirs = dockerDirectories(mono, {});
+  assert.deepEqual(dirs, ["/", "/apps/api", "/services/worker"]);
+  const y = renderDependabot({ deps: {}, pm: "pnpm", target: "main", hasActions: false, dockerDirs: dirs });
+  const docker = y.slice(y.indexOf('package-ecosystem: "docker"'));
+  assert.match(docker, /directories:\n {6}- "\/"\n {6}- "\/apps\/api"\n {6}- "\/services\/worker"/);
+  assert.match(docker, /prefix: "chore\(deps\)"/);
+  assert.match(docker, /default-days: 7/);
+  assert.match(docker, /docker-patch-minor:\n {8}applies-to: version-updates\n {8}update-types:\n {10}- "patch"\n {10}- "minor"/);
+  assert.match(docker, /# major do runtime é migração de plataforma/);
+  assert.match(docker, /- dependency-name: "node"\n {8}update-types:\n {10}- "version-update:semver-major"/);
+  // Uma pasta só: `directory`, como nos outros ecossistemas.
+  assert.match(renderDependabot({ deps: {}, pm: "npm", target: "main", hasActions: false, dockerDirs: ["/"] }), /package-ecosystem: "docker"\n {4}directory: "\/"\n/);
+  // Sem Dockerfile, sem ecossistema docker.
+  const plain = dockerProject({ "package.json": {} });
+  assert.deepEqual(dockerDirectories(plain, {}), []);
+  assert.doesNotMatch(renderDependabot({ deps: {}, pm: "npm", target: "main", hasActions: true, dockerDirs: dockerDirectories(plain, {}) }), /docker/);
+});
+test("deps: docker false desliga; lista explícita vence a descoberta (#277)", () => {
+  const d = dockerProject({ "package.json": {}, Dockerfile: "FROM node:24.22.1-alpine3.24\n" });
+  assert.deepEqual(dockerDirectories(d, { docker: false }), []);
+  assert.deepEqual(dockerDirectories(d, { docker: ["/", "./deploy/", "infra"] }), ["/", "/deploy", "/infra"]);
+  assert.deepEqual(validate(JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8")), { deps: { docker: false, limits: { docker: 2 } } }), []);
+});
+test("deps: harness deps gera o docker no dependabot.yml do projeto com Dockerfile (#277)", () => {
+  const d = repo();
+  writeFileSync(join(d, "Dockerfile"), "FROM node:24.22.1-alpine3.24\n");
+  assert.equal(harness(d, "deps", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /package-ecosystem: "docker"\n {4}directory: "\/"/);
+});
+test("deps: renovate inclui dockerfile no patch-minor e desliga major do runtime (#277)", () => {
+  const r = JSON.parse(renderRenovate({ deps: {}, target: "main" }));
+  assert.ok(r.packageRules.some((p) => p.groupName === "patch-minor" && p.matchManagers.includes("dockerfile")));
+  const runtime = r.packageRules.find((p) => p.matchManagers?.includes("dockerfile") && p.matchUpdateTypes?.includes("major"));
+  assert.deepEqual(runtime.matchPackageNames, ["node", "oven/bun"]);
+  assert.equal(runtime.enabled, false);
+  const off = JSON.parse(renderRenovate({ deps: { docker: false }, target: "main" }));
+  assert.ok(off.packageRules.some((p) => p.matchManagers?.[0] === "dockerfile" && p.enabled === false && !p.matchUpdateTypes));
+  assert.ok(!off.packageRules.find((p) => p.groupName === "patch-minor").matchManagers.includes("dockerfile"));
+});
+
 import { classify, cmpVersion, fixCommands, pruneCandidates } from "../cli/lib/plugins.mjs";
 test("plugins: declarado × instalado × publicado", () => {
   assert.ok(cmpVersion("0.2.1", "0.2.0") > 0);
@@ -868,6 +929,23 @@ test("conventions: projeto sem Next, Nest nem Biome não recebe nada; ESLint no 
   const list = checkConventions(d);
   assert.deepEqual(byId(list), { "eslint-limits": false, "next-templates": true, "architecture-next": false });
   assert.match(conventionsNotice(list).join("\n"), /limites por função no ESLint \(stack 0\.14\.0, eslint-limits\)/);
+});
+
+test("conventions: FROM node só com a major é aviso; versão exata, digest e ARG não (#277)", async () => {
+  const { checkConventions, nodeImages } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    Dockerfile: "FROM node:24.22.1-alpine3.24 AS build\nFROM node:24-alpine\n",
+    "apps/api/package.json": {},
+    "apps/api/Dockerfile": "FROM --platform=linux/amd64 node AS base\nFROM node:lts@sha256:abc123\nARG V\nFROM node:${V}-alpine\nFROM nodejs-x:1\n",
+  });
+  assert.deepEqual(nodeImages(d), { total: 4, floating: ["Dockerfile (node:24-alpine)", "apps/api/Dockerfile (node)"] });
+  const [conv] = checkConventions(d).filter((c) => c.id === "node-image-pinned");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /Dockerfile \(node:24-alpine\)/);
+  const pinned = conventionsProject({ "package.json": {}, Dockerfile: "FROM node:24.22.1-alpine3.24\n" });
+  assert.equal(byId(checkConventions(pinned))["node-image-pinned"], true);
+  assert.ok(!("node-image-pinned" in byId(checkConventions(conventionsProject({ "package.json": {}, Dockerfile: "FROM oven/bun:1.3-alpine\n" })))));
 });
 
 test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {

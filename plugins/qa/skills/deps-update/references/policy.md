@@ -22,6 +22,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 | Bot abre PRs                        | semanal, num dia fixo                |
 | Triagem                             | até um dia útil depois               |
 | Alerta de segurança (alta/crítica)  | conforme a triagem; mesmo dia se alcançável em produção |
+| Rebuild da imagem (base nova)       | mensal, mesmo sem mudança de código  |
 | Revisão do backlog de majors        | mensal                               |
 
 ## Configuração recomendada do bot
@@ -32,10 +33,23 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 - grupo `patch-minor` para o ecossistema de pacotes e `actions-patch-minor` para GitHub Actions;
 - formatador (`prettier` e plugins de formatação) **fora** do grupo: versão nova reescreve código e precisa de PR próprio com o reformat;
 - `ignore` de major de `@types/node` (os tipos acompanham a versão do Node do projeto);
+- ecossistema `docker` em cada pasta com Dockerfile, com o mesmo `cooldown` e patch e minor agrupados, e `ignore` de major de `node` (ver "Runtime e imagem base");
 - `target-branch` explícito igual a `branches.integration`;
 - a config só vale na **branch padrão** do repo.
 
-**Renovate** (`renovate.json`): o equivalente com `packageRules` (`matchUpdateTypes: ["minor","patch"]` agrupados; `major` com `dependencyDashboardApproval: true` ou desabilitado por pacote), `schedule`, `minimumReleaseAge` e `baseBranches`.
+**Renovate** (`renovate.json`): o equivalente com `packageRules` (`matchUpdateTypes: ["minor","patch"]` agrupados; `major` com `dependencyDashboardApproval: true` ou desabilitado por pacote), `schedule`, `minimumReleaseAge` e `baseBranches`. O manager `dockerfile` vem no `config:recommended`: entra no grupo `patch-minor`, e a major de `node` fica desabilitada.
+
+## Runtime e imagem base
+
+O `pm audit` e os PRs de pacote não veem o Node da imagem nem a base (Alpine, Debian). Com `FROM node:24-alpine`, uma tag flutuante, o Node que roda em produção é o que estava no Docker Hub **no dia do último build**: uma app sem deploy há semanas segue com um Node vulnerável, mesmo com a auditoria verde. Por isso:
+
+1. **Versão exata no `FROM`**: `node:<x.y.z>-<variante>` (ex.: `node:24.22.1-alpine3.24`), opcionalmente com `@sha256:…`. Só a major, `lts` ou sem tag é tag flutuante.
+2. **Uma versão só**: `.nvmrc`, `engines.node`, o `FROM` de todos os estágios e o Node do CI andam juntos. Patch do Node chega num PR só com os quatro; divergência é bug.
+3. **Patch de segurança do Node é o caso 7 do playbook**: o Node da imagem roda em produção, então CVE alcançável ou na KEV da CISA é mesmo dia ([triagem de alerta](playbook.md#triagem-de-alerta)), sem esperar a cadência nem o `cooldown`. Com PR do bot (ecossistema `docker`), complete o `.nvmrc`/`engines` no próprio PR; sem PR, bump manual `fix(deps)` dos quatro.
+4. **Rebuild periódico** da imagem, mesmo sem mudança de código (ex.: mensal), para pegar as correções da base e das camadas de sistema.
+5. **Major do Node é migração de plataforma** ([major-migration.md](major-migration.md)): o bot não a propõe (`ignore` de major de `node`).
+
+**Adoção em projeto existente:** troque `FROM node:<major>-…` pela versão exata do `.nvmrc` em todos os Dockerfiles (e confira `engines` e o CI), rode `harness deps --yes` para ganhar o ecossistema `docker` e agende o rebuild periódico. O `harness doctor` avisa `FROM node:` sem versão exata (convenção `node-image-pinned`).
 
 ## Por que não há auto-merge
 

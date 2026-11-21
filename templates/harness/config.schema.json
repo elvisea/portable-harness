@@ -482,6 +482,9 @@
             },
             "actions": {
               "type": "integer"
+            },
+            "docker": {
+              "type": "integer"
             }
           }
         },
@@ -519,6 +522,11 @@
         "directory": {
           "type": "string",
           "default": "/"
+        },
+        "docker": {
+          "type": ["boolean", "array", "null"],
+          "items": { "type": "string" },
+          "description": "Ecossistema docker (imagem base dos Dockerfiles). Ausente ou null: descobre as pastas com Dockerfile (raiz, workspaces, apps/* e packages/*). false desliga. Lista de pastas (\"/\", \"/apps/api\") fixa as do Dependabot."
         }
       }
     },

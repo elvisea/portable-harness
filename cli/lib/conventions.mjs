@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
+import { findDockerfiles } from "./deps.mjs";
 import { stripJsonc } from "./json.mjs";
 
 // Pasta no lugar do arquivo vale como ausente: checagem opcional não derruba o doctor nem o sync.
@@ -53,6 +54,27 @@ function biomeRuleOn(biome, rule) {
 
 const eslintOf = (dir) => ["eslint.config.mjs", "eslint.config.js", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"].map((f) => readText(join(dir, f))).find(Boolean) ?? null;
 
+// `FROM [--platform=…] [docker.io/][library/]node[:tag][@sha256:…]`. Tag com `$` vem de ARG: não dá para julgar.
+const NODE_FROM = /^\s*FROM\s+(?:--platform=\S+\s+)?(?:docker\.io\/)?(?:library\/)?node(?::([^\s@]+))?(@sha256:[0-9a-f]+)?(?:\s|$)/gim;
+
+/** FROM de imagem do Node nos Dockerfiles: { total, floating: ["apps/api/Dockerfile (node:24-alpine)"] }. */
+export function nodeImages(root) {
+  let total = 0;
+  const floating = [];
+  for (const { dir, files } of findDockerfiles(root)) {
+    for (const f of files) {
+      const rel = dir ? `${dir}/${f}` : f;
+      for (const [, tag, digest] of (readText(join(root, rel)) ?? "").matchAll(NODE_FROM)) {
+        if (tag?.includes("$")) continue;
+        total++;
+        // Pin = versão exata (x.y.z) ou digest. Só a major (24-alpine), lts, alpine ou sem tag = Node do dia do build.
+        if (!digest && !/^\d+\.\d+\.\d+/.test(tag ?? "")) floating.push(`${rel} (node${tag ? `:${tag}` : ""})`);
+      }
+    }
+  }
+  return { total, floating };
+}
+
 export function checkConventions(root, config = {}) {
   const apps = appDirs(root);
   const next = apps.filter((d) => hasDep(d, "next"));
@@ -81,6 +103,12 @@ export function checkConventions(root, config = {}) {
     add("next-reference-levels", "stack 0.12.0", "referência do Next com níveis atômicos", adopted, `${reference} é copiada pelo scaffold: migre-a para components/{atoms,molecules,organisms} ou troque stack.reference`);
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
+
+  const images = nodeImages(root);
+  if (images.total) {
+    const fix = `${images.floating.join(", ")}: FROM node:<x.y.z>-<variante> igual ao .nvmrc, ao engines e ao Node do CI (qa:deps-update → references/policy.md, "Runtime e imagem base")`;
+    add("node-image-pinned", "qa 0.1.13", "imagem base do Node com versão exata no FROM", !images.floating.length, fix);
+  }
 
   // A validação é a do guard (siblingRepos): raiz que não é repo com harness é ignorada lá.
   const roots = [config.autonomy?.roots ?? []].flat().filter((r) => typeof r === "string" && r.trim());
