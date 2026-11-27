@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.23.0 · flow 0.44.0] — 2026-11-27
+
+Tools e agentes de IA no NestJS com o AI SDK (`ai` 7.x) direto. No AI SDK a tool não passa pelos guards do Nest: tenant e usuário vêm do contexto montado pelo service, nunca do input do modelo, e a tool chama o service. O `@nestjs/ai`, o `@nestjs/workflows` e o `@nestjs/mcp` ficam como opção com ADR do projeto enquanto estiverem em Experimentar (#294, épico #290).
+
+### Adicionado
+- stack: `nestjs` → `references/ai-tools.md`: tool em `<feature>.tools.ts` chamando o service, com `contextSchema` e `toolsContext` (sem `tenantId`/`userId` no `inputSchema`, chamada falha fechada sem contexto); só as tools necessárias em `tools`, `activeTools` por passo; erro dentro da tool (o texto chega ao modelo e ao cliente, então a tool devolve o código do catálogo ou um texto fixo, e não se liga `redactToolErrors`); streaming SSE com `toUIMessageStream` + `pipeUIMessageStreamToResponse` avulsos (os métodos do resultado estão deprecated no ai 7) e abort no `close` da resposta; conversa no banco a partir de `result.responseMessages`, histórico do servidor e `instructions` fora dele; aprovação humana com `toolApproval` (o `needsApproval` está deprecated) e pendente no banco; execução longa em job do `@nestjs/bullmq` com `jobId` estável e chave de idempotência em efeito externo; MCP com o SDK oficial v2 e o `@ai-sdk/mcp`; tabela da opção `@nestjs/ai` (`@AgentFunction`, `caller`, `scopes`, `approve`, `ctx.idempotencyKey`) e a armadilha do `switchToHttp()` sem `getType()` nos enhancers globais. Conferido na doc e executado contra o `ai` 7.0.183 em 27/11/2026 (#294).
+- stack: `nestjs` → `references/packages.md`: `@nestjs/bullmq`, `bullmq`, `ioredis`, `@modelcontextprotocol/<pacote>` v2 (mínimo 2.3.0) e `@ai-sdk/mcp` em Adotar; `@modelcontextprotocol/sdk` (v1) em Evitar, substituído pela v2; seções "Fila" e "MCP" (#294).
+- stack: `nestjs` → `SKILL.md`: linhas "Tools e agentes de IA", "Fila e job longo" e "MCP" na tabela "Framework primeiro" e gatilhos de tools, agente com aprovação, chat com streaming e servidor MCP (#294).
+- flow: `/flow:review`, grupo **IA**: **Crítico** para tool que tira tenant, usuário ou escopo do input do modelo e para tool que chama repository ou busca sem filtro de tenant; **Aviso** para conversa em memória ou histórico vindo do cliente, tool sensível sem aprovação nem checagem de permissão, streaming sem abort e erro interno da tool chegando ao modelo (#294).
+
+### Alterado
+- stack: `nestjs` → `references/ai.md` § 8 liga a seção de tools e agentes ao `ai-tools.md`, e o abort passa a ser no `close` da resposta; `references/error-tracking.md` ganha a nota do `host.getType()` no filtro global; `test-guide` → `references/ai-testing.md` § 6 cobre o contexto da chamada, o texto de erro da tool e a aprovação em duas chamadas (#294).
+
+**Adoção em projeto existente:**
+1. Ache as tools e a conversa: `grep -rnE "tool\(\{|@AgentFunction|registerTool" src apps/*/src` e, para conversa em memória, `grep -rnE "Map<.*(Message|Conversation|Chat|History)" src apps/*/src` (confira cada resultado).
+2. Tool com `tenantId`, `userId` ou papel no `inputSchema`, ou que chama repository: corrija já (é **Crítico** no review), passando o contexto pelo `toolsContext` e a busca pelo service.
+3. Conversa em memória, histórico vindo do cliente, tool sensível sem aprovação ou streaming sem abort: abra uma issue de migração para o padrão de `references/ai-tools.md`.
+4. Projeto com `@modelcontextprotocol/sdk` (v1): issue de migração para a v2 (`@modelcontextprotocol/server`/`client`) e, até lá, versão ≥ 1.32.0.
+5. Projeto com `@nestjs/ai` ou `@nestjs/mcp`: confira os guards, interceptors e filtros globais que usam `switchToHttp()` sem checar `getType()`.
+
 ## [stack 0.22.0 · flow 0.43.0] — 2026-11-27
 
 Testes de feature de IA sem provedor real: o modelo falso do AI SDK (`ai/test`) é injetado nos mesmos nomes do `customProvider`, o service roda de verdade e só a rede fica de fora. Teste e CI nunca chamam o provedor nem exigem chave (#293, épico #290).
