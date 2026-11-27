@@ -100,25 +100,28 @@ export function nestRepositories(root, dirs) {
   return { total, own: own.sort() };
 }
 
-// Guard de rate limit pelo nome do arquivo (`rate-limit.guard.ts`, `throttle.guard.ts`, `throttler.guard.ts`), fora de spec.
+// Guard de rate limit pelo nome do arquivo (`rate-limit.guard.ts`, `throttle.guard.ts`, `throttler.guard.ts`).
+// Teste (`*.spec.ts`, `*.test.ts`) e `.d.ts` não chegam aqui: o `walk` já os exclui.
 const OWN_THROTTLE = /(?:^|[./-])(?:rate-?limit(?:er|ing)?|throttl(?:e|er|ing))[^/]*\.guard\.[cm]?ts$/i;
 
 /**
- * Guards de rate limit escritos à mão em apps Nest sem `@nestjs/throttler` nas dependências da app nem da raiz
- * (stack:nestjs → "Framework primeiro"). Com o pacote instalado, o guard é extensão dele e não é acusado.
+ * Guards de rate limit escritos à mão em apps Nest (pastas de `packageDirs` com `@nestjs/core`) quando nenhum
+ * package.json do projeto (raiz, `apps/*`, `packages/*`, workspaces) declara `@nestjs/throttler`
+ * (stack:nestjs → "Framework primeiro"). Com o pacote em qualquer um deles, o guard é tratado como extensão dele.
+ * Limitações: só olha o nome do arquivo, então guard próprio com outro nome passa; e não lê o código, então um
+ * guard próprio num projeto que também instalou o `@nestjs/throttler` não é acusado (fica para o review).
  * Devolve ["apps/api/src/infra/throttling/rate-limit.guard.ts"].
  */
-export function ownThrottlers(root, dirs) {
+export function ownThrottlers(root, dirs = packageDirs(root)) {
+  if (dirs.some((d) => hasDep(d, "@nestjs/throttler")) || hasDep(root, "@nestjs/throttler")) return [];
   const own = [];
-  const atRoot = hasDep(root, "@nestjs/throttler");
-  for (const dir of dirs) {
-    if (atRoot || hasDep(dir, "@nestjs/throttler")) continue;
+  for (const dir of dirs.filter((d) => hasDep(d, "@nestjs/core"))) {
     for (const file of walk(join(dir, "src"))) {
       const rel = relative(root, file).split(sep).join("/");
       if (OWN_THROTTLE.test(rel.split("/").at(-1))) own.push(rel);
     }
   }
-  return own.sort();
+  return [...new Set(own)].sort();
 }
 
 // Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
@@ -205,7 +208,7 @@ export function checkConventions(root, config = {}) {
     const fix = `${repos.own.join(", ")}: estenda a base PrismaRepository e apague o runInTransaction próprio (stack:nestjs → references/architecture.md §6); com ADR que mantém o wrapper, conventions.ignore`;
     add("nest-base-transaction", "stack 0.18.0", "transação do Nest aberta pela base única de repository", !repos.own.length, fix);
   }
-  const throttlers = ownThrottlers(root, nest);
+  const throttlers = ownThrottlers(root, packageDirs(root));
   if (throttlers.length) {
     const fix = `${throttlers.join(", ")}: troque por @nestjs/throttler (ThrottlerModule + ThrottlerGuard; stack:nestjs → "Framework primeiro"); com ADR que mantém o guard próprio, conventions.ignore`;
     add("nest-framework-throttler", "stack 0.20.0", "rate limit do Nest pelo @nestjs/throttler, não por guard próprio", false, fix);

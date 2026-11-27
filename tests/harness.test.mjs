@@ -1075,6 +1075,26 @@ test("conventions: guard de rate limit próprio em app Nest sem @nestjs/throttle
     "apps/api/src/throttler.guard.ts": "",
   });
   assert.deepEqual(ownThrottlers(rootDep, [join(rootDep, "apps/api")]), []);
+  // App Nest em packages/* e app na raiz também são varridas.
+  const pkg = conventionsProject({
+    "package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "src/rate-limiter.guard.ts": "",
+    "packages/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "packages/api/src/throttling.guard.ts": "",
+    "packages/ui/package.json": {},
+    "packages/ui/src/rate-limit.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(pkg), ["packages/api/src/throttling.guard.ts", "src/rate-limiter.guard.ts"]);
+  assert.equal(byId(checkConventions(pkg))["nest-framework-throttler"], false);
+  // @nestjs/throttler num pacote compartilhado vale para o projeto: o guard da doc (atrás de proxy) não é acusado.
+  const shared = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/common/custom-throttler-behind-proxy.guard.ts": "export class ThrottlerBehindProxyGuard extends ThrottlerGuard {}\n",
+    "libs/seguranca/package.json": { dependencies: { "@nestjs/throttler": "6.8.0" } },
+  });
+  assert.deepEqual(ownThrottlers(shared), []);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(shared))));
   // Sem Nest, não olha.
   const plain = conventionsProject({ "package.json": {}, "src/rate-limit.guard.ts": "" });
   assert.ok(!("nest-framework-throttler" in byId(checkConventions(plain))));
