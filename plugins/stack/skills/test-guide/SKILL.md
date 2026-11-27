@@ -13,7 +13,7 @@ Produz **um** arquivo, `.harness/testing.md`, que é do projeto: o `sdd:implemen
 ## Regras
 
 - **Tudo sai do código.** Cada padrão citado tem um exemplo real com caminho (`src/modules/orders/services/create-order.service.spec.ts`). Nada de padrão genérico que o projeto não usa. Recomendação nova vai marcada como **Proposta** e só entra com o OK do usuário.
-- **Filtros, em ordem:** `AGENTS.md` e `.harness/review.md` do projeto; o padrão de testes do harness (`stack:nestjs` → `references/architecture.md` §8, `stack:nextjs` → `references/architecture.md` §9); os princípios de [references/fundamentals.md](references/fundamentals.md); em feature de IA (LLM, embeddings), [references/ai-testing.md](references/ai-testing.md). O guia registra o que o projeto faz; divergência do padrão do harness vira linha em "A decidir", não correção silenciosa. Contradição entre fontes vira pergunta ao usuário.
+- **Filtros, em ordem:** `AGENTS.md` e `.harness/review.md` do projeto; o padrão de testes do harness (`stack:nestjs` → `references/architecture.md` §8, `stack:nextjs` → `references/architecture.md` §9); os princípios de [references/fundamentals.md](references/fundamentals.md); em projeto com feature de IA (`ai`, `@ai-sdk/*`, `@nestjs/ai` ou SDK de provedor no `package.json`), [references/ai-testing.md](references/ai-testing.md). O guia registra o que o projeto faz; divergência do padrão do harness vira linha em "A decidir", não correção silenciosa. Contradição entre fontes vira pergunta ao usuário.
 - **Versão importa:** leia as versões instaladas (`package.json` e `node_modules/<pacote>/package.json`) e não recomende API de versão mais nova.
 - Em monorepo, um arquivo só, na raiz, com uma seção por app quando os runners ou os padrões diferem.
 

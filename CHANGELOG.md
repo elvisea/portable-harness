@@ -15,7 +15,7 @@ Testes de feature de IA sem provedor real: o modelo falso do AI SDK (`ai/test`) 
 **Adoção em projeto existente:**
 1. Ache os testes de IA que mockam o SDK ou dependem de chave: `grep -rnE "(vi|jest)\.mock\(['\"](ai|@ai-sdk/[a-z-]+|@anthropic-ai/sdk|openai)['\"]|_API_KEY" --include='*.spec.ts' --include='*.test.ts' src apps/*/src test` e o job de testes do workflow de CI.
 2. Para cada um, abra uma issue de migração para o modelo falso injetado (`stack:test-guide` → `references/ai-testing.md`); teste que chama o provedor real sai da suíte padrão e da CI já.
-3. Rode `stack:test-guide --atualizar` para o `.harness/testing.md` ganhar a linha "Provedor de IA" em sistemas externos.
+3. Rode `stack:test-guide --atualizar`: o `.harness/testing.md` passa a registrar o provedor de IA em sistemas externos (o que o projeto faz hoje, e o modelo falso como Proposta enquanto ainda não for o padrão).
 
 ## [stack 0.21.0] — 2026-11-27
 

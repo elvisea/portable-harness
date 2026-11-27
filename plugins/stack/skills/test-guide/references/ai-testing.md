@@ -113,7 +113,7 @@ Asserção no **comportamento**, não na fiação: o que foi enviado (dado do te
 | 429 ou 529 do provedor | `doGenerate: async () => { throw providerError(429) }` | com os retries do `AI_CALL_DEFAULTS` (`maxRetries: 2`) e `retry-after-ms: "0"`, sai `RetryError` após 3 chamadas, sem esperar; o filtro devolve 503. No teste do service, `RetryError.isInstance(e)` e `e.lastError.statusCode` |
 | Erro sem retry | o mesmo erro numa chamada com `maxRetries: 0` | sai o `APICallError` direto, numa chamada só. Use `maxRetries: 0` onde o teste controla a chamada (helper, middleware), para não esperar o backoff padrão (2 s, depois 4 s) |
 | Timeout | `doGenerate: ({ abortSignal }) => new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason)))` | com `timeout: 20` na chamada, sai um erro com `name` `TimeoutError` em ~20 ms, sem retry; o filtro devolve 503 |
-| Timeout no service | `doGenerate: async () => { throw new DOMException("timeout", "TimeoutError") }` | o `timeout` do `AI_CALL_DEFAULTS` (30 s) não baixa no teste; o mock lança o erro que o SDK propagaria e o teste prova o 503 |
+| Timeout no service | `doGenerate: async () => { throw new DOMException("timeout", "TimeoutError") }` | o `timeout` do `AI_CALL_DEFAULTS` (30 s) não baixa no teste; o mock lança o erro que o SDK propagaria e o teste prova que ele sai do service sem virar outro erro (o 503 fica no teste do filtro) |
 | Saída inválida | `textReply("não é json")` ou JSON fora do schema | `NoObjectGeneratedError` vira a exceção de domínio da feature no service (`references/ai.md` § 4), e o log não leva o `text` |
 
 O 503 se prova no teste do filtro (com `APICallError`, `RetryError` e `TimeoutError` construídos) ou num e2e com o filtro registrado como no app. Timeout com fake timers do runner não foi conferido: use o timer real com valor baixo.
@@ -134,7 +134,7 @@ O 503 se prova no teste do filtro (com `APICallError`, `RetryError` e `TimeoutEr
 
 ## 9. Opção: `@nestjs/ai`
 
-Projeto com o `@nestjs/ai` (ADR do projeto, `references/ai.md` § 10) usa o `@nestjs/ai/testing` (`docs.nestjs.com/ai/testing`):
+Projeto com o `@nestjs/ai` (ADR do projeto, `references/ai.md` § 10) usa o `@nestjs/ai/testing` (`docs.nestjs.com/ai/testing`, conferida em 27/11/2026; o pacote é 0.0.x, então confira os nomes na versão instalada):
 
 | AI SDK direto (padrão) | `@nestjs/ai` |
 | --- | --- |
@@ -150,7 +150,9 @@ Projeto com o `@nestjs/ai` (ADR do projeto, `references/ai.md` § 10) usa o `@ne
 
 ## 10. No `.harness/testing.md`
 
-- § 5 "Sistemas externos": uma linha "Provedor de IA" com o modelo falso, onde fica o helper e "nunca na CI".
+Só se o projeto tem feature de IA: `ai`, `@ai-sdk/*`, `@nestjs/ai` ou o SDK de um provedor no `package.json`, ou um módulo `ai/` em `src`. Valem as regras do `SKILL.md`: o que os testes já fazem entra com o caminho real; o que este arquivo recomenda e o projeto ainda não usa entra como **Proposta**. Os caminhos dos §§ 3 a 6 são ilustrativos e nunca vão para o guia como se fossem do projeto.
+
+- § 5 "Sistemas externos": linha "Provedor de IA" com o que os testes fazem hoje (modelo falso, mock do SDK, provedor real) e como a CI provê; o modelo falso injetado, se ainda não é o padrão, como Proposta.
 - § 6 "Não faça": mock do SDK ou do `generateText`, teste que exige chave.
 - § 8 "Checklist ao implementar": chamada nova ao modelo → teste do service com o modelo falso (enviado + saída), um caso de erro do provedor e um de saída inválida; tool nova → teste do `execute` com o tenant.
 - Projeto que hoje mocka o SDK ou chama o provedor nos testes: divergência em "A decidir", com a migração como proposta.
