@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.22.0 · flow 0.43.0] — 2026-11-27
+
+Testes de feature de IA sem provedor real: o modelo falso do AI SDK (`ai/test`) é injetado nos mesmos nomes do `customProvider`, o service roda de verdade e só a rede fica de fora. Teste e CI nunca chamam o provedor nem exigem chave (#293, épico #290).
+
+### Adicionado
+- stack: `test-guide` → `references/ai-testing.md`: regra (nada de provedor real, chave ou mock do SDK/`generateText`; teste real só fora da suíte, com opt-in e fora da CI); o que o `ai/test` oferece no `ai` 7 (`MockLanguageModelV4`, `MockEmbeddingModelV4`, `mockValues`, `mockId`; `simulateReadableStream` vem de `ai`); `overrideProvider(AI_MODELS)` com `customProvider` e helper de respostas e de `APICallError`; asserts em `doGenerateCalls` (instruções como mensagem `system`, texto do usuário, `responseFormat`, tools); falhas (429/529 com `retry-after-ms: "0"` → `RetryError` sem esperar backoff, `maxRetries: 0` onde o teste controla a chamada, timeout baixo com mock que respeita o `abortSignal`, `NoObjectGeneratedError` → exceção de domínio); tools pelo `execute` com contexto e loop com respostas em lista; streaming; linha de embeddings (detalhes na #295); tabela de equivalência com o `@nestjs/ai/testing` (`FakeModel`, `overrideModels`, `callTool`, `FakeEmbeddingModel`, `ManualWorkflowClock`). Conferido na doc e executado contra o `ai` 7.0.183 (#293).
+- stack: `test-guide` → `SKILL.md` e `references/fundamentals.md`: provedor de IA entre os sistemas externos, com o modelo falso como estratégia (#293).
+- stack: `nestjs` → `references/ai.md` § 8: a seção reservada de testes ganha o resumo e o link para o `test-guide` (#293).
+- flow: `/flow:review`, grupo **IA** mínimo (a #296 completa): **Aviso** para teste que chama o provedor real, exige chave de API ou mocka o SDK do provedor ou o `generateText` quando dá para injetar o modelo falso (#293).
+
+**Adoção em projeto existente:**
+1. Ache os testes de IA que mockam o SDK ou dependem de chave: `grep -rnE "(vi|jest)\.mock\(['\"](ai|@ai-sdk/[a-z-]+|@anthropic-ai/sdk|openai)['\"]|_API_KEY" --include='*.spec.ts' --include='*.test.ts' src apps/*/src test` e o job de testes do workflow de CI.
+2. Para cada um, abra uma issue de migração para o modelo falso injetado (`stack:test-guide` → `references/ai-testing.md`); teste que chama o provedor real sai da suíte padrão e da CI já.
+3. Rode `stack:test-guide --atualizar` para o `.harness/testing.md` ganhar a linha "Provedor de IA" em sistemas externos.
+
 ## [stack 0.21.0] — 2026-11-27
 
 IA no NestJS: referência para chamar LLM no backend com o AI SDK (`ai` 7.x) direto, sem porta, adapter, retry ou contador de tokens próprios. O `@nestjs/ai` fica como opção com ADR do projeto enquanto estiver em Experimentar (#292, épico #290).
