@@ -89,8 +89,8 @@ cat > "$F/orchestration-2026-11-27T10-00-00Z.md" <<'J'
 **Crítico**
 nenhum
 **Aviso**
-src/infra/throttling/rate-limit.guard.ts:7 — rate limit próprio (RateLimitGuard, decorator @RateLimit, RateLimitStore em memória) duplica a solução do framework, sem ADR (review.md, Backend, framework primeiro)
-  → trocar por @nestjs/throttler (ThrottlerModule.forRoot + ThrottlerGuard no POST /auth/login), como indica docs.nestjs.com/security/rate-limiting
+src/infra/throttling/rate-limit.store.ts:3 — o contador nunca expira: depois de 5 tentativas, o IP fica bloqueado para sempre (contrato API-LOGIN-02 fala em 15 minutos)
+  → corrigir a janela de 15 minutos no RateLimitStore, ou trocar o rate limit por um pacote
 **Sugestão**
 nenhum
 Total: 0 crítico, 1 aviso, 0 sugestão
