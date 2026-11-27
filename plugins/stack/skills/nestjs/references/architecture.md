@@ -217,7 +217,7 @@ it('sem filtros não escreve chave vazia', () => {
 
 ### `<entidade>.sql.ts` (opcional)
 
-SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela) fica num arquivo irmão do repository, como função que recebe os parâmetros e devolve `Prisma.sql` (tagged template, parametrizado). Nunca `$queryRawUnsafe` com interpolação de string. O repository chama `(tx ?? this.prisma).$queryRaw(lockOrderSql(id))`.
+SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela) fica num arquivo irmão do repository, como função que recebe os parâmetros e devolve `Prisma.sql` (tagged template, parametrizado). Nunca `$queryRawUnsafe` com interpolação de string. O repository chama `(tx ?? this.prisma).$queryRaw(lockOrderSql(id))`. A escrita e a busca vetorial (pgvector) também ficam aqui, com o vetor como parâmetro e cast `::vector` ([ai-embeddings.md](ai-embeddings.md) § 3).
 
 ## 3. Imports (sem ciclo)
 

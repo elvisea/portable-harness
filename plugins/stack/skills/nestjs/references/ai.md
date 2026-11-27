@@ -66,6 +66,7 @@ export class AiModelsModule {}
 - O nome `AiModelsModule` (e não `AiModule`) evita colidir com o `AiModule` do `@nestjs/ai` (§ 10).
 - Configuração padrão **por nome** (`maxOutputTokens`, `providerOptions` do modelo) vai no `defaultSettingsMiddleware`, como acima. Parâmetro passado na chamada vence o do middleware: não repita esses campos no `AI_CALL_DEFAULTS` (§ 3), senão o default por nome nunca vale. Doc: "Provider & Model Management" e `customProvider`.
 - O ID do modelo pode vir da config (`AI_MODEL_DEFAULT`), se o projeto quiser trocar sem deploy. Pela mesma regra, validado na inicialização.
+- Modelo de embedding entra no mesmo `customProvider`, em `embeddingModels`, com a dimensão registrada por nome: [ai-embeddings.md](ai-embeddings.md) § 1.
 
 ## 3. Políticas: as do AI SDK
 
@@ -207,9 +208,7 @@ Onde cada erro é tratado:
 
 - **Testes:** o modelo falso do `ai/test` (`MockLanguageModelV4`) entra num `customProvider` com os mesmos nomes, por `overrideProvider(AI_MODELS)`. O service roda de verdade, e só a rede fica de fora. Os asserts recaem sobre o que foi enviado (`doGenerateCalls`: instruções, mensagem do usuário, `responseFormat`, tools) e sobre o resultado. Erro do provedor (429/529) e timeout devem virar 503, e saída inválida, exceção de domínio. Teste e CI nunca chamam o provedor real nem exigem chave, e o SDK não é mockado. Padrão completo: `stack:test-guide` → [references/ai-testing.md](../../test-guide/references/ai-testing.md).
 - **Tools e agentes:** [ai-tools.md](ai-tools.md). A tool fica em `<feature>.tools.ts` e chama o service; no AI SDK direto ela não passa pelos guards do Nest, então tenant e usuário vêm do `toolsContext` montado pelo service, nunca do input do modelo. Também cobre o erro dentro da tool, o streaming SSE com abort, a conversa no banco a partir de `responseMessages`, a aprovação humana (`toolApproval`), a execução longa em fila (`@nestjs/bullmq`) com chave de idempotência, o MCP e a opção `@nestjs/ai`.
-- **Embeddings:** a definir na #295.
-
-Até lá, embedding numa feature segue o § 9 (tenant em toda busca) e a seção "Framework primeiro" do `SKILL.md`: a solução vem da doc do AI SDK, e um desvio dela (ou uma camada própria) exige ADR do projeto ou a `spec.md` § 8. Com usuário presente, pergunte antes.
+- **Embeddings e busca vetorial:** [ai-embeddings.md](ai-embeddings.md). O modelo de embedding entra no mesmo `customProvider`, em `embeddingModels`, com a dimensão fixa e registrada por nome. Os vetores ficam no Postgres com pgvector (`Unsupported("vector(N)")`, extensão e índice HNSW na migration revisada), com escrita e busca no `<entidade>.sql.ts` por `$queryRaw` parametrizado e o tenant, o modelo e a dimensão no `WHERE`. Modelo e dimensão vão gravados junto do vetor: trocar de modelo é reindexar, sem fallback. A indexação em lote roda por job (`@nestjs/bullmq`), em grupos, idempotente. Também cobre o limite de taxa de saída (limitação registrada), o Drizzle e a opção `@nestjs/ai`.
 
 ## 9. Segurança
 

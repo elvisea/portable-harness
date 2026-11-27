@@ -29,6 +29,7 @@ Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependen
 | `argon2` | Avaliar | 0.45.2 | 19/12/2015 | 03/11/2026 | nenhuma | **1** | 3,6 mi | Hashing citado pela doc como alternativa. 0.x e um mantenedor só (publica e fez quase todos os commits). Módulo nativo. |
 | `bcrypt` | Avaliar | 6.0.0 | 21/02/2011 (1.0.0 em 05/12/2016) | **11/05/2025** | nenhuma | 5 (organização) | 7,9 mi | Hashing citado pela doc como alternativa. Sem release há mais de 6 meses: não cumpre Adotar, e o repositório segue com commits em 2026 (não é abandonado). Lê só os primeiros 72 bytes da senha; módulo nativo. |
 | `csrf-csrf` | Avaliar | 4.1.0 | 24/09/2022 | 01/11/2026 | nenhuma | **1** | 309 mil | Alternativa **com token** no Express, citada pela doc. Cai em Avaliar por ter um mantenedor só: uma pessoa publica e fez quase todos os commits (GitHub, 27/11/2026). |
+| `pgvector` (helper npm do pgvector) | Avaliar | 0.3.1 | 18/06/2021 | 04/11/2026 | nenhuma | **1** | 1,1 mi | 0.x e um mantenedor só (publica no registro e fez todos os 100 commits dos últimos 6 meses, GitHub, 27/11/2026). **Não é necessário:** o vetor vai como texto `'[0.1,0.2]'` (`JSON.stringify`, o mesmo que o `toSql` dele faz) com cast `::vector` no `Prisma.sql` ([ai-embeddings.md](ai-embeddings.md) § 3). A extensão do Postgres (pgvector) não é pacote npm e entra por migration. |
 | `@nestjs/ai` | Experimentar | 0.0.2 | 05/11/2026 | 06/11/2026 | `@nestjs/core`/`common`/`testing` ^12, `ai` ^7, `@nestjs/workflows` e `@nestjs/resilience` < 1 | 2 (equipe Nest) | 3,6 mil | 0.0.x e 22 dias de vida. Padrão: `ai` direto. |
 | `@nestjs/authentication` | Experimentar | 0.1.8 | 29/09/2026 | 26/11/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `rxjs` ^7.1, `reflect-metadata` | 2 (equipe Nest) | 31,8 mil | 0.x e 2 meses de vida. Traz o `PasswordHasher` (scrypt do `node:crypto`) que a doc indica para senha. Padrão: `scrypt` do `node:crypto` direto, com os mesmos parâmetros. |
 | `@nestjs/resilience` | Experimentar | 0.0.3 | 25/09/2026 | 27/10/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `graphql` ^16 ou ^17 | 2 (equipe Nest) | 28,8 mil | 0.0.x e 2 meses de vida. |
@@ -68,6 +69,10 @@ A solução da doc oficial (`docs.nestjs.com/techniques/queues`, conferida em 27
 ## MCP
 
 Consumir servidor MCP externo usa o `@ai-sdk/mcp` (Adotar), com o transporte HTTP embutido. Expor tools por MCP fica só com ADR do projeto: o SDK oficial v2 (`@modelcontextprotocol/server`, e `node` ou `express` para HTTP) está em Experimentar até 27/01/2027, seis meses depois da 2.0.0 estável, e o `@nestjs/mcp` também está em Experimentar. O `@modelcontextprotocol/sdk` (v1) está em Evitar para uso novo, por ter sido substituído pela v2. Como usar em [ai-tools.md](ai-tools.md) § 6.
+
+## Busca vetorial
+
+Embeddings vêm do AI SDK (`ai`, Adotar) com o `@ai-sdk/<provedor>` que tenha modelo de embedding (o `@ai-sdk/anthropic` não tem; o `@ai-sdk/openai` tem). Os vetores ficam no Postgres com a extensão pgvector, por migration, e o Prisma lê e escreve a coluna por SQL cru parametrizado, sem pacote npm: o helper `pgvector` está em Avaliar e não traz nada que o `JSON.stringify` com cast não faça. Com Drizzle, o tipo `vector` é nativo do `drizzle-orm`. O limite de taxa de saída (`outboundRateLimit`) do `@nestjs/resilience` está em Experimentar: sem ele, a indexação usa o `limiter` do worker do BullMQ e o retry do SDK, e o limite por tokens fica como limitação registrada. Como usar em [ai-embeddings.md](ai-embeddings.md).
 
 ## Hashing e cifra
 
