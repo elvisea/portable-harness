@@ -16,24 +16,31 @@ Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependen
 | `@nestjs/throttler` | Adotar | 6.8.0 | 26/02/2021 | 16/11/2026 | `@nestjs/core`/`common` ^7 a ^12 | 2 (equipe Nest) | 6,6 mi | Rate limit. |
 | `@nestjs/schedule` | Adotar | 12.0.4 | 14/12/2019 (1.0.0 em 07/07/2021) | 13/11/2026 | `@nestjs/core`/`common` ^11 ou ^12 | 2 (equipe Nest) | 7,1 mi | Cron, intervalos e timeouts. |
 | `@nestjs/core` ≥ 12.1: `app.enableCsrfProtection()` | Adotar | 12.6.3 | 14/05/2017 | 26/11/2026 | `@nestjs/common` ^12 | 1 (conta da organização Nest) | 24,4 mi | CSRF embutido, sem pacote. Entrou na 12.1.0 (23/09/2026); herda o anel do `@nestjs/core`. Limitações abaixo. |
+| `@nestjs/cache-manager` | Adotar | 12.0.5 | 05/04/2023 (já 1.0.0) | 13/11/2026 | `@nestjs/core`/`common` ^9 a ^12, `rxjs` ^7.8, `cache-manager` ≥ 6, `keyv` ≥ 5 | 2 (equipe Nest) | 3,3 mi | Cache da doc oficial. Os peers obrigatórios `cache-manager` e `keyv` estão em Avaliar (abaixo): o anel mais baixo vence, então o conjunto exige ADR do projeto com a exceção do dono. |
 | `ai` (AI SDK) | Adotar | 7.0.183 | nome desde 2014; major 7 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 5 (Vercel) | 44,8 mi | Padrão para IA enquanto o `@nestjs/ai` estiver em Experimentar. É peer dep do próprio `@nestjs/ai`. |
 | `@fastify/csrf-protection` | Adotar | 8.0.2 | 13/05/2022 | 09/10/2026 | nenhuma | 3 (equipe Fastify) | 191 mil | Alternativa **com token**, só no adapter Fastify, para navegador muito antigo. |
+| `cache-manager` | Avaliar | 7.2.9 | 07/04/2013 (1.0.0 em 23/05/2015) | 27/06/2026 | nenhuma | **1** | 6,2 mi | Peer obrigatório do `@nestjs/cache-manager`. Um mantenedor só: uma pessoa publica e fez 93 dos 100 commits dos últimos 6 meses do repositório (GitHub, 27/11/2026). |
+| `keyv` | Avaliar | 6.1.0 | 07/07/2017 (1.0.0 em 02/08/2017) | 06/10/2026 | nenhuma | 2 no registro | 220,9 mi | Peer obrigatório do `@nestjs/cache-manager`. Mesmo mantenedor do `cache-manager` concentra quase todos os commits; o segundo nome no registro não tem atividade recente. |
+| `argon2` | Avaliar | 0.45.2 | 19/12/2015 | 03/11/2026 | nenhuma | **1** | 3,6 mi | Hashing citado pela doc como alternativa. 0.x e um mantenedor só (publica e fez quase todos os commits). Módulo nativo. |
+| `bcrypt` | Avaliar | 6.0.0 | 21/02/2011 (1.0.0 em 05/12/2016) | **11/05/2025** | nenhuma | 5 (organização) | 7,9 mi | Hashing citado pela doc como alternativa. Sem release há mais de 6 meses: não cumpre Adotar, e o repositório segue com commits em 2026 (não é abandonado). Lê só os primeiros 72 bytes da senha; módulo nativo. |
 | `csrf-csrf` | Avaliar | 4.1.0 | 24/09/2022 | 01/11/2026 | nenhuma | **1** | 309 mil | Alternativa **com token** no Express, citada pela doc. Cai em Avaliar por ter um mantenedor só: uma pessoa publica e fez quase todos os commits (GitHub, 27/11/2026). |
 | `@nestjs/ai` | Experimentar | 0.0.2 | 05/11/2026 | 06/11/2026 | `@nestjs/core`/`common`/`testing` ^12, `ai` ^7, `@nestjs/workflows` e `@nestjs/resilience` < 1 | 2 (equipe Nest) | 3,6 mil | 0.0.x e 22 dias de vida. Padrão: `ai` direto. |
+| `@nestjs/authentication` | Experimentar | 0.1.8 | 29/09/2026 | 26/11/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `rxjs` ^7.1, `reflect-metadata` | 2 (equipe Nest) | 31,8 mil | 0.x e 2 meses de vida. Traz o `PasswordHasher` (scrypt do `node:crypto`) que a doc indica para senha. Padrão: `scrypt` do `node:crypto` direto, com os mesmos parâmetros. |
 | `@nestjs/resilience` | Experimentar | 0.0.3 | 25/09/2026 | 27/10/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `graphql` ^16 ou ^17 | 2 (equipe Nest) | 28,8 mil | 0.0.x e 2 meses de vida. |
 | `@nestjs/workflows` | Experimentar | 0.0.5 | 01/10/2026 | 06/11/2026 | `@nestjs/core`/`common`/`cqrs` ^11 ou ^12 | 2 (equipe Nest) | 6,7 mil | 0.0.x e 2 meses de vida. |
 | `@nestjs/mcp` | Experimentar | 0.0.5 | 04/11/2026 | 26/11/2026 | `@nestjs/core`/`common` ^12, `@modelcontextprotocol/client` e `server` ^2.4 | 2 (equipe Nest) | 29,7 mil | 0.0.x e 23 dias de vida. |
 
-Três dos quatro pacotes em Experimentar exigem Nest 12; o `@nestjs/workflows` aceita o 11. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista da convenção no harness, na mesma release.
+Quatro dos cinco pacotes em Experimentar exigem Nest 12; o `@nestjs/workflows` aceita o 11. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista da convenção no harness, na mesma release.
 
 ## CSRF
 
 O padrão é a proteção embutida `app.enableCsrfProtection()` do `@nestjs/core` ≥ 12.1 (doc oficial, `docs.nestjs.com/security/csrf`, conferida em 27/11/2026). Ela confere `Sec-Fetch-Site` e `Origin`, funciona nos adapters Express, Fastify e Node, sem pacote, cookie ou mudança no cliente, e aceita as opções `trustedOrigins` e `exclude`. Limitações que a doc lista:
 
+- `GET`, `HEAD` e `OPTIONS` nunca são checados: handler desses métodos não muda estado;
 - as origens do CORS **não** entram sozinhas em `trustedOrigins`: liste-as também;
 - middleware registrado antes da proteção roda sem a checagem;
-- o upgrade de WebSocket não é verificado;
-- proxy que reescreve o `Host` exige ajuste.
+- o upgrade de WebSocket não é verificado (gateway que autentica por cookie confere o `Origin` do handshake);
+- proxy que reescreve o `Host` exige ajuste (preservar o `Host` ou pôr a origem pública em `trustedOrigins`; o `X-Forwarded-Host` é ignorado).
 
 A proteção embutida cobre os navegadores atuais. Proteção com token é a alternativa da doc só para quem precisa atender navegador muito antigo, que não manda nenhum dos dois headers:
 
@@ -43,3 +50,11 @@ A proteção embutida cobre os navegadores atuais. Proteção com token é a alt
 ## IA
 
 Enquanto o `@nestjs/ai` estiver em Experimentar, o padrão para IA é o AI SDK (`ai`) direto. O `@nestjs/ai` é opção com ADR do projeto e as salvaguardas do anel; vira padrão quando chegar a Adotar (≥ 1.0 e 6 meses de vida). As regras de segurança valem nos dois caminhos.
+
+## Hashing e cifra
+
+A doc oficial (`docs.nestjs.com/security/encryption-hashing`, conferida em 27/11/2026) indica o `PasswordHasher` do `@nestjs/authentication` para senha, e ele está em Experimentar. Pela ordem de decisão, o padrão é o mesmo algoritmo sem o pacote: `scrypt` do `node:crypto` com N=2^17, r=8, p=1 (cerca de 128 MiB por hash), salt aleatório guardado junto do hash e comparação com `timingSafeEqual`. `argon2` e `bcrypt` estão em Avaliar: só com ADR do projeto e a exceção do dono. Cifra usa o `node:crypto` (algoritmo autenticado, como `aes-256-gcm`), sem pacote.
+
+## Cache
+
+A solução da doc é o `@nestjs/cache-manager`, em Adotar, mas os peers obrigatórios `cache-manager` e `keyv` estão em Avaliar (um mantenedor só). Até a reavaliação, cache com eles entra só com ADR do projeto com a exceção do dono. Isso não autoriza um cache próprio: o ADR registra a escolha entre o `@nestjs/cache-manager` com a exceção e não ter cache.

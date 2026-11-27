@@ -1,6 +1,6 @@
 ---
 name: nestjs
-description: Regras para escrever ou revisar código NestJS — estrutura por caso de uso (um controller com handle(), um service com execute() e um docs com applyDecorators por rota, spec por controller e por service), arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao ligar Sentry ou GlitchTip, ao escolher um pacote do ecossistema Nest (anel de maturidade: rate limit, CSRF, agendamento, IA), e ao criar ou alterar módulo, rota, caso de uso, controller, service, docs do Swagger, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs), para schema Zod compartilhado com o front (use monorepo:contracts), para gerar a estrutura de um módulo novo (use stack:scaffold), para gerar o guia de testes do projeto (use stack:test-guide) nem para classificar pacote fora do ecossistema Nest (use qa:deps-update).
+description: Regras para escrever ou revisar código NestJS — estrutura por caso de uso (um controller com handle(), um service com execute() e um docs com applyDecorators por rota, spec por controller e por service), arquitetura em camadas (controller → service → repository → Prisma, com select, builder Prisma e mapper), módulos coesos, injeção de dependência por construtor, DTO com class-validator e ValidationPipe, exceções de domínio mapeadas para HTTP num filtro, configuração centralizada sem process.env espalhado, Prisma (generate, migrate dev vs deploy), testes unitários e e2e, Swagger. Use ao ligar Sentry ou GlitchTip, antes de escrever infraestrutura própria ou ao escolher um pacote do ecossistema Nest (framework primeiro e anel de maturidade: rate limit, CSRF, hashing, cifra, cache, agendamento, auth, IA), e ao criar ou alterar módulo, rota, caso de uso, controller, service, docs do Swagger, repository, select, builder, mapper, DTO, guard, filtro, config ou schema Prisma num projeto Nest, ou ao migrar service que injeta PrismaService para repository. NÃO use para Next.js (use stack:nextjs), para schema Zod compartilhado com o front (use monorepo:contracts), para gerar a estrutura de um módulo novo (use stack:scaffold), para gerar o guia de testes do projeto (use stack:test-guide) nem para classificar pacote fora do ecossistema Nest (use qa:deps-update).
 argument-hint: "[tópico, ex.: architecture | dto | errors | config | prisma | tests]"
 ---
 
@@ -14,7 +14,25 @@ Regras do projeto (`AGENTS.md`, `.harness/review.md`) e o módulo de referência
 
 A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestjs-skills`) complementa esta com regras detalhadas de arquitetura, segurança e performance. Use as duas; em conflito, vale o projeto.
 
-**Pacotes e maturidade:** antes de adotar um pacote ou de escrever à mão infraestrutura que o ecossistema já resolve (rate limit, CSRF, agendamento, cliente de LLM), veja o anel dele em [references/packages.md](references/packages.md) (tabela com a data da avaliação; régua no `qa:deps-update` → `references/adoption.md`). O padrão é o pacote em Adotar: `@nestjs/throttler`, `@nestjs/config`, `@nestjs/schedule`, `app.enableCsrfProtection()` do `@nestjs/core` ≥ 12.1 e, para IA, o AI SDK (`ai`) direto. Pacote em Experimentar (`@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) não é padrão: só com ADR do projeto, versão exata, uso isolado num módulo, testes e em feature nova. Código próprio onde há pacote em Adotar exige ADR do projeto.
+## Framework primeiro
+
+**Antes de escrever qualquer serviço de infraestrutura próprio** (guard, store, interceptor, wrapper, cliente, escrita direta em tabela de biblioteca), consulte a doc oficial do NestJS da versão instalada: pelo Context7 quando o MCP estiver disponível, senão a página em `docs.nestjs.com`. Use a solução que a doc indica e siga a ordem de decisão do [references/packages.md](references/packages.md): solução oficial em Adotar → biblioteca madura em Adotar → código próprio só com ADR do projeto. O anel de cada pacote e os critérios ficam lá e no `qa:deps-update` → `references/adoption.md`; não os repita aqui.
+
+| Necessidade | Solução (ponto de partida; anel no [packages.md](references/packages.md)) |
+| --- | --- |
+| Rate limit | `@nestjs/throttler` (`ThrottlerModule` + `ThrottlerGuard`; storage próprio só pela interface `ThrottlerStorage`) |
+| CSRF | `app.enableCsrfProtection()` do `@nestjs/core` ≥ 12.1; limitações e alternativa com token na seção CSRF do `packages.md` |
+| Hashing de senha | `scrypt` do `node:crypto` com os parâmetros da doc (N=2^17, r=8, p=1), comparação com `timingSafeEqual`; `@nestjs/authentication` (`PasswordHasher`), `argon2` e `bcrypt` conforme o anel |
+| Cifra | `node:crypto` (`createCipheriv` com algoritmo autenticado, como `aes-256-gcm`; chave por `scrypt` ou do cofre) |
+| Configuração | `@nestjs/config` (§5) |
+| Agendamento | `@nestjs/schedule` |
+| Cache | `@nestjs/cache-manager` (os peers `cache-manager` e `keyv` estão fora de Adotar: veja o anel) |
+| Transação | base única `PrismaRepository`/`DrizzleRepository` ([references/architecture.md](references/architecture.md) §6) |
+| Auth | a API ou o adapter do provedor adotado no projeto; nunca escrita direta nas tabelas da biblioteca de auth (usuários, contas, sessões), nem no seed |
+
+- A tabela é ponto de partida, não lista fechada: necessidade fora dela (fila, upload, eventos, health check, WebSocket) também começa pela doc oficial.
+- **Desviar** da solução da doc exige motivo registrado: ADR do projeto ou a `spec.md` § 8 da feature. Com usuário presente, pergunte antes de escrever o código próprio. Sem usuário (loop, `--yes`), registre como hipótese e pare a fase em vez de seguir com a implementação própria.
+- Pacote em Experimentar (`@nestjs/ai`, `@nestjs/authentication`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) não é padrão: só com ADR do projeto, versão exata, uso isolado num módulo, testes e em feature nova. Para IA, o padrão é o AI SDK (`ai`) direto.
 
 ## 1. Módulos
 
