@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [qa 0.4.0 · stack 0.23.0 · flow 0.44.0 · CLI] — 2026-11-27
+
+Tools e agentes de IA no NestJS com o AI SDK (`ai` 7.x) direto. No AI SDK a tool não passa pelos guards do Nest: tenant e usuário vêm do contexto montado pelo service, nunca do input do modelo, e a tool chama o service. O `@nestjs/ai`, o `@nestjs/workflows` e o `@nestjs/mcp` ficam como opção com ADR do projeto enquanto estiverem em Experimentar. O SDK oficial do MCP v2 também fica em Experimentar até 27/01/2027, porque a régua passa a contar os 6 meses de Adotar da primeira release estável (#294, épico #290).
+
+### Adicionado
+- stack: `nestjs` → `references/ai-tools.md`: tool em `<feature>.tools.ts` chamando o service, com `contextSchema` e `toolsContext` (sem `tenantId`/`userId` no `inputSchema`, chamada falha fechada sem contexto); só as tools necessárias em `tools`, `activeTools` por passo; erro dentro da tool (o texto chega ao modelo e ao cliente, então a tool devolve o código do catálogo ou um texto fixo, e não se liga `redactToolErrors`); streaming SSE com `toUIMessageStream` + `pipeUIMessageStreamToResponse` avulsos (os métodos do resultado estão deprecated no ai 7) e abort no `close` da resposta; conversa no banco a partir de `result.responseMessages`, histórico do servidor e `instructions` fora dele; saída da tool como DTO mínimo pelo mapper (vai ao modelo e ao cliente; dado do banco é vetor de prompt injection indireto); `runTool` que propaga abort, dá texto fixo à permissão negada e manda só o inesperado ao rastreio; `onError` do stream com log e rastreio, porque depois dos headers o filtro do Nest não age; aprovação humana com `toolApproval` (o `needsApproval` está deprecated), pendente no banco, continuação com o contexto do solicitante e aprovador registrado à parte; execução longa em job do `@nestjs/bullmq` com `jobId` sem `:` (dedup só enquanto o job existe no Redis), continuação da aprovação com `jobId` do `approvalId`, aviso de job travado reprocessado e chave de idempotência com índice único por (tenant, chave); MCP: `@ai-sdk/mcp` para consumir (transporte HTTP embutido, nunca o da v1), servidor só com ADR, handler pelo `runTool` e tenant de `ctx.http?.authInfo`; tabela da opção `@nestjs/ai` (`@AgentFunction`, `caller`, `scopes`, `approve`, `ctx.idempotencyKey`) e a armadilha do `switchToHttp()` sem `getType()` nos enhancers globais. Conferido na doc e executado contra o `ai` 7.0.183 em 27/11/2026 (#294).
+- stack: `nestjs` → `references/packages.md`: `@nestjs/bullmq`, `bullmq`, `ioredis` e `@ai-sdk/mcp` em Adotar; `@modelcontextprotocol/server`, `client`, `node` e `express` (v2) em Experimentar até 27/01/2027, com mínimos por advisory; `@modelcontextprotocol/sdk` (v1) em Evitar para uso novo, substituído pela v2; seções "Fila" e "MCP" (#294).
+- stack: `nestjs` → `SKILL.md`: linhas "Tools e agentes de IA", "Fila e job longo" e "MCP" na tabela "Framework primeiro" e gatilhos de tools, agente com aprovação, chat com streaming e servidor MCP (#294).
+- flow: `/flow:review`, grupo **IA**: **Crítico** para tool que tira tenant, usuário ou escopo do input do modelo, tool que chama repository ou busca sem filtro de tenant e tool sensível sem checagem de permissão no service; **Aviso** para conversa em memória ou histórico vindo do cliente, ação irreversível sem aprovação humana, streaming sem abort e erro interno da tool chegando ao modelo (#294).
+
+### Alterado
+- qa: `deps-update` → `references/adoption.md`: os 6 meses de Adotar contam da primeira release **estável (≥ 1.0)**, e sucessor com outro nome conta do zero. Esclarecimento conservador registrado no ADR 0010 (revisão do PR da #294) (#294).
+- CLI: `@modelcontextprotocol/server`, `client`, `node` e `express` entram na lista da convenção `experimental-deps-guarded`, junto com a tabela; em ≥ 1.0 a convenção pede só a versão exata (#294).
+- stack: `nestjs` → `references/ai.md` § 8 liga a seção de tools e agentes ao `ai-tools.md`, e o abort passa a ser no `close` da resposta; `references/error-tracking.md` ganha a nota do `host.getType()` no filtro global; `test-guide` → `references/ai-testing.md` § 6 cobre o contexto da chamada, o texto de erro da tool e a aprovação em duas chamadas (#294).
+
+**Adoção em projeto existente:**
+1. Ache as tools e a conversa: `grep -rnE "tool\(\{|@AgentFunction|registerTool" src apps/*/src` e, para conversa em memória, `grep -rnE "Map<.*(Message|Conversation|Chat|History)" src apps/*/src` (confira cada resultado).
+2. Tool com `tenantId`, `userId` ou papel no `inputSchema`, ou que chama repository: corrija já (é **Crítico** no review), passando o contexto pelo `toolsContext` e a busca pelo service.
+3. Conversa em memória, histórico vindo do cliente, tool sensível sem aprovação ou streaming sem abort: abra uma issue de migração para o padrão de `references/ai-tools.md`.
+4. Projeto com `@modelcontextprotocol/sdk` (v1): versão ≥ 1.32.0 já e issue de migração (cliente para o `@ai-sdk/mcp`; servidor para a v2, com ADR enquanto ela estiver em Experimentar). Projeto que já usa a v2: versão exata (o `harness doctor` avisa, convenção `experimental-deps-guarded`) e ADR.
+5. Projeto com `@nestjs/ai` ou `@nestjs/mcp`: confira os guards, interceptors e filtros globais que usam `switchToHttp()` sem checar `getType()`.
+
 ## [stack 0.22.0 · flow 0.43.0] — 2026-11-27
 
 Testes de feature de IA sem provedor real: o modelo falso do AI SDK (`ai/test`) é injetado nos mesmos nomes do `customProvider`, o service roda de verdade e só a rede fica de fora. Teste e CI nunca chamam o provedor nem exigem chave (#293, épico #290).

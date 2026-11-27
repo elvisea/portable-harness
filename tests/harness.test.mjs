@@ -1128,6 +1128,12 @@ test("conventions: pacote em Experimentar exige versão exata e ignore de minor 
   assert.match(half.fix, /@nestjs\/mcp 0\.0\.5 \(packages\/ia\): ignore de patch no bot/);
   assert.match(half.fix, /@nestjs\/ai 0\.0\.2 \(libs\/agentes\): ignore de minor e patch no bot/);
   assert.doesNotMatch(half.fix, /resilience/); // peerDependencies fica de fora
+  // Experimentar ≥ 1.0 (MCP v2, menos de 6 meses de estável): só a versão exata, sem ignore no bot (#294).
+  const mcp = conventionsProject({ "package.json": { dependencies: { "@modelcontextprotocol/server": "^2.4.0", "@modelcontextprotocol/node": "2.1.2" } } });
+  assert.deepEqual(experimentalDeps(mcp, [mcp]), [
+    { name: "@modelcontextprotocol/node", app: ".", version: "2.1.2", missing: [] },
+    { name: "@modelcontextprotocol/server", app: ".", version: "^2.4.0", missing: ["versão exata (sem ^, ~ nem range)"] },
+  ]);
   // Versão exata e ignore com minor e patch: adotada.
   writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/ai": "0.0.2" } }));
   const ok = { deps: { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#8", updateTypes: ["patch", "minor"] }] } };

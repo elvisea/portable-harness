@@ -21,6 +21,10 @@ Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependen
 | `keyv` | Adotar | 6.1.0 | 07/07/2017 (1.0.0 em 02/08/2017) | 06/10/2026 | nenhuma | 2 no registro | 220,9 mi | Adotar **por herança do `@nestjs/cache-manager`**: última release 06/10/2026 (dentro de 6 meses) e nenhum advisory aberto (registro, 27/11/2026). Usado sozinho, fora do par, fica em Avaliar: o mantenedor do `cache-manager` concentra quase todos os commits, e o segundo nome no registro não tem atividade recente. |
 | `ai` (AI SDK) | Adotar | 7.0.183 | nome desde 2014; major 7 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 5 (Vercel) | 44,8 mi | Padrão para IA enquanto o `@nestjs/ai` estiver em Experimentar. É peer dep do próprio `@nestjs/ai`. |
 | `@ai-sdk/<provedor>` (ex.: `@ai-sdk/anthropic`, `@ai-sdk/openai`) | Adotar | 4.0.110 (`anthropic`), 4.0.125 (`openai`) | 12/04/2024 (1.0.0 em 18/11/2024); major 4 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 2 no registro | 23,0 mi (`anthropic`), 24,1 mi (`openai`) | Pacote do provedor para o AI SDK, na mesma major do `ai` 7. Organização por trás (repositório `vercel/ai`, o mesmo do `ai`). Outro provedor da família: confira pela régua. Uso em [ai.md](ai.md). |
+| `@ai-sdk/mcp` | Adotar | 2.0.106 | 24/10/2025 (1.0.0 em 22/12/2025) | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 2 no registro | 9,7 mi | Cliente MCP do AI SDK (`createMCPClient`), para consumir servidor MCP externo, com o transporte HTTP embutido (nunca o da v1). Organização por trás (repositório `vercel/ai`). Uso em [ai-tools.md](ai-tools.md) § 6. |
+| `@nestjs/bullmq` | Adotar | 12.0.2 | 02/03/2022 (1.0.0 em 09/11/2022) | 13/11/2026 | `bullmq` ^3 a ^6, `@nestjs/core`/`common` ^10 a ^12 | 2 (equipe Nest) | 3,1 mi | Fila da doc oficial (`techniques/queues`; o `@nestjs/bull` está em manutenção). A doc manda instalar junto `bullmq` e `ioredis`, que herdam este anel e também cumprem Adotar sozinhos. Uso para agente longo em [ai-tools.md](ai-tools.md) § 5. |
+| `bullmq` | Adotar | 6.7.10 | 04/04/2015 (1.0.1 em 27/10/2019) | 24/11/2026 | opcionais: `ioredis`, `redis` ou `pg` (backend) | 1 no registro, organização Taskforce.sh | 13,4 mi | Organização por trás e dois mantenedores com commits nos últimos 6 meses (GitHub, 27/11/2026). |
+| `ioredis` | Adotar | 6.1.0 | 28/03/2015 | 23/11/2026 | nenhuma | 4 (Redis) | 43,6 mi | Cliente Redis que a doc da fila manda instalar. |
 | `@fastify/csrf-protection` | Adotar | 8.0.2 | 13/05/2022 | 09/10/2026 | nenhuma | 3 (equipe Fastify) | 191 mil | Alternativa **com token**, só no adapter Fastify, para navegador muito antigo. |
 | `argon2` | Avaliar | 0.45.2 | 19/12/2015 | 03/11/2026 | nenhuma | **1** | 3,6 mi | Hashing citado pela doc como alternativa. 0.x e um mantenedor só (publica e fez quase todos os commits). Módulo nativo. |
 | `bcrypt` | Avaliar | 6.0.0 | 21/02/2011 (1.0.0 em 05/12/2016) | **11/05/2025** | nenhuma | 5 (organização) | 7,9 mi | Hashing citado pela doc como alternativa. Sem release há mais de 6 meses: não cumpre Adotar, e o repositório segue com commits em 2026 (não é abandonado). Lê só os primeiros 72 bytes da senha; módulo nativo. |
@@ -30,8 +34,13 @@ Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependen
 | `@nestjs/resilience` | Experimentar | 0.0.3 | 25/09/2026 | 27/10/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `graphql` ^16 ou ^17 | 2 (equipe Nest) | 28,8 mil | 0.0.x e 2 meses de vida. |
 | `@nestjs/workflows` | Experimentar | 0.0.5 | 01/10/2026 | 06/11/2026 | `@nestjs/core`/`common`/`cqrs` ^11 ou ^12 | 2 (equipe Nest) | 6,7 mil | 0.0.x e 2 meses de vida. |
 | `@nestjs/mcp` | Experimentar | 0.0.5 | 04/11/2026 | 26/11/2026 | `@nestjs/core`/`common` ^12, `@modelcontextprotocol/client` e `server` ^2.4 | 2 (equipe Nest) | 29,7 mil | 0.0.x e 23 dias de vida. |
+| `@modelcontextprotocol/server` | Experimentar | 2.4.0 | 01/04/2026 (2.0.0 em 27/07/2026) | 23/10/2026 | nenhuma (depende de `zod` ^4.2) | 6 (organização MCP) | 33,0 mi | SDK oficial do MCP v2 (mesmo repositório e mantenedores do `@modelcontextprotocol/sdk`). Experimentar por ter menos de 6 meses desde a primeira release estável (2.0.0 em 27/07/2026; 1ª publicação, alfa, em 01/04/2026): sobe para Adotar na reavaliação de 27/01/2027 se seguir cumprindo a régua. Advisories altos corrigidos em outubro de 2026 (GitHub Advisory Database, 27/11/2026). **Mínimo 2.3.0.** Uso em [ai-tools.md](ai-tools.md) § 6. |
+| `@modelcontextprotocol/client` | Experimentar | 2.4.0 | 01/04/2026 (2.0.0 em 27/07/2026) | 23/10/2026 | nenhuma | 6 (organização MCP) | 21,1 mi | Cliente da v2. **Mínimo 2.3.0** (advisories). Para consumir servidor MCP, o padrão é o `@ai-sdk/mcp`. |
+| `@modelcontextprotocol/node` | Experimentar | 2.1.2 | 01/04/2026 (2.0.0 em 27/07/2026) | 23/10/2026 | `@modelcontextprotocol/server` ^2.4 | 6 (organização MCP) | 8,8 mi | Transporte HTTP da v2 para `IncomingMessage`/`ServerResponse`. |
+| `@modelcontextprotocol/express` | Experimentar | 2.0.2 | 01/04/2026 (2.0.0 em 27/07/2026) | 02/10/2026 | `express` ^4.18 ou ^5, `@modelcontextprotocol/server` ^2.3 | 6 (organização MCP) | 2,8 mi | Helpers de Express da v2. **Mínimo 2.0.2** (advisory). |
+| `@modelcontextprotocol/sdk` (v1) | Evitar | 1.32.2 | 11/11/2024 (1.0.0 em 25/11/2024) | 23/10/2026 | `zod` ^3.25 ou ^4, `@cfworker/json-schema` ^4.1.1 | 5 (organização MCP) | 87,8 mi | **Substituído pela v2** (`@modelcontextprotocol/server` e `client`): o README do SDK diz que a v1 recebe correções e atualizações de segurança por pelo menos 6 meses depois de 27/07/2026. Não entra em código novo; uso existente vira issue de migração e, até lá, fica ≥ 1.32.0 (advisories altos corrigidos em outubro de 2026). |
 
-Quatro dos cinco pacotes em Experimentar exigem Nest 12; o `@nestjs/workflows` aceita o 11. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista da convenção no harness, na mesma release.
+Quatro dos cinco pacotes `@nestjs/*` em Experimentar exigem Nest 12; o `@nestjs/workflows` aceita o 11. Os `@modelcontextprotocol/*` v2 não dependem do Nest. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista da convenção no harness, na mesma release.
 
 ## CSRF
 
@@ -51,6 +60,14 @@ A proteção embutida cobre os navegadores atuais. Proteção com token é a alt
 ## IA
 
 Enquanto o `@nestjs/ai` estiver em Experimentar, o padrão para IA é o AI SDK (`ai`) direto, com o `@ai-sdk/<provedor>`; como usar em [ai.md](ai.md). O `@nestjs/ai` é opção com ADR do projeto e as salvaguardas do anel; vira padrão quando chegar a Adotar (≥ 1.0 e 6 meses de vida). As regras de segurança valem nos dois caminhos.
+
+## Fila
+
+A solução da doc oficial (`docs.nestjs.com/techniques/queues`, conferida em 27/11/2026) é o `@nestjs/bullmq` com `bullmq` e `ioredis`, os três em Adotar. Agente de IA longo ou retomável roda como job dessa fila ([ai-tools.md](ai-tools.md) § 5). O `@nestjs/workflows` (runs duráveis) está em Experimentar: só com ADR do projeto.
+
+## MCP
+
+Consumir servidor MCP externo usa o `@ai-sdk/mcp` (Adotar), com o transporte HTTP embutido. Expor tools por MCP fica só com ADR do projeto: o SDK oficial v2 (`@modelcontextprotocol/server`, e `node` ou `express` para HTTP) está em Experimentar até 27/01/2027, seis meses depois da 2.0.0 estável, e o `@nestjs/mcp` também está em Experimentar. O `@modelcontextprotocol/sdk` (v1) está em Evitar para uso novo, por ter sido substituído pela v2. Como usar em [ai-tools.md](ai-tools.md) § 6.
 
 ## Hashing e cifra
 

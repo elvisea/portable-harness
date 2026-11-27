@@ -10,8 +10,8 @@ Inspirada no radar de tecnologia da Thoughtworks, nos níveis de maturidade da C
 
 | Anel | Critérios | O que permite |
 | --- | --- | --- |
-| **Adotar** | **Todos:** versão ≥ 1.0; primeira release há **≥ 6 meses**; release nos **últimos 6 meses**; peer deps compatíveis com o projeto; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo | Pode entrar. Fazer à mão o que ele resolve exige ADR do projeto. |
-| **Experimentar** | Mantido como em Adotar (organização ou mais de um mantenedor, peer compatível, sem advisory), mas **0.x** ou com **menos de 6 meses** de vida | **Não é padrão**, mesmo oficial. O padrão é a alternativa madura (anel Adotar). Usar este pacote exige as salvaguardas abaixo, e só em feature nova. |
+| **Adotar** | **Todos:** versão ≥ 1.0; primeira release **estável (≥ 1.0)** há **≥ 6 meses**; release nos **últimos 6 meses**; peer deps compatíveis com o projeto; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo | Pode entrar. Fazer à mão o que ele resolve exige ADR do projeto. |
+| **Experimentar** | Mantido como em Adotar (organização ou mais de um mantenedor, peer compatível, sem advisory), mas **0.x** ou com **menos de 6 meses** desde a primeira release estável (≥ 1.0) | **Não é padrão**, mesmo oficial. O padrão é a alternativa madura (anel Adotar). Usar este pacote exige as salvaguardas abaixo, e só em feature nova. |
 | **Avaliar** | **Qualquer um:** sem release estável; um mantenedor só; peer incompatível com o projeto; adoção irrisória | Só em teste rápido numa branch. **Bloqueado em produção** até subir de anel, salvo exceção explícita do dono do projeto registrada em ADR. |
 | **Evitar** | **Qualquer um:** abandonado (sem release há mais de 12 meses e issues sem resposta); advisory alto ou crítico sem correção; deprecated ou substituído por sucessor mantido | Não adotar. Uso existente vira issue de migração. |
 
@@ -21,7 +21,8 @@ Inspirada no radar de tecnologia da Thoughtworks, nos níveis de maturidade da C
 - **Downloads são sinal, não corte.** Pacote oficial novo sempre começa com poucos. "Adoção irrisória" é para pacote sem dono reconhecido, nunca o único critério contra um oficial.
 - **Recurso novo dentro de pacote em Adotar** (uma API que entrou numa minor recente) herda o anel do pacote, porque o semver dele cobre a API. Registre a versão mínima ("`@nestjs/core` ≥ 12.1") e leia as limitações que a doc lista.
 - **Dependência obrigatória de pacote oficial em Adotar** (peer ou dependência que a doc oficial manda instalar junto) herda o anel desse pacote, desde que tenha release nos últimos 6 meses e nenhum advisory alto ou crítico aberto; falhou numa das duas, vale a avaliação própria dela. É a mesma lógica do recurso novo acima. Usada sozinha, fora do par, fica com o próprio anel. Exemplo: `cache-manager` e `keyv` com o `@nestjs/cache-manager`.
-- **Major recente** de um pacote em Adotar não muda o anel; a migração segue o [major-migration.md](major-migration.md).
+- **Os 6 meses contam da primeira release estável (≥ 1.0)** do pacote, não da primeira publicação: alfa, beta e 0.x não contam. Exemplo: o `@modelcontextprotocol/server` foi publicado em alfa em 01/04/2026 e teve a 2.0.0 em 27/07/2026, então fica em Experimentar até 27/01/2027.
+- **Major recente** de um pacote em Adotar não muda o anel; a migração segue o [major-migration.md](major-migration.md). Sucessor publicado com outro nome (o SDK dividido em pacotes novos) é pacote novo: conta os 6 meses da primeira release estável dele.
 
 ## Ordem de decisão
 
