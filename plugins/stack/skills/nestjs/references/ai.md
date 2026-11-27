@@ -1,6 +1,6 @@
 # IA no NestJS
 
-Padrão do harness para chamar LLM no backend Nest: o **AI SDK** (`ai` 7.x) direto, com o pacote do provedor (`@ai-sdk/<provedor>`). Os dois estão em Adotar ([packages.md](packages.md)). O `@nestjs/ai` está em Experimentar e fica como opção com ADR do projeto ([§ 10](#10-opção-nestjsai-com-adr-do-projeto)).
+Padrão do harness para chamar LLM no backend Nest: o **AI SDK** (`ai` 7.x) direto, com o pacote do provedor (`@ai-sdk/<provedor>`). O `ai`, o `@ai-sdk/anthropic` e o `@ai-sdk/openai` estão em Adotar ([packages.md](packages.md)); outro provedor da família passa pela régua antes. O `@nestjs/ai` está em Experimentar e fica como opção com ADR do projeto ([§ 10](#10-opção-nestjsai-com-adr-do-projeto)).
 
 É a seção "Framework primeiro" do `SKILL.md` aplicada à IA: use o que o AI SDK já oferece (modelos por nome, retry, timeout, limite de passos, middleware, `usage`) em vez de uma camada própria. Interface `LlmPort`, adapter por provedor, retry ou timeout feitos à mão e contador de tokens próprio são o anti-padrão.
 
@@ -53,7 +53,7 @@ export class AiModule {}
 ```
 
 - A chave vem do `ConfigService` com `getOrThrow` e entra no schema validado da config (`SKILL.md` §5): sem ela, o app não sobe. `ANTHROPIC_API_KEY=` (ou a do provedor) vai no `.env.example`. Nunca `process.env` na feature.
-- O provider é um valor de fábrica, não uma classe: por isso o token `AI_MODELS` com `@Inject(AI_MODELS)` no service (exceção prevista no `SKILL.md` §2). Em teste, troque-o por `overrideProvider(AI_MODELS)`.
+- O provider é um valor de fábrica, sem classe para injetar: por isso o token `AI_MODELS` com `@Inject(AI_MODELS)` no service. O token do `SKILL.md` §2 é para repository com mais de uma implementação; este caso é outro, e o token continua sendo um só, no módulo `ai/`. Em teste, troque-o por `overrideProvider(AI_MODELS)`.
 - Modelos de mais de um provedor cabem no mesmo `customProvider` (`default` num, `fast` noutro). O `createProviderRegistry` serve quando o projeto quer o provedor no nome (`anthropic:fast`); o padrão é o nome sem provedor.
 - Configuração padrão por nome (como `maxOutputTokens` ou `providerOptions` do modelo) vai no `defaultSettingsMiddleware`, também por `wrapLanguageModel`. Doc: "Provider & Model Management" e `customProvider`.
 - O ID do modelo pode vir da config (`AI_MODEL_DEFAULT`), se o projeto quiser trocar sem deploy. Pela mesma regra, validado na inicialização.
@@ -124,7 +124,7 @@ export const usageLogMiddleware: LanguageModelV4Middleware = {
 
 - Falha do provedor (`APICallError`: rede, 429, 5xx, chave inválida) e retries esgotados (`RetryError`) viram **503** com mensagem própria ("Assistente indisponível no momento"), no mesmo filtro que mapeia domínio → HTTP (`SKILL.md` §4). Use `APICallError.isInstance(e) || RetryError.isInstance(e)`, como a doc recomenda, em vez de `instanceof` ou `@Catch(APICallError)`: o guard funciona mesmo com duas versões do pacote carregadas.
 - A exceção de domínio da saída inválida (§ 4) também vira 503, ou o código que o projeto definir no catálogo de erros.
-- **Nunca logue nem mande ao rastreio de erros o objeto de erro inteiro:** o `APICallError` traz `requestBodyValues` (o prompt enviado) e `responseBody`. Logue `statusCode`, `isRetryable` e o rótulo. Com Sentry ou GlitchTip, o `beforeSend` remove esses campos ([error-tracking.md](error-tracking.md)).
+- **Nunca logue nem mande ao rastreio de erros o objeto de erro inteiro:** o `APICallError` traz `requestBodyValues` (o prompt enviado) e `responseBody`. Logue `statusCode`, `isRetryable` e o rótulo. O `scrubEvent` de [error-tracking.md](error-tracking.md) limpa a request HTTP, não os campos da exceção: no filtro, mande ao rastreio de erros um erro novo só com esses três dados (ex.: `new Error("AI provider unavailable")` com `statusCode` e o rótulo como contexto), nunca o `APICallError` original, e cubra isso no teste do filtro.
 
 ## 7. Camadas
 
@@ -139,6 +139,8 @@ export const usageLogMiddleware: LanguageModelV4Middleware = {
 - **Testes:** a definir na #293.
 - **Tools e agentes:** a definir na #294.
 - **Embeddings:** a definir na #295.
+
+Até lá, tool, agente ou embedding numa feature segue o § 3 (limite de passos explícito), o § 9 (tenant e escopo em toda tool e em toda busca) e a seção "Framework primeiro" do `SKILL.md`: a solução vem da doc do AI SDK, e um desvio dela (ou uma camada própria) exige ADR do projeto ou a `spec.md` § 8. Com usuário presente, pergunte antes.
 
 ## 9. Segurança
 
