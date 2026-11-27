@@ -19,16 +19,20 @@ Um módulo de infraestrutura (ex.: `src/common/ai/`) registra os modelos **por n
 ```ts
 // src/common/ai/ai.models.ts
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { customProvider, wrapLanguageModel } from "ai";
+import { customProvider, defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import { usageLogMiddleware } from "./usage-log.middleware";
 
 export function createAiModels(apiKey: string) {
   const anthropic = createAnthropic({ apiKey });
-  const named = (id: string) => wrapLanguageModel({ model: anthropic(id), middleware: usageLogMiddleware });
+  const named = (id: string, maxOutputTokens: number) =>
+    wrapLanguageModel({
+      model: anthropic(id),
+      middleware: [usageLogMiddleware, defaultSettingsMiddleware({ settings: { maxOutputTokens } })],
+    });
   return customProvider({
     languageModels: {
-      default: named("claude-sonnet-5-5"), // exemplo
-      fast: named("claude-haiku-5-5"), // exemplo
+      default: named("claude-sonnet-5-5", 2_048), // ID e limite: exemplo
+      fast: named("claude-haiku-5-5", 1_024), // ID e limite: exemplo
     },
     // sem fallbackProvider: nome fora da lista falha, em vez de cair num modelo qualquer
   });
@@ -38,7 +42,11 @@ export const AI_MODELS = Symbol("AI_MODELS");
 ```
 
 ```ts
-// src/common/ai/ai.module.ts
+// src/common/ai/ai-models.module.ts
+import { Module } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { AI_MODELS, createAiModels } from "./ai.models";
+
 @Module({
   providers: [
     {
@@ -49,30 +57,36 @@ export const AI_MODELS = Symbol("AI_MODELS");
   ],
   exports: [AI_MODELS],
 })
-export class AiModule {}
+export class AiModelsModule {}
 ```
 
 - A chave vem do `ConfigService` com `getOrThrow` e entra no schema validado da config (`SKILL.md` §5): sem ela, o app não sobe. `ANTHROPIC_API_KEY=` (ou a do provedor) vai no `.env.example`. Nunca `process.env` na feature.
 - O provider é um valor de fábrica, sem classe para injetar: por isso o token `AI_MODELS` com `@Inject(AI_MODELS)` no service. O token do `SKILL.md` §2 é para repository com mais de uma implementação; este caso é outro, e o token continua sendo um só, no módulo `ai/`. Em teste, troque-o por `overrideProvider(AI_MODELS)`.
 - Modelos de mais de um provedor cabem no mesmo `customProvider` (`default` num, `fast` noutro). O `createProviderRegistry` serve quando o projeto quer o provedor no nome (`anthropic:fast`); o padrão é o nome sem provedor.
-- Configuração padrão por nome (como `maxOutputTokens` ou `providerOptions` do modelo) vai no `defaultSettingsMiddleware`, também por `wrapLanguageModel`. Doc: "Provider & Model Management" e `customProvider`.
+- O nome `AiModelsModule` (e não `AiModule`) evita colidir com o `AiModule` do `@nestjs/ai` (§ 10).
+- Configuração padrão **por nome** (`maxOutputTokens`, `providerOptions` do modelo) vai no `defaultSettingsMiddleware`, como acima. Parâmetro passado na chamada vence o do middleware: não repita esses campos no `AI_CALL_DEFAULTS` (§ 3), senão o default por nome nunca vale. Doc: "Provider & Model Management" e `customProvider`.
 - O ID do modelo pode vir da config (`AI_MODEL_DEFAULT`), se o projeto quiser trocar sem deploy. Pela mesma regra, validado na inicialização.
 
 ## 3. Políticas: as do AI SDK
 
-Toda chamada (`generateText`, `streamText`) define as políticas de forma explícita. Para não repetir, o módulo `ai/` exporta uma constante, não um wrapper:
+Toda chamada (`generateText`, `streamText`) define as políticas de forma explícita. Para não repetir, o módulo `ai/` exporta uma constante, não um wrapper. Ela leva só o que é da chamada; o que é do modelo fica no nome (§ 2):
 
 ```ts
 // src/common/ai/ai.defaults.ts
-export const AI_CALL_DEFAULTS = { timeout: 30_000, maxRetries: 2, maxOutputTokens: 1_024 } as const;
+export const AI_CALL_DEFAULTS = {
+  timeout: 30_000,
+  maxRetries: 2,
+  // no ai 7 a telemetria vem ligada e grava prompt e resposta: desligue aqui, não em cada chamada
+  telemetry: { recordInputs: false, recordOutputs: false },
+} as const;
 ```
 
 | Política | No AI SDK | Nota |
 | --- | --- | --- |
-| Timeout | `timeout` (ms) ou `abortSignal` | `abortSignal` também cancela quando o cliente desconecta (stream). |
+| Timeout | `timeout` (ms) ou `abortSignal` | Cancelar quando o cliente desconecta exige ligar um `AbortController` ao evento `close` da request e passar o `signal` dele; o SDK não faz isso sozinho. |
 | Retry | `maxRetries` (padrão 2) | Cobre a chamada à API (erro que o provedor marca como repetível). Saída inválida não é repetida. |
 | Limite de passos | `stopWhen: isStepCount(n)` | Obrigatório com tools. Na 6 era `stepCountIs`. |
-| Tamanho da resposta | `maxOutputTokens` | Por chamada ou por nome, no `defaultSettingsMiddleware`. |
+| Tamanho da resposta | `maxOutputTokens` | Por nome, no `defaultSettingsMiddleware` (§ 2). Na chamada, só para reduzir num caso específico. |
 | Log de uso | middleware no `wrapLanguageModel` (§ 5) | Um lugar só, para todos os nomes. |
 | Custo | `result.usage` (tokens) | O SDK não calcula o preço (§ 5). |
 
@@ -83,37 +97,82 @@ export const AI_CALL_DEFAULTS = { timeout: 30_000, maxRetries: 2, maxOutputToken
 `generateObject` está deprecated desde a 6. Use `generateText` com `output: Output.object({ schema })` e leia `result.output`. O schema é Zod (peer do `ai`) e fica num arquivo da feature, ao lado do prompt.
 
 ```ts
-const { output, usage } = await generateText({
-  ...AI_CALL_DEFAULTS,
-  model: this.models.languageModel("fast"),
-  output: Output.object({ schema: ticketTriageSchema }),
-  instructions: TRIAGE_INSTRUCTIONS,
-  prompt: input.message,
-  telemetry: { functionId: "tickets.triage", recordInputs: false, recordOutputs: false },
-});
+// src/modules/tickets/services/triage-ticket.service.ts (trecho)
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output } from "ai";
+import { AI_CALL_DEFAULTS } from "../../../common/ai/ai.defaults";
+import { AI_MODELS, type AiModels } from "../../../common/ai/ai.models";
+import { TicketTriageUnavailableError } from "../errors/ticket-triage-unavailable.error";
+import { TRIAGE_INSTRUCTIONS, ticketTriageSchema } from "../tickets.prompts";
+
+@Injectable()
+export class TriageTicketService {
+  private readonly logger = new Logger(TriageTicketService.name);
+
+  constructor(@Inject(AI_MODELS) private readonly models: AiModels) {}
+
+  async execute(input: { message: string }) {
+    try {
+      const { output } = await generateText({
+        ...AI_CALL_DEFAULTS,
+        model: this.models.languageModel("fast"),
+        output: Output.object({ schema: ticketTriageSchema }),
+        instructions: TRIAGE_INSTRUCTIONS,
+        prompt: input.message,
+        telemetry: { ...AI_CALL_DEFAULTS.telemetry, functionId: "tickets.triage" },
+      });
+      return output;
+    } catch (e) {
+      if (NoObjectGeneratedError.isInstance(e)) {
+        this.logger.warn({ label: "tickets.triage", finishReason: e.finishReason, usage: e.usage }); // nunca e.text
+      }
+      if (NoObjectGeneratedError.isInstance(e) || NoOutputGeneratedError.isInstance(e)) {
+        throw new TicketTriageUnavailableError(); // exceção de domínio da feature (SKILL.md §4)
+      }
+      throw e; // erro do provedor segue para o filtro (§ 6)
+    }
+  }
+}
 ```
 
-- Saída que não é JSON ou não bate com o schema: `NoObjectGeneratedError` (`NoObjectGeneratedError.isInstance(e)`). Ele traz `text`, `finishReason` e `usage`. Trate no service: logue `finishReason` e `usage`, **nunca o `text`** (pode repetir o que o usuário escreveu), e lance uma exceção de domínio da feature, que o filtro mapeia (§ 6).
-- Último passo que termina em chamada de tool, sem saída: `NoOutputGeneratedError` ao ler `result.output`. Mesmo tratamento.
+- Saída que não é JSON ou não bate com o schema: `NoObjectGeneratedError` (`NoObjectGeneratedError.isInstance(e)`). Ele traz `text`, `finishReason` e `usage`. Trate no service, como no trecho acima: logue `finishReason` e `usage`, **nunca o `text`** (pode repetir o que o usuário escreveu), e lance uma exceção de domínio da feature, que o filtro mapeia (§ 6).
+- Último passo que termina em chamada de tool, sem saída: `NoOutputGeneratedError` ao ler `result.output`. Mesmo tratamento, no service. Nenhum dos dois chega ao filtro como erro do SDK.
 - A saída do modelo é dado não confiável: o schema valida a forma, e a regra de negócio confere o conteúdo (valor fora do domínio, ID de outro tenant).
 
 ## 5. Custo e observabilidade
 
-- **Rótulo:** toda chamada leva `telemetry.functionId` no formato `<feature>.<ação>`. Ele agrupa a telemetria por caso de uso.
-- **Sem texto do usuário:** `recordInputs: false` e `recordOutputs: false` na `telemetry` (o padrão grava prompt e resposta nos spans). Nenhum log leva prompt, mensagem ou resposta.
+- **Rótulo:** toda chamada leva `telemetry.functionId` no formato `<feature>.<ação>`, somado ao `AI_CALL_DEFAULTS.telemetry` (como no § 4). Ele agrupa a telemetria por caso de uso.
+- **Sem texto do usuário:** no `ai` 7 a telemetria vem ligada e grava prompt e resposta nos spans. O `recordInputs: false` e o `recordOutputs: false` ficam no `AI_CALL_DEFAULTS` (§ 3), e a chamada que sobrescreve `telemetry` espalha os dele primeiro. Nenhum log leva prompt, mensagem ou resposta.
 - **Uso:** `result.usage` (`inputTokens`, `outputTokens`, `totalTokens`, e os de cache e raciocínio quando o provedor informa). Na 7, `usage` soma todos os passos; `finalStep.usage` é só o último; `totalUsage` está deprecated.
-- **Log por chamada ao modelo:** um middleware (`wrapGenerate`, e `wrapStream` se houver stream) aplicado aos nomes no `ai.models.ts`. Ele loga modelo, `usage`, `finishReason` e duração, sem `params.prompt` nem o conteúdo. Forma e tipos na página "Language Model Middleware" da doc.
+- **Log por chamada ao modelo:** um middleware aplicado aos nomes no `ai.models.ts`. Ele loga modelo, `usage`, `finishReason` e duração, sem `params.prompt` nem o conteúdo. O `wrapGenerate` cobre só `generateText`; com `streamText`, o `wrapStream` lê o `usage` da parte `finish` do stream. A doc ainda chama o middleware de experimental: confira a forma e os tipos na página "Language Model Middleware" da versão instalada. No middleware, o `usage` é o da especificação V4, aninhado (`inputTokens.total`, `outputTokens.total`), diferente do `result.usage` achatado da chamada.
 
 ```ts
-// src/common/ai/usage-log.middleware.ts (esboço; confira os tipos da versão instalada)
+// src/common/ai/usage-log.middleware.ts (esboço; middleware é experimental, confira os tipos da versão instalada)
+import { Logger } from "@nestjs/common";
+import type { LanguageModelV4Middleware } from "ai";
+
 const logger = new Logger("Ai");
+const log = (model: string, usage: unknown, finishReason: unknown, started: number) =>
+  logger.log({ model, usage, finishReason, ms: Date.now() - started }); // usage V4: inputTokens.total, outputTokens.total
+
 export const usageLogMiddleware: LanguageModelV4Middleware = {
   specificationVersion: "v4",
   wrapGenerate: async ({ doGenerate, model }) => {
     const started = Date.now();
     const result = await doGenerate();
-    logger.log({ model: model.modelId, usage: result.usage, finishReason: result.finishReason, ms: Date.now() - started });
+    log(model.modelId, result.usage, result.finishReason, started);
     return result;
+  },
+  wrapStream: async ({ doStream, model }) => {
+    const started = Date.now();
+    const { stream, ...rest } = await doStream();
+    const tap = new TransformStream({
+      transform(part, controller) {
+        if (part.type === "finish") log(model.modelId, part.usage, part.finishReason, started);
+        controller.enqueue(part);
+      },
+    });
+    return { stream: stream.pipeThrough(tap), ...rest };
   },
 };
 ```
@@ -122,9 +181,19 @@ export const usageLogMiddleware: LanguageModelV4Middleware = {
 
 ## 6. Erros
 
-- Falha do provedor (`APICallError`: rede, 429, 5xx, chave inválida) e retries esgotados (`RetryError`) viram **503** com mensagem própria ("Assistente indisponível no momento"), no mesmo filtro que mapeia domínio → HTTP (`SKILL.md` §4). Use `APICallError.isInstance(e) || RetryError.isInstance(e)`, como a doc recomenda, em vez de `instanceof` ou `@Catch(APICallError)`: o guard funciona mesmo com duas versões do pacote carregadas.
-- A exceção de domínio da saída inválida (§ 4) também vira 503, ou o código que o projeto definir no catálogo de erros.
-- **Nunca logue nem mande ao rastreio de erros o objeto de erro inteiro:** o `APICallError` traz `requestBodyValues` (o prompt enviado) e `responseBody`. Logue `statusCode`, `isRetryable` e o rótulo. O `scrubEvent` de [error-tracking.md](error-tracking.md) limpa a request HTTP, não os campos da exceção: no filtro, mande ao rastreio de erros um erro novo só com esses três dados (ex.: `new Error("AI provider unavailable")` com `statusCode` e o rótulo como contexto), nunca o `APICallError` original, e cubra isso no teste do filtro.
+Onde cada erro é tratado:
+
+| Erro | Onde | Resposta |
+| --- | --- | --- |
+| `APICallError` (rede, 429, 5xx, chave inválida) | filtro | 503 |
+| `RetryError` (retries esgotados) | filtro | 503 |
+| Timeout ou abort: erro com `name` `TimeoutError` ou `AbortError`, ou um `APICallError` com ele em `cause` | filtro | 503 |
+| `NoObjectGeneratedError`, `NoOutputGeneratedError` | service, vira exceção de domínio (§ 4) | a do catálogo de erros (503 por padrão) |
+| `NoSuchModelError` (nome fora do `customProvider`) | nenhum: é bug de configuração | 500, vai ao rastreio; os nomes tipados no `customProvider` evitam |
+
+- O 503 sai do mesmo filtro que mapeia domínio → HTTP (`SKILL.md` §4), com mensagem própria ("Assistente indisponível no momento"). Teste com `APICallError.isInstance(e)` e `RetryError.isInstance(e)`, como a doc recomenda, em vez de `instanceof` ou `@Catch(APICallError)`: o guard funciona mesmo com duas versões do pacote carregadas. Para o timeout, confira `e.name` e também `e.cause?.name`.
+- **Nunca logue nem mande ao rastreio de erros o objeto de erro inteiro.** O `APICallError` traz `requestBodyValues` (o prompt enviado) e `responseBody`. O `RetryError` não tem `statusCode` nem `isRetryable`: eles ficam no `lastError`, quando `APICallError.isInstance(e.lastError)`. Leia o `statusCode` de lá. Nunca logue `errors`, `lastError` inteiro nem a `message` do `RetryError`, que embute a do último erro.
+- Logue só `statusCode`, `isRetryable` e o rótulo. O `scrubEvent` de [error-tracking.md](error-tracking.md) limpa a request HTTP, não os campos da exceção: no filtro, mande ao rastreio de erros um erro novo só com esses dados (ex.: `new Error("AI provider unavailable")` com `statusCode` e o rótulo como contexto), nunca o erro original, e cubra isso no teste do filtro.
 
 ## 7. Camadas
 
@@ -155,7 +224,7 @@ Vale nos dois caminhos (AI SDK direto e `@nestjs/ai`):
 
 O `@nestjs/ai` (`docs.nestjs.com/ai/overview` e `/ai/models`) roda sobre o próprio `ai` 7 e traz o que o § 3 lista como limitação. Está em Experimentar (0.0.x, Nest 12, depende de `@nestjs/resilience`, também em Experimentar). Usar só com as salvaguardas do anel (`qa:deps-update` → `references/adoption.md`): ADR do projeto, versão exata (`"0.0.2"`), `ignore` de minor e patch no bot, uso isolado no módulo `ai/`, testes do comportamento usado e só em feature nova.
 
-Como seria, no mesmo módulo `ai/`:
+Como seria, no mesmo módulo `ai/` (o `AiModule` do pacote substitui o `AiModelsModule` local):
 
 - `AiModule.forRootAsync({ inject: [ConfigService], useFactory })` com `models` por nome (o mesmo `default`/`fast`) e `defaults` (`timeout`, `retry`, `maxSteps`, `maxOutputTokens`, `budget`).
 - A feature injeta o `AiService` e chama `this.ai.generateText({ model: "fast", label: "tickets.triage", ... })` ou `generateObject({ schema })`. O `@InjectModel()` entrega o modelo cru e **perde** timeout, fallback, budget e `onUsage`: só com motivo.
@@ -164,7 +233,7 @@ O que muda em relação ao AI SDK direto:
 
 | Ponto | AI SDK direto (padrão) | `@nestjs/ai` |
 | --- | --- | --- |
-| Modelos por nome | `customProvider` num provider de fábrica | `models` no `AiModule` |
+| Modelos por nome | `customProvider` no `AiModelsModule` | `models` no `AiModule` do pacote |
 | Timeout e retry | `timeout`, `maxRetries` por chamada | `defaults`, por modelo ou por chamada, com backoff e `retry-after` |
 | Fallback entre provedores | não tem | `fallback: ['default', 'backup']`, `fallbackIf` |
 | Orçamento | não tem | `budget` (`maxTokens`, `maxCost`), `AiBudgetExceededError` |
