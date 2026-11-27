@@ -26,7 +26,7 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 | Cifra | `node:crypto` (`createCipheriv` com algoritmo autenticado, como `aes-256-gcm`; chave por `scrypt` ou do cofre) |
 | Configuração | `@nestjs/config` (§5) |
 | Agendamento | `@nestjs/schedule` |
-| Cache | `@nestjs/cache-manager` (os peers `cache-manager` e `keyv` estão fora de Adotar: veja o anel) |
+| Cache | `@nestjs/cache-manager`, com os peers `cache-manager` e `keyv` que a doc manda instalar |
 | Transação | base única `PrismaRepository`/`DrizzleRepository` ([references/architecture.md](references/architecture.md) §6) |
 | Auth | a API ou o adapter do provedor adotado no projeto; nunca escrita direta nas tabelas da biblioteca de auth (usuários, contas, sessões), nem no seed |
 

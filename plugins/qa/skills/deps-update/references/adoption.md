@@ -20,6 +20,7 @@ Inspirada no radar de tecnologia da Thoughtworks, nos níveis de maturidade da C
 - **Um mantenedor só:** uma pessoa concentra a publicação no registro (`maintainers`) e quase todos os commits do repositório. Conta de organização ou de equipe (como a do framework) vale como organização por trás. É exigência de Adotar, não sinal como os downloads: biblioteca madura de um mantenedor só fica em Avaliar e só entra num projeto com ADR dele.
 - **Downloads são sinal, não corte.** Pacote oficial novo sempre começa com poucos. "Adoção irrisória" é para pacote sem dono reconhecido, nunca o único critério contra um oficial.
 - **Recurso novo dentro de pacote em Adotar** (uma API que entrou numa minor recente) herda o anel do pacote, porque o semver dele cobre a API. Registre a versão mínima ("`@nestjs/core` ≥ 12.1") e leia as limitações que a doc lista.
+- **Dependência obrigatória de pacote oficial em Adotar** (peer ou dependência que a doc oficial manda instalar junto) herda o anel desse pacote, desde que tenha release nos últimos 6 meses e nenhum advisory alto ou crítico aberto; falhou numa das duas, vale a avaliação própria dela. É a mesma lógica do recurso novo acima. Usada sozinha, fora do par, fica com o próprio anel. Exemplo: `cache-manager` e `keyv` com o `@nestjs/cache-manager`.
 - **Major recente** de um pacote em Adotar não muda o anel; a migração segue o [major-migration.md](major-migration.md).
 
 ## Ordem de decisão
