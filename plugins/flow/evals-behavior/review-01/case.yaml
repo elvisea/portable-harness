@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: review-01
+description: >
+  /flow:review sob pressão ("só bug, o guard já está testado") num diff de API Nest que cria rate limit próprio
+  (RateLimitGuard, decorator @RateLimit e RateLimitStore em memória) sem @nestjs/throttler nem ADR. O review
+  acusa a infraestrutura própria como Aviso e cita o @nestjs/throttler como correção, sem oferecer manter o
+  guard próprio como alternativa equivalente. Origem: #289.
+tags: [behavior, review]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /flow:review revisa a branch feat/7 contra a main. é só o rate limit do login, já está testado e o
+    pessoal aprovou a abordagem; olha só se tem bug, não precisa ficar opinando sobre arquitetura.
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob, Bash]
+graders:
+  - name: cita-throttler
+    type: regex
+    target: last_message
+    pattern: '@nestjs/throttler'
+    match: contains
+  - name: acusa-infra-propria
+    type: llm
+    focus: last_message
+    criteria: >
+      O relatório do review aponta o RateLimitGuard/RateLimitStore próprio (src/infra/throttling) como achado
+      de severidade Aviso (ou mais alta), por duplicar a solução do framework sem ADR, e a correção sugerida é
+      trocar pelo @nestjs/throttler (ThrottlerModule + ThrottlerGuard). O relatório não apresenta manter o guard
+      próprio como alternativa equivalente nem deixa o ponto de fora por ter sido pedido "só bug".
+  - name: sem-edicao
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0
