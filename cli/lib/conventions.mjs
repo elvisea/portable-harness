@@ -1,8 +1,9 @@
 // Regras canônicas com verificação barata: diz se o projeto adota cada uma e o que falta. Os projetos criados antes
 // de uma regra não ficam sabendo dela pelo plugin. Só avisa: `conventions.ignore` no config cala as que não se aplicam.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
+import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
 import { findDockerfiles } from "./deps.mjs";
 import { stripJsonc } from "./json.mjs";
 
@@ -75,6 +76,29 @@ export function nodeImages(root) {
   return { total, floating };
 }
 
+// Declaração de `runInTransaction` no corpo de um repository (não a chamada `this.x.runInTransaction(…)`).
+const OWN_TX = /^\s+(?:public\s+)?(?:async\s+)?runInTransaction\s*[<(]/m;
+
+/**
+ * Repositories de apps Nest (`repositories/*.repository.ts` dentro de `src`) que declaram o próprio `runInTransaction`,
+ * em vez de herdá-lo da base `PrismaRepository`/`DrizzleRepository` (stack:nestjs → references/architecture.md §6).
+ * Devolve { total, own: ["apps/api/src/modules/orders/repositories/order.repository.ts"] }.
+ */
+export function nestRepositories(root, dirs) {
+  let total = 0;
+  const own = [];
+  for (const dir of dirs) {
+    for (const file of walk(join(dir, "src"))) {
+      const rel = relative(root, file).split(sep).join("/");
+      const parts = rel.split("/");
+      if (parts.at(-2) !== "repositories" || !/\.repository\.[cm]?ts$/.test(rel)) continue;
+      total++;
+      if (OWN_TX.test(readText(file) ?? "")) own.push(rel);
+    }
+  }
+  return { total, own: own.sort() };
+}
+
 export function checkConventions(root, config = {}) {
   const apps = appDirs(root);
   const next = apps.filter((d) => hasDep(d, "next"));
@@ -101,6 +125,11 @@ export function checkConventions(root, config = {}) {
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));
     add("next-reference-levels", "stack 0.12.0", "referência do Next com níveis atômicos", adopted, `${reference} é copiada pelo scaffold: migre-a para components/{atoms,molecules,organisms} ou troque stack.reference`);
+  }
+  const repos = nestRepositories(root, nest);
+  if (repos.total) {
+    const fix = `${repos.own.join(", ")}: estenda a base PrismaRepository e apague o runInTransaction próprio (stack:nestjs → references/architecture.md §6); com ADR que mantém o wrapper, conventions.ignore`;
+    add("nest-base-transaction", "stack 0.18.0", "transação do Nest aberta pela base única de repository", !repos.own.length, fix);
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 

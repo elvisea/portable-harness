@@ -12,3 +12,4 @@ Decisões do próprio agent-harness que valem além de uma mudança. Registre no
 | [0006](0006-achados-dos-projetos-viram-issue-no-harness.md) | Achados dos projetos viram issue no harness, com revisão humana | aceita |
 | [0007](0007-ci-em-um-job.md) | CI em um job por workflow | aceita |
 | [0008](0008-ok-de-merge-duravel-e-raizes-validadas.md) | OK de merge que vale até o merge e `autonomy.roots` só com repo de harness | aceita |
+| [0009](0009-transacao-nest-em-base-de-repository.md) | Transação do NestJS aberta por uma base única de repository | aceita |
