@@ -31,12 +31,12 @@ A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestj
 | IA (LLM) | AI SDK `ai` + `@ai-sdk/<provedor>`, modelos por nome no `customProvider`, políticas do SDK ([references/ai.md](references/ai.md)); `@nestjs/ai` só com ADR |
 | Tools e agentes de IA | `tool()` do AI SDK em `<feature>.tools.ts`, chamando o service, com tenant e usuário no `toolsContext`; aprovação por `toolApproval` ([references/ai-tools.md](references/ai-tools.md)) |
 | Fila e job longo | `@nestjs/bullmq` + `bullmq` + `ioredis` (doc oficial, `techniques/queues`); `@nestjs/workflows` só com ADR |
-| MCP | `@modelcontextprotocol/server` (v2) para expor, `@ai-sdk/mcp` para consumir; `@nestjs/mcp` só com ADR |
+| MCP | `@ai-sdk/mcp` para consumir; expor só com ADR (`@modelcontextprotocol/server` v2 e `@nestjs/mcp` em Experimentar) |
 | Auth | a API ou o adapter do provedor adotado no projeto; nunca escrita direta nas tabelas da biblioteca de auth (usuários, contas, sessões), nem no seed |
 
 - A tabela é ponto de partida, não lista fechada: necessidade fora dela (upload, eventos, health check, WebSocket) também começa pela doc oficial.
 - **Desviar** da solução da doc exige motivo registrado: ADR do projeto ou a `spec.md` § 8 da feature. Com usuário presente, pergunte antes de escrever o código próprio. Sem usuário (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios), registre como hipótese e pare a fase em vez de seguir com a implementação própria.
-- Pacote em Experimentar (`@nestjs/ai`, `@nestjs/authentication`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) não é padrão: só com ADR do projeto, versão exata, uso isolado num módulo, testes e em feature nova. Para IA, o padrão é o AI SDK (`ai`) direto ([references/ai.md](references/ai.md)).
+- Pacote em Experimentar (`@nestjs/ai`, `@nestjs/authentication`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`, `@modelcontextprotocol/*` v2) não é padrão: só com ADR do projeto, versão exata, uso isolado num módulo, testes e em feature nova. Para IA, o padrão é o AI SDK (`ai`) direto ([references/ai.md](references/ai.md)).
 
 ## 1. Módulos
 

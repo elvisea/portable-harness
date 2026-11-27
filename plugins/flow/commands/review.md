@@ -83,7 +83,8 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Crítico:** tool (o `execute` de uma tool do AI SDK, `@AgentFunction` ou handler MCP) que tira tenant, usuário, papel ou escopo do input do modelo (campo no `inputSchema`) em vez do contexto montado pelo service a partir do usuário autenticado ou do job;
   - **Crítico:** tool que chama repository ou o client do banco direto em vez do service, ou que busca sem filtro de tenant;
   - **Aviso:** conversa guardada em memória (`Map`, variável do processo) ou histórico aceito do cliente, em vez do banco;
-  - **Aviso:** tool sensível (escrita, dinheiro, envio, dado pessoal) sem aprovação (`toolApproval`) e sem checagem de permissão no service;
+  - **Crítico:** tool sensível (escrita, dinheiro, envio, dado pessoal) sem checagem de permissão no service: a aprovação humana não substitui a autorização;
+  - **Aviso:** tool com ação irreversível (reembolso, cancelamento, envio, exclusão) sem aprovação humana (`toolApproval`);
   - **Aviso:** streaming sem `abortSignal` ligado ao fechamento da resposta;
   - **Aviso:** erro interno da tool chegando ao modelo ou ao cliente (`execute` que deixa passar a exceção original);
   - **Aviso:** teste que chama o provedor real ou exige chave de API (no teste, no setup ou no job de testes da CI); teste que mocka o SDK do provedor ou o `generateText` (`vi.mock("ai")`, `jest.mock("@ai-sdk/<provedor>")`, `spyOn` no `generateText`) quando dá para injetar o modelo falso nos nomes do `customProvider`;
