@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.20.0 · flow 0.42.0 · sdd 0.11.0 · CLI] — 2026-11-27
+
+Framework primeiro: antes de escrever infraestrutura própria (rate limit, CSRF, hashing, cifra, cache, auth), o agente consulta a doc oficial do framework e usa a solução dela, na ordem de decisão da régua de maturidade (#298). Num projeto consumidor, o agente criou rate limit e guard de CSRF próprios onde o NestJS já tem solução, e nem o review nem o loop apontaram (#289).
+
+### Adicionado
+- stack: `nestjs` → `SKILL.md`, seção "Framework primeiro": diretiva de consulta (Context7 ou a página da doc) antes de qualquer serviço de infraestrutura próprio e tabela necessidade → solução (rate limit, CSRF, hashing, cifra, configuração, agendamento, cache, transação, auth), que aponta para o anel no `references/packages.md` sem repetir critérios. Desviar exige ADR do projeto ou a spec § 8 e, com usuário presente, perguntar antes; sem usuário, hipótese e parada da fase (#289).
+- stack: `nestjs` → `references/packages.md`: `@nestjs/cache-manager` (Adotar), `@nestjs/authentication` (Experimentar, 0.x com 2 meses; traz o `PasswordHasher` que a doc indica), `cache-manager`, `keyv`, `argon2` e `bcrypt` (Avaliar), com os números do registro em 27/11/2026; seções "Hashing e cifra" (padrão: `scrypt` do `node:crypto` com os parâmetros da doc) e "Cache"; a seção CSRF ganha as limitações que faltavam (GET/HEAD/OPTIONS não checados, `Origin` do handshake de WebSocket, `X-Forwarded-Host` ignorado) (#289).
+- flow: `/flow:review`, grupo **Backend, framework primeiro**: **Aviso** para infraestrutura própria (guard, store, wrapper, escrita direta em tabela de biblioteca) que duplica o framework ou uma dependência já adotada, sem ADR nem spec § 8, com ou sem pacote novo no diff. O achado cita a solução oficial pelo nome e nunca sugere manter a própria. O `code-reviewer` aplica o item sem precisar da regra no prompt. Caso de comportamento `review-01` (`RateLimitGuard` próprio) (#289).
+- sdd: `implement` (§ 3) e `fix` (§ 4) recebem a diretiva; o `loop` põe a diretiva nos prompts do implement e do fix, ganha o prompt do subagente de correção do review da fase e proíbe oferecer a implementação própria como alternativa equivalente. Caso de comportamento `loop-01` (#289).
+- CLI, `harness doctor`/`harness sync`: convenção `nest-framework-throttler` avisa guard de rate limit próprio (`*rate-limit*.guard.ts`, `*throttl*.guard.ts`) em app Nest sem `@nestjs/throttler` nas dependências da app nem da raiz (#289).
+
+### Alterado
+- sdd: `spec` → `references/spec.md` § 8: linha "Soluções do framework/bibliotecas usadas" quando a feature toca rate limit, CSRF, hashing, cifra, transação, auth, fila ou cache, integrada à linha do anel (#289).
+- CLI: `@nestjs/authentication` entra na lista da convenção `experimental-deps-guarded`, junto com a tabela (#289).
+
+**Adoção em projeto existente:**
+1. Procure infraestrutura própria que a doc do framework resolve: `harness doctor` (convenção `nest-framework-throttler`) e `grep -rlE "class \w*(RateLimit|Throttl|Origin|Csrf)\w*Guard" src apps/*/src`. Confira também hashing e cifra à mão, wrappers de cache e escrita direta nas tabelas da biblioteca de auth (inclusive no seed).
+2. Para cada caso, abra uma issue de migração para a solução da tabela do `stack:nestjs` ("Framework primeiro") ou registre um ADR do projeto que justifique manter a própria; com o ADR, ponha `nest-framework-throttler` em `conventions.ignore` se for o caso do rate limit.
+3. Projeto que usa `@nestjs/authentication` segue as salvaguardas do anel Experimentar (versão exata e `ignore` de minor no bot; o `harness doctor` avisa).
+
 ## [qa 0.2.0 · stack 0.19.0 · flow 0.41.0 · sdd 0.10.0 · CLI] — 2026-11-27
 
 Régua de maturidade para **adotar** dependência nova, em quatro anéis (Adotar, Experimentar, Avaliar, Evitar), com limites conservadores: o padrão é a implementação já bem testada e recomendada. O anel mede só maturidade, e Adotar exige organização por trás ou mais de um mantenedor ativo (exigência, não sinal); ser oficial pesa só na ordem de decisão. Pacote oficial 0.x ou com menos de 6 meses (`@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) fica em Experimentar e não é padrão (#298).

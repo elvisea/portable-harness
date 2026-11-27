@@ -1049,6 +1049,37 @@ test("conventions: repository Nest com runInTransaction próprio é aviso; herda
   assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
 });
 
+test("conventions: guard de rate limit próprio em app Nest sem @nestjs/throttler é aviso (#289)", async () => {
+  const { checkConventions, ownThrottlers } = await import("../cli/lib/conventions.mjs");
+  const infra = "apps/api/src/infra/throttling";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    [`${infra}/rate-limit.guard.ts`]: "export class RateLimitGuard {}\n",
+    [`${infra}/rate-limit.store.ts`]: "export class RateLimitStore {}\n",
+    "apps/api/src/auth/login-throttle.guard.ts": "export class LoginThrottleGuard {}\n",
+    "apps/api/src/auth/auth.guard.ts": "export class AuthGuard {}\n",
+    "apps/api/src/auth/accelerate.guard.ts": "export class AccelerateGuard {}\n",
+  });
+  assert.deepEqual(ownThrottlers(d, [join(d, "apps/api")]), ["apps/api/src/auth/login-throttle.guard.ts", `${infra}/rate-limit.guard.ts`]);
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-framework-throttler");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /rate-limit\.guard\.ts.*@nestjs\/throttler/);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d, { conventions: { ignore: ["nest-framework-throttler"] } }))));
+  // Com @nestjs/throttler na app ou na raiz, o guard é extensão do pacote: a regra não aparece.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/core": "12.6.3", "@nestjs/throttler": "6.8.0" } }));
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d))));
+  const rootDep = conventionsProject({
+    "package.json": { devDependencies: { "@nestjs/throttler": "6.8.0" } },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/throttler.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(rootDep, [join(rootDep, "apps/api")]), []);
+  // Sem Nest, não olha.
+  const plain = conventionsProject({ "package.json": {}, "src/rate-limit.guard.ts": "" });
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(plain))));
+});
+
 test("conventions: pacote em Experimentar exige versão exata e ignore de minor (e patch em 0.0.x) no bot (#298)", async () => {
   const { checkConventions, experimentalDeps } = await import("../cli/lib/conventions.mjs");
   const d = conventionsProject({
