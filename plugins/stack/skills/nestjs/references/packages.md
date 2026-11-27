@@ -20,6 +20,7 @@ Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependen
 | `cache-manager` | Adotar | 7.2.9 | 07/04/2013 (1.0.0 em 23/05/2015) | 27/06/2026 | nenhuma | **1** | 6,2 mi | Adotar **por herança do `@nestjs/cache-manager`**: última release 27/06/2026 (dentro de 6 meses) e nenhum advisory aberto (registro, 27/11/2026). Usado sozinho, fora do par, fica em Avaliar: um mantenedor só (uma pessoa publica e fez 93 dos 100 commits dos últimos 6 meses, GitHub, 27/11/2026). |
 | `keyv` | Adotar | 6.1.0 | 07/07/2017 (1.0.0 em 02/08/2017) | 06/10/2026 | nenhuma | 2 no registro | 220,9 mi | Adotar **por herança do `@nestjs/cache-manager`**: última release 06/10/2026 (dentro de 6 meses) e nenhum advisory aberto (registro, 27/11/2026). Usado sozinho, fora do par, fica em Avaliar: o mantenedor do `cache-manager` concentra quase todos os commits, e o segundo nome no registro não tem atividade recente. |
 | `ai` (AI SDK) | Adotar | 7.0.183 | nome desde 2014; major 7 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 5 (Vercel) | 44,8 mi | Padrão para IA enquanto o `@nestjs/ai` estiver em Experimentar. É peer dep do próprio `@nestjs/ai`. |
+| `@ai-sdk/<provedor>` (ex.: `@ai-sdk/anthropic`, `@ai-sdk/openai`) | Adotar | 4.0.110 (`anthropic`), 4.0.125 (`openai`) | 12/04/2024 (1.0.0 em 18/11/2024); major 4 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 2 no registro | 23,0 mi (`anthropic`), 24,1 mi (`openai`) | Pacote do provedor para o AI SDK, na mesma major do `ai` 7. Organização por trás (repositório `vercel/ai`, o mesmo do `ai`). Outro provedor da família: confira pela régua. Uso em [ai.md](ai.md). |
 | `@fastify/csrf-protection` | Adotar | 8.0.2 | 13/05/2022 | 09/10/2026 | nenhuma | 3 (equipe Fastify) | 191 mil | Alternativa **com token**, só no adapter Fastify, para navegador muito antigo. |
 | `argon2` | Avaliar | 0.45.2 | 19/12/2015 | 03/11/2026 | nenhuma | **1** | 3,6 mi | Hashing citado pela doc como alternativa. 0.x e um mantenedor só (publica e fez quase todos os commits). Módulo nativo. |
 | `bcrypt` | Avaliar | 6.0.0 | 21/02/2011 (1.0.0 em 05/12/2016) | **11/05/2025** | nenhuma | 5 (organização) | 7,9 mi | Hashing citado pela doc como alternativa. Sem release há mais de 6 meses: não cumpre Adotar, e o repositório segue com commits em 2026 (não é abandonado). Lê só os primeiros 72 bytes da senha; módulo nativo. |
@@ -49,7 +50,7 @@ A proteção embutida cobre os navegadores atuais. Proteção com token é a alt
 
 ## IA
 
-Enquanto o `@nestjs/ai` estiver em Experimentar, o padrão para IA é o AI SDK (`ai`) direto. O `@nestjs/ai` é opção com ADR do projeto e as salvaguardas do anel; vira padrão quando chegar a Adotar (≥ 1.0 e 6 meses de vida). As regras de segurança valem nos dois caminhos.
+Enquanto o `@nestjs/ai` estiver em Experimentar, o padrão para IA é o AI SDK (`ai`) direto, com o `@ai-sdk/<provedor>`; como usar em [ai.md](ai.md). O `@nestjs/ai` é opção com ADR do projeto e as salvaguardas do anel; vira padrão quando chegar a Adotar (≥ 1.0 e 6 meses de vida). As regras de segurança valem nos dois caminhos.
 
 ## Hashing e cifra
 

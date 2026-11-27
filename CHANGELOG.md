@@ -2,6 +2,20 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.21.0] — 2026-11-27
+
+IA no NestJS: referência para chamar LLM no backend com o AI SDK (`ai` 7.x) direto, sem porta, adapter, retry ou contador de tokens próprios. O `@nestjs/ai` fica como opção com ADR do projeto enquanto estiver em Experimentar (#292, épico #290).
+
+### Adicionado
+- stack: `nestjs` → `references/ai.md`: quando usar (`ai` + `@ai-sdk/<provedor>`; SDK do provedor direto só com ADR); módulo `ai/` com os modelos por nome (`default`, `fast`) num `customProvider`, chave pelo `ConfigService.getOrThrow`; políticas do SDK (`timeout`/`abortSignal`, `maxRetries`, `stopWhen: isStepCount(n)`, `maxOutputTokens`, `defaultSettingsMiddleware`); saída estruturada com `generateText` + `Output.object` (o `generateObject` está deprecated) e tratamento do `NoObjectGeneratedError`; `telemetry.functionId` como rótulo, `recordInputs`/`recordOutputs` desligados, `usage` e middleware de log sem texto do usuário; erro do provedor (`APICallError`, `RetryError`) → 503 sem logar o `requestBodyValues`; camadas (chamada no service, prompt em `<feature>.prompts.ts`, persona por tenant como dado); segurança; seções reservadas para testes (#293), tools e agentes (#294) e embeddings (#295). Registra como limitação o que só o `@nestjs/ai` traz (budget, fallback entre provedores, `pricing`, `onUsage`) e mostra, numa tabela, como seria a troca para ele (#292).
+- stack: `nestjs` → `SKILL.md`: gatilho para LLM/IA no backend Nest e anti-gatilho para IA no frontend ou fora do Nest; linha "IA (LLM)" na tabela "Framework primeiro"; erro do provedor no §4. Par de evals de disparo `nestjs-01-pos` e `nestjs-02-neg` (× `stack:nextjs`), os primeiros do plugin (#292).
+- stack: `nestjs` → `references/packages.md`: `@ai-sdk/<provedor>` em Adotar, com os números do registro em 27/11/2026 (#292).
+
+**Adoção em projeto existente:**
+1. Liste o uso de IA no backend: `grep -rlnE "from ['\"](@anthropic-ai/sdk|openai|ai|@ai-sdk/[a-z-]+)['\"]" src apps/*/src`.
+2. Código sobre o SDK do provedor direto ou com porta, retry, timeout ou contagem de tokens próprios: abra uma issue de migração para o AI SDK (`references/ai.md`) ou registre um ADR do projeto que justifique manter. Código que funciona não é migrado à força.
+3. Em qualquer caminho, confira já os itens de segurança do §9: chave só no env, prompt e `requestBodyValues` fora de log e do rastreio de erros, dado do prompt buscado por tenant.
+
 ## [qa 0.3.0 · stack 0.20.0 · flow 0.42.0 · sdd 0.11.0 · CLI] — 2026-11-27
 
 Framework primeiro: antes de escrever infraestrutura própria (rate limit, CSRF, hashing, cifra, cache, auth), o agente consulta a doc oficial do framework e usa a solução dela, na ordem de decisão da régua de maturidade (#298). Num projeto consumidor, o agente criou rate limit e guard de CSRF próprios onde o NestJS já tem solução, e nem o review nem o loop apontaram (#289).
