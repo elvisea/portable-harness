@@ -205,7 +205,7 @@ Onde cada erro é tratado:
 
 ## 8. Seções reservadas
 
-- **Testes:** a definir na #293.
+- **Testes:** o modelo falso do `ai/test` (`MockLanguageModelV4`) entra num `customProvider` com os mesmos nomes, por `overrideProvider(AI_MODELS)`. O service roda de verdade, e só a rede fica de fora. Os asserts recaem sobre o que foi enviado (`doGenerateCalls`: instruções, mensagem do usuário, `responseFormat`, tools) e sobre o resultado. Erro do provedor (429/529) e timeout devem virar 503, e saída inválida, exceção de domínio. Teste e CI nunca chamam o provedor real nem exigem chave, e o SDK não é mockado. Padrão completo: `stack:test-guide` → [references/ai-testing.md](../../test-guide/references/ai-testing.md).
 - **Tools e agentes:** a definir na #294.
 - **Embeddings:** a definir na #295.
 
