@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
-## [stack 0.18.0 · flow 0.40.1] — 2026-11-27
+## [stack 0.18.0 · flow 0.40.1 · CLI] — 2026-11-27
 
 A transação do NestJS passa a ser aberta por uma base única de repository (`PrismaRepository`), em vez de um `runInTransaction` escrito em cada repository. O `/flow:review` acusava o padrão que o próprio `stack:nestjs` prescrevia (#291).
 
@@ -10,10 +10,11 @@ A transação do NestJS passa a ser aberta por uma base única de repository (`P
 - ADR 0009 do harness: transação do NestJS aberta por uma base única de repository; manter o wrapper por repository, um `TransactionRunner` injetado no service e `@nestjs-cls/transactional` ficam registrados como alternativas descartadas, com o motivo (#291).
 
 ### Alterado
-- stack: `nestjs` → `references/architecture.md` §6 traz a base abstrata `PrismaRepository` (`src/common/database/prisma.repository.ts`, com `ITransactionalRepository`) e o exemplo do `OrderRepository` passa a estendê-la; §1, §3, §8, §9, §10 (grep do wrapper reimplementado) e §11 (`DrizzleRepository`) acompanham. `SKILL.md`, `references/prisma.md` e as regras `templates/rules/nest-{services,repositories}.md` citam a base (#291).
-- flow: `/flow:review`, camadas de dados do NestJS: aviso para `runInTransaction` (ou outro wrapper de `$transaction(fn)`/`db.transaction(fn)`) reimplementado num repository; o uso do método herdado da base não é achado, nem a falta de biblioteca de transação por CLS sem ADR do projeto (#291).
+- stack: `nestjs` → `references/architecture.md` §6 traz a base abstrata `PrismaRepository` (`src/common/database/prisma.repository.ts`, com `runInTransaction(fn, options?)`) e o contrato `ITransactionalRepository` em `transactional-repository.interface.ts`; o exemplo do `OrderRepository` passa a estender a base; §1, §3, §8, §9, §10 (grep do wrapper reimplementado) e §11 (`DrizzleRepository`) acompanham. `SKILL.md`, `references/prisma.md` e as regras `templates/rules/nest-{services,repositories}.md` citam a base (#291).
+- flow: `/flow:review`, camadas de dados do NestJS: aviso para `runInTransaction` (ou outro wrapper de `$transaction(fn)`/`db.transaction(fn)`) reimplementado num repository. Não é achado: o uso do método herdado da base, o wrapper por repository num projeto com ADR próprio que o mantenha e a falta de biblioteca de transação por CLS sem ADR do projeto (#291).
+- CLI, `harness doctor`/`harness sync`: convenção `nest-base-transaction` avisa repository (`repositories/*.repository.ts` de app Nest) que declara o próprio `runInTransaction` (#291).
 
-**Adoção em projeto existente:** opcional e incremental. Crie a base ao lado do `PrismaService` (`src/common/database/prisma.repository.ts`, o nome precisa terminar em `.repository.ts` para o gate `architecture` tratá-la como camada de dados) com `runInTransaction` e `ITransactionalRepository`. Em cada repository, troque `implements IXRepository` por `extends PrismaRepository implements IXRepository`, apague o `runInTransaction` e o construtor que só recebia o `PrismaService` (com outra dependência, mantenha o construtor e chame `super(prisma)`), e faça `IXRepository` estender `ITransactionalRepository`. Services e specs não mudam. Dá para migrar um repository por PR; o grep de §10 (`grep -rnE '^\s+(async\s+)?runInTransaction\s*[<(]' src/modules/*/repositories`) lista os que faltam. Projeto que prefere outro padrão registra um ADR próprio.
+**Adoção em projeto existente:** opcional e incremental. Crie a base ao lado do `PrismaService` (`src/common/database/prisma.repository.ts`, o nome precisa terminar em `.repository.ts` para o gate `architecture` tratá-la como camada de dados) com `runInTransaction(fn, options?)`, e o contrato `ITransactionalRepository` em `src/common/database/transactional-repository.interface.ts`. Em cada repository, troque `implements IXRepository` por `extends PrismaRepository implements IXRepository`, apague o `runInTransaction` e o construtor que só recebia o `PrismaService` (com outra dependência, mantenha o construtor e chame `super(prisma)`), e faça `IXRepository` estender `ITransactionalRepository`. Services e specs não mudam. Dá para migrar um repository por PR; o grep de §10 (`grep -nE '^\s+(async\s+)?runInTransaction\s*[<(]' src/modules/*/repositories/*.repository.ts`) lista os que faltam, e o `harness doctor` avisa (`nest-base-transaction`). Projeto que decide manter o wrapper por repository registra um ADR próprio e põe `nest-base-transaction` em `conventions.ignore`: com o ADR, o review não acusa o wrapper.
 
 ## [qa 0.1.15] — 2026-11-21
 

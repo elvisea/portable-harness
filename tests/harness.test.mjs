@@ -992,6 +992,32 @@ test("conventions: FROM node só com a major é aviso; versão exata, digest e A
   assert.ok(!("node-image-pinned" in byId(checkConventions(conventionsProject({ "package.json": {}, Dockerfile: "FROM oven/bun:1.3-alpine\n" })))));
 });
 
+test("conventions: repository Nest com runInTransaction próprio é aviso; herdado da base não (#291)", async () => {
+  const { checkConventions, nestRepositories } = await import("../cli/lib/conventions.mjs");
+  const repo = "apps/api/src/modules/orders/repositories";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } },
+    [`${repo}/order.repository.ts`]: "export class OrderRepository {\n  runInTransaction<T>(fn) {\n    return this.prisma.$transaction(fn);\n  }\n}\n",
+    [`${repo}/line.repository.ts`]: "export class LineRepository extends PrismaRepository {\n  async runInTransaction(fn) { return fn(); }\n}\n",
+    [`${repo}/customer.repository.ts`]: "export class CustomerRepository extends PrismaRepository {}\n",
+    [`${repo}/order.repository.interface.ts`]: "export interface IOrderRepository {\n  runInTransaction<T>(fn): Promise<T>;\n}\n",
+    [`${repo}/order.repository.spec.ts`]: "  runInTransaction(fn) {}\n",
+    "apps/api/src/modules/orders/services/create-order.service.ts": "    const row = await this.orders.runInTransaction(async (tx) => 1);\n",
+    "apps/api/src/common/database/prisma.repository.ts": "export abstract class PrismaRepository {\n  runInTransaction<T>(fn) {}\n}\n",
+  });
+  assert.deepEqual(nestRepositories(d, [join(d, "apps/api")]), { total: 3, own: [`${repo}/line.repository.ts`, `${repo}/order.repository.ts`].sort() });
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-base-transaction");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /order\.repository\.ts.*PrismaRepository/);
+  for (const f of ["order", "line"]) writeFileSync(join(d, repo, `${f}.repository.ts`), "export class X extends PrismaRepository {}\n");
+  assert.equal(byId(checkConventions(d))["nest-base-transaction"], true);
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(d, { conventions: { ignore: ["nest-base-transaction"] } }))));
+  // Sem repository, a regra não aparece.
+  const empty = conventionsProject({ "package.json": { dependencies: { "@nestjs/core": "11" } } });
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
+});
+
 test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {
   const { checkConventions } = await import("../cli/lib/conventions.mjs");
   assert.deepEqual(checkConventions(conventionsProject({ "package.json": {}, apps: "não é pasta" })), []);
