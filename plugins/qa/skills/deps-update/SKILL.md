@@ -1,12 +1,14 @@
 ---
 name: deps-update
-description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Também classifica um pacote candidato na régua de maturidade (anéis Adotar, Experimentar, Avaliar, Evitar) antes de adotá-lo. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências", "posso adotar esse pacote?", "esse pacote está maduro?", "em que anel fica X", ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para instalar e usar numa feature uma dependência já escolhida (siga a spec ou /flow:ship).
+description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Também classifica um pacote candidato na régua de maturidade (anéis Adotar, Experimentar, Avaliar, Evitar) antes de adotá-lo. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências", "posso adotar esse pacote?", "esse pacote está maduro?", "em que anel fica X" (para pacote Nest, consulte também a tabela do stack:nestjs), ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para instalar e usar numa feature uma dependência já escolhida (siga a spec ou /flow:ship).
 argument-hint: "[--bot dependabot|renovate] [--manual] [números de PR]"
 ---
 
 # Atualização de dependências
 
-A política e a árvore de decisão estão nas referências. **Leia o playbook antes de classificar.** Esta skill organiza a execução.
+**Pedido de adoção** ("posso adotar X?", "em que anel fica X"): não siga a triagem abaixo. Leia [references/adoption.md](references/adoption.md), confira o pacote no registro (§ Como conferir um pacote), consulte a tabela da skill da stack (no NestJS, `stack:nestjs` → `references/packages.md`) e responda com o anel, a data, os números e a alternativa madura quando o anel não for Adotar.
+
+**Triagem e atualização:** a política e a árvore de decisão estão nas referências. **Leia o playbook antes de classificar os PRs.** Esta skill organiza a execução.
 
 - Política genérica: [references/policy.md](references/policy.md).
 - Árvore de decisão e receitas: [references/playbook.md](references/playbook.md).
@@ -17,8 +19,6 @@ A política e a árvore de decisão estão nas referências. **Leia o playbook a
 **Overlay do projeto:** se existir `.harness/deps-policy.md` (ou `docs/dependencias/POLITICA.md` / `PLAYBOOK.md`), ele **sobrescreve** a política genérica onde divergir (cadência, épico de majors, board, regras de lockfile, repos irmãos que atualizam juntos). Leia antes de tudo.
 
 > `forge`, `pm` e `gates` vêm do plugin `flow`.
-
-**Pedido de adoção** ("posso adotar X?", "em que anel fica X"): não siga os passos abaixo. Leia [references/adoption.md](references/adoption.md), confira o pacote no registro (§ Como conferir um pacote), consulte a tabela da skill da stack (no NestJS, `stack:nestjs` → `references/packages.md`) e responda com o anel, a data, os números e a alternativa madura quando o anel não for Adotar.
 
 ## Regras duras
 

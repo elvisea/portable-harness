@@ -1,6 +1,6 @@
 # Pacotes do NestJS por anel de maturidade
 
-Anel de cada pacote pela régua de maturidade do `qa:deps-update` (`references/adoption.md`): **Adotar** é o padrão; **Experimentar** não é padrão e só entra com ADR do projeto, versão exata, uso isolado num módulo, testes e só em feature nova; **Avaliar** nunca vai para produção; **Evitar** não entra. O anel mais baixo que o pacote atinge vence.
+Anel de cada pacote pela régua de maturidade do `qa:deps-update` (`references/adoption.md`). O anel mede só maturidade: **Adotar** pode entrar; **Experimentar** não é padrão, mesmo oficial, e só entra com ADR do projeto, versão exata, uso isolado num módulo, testes e só em feature nova; **Avaliar** não vai para produção sem exceção explícita do dono do projeto, registrada em ADR; **Evitar** não entra. O anel mais baixo que o pacote atinge vence. Ser oficial pesa só na ordem de decisão abaixo.
 
 **Ordem de decisão:** doc oficial do NestJS (Context7 quando disponível) → solução oficial em Adotar → biblioteca madura em Adotar → código próprio só com ADR do projeto. Camada própria nunca é o plano B quando há biblioteca madura.
 
@@ -8,7 +8,7 @@ A tabela é reavaliada a cada release do plugin `stack`. Pacote fora dela: confi
 
 ## Tabela (avaliação de 27/11/2026)
 
-Dados do registro npm em 27/11/2026 (`npm view <pacote> version time peerDependencies maintainers --json`; advisories pelo endpoint de advisories do registro; downloads da última semana, 20 a 26/11, como sinal). Nenhum dos pacotes tinha advisory aberto nem estava deprecated.
+Dados do registro npm em 27/11/2026 (`pm view <pacote> version time peerDependencies maintainers --json`; advisories pelo endpoint de advisories do registro; downloads da última semana, 20 a 26/11, como sinal). Nenhum dos pacotes tinha advisory aberto nem estava deprecated.
 
 | Pacote | Anel | Versão | 1ª release | Última release | Peer deps | Mantenedores (npm) | Downloads/semana | Observação |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Dados do registro npm em 27/11/2026 (`npm view <pacote> version time peerDepende
 | `@nestjs/workflows` | Experimentar | 0.0.5 | 01/10/2026 | 06/11/2026 | `@nestjs/core`/`common`/`cqrs` ^11 ou ^12 | 2 (equipe Nest) | 6,7 mil | 0.0.x e 2 meses de vida. |
 | `@nestjs/mcp` | Experimentar | 0.0.5 | 04/11/2026 | 26/11/2026 | `@nestjs/core`/`common` ^12, `@modelcontextprotocol/client` e `server` ^2.4 | 2 (equipe Nest) | 29,7 mil | 0.0.x e 23 dias de vida. |
 
-Os quatro pacotes em Experimentar exigem Nest 12. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista `EXPERIMENTAL_DEPS` do `cli/lib/conventions.mjs` do harness, e o teste do repo confere as duas.
+Três dos quatro pacotes em Experimentar exigem Nest 12; o `@nestjs/workflows` aceita o 11. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista da convenção no harness, na mesma release.
 
 ## CSRF
 
@@ -35,7 +35,10 @@ O padrão é a proteção embutida `app.enableCsrfProtection()` do `@nestjs/core
 - o upgrade de WebSocket não é verificado;
 - proxy que reescreve o `Host` exige ajuste.
 
-Proteção com token (`csrf-csrf` no Express, `@fastify/csrf-protection` no Fastify) é a alternativa da doc só para quem precisa atender navegador muito antigo, que não manda nenhum dos dois headers. Com o `csrf-csrf` em Avaliar, essa necessidade pede ADR do projeto.
+A proteção embutida cobre os navegadores atuais. Proteção com token é a alternativa da doc só para quem precisa atender navegador muito antigo, que não manda nenhum dos dois headers:
+
+- **Fastify:** `@fastify/csrf-protection` (Adotar), registrado em ADR do projeto que mostre o caso real de navegador antigo.
+- **Express:** o `csrf-csrf` está em Avaliar e fica **bloqueado em produção** até subir de anel. Só entra por exceção explícita do dono do projeto, com ADR que mostre o caso real de navegador antigo. Sem esse ADR, o `/flow:review` acusa.
 
 ## IA
 

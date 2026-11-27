@@ -7,7 +7,7 @@ import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { auditFindings, auditIgnoreStatus, auditScript, auditVerdict } from "../plugins/flow/scripts/lib/audit.mjs";
-import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd } from "../plugins/flow/scripts/lib/pm.mjs";
+import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd, viewCmd, viewFallback } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
@@ -919,6 +919,26 @@ test("pm: audit do yarn 1 só falha com alta ou crítica (máscara 8|16 da saíd
   // 1 info, 2 low, 4 moderate, 8 high, 16 critical
   for (const ok of [0, 1, 2, 4, 7]) assert.equal(status(ok), 0, `saída ${ok} devia passar`);
   for (const bad of [8, 16, 12, 31]) assert.notEqual(status(bad), 0, `saída ${bad} devia falhar`);
+});
+
+test("pm view: metadados do registro por gerenciador; yarn 1 com vários campos cai no npm view (#298)", () => {
+  const f = ["version", "time"];
+  assert.deepEqual(viewCmd({ name: "npm" }, "ai", f, { json: true }), ["npm", "view", "ai", "version", "time", "--json"]);
+  assert.deepEqual(viewCmd({ name: "pnpm" }, "ai", f), ["pnpm", "view", "ai", "version", "time"]);
+  assert.deepEqual(viewCmd({ name: "yarn", version: "4.5.0" }, "ai", f, { json: true }), ["yarn", "npm", "info", "ai", "--fields", "version,time", "--json"]);
+  assert.deepEqual(viewCmd({ name: "yarn", version: "4.5.0" }, "ai"), ["yarn", "npm", "info", "ai"]);
+  assert.deepEqual(viewCmd({ name: "yarn", version: "1.22.22" }, "ai", ["version"]), ["yarn", "info", "ai", "version"]);
+  assert.equal(viewFallback({ name: "yarn", version: "1.22.22" }, ["version"]), null);
+  assert.match(viewFallback({ name: "yarn", version: "1.22.22" }, f), /yarn 1/);
+  assert.deepEqual(viewCmd({ name: "yarn", version: "1.22.22" }, "ai", f), ["npm", "view", "ai", "version", "time"]);
+  assert.deepEqual(viewCmd({ name: "bun" }, "ai", ["version"], { json: true }), ["bun", "pm", "view", "ai", "version", "--json"]);
+  const d = dir({ "package.json": pkg(), "package-lock.json": "{}" });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const pmCli = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" });
+  assert.equal(pmCli("cmd", "view", "@nestjs/ai", "version", "time", "--json").stdout.trim(), "npm view @nestjs/ai version time --json");
+  const none = pmCli("cmd", "view");
+  assert.notEqual(none.status, 0);
+  assert.match(none.stderr, /pacote/);
 });
 
 test("pm dlx: ferramenta sem instalar, por gerenciador; Yarn 1 cai no npx --yes", () => {

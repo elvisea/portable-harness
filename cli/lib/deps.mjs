@@ -75,6 +75,22 @@ const ECOSYSTEM = { npm: "npm", pnpm: "npm", yarn: "npm", bun: "bun" };
 // Aspas duplas, como o formatador de YAML do Biome (2.6) deixa: o arquivo gerado passa no `biome ci`.
 const q = (s) => JSON.stringify(String(s));
 const UPDATE_TYPES = ["major", "minor", "patch"];
+/** Avisos para `updateTypes` inválido em deps.ignoreMajors (valor fora de major, minor e patch, ou não lista). */
+export function invalidUpdateTypes(deps = {}) {
+  const out = [];
+  (deps.ignoreMajors ?? []).forEach((i, n) => {
+    if (i?.updateTypes === undefined) return;
+    const list = Array.isArray(i.updateTypes) ? i.updateTypes : [i.updateTypes];
+    const bad = list.filter((t) => !UPDATE_TYPES.includes(t));
+    if (!Array.isArray(i.updateTypes) || bad.length) out.push(`deps.ignoreMajors[${n}] (${i.name}): updateTypes ${JSON.stringify(i.updateTypes)} inválido; use uma lista com "major", "minor" e/ou "patch" (o inválido é ignorado)`);
+  });
+  return out;
+}
+/** Escreve os avisos de `invalidUpdateTypes` e devolve `deps` sem mudança (para o `harness deps`). */
+export function warnDeps(deps = {}, write = (m) => process.stderr.write(m)) {
+  for (const w of invalidUpdateTypes(deps)) write(`aviso: ${w}\n`);
+  return deps;
+}
 /** Tipos de atualização ignorados de uma entrada de deps.ignoreMajors, na ordem major → patch. */
 export const ignoredTypes = (i) => {
   const set = new Set([i.updateTypes ?? []].flat().filter((t) => UPDATE_TYPES.includes(t)));

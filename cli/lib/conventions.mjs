@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
+import { discoverWorkspaces } from "../../plugins/monorepo/scripts/lib/discover.mjs";
 import { findDockerfiles, ignoredTypes, resolveDeps } from "./deps.mjs";
 import { stripJsonc } from "./json.mjs";
 
@@ -104,10 +105,30 @@ export function nestRepositories(root, dirs) {
 export const EXPERIMENTAL_DEPS = ["@nestjs/ai", "@nestjs/mcp", "@nestjs/resilience", "@nestjs/workflows"];
 const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 
+/** Pastas com package.json onde uma dependência pode entrar: a raiz, `apps/*`, `packages/*` e os workspaces declarados. */
+function packageDirs(root) {
+  let workspaces = [];
+  try {
+    workspaces = discoverWorkspaces(root).workspaces.map((w) => join(root, w.dir));
+  } catch {
+    // package.json ou pnpm-workspace.yaml ilegível: segue com as pastas convencionais
+  }
+  const conventional = [];
+  for (const parent of ["apps", "packages"]) {
+    try {
+      for (const n of readdirSync(join(root, parent))) conventional.push(join(root, parent, n));
+    } catch {
+      // pasta ausente, ou arquivo no lugar dela
+    }
+  }
+  return [...new Set([root, ...conventional, ...workspaces])].filter((d) => existsSync(join(d, "package.json"))).sort();
+}
+
 /**
  * Pacotes em Experimentar usados pelas apps e o que falta a cada um (qa:deps-update → references/adoption.md):
  * versão exata no package.json e ignore no bot de minor (0.x) e de patch (0.0.x). O ADR do projeto não é conferido.
- * Devolve [{ name, app, version, missing: ["versão exata", "ignore de minor no bot"] }].
+ * Só `dependencies` e `devDependencies`: `peerDependencies` e `optionalDependencies` ficam de fora.
+ * Devolve [{ name, app, version, missing: ["versão exata (sem ^, ~ nem range)", "ignore de minor no bot"] }].
  */
 export function experimentalDeps(root, dirs, deps = {}) {
   const ignores = resolveDeps(deps).ignoreMajors;
@@ -118,11 +139,11 @@ export function experimentalDeps(root, dirs, deps = {}) {
       const version = p?.dependencies?.[name] ?? p?.devDependencies?.[name];
       if (typeof version !== "string") continue;
       const missing = [];
-      if (!EXACT.test(version)) missing.push("versão exata");
+      if (!EXACT.test(version)) missing.push("versão exata (sem ^, ~ nem range)");
       const base = version.replace(/^[^\d]*/, "");
       const need = base.startsWith("0.0.") ? ["minor", "patch"] : base.startsWith("0.") ? ["minor"] : [];
-      const entry = ignores.find((i) => i.name === name);
-      const types = entry ? ignoredTypes(entry) : [];
+      // Várias entradas com o mesmo nome: vale a união dos tipos ignorados.
+      const types = ignores.filter((i) => i.name === name).flatMap(ignoredTypes);
       const lacking = need.filter((t) => !types.includes(t));
       if (lacking.length) missing.push(`ignore de ${lacking.join(" e ")} no bot`);
       out.push({ name, app: relative(root, dir).split(sep).join("/") || ".", version, missing });
@@ -163,7 +184,7 @@ export function checkConventions(root, config = {}) {
     const fix = `${repos.own.join(", ")}: estenda a base PrismaRepository e apague o runInTransaction próprio (stack:nestjs → references/architecture.md §6); com ADR que mantém o wrapper, conventions.ignore`;
     add("nest-base-transaction", "stack 0.18.0", "transação do Nest aberta pela base única de repository", !repos.own.length, fix);
   }
-  const experimental = experimentalDeps(root, apps, config.deps);
+  const experimental = experimentalDeps(root, packageDirs(root), config.deps);
   if (experimental.length) {
     const pending = experimental.filter((e) => e.missing.length);
     const fix = `${pending.map((e) => `${e.name} ${e.version} (${e.app}): ${e.missing.join(", ")}`).join("; ")}. Versão sem ^ e deps.ignoreMajors com updateTypes, depois harness deps --yes; uso sem ADR do projeto vira ADR ou issue de migração (qa:deps-update → references/adoption.md)`;
