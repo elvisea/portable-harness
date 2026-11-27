@@ -25,13 +25,16 @@ Pesaram:
 
 ## Decisão
 
-Opção **5**, decidida pelo dono em 27/11/2026; o critério só de maturidade foi fechado na revisão do PR (#300).
+Opção **5**. Quem decidiu o quê:
 
-- **O anel mede só maturidade.** "Oficial ou indicado pela doc" não é critério de anel: pesa só na ordem de decisão. Assim uma biblioteca madura comum (validação, datas) cai em Adotar, e o review não acusa toda dependência que não é do framework. (A primeira versão deste ADR punha "oficial" no critério de Adotar; foi tirado na revisão do PR, antes do merge.)
-- **Adotar:** ≥ 1.0; primeira release há ≥ 6 meses; release nos últimos 6 meses; peer deps compatíveis; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo (limite conservador). Código próprio no lugar dele exige ADR do projeto.
+- **Dono, em 27/11/2026 (#298):** os quatro anéis; os limites conservadores (≥ 1.0, primeira release há ≥ 6 meses, release nos últimos 6 meses); a diretriz de preferir sempre o já bem testado e recomendado; Experimentar fora do padrão, com as salvaguardas; o `ignore` de minor para 0.x.
+- **Revisão do PR #300 (orquestrador), pendente de confirmação do dono:** o anel medir só maturidade, com "oficial ou indicado pela doc" só na ordem de decisão; e o critério "organização por trás ou mais de um mantenedor ativo" em Adotar. Se o dono não confirmar, estes dois pontos voltam à forma da #298 (oficial como critério de Adotar e Experimentar).
+
+- **O anel mede só maturidade.** "Oficial ou indicado pela doc" não é critério de anel: pesa só na ordem de decisão. Assim uma biblioteca madura comum (validação, datas) cai em Adotar, e o review não acusa toda dependência que não é do framework. (Ajuste da revisão do PR #300; a #298 punha "oficial" no critério de Adotar.)
+- **Adotar:** ≥ 1.0; primeira release há ≥ 6 meses; release nos últimos 6 meses; peer deps compatíveis; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo (limite conservador; ajuste da revisão do PR #300). Código próprio no lugar dele exige ADR do projeto.
 - **Experimentar** (não é padrão, mesmo oficial): mantido como em Adotar, mas 0.x ou com menos de 6 meses. O padrão é a alternativa madura. Usar exige ADR do projeto, versão exata, uso isolado num módulo e testes do comportamento usado, e só em feature nova.
 - **Avaliar:** sem release estável, um mantenedor só, peer incompatível ou adoção irrisória. Só em teste numa branch; bloqueado em produção até subir de anel, salvo exceção explícita do dono do projeto registrada em ADR.
-- **Evitar:** abandonado, deprecated, advisory sem correção ou substituído pela solução oficial. Uso existente vira issue de migração.
+- **Evitar:** abandonado, advisory sem correção, deprecated ou substituído por sucessor mantido. Uso existente vira issue de migração.
 - O anel mais baixo que o pacote atinge vence. Downloads são sinal, não corte. Recurso novo dentro de pacote em Adotar herda o anel do pacote.
 - **Ordem de decisão:** doc oficial → solução oficial (do framework ou indicada pela doc) em Adotar → biblioteca madura em Adotar → código próprio com ADR. Camada própria nunca é o plano B quando há biblioteca madura.
 - **Atualização de 0.x em Experimentar:** a minor (e, em 0.0.x, o patch) sai do grupo do bot com `ignore` (regra 7: com issue e dono) e sobe à mão, como uma major. Isso ajusta a regra 3 da política. Para isso, `deps.ignoreMajors` ganha o campo opcional `updateTypes` (`major`, `minor`, `patch`; padrão `["major"]`), que o `harness deps` leva ao Dependabot e ao Renovate. Campo opcional novo: a config existente continua válida. Valor inválido gera aviso no `harness deps` e é ignorado; entradas repetidas do mesmo pacote somam os tipos. Os tipos são os do semver estrito: tanto o Dependabot (`version-update:semver-minor`) quanto o Renovate classificam 0.3 → 0.4 como `minor` e 0.0.2 → 0.0.3 como `patch` (a doc do Renovate trata "pode quebrar" à parte, como `isBreaking`, sem mudar o `updateType`, e recomenda regra própria para 0.x). Por isso o `ignore` lista os tipos explicitamente, em vez de contar com o bot tratar 0.x como major.

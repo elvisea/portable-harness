@@ -517,11 +517,11 @@
                 ]
               },
               "updateTypes": {
-                "type": "array",
-                "items": {
-                  "enum": ["major", "minor", "patch"]
-                },
-                "description": "Tipos de atualização ignorados (padrão [\"major\"]). Pacote 0.x em Experimentar: [\"major\", \"minor\"]; em 0.0.x, também \"patch\" (qa:deps-update → references/adoption.md)."
+                "anyOf": [
+                  { "type": "array", "items": { "enum": ["major", "minor", "patch"] } },
+                  { "enum": ["major", "minor", "patch"] }
+                ],
+                "description": "Tipos de atualização ignorados (padrão [\"major\"]; um tipo só pode vir como string). Pacote 0.x em Experimentar: [\"major\", \"minor\"]; em 0.0.x, também \"patch\" (qa:deps-update → references/adoption.md)."
               }
             }
           }

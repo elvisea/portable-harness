@@ -380,10 +380,15 @@ test("deps: harness deps gera o docker no dependabot.yml do projeto com Dockerfi
 test("deps: updateTypes inválido vira aviso no harness deps e é ignorado (#298)", async () => {
   const { invalidUpdateTypes } = await import("../cli/lib/deps.mjs");
   assert.deepEqual(invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r" }, { name: "b", reason: "r", updateTypes: ["minor", "patch"] }] }), []);
-  const bad = invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r", updateTypes: ["minro"] }, { name: "b", reason: "r", updateTypes: "minor" }] });
+  const single = { ignoreMajors: [{ name: "b", reason: "r", updateTypes: "minor" }] };
+  assert.deepEqual(invalidUpdateTypes(single), []); // string única válida: sem aviso
+  assert.match(renderDependabot({ deps: single, pm: "npm", target: "main", hasActions: false }), /"b"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
+  assert.deepEqual(JSON.parse(renderRenovate({ deps: single, target: "main" })).packageRules.find((p) => p.matchPackageNames?.includes("b")).matchUpdateTypes, ["major", "minor"]);
+  assert.deepEqual(validate(JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8")), { deps: single }), []);
+  const bad = invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r", updateTypes: ["minro", "patch"] }, { name: "c", reason: "r", updateTypes: "pacth" }] });
   assert.equal(bad.length, 2);
-  assert.match(bad[0], /deps\.ignoreMajors\[0\] \(a\): updateTypes \["minro"\] inválido/);
-  assert.match(bad[1], /deps\.ignoreMajors\[1\] \(b\)/);
+  assert.match(bad[0], /deps\.ignoreMajors\[0\] \(a\): updateTypes com valor inválido "minro";/);
+  assert.match(bad[1], /deps\.ignoreMajors\[1\] \(c\): updateTypes com valor inválido "pacth"/);
   const d = repo();
   assert.equal(harness(d, "init", "--yes").status, 0);
   const cfgPath = join(d, ".harness/config.json");
@@ -391,7 +396,7 @@ test("deps: updateTypes inválido vira aviso no harness deps e é ignorado (#298
   cfg.deps = { ...cfg.deps, ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#1", updateTypes: ["minro", "minor"] }] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
   const r = harness(d, "deps", "--yes");
-  assert.match(r.stderr, /aviso: deps\.ignoreMajors\[0\] \(@nestjs\/ai\): updateTypes \["minro","minor"\] inválido/);
+  assert.match(r.stderr, /aviso: deps\.ignoreMajors\[0\] \(@nestjs\/ai\): updateTypes com valor inválido "minro"/);
   assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /"@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
 });
 test("deps: renovate inclui dockerfile no patch-minor e desliga major do runtime (#277)", () => {

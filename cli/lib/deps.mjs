@@ -75,14 +75,14 @@ const ECOSYSTEM = { npm: "npm", pnpm: "npm", yarn: "npm", bun: "bun" };
 // Aspas duplas, como o formatador de YAML do Biome (2.6) deixa: o arquivo gerado passa no `biome ci`.
 const q = (s) => JSON.stringify(String(s));
 const UPDATE_TYPES = ["major", "minor", "patch"];
-/** Avisos para `updateTypes` inválido em deps.ignoreMajors (valor fora de major, minor e patch, ou não lista). */
+/** Avisos para valor de `updateTypes` fora de major, minor e patch em deps.ignoreMajors (string única é aceita). */
 export function invalidUpdateTypes(deps = {}) {
   const out = [];
   (deps.ignoreMajors ?? []).forEach((i, n) => {
     if (i?.updateTypes === undefined) return;
-    const list = Array.isArray(i.updateTypes) ? i.updateTypes : [i.updateTypes];
-    const bad = list.filter((t) => !UPDATE_TYPES.includes(t));
-    if (!Array.isArray(i.updateTypes) || bad.length) out.push(`deps.ignoreMajors[${n}] (${i.name}): updateTypes ${JSON.stringify(i.updateTypes)} inválido; use uma lista com "major", "minor" e/ou "patch" (o inválido é ignorado)`);
+    // String única ("minor") vale como lista de um item; só o valor fora do enum vira aviso.
+    const bad = [i.updateTypes].flat().filter((t) => !UPDATE_TYPES.includes(t));
+    if (bad.length) out.push(`deps.ignoreMajors[${n}] (${i.name}): updateTypes com valor inválido ${bad.map((t) => JSON.stringify(t)).join(", ")}; use "major", "minor" ou "patch" (o inválido é ignorado)`);
   });
   return out;
 }

@@ -936,9 +936,23 @@ test("pm view: metadados do registro por gerenciador; yarn 1 com vários campos 
   execFileSync("git", ["init", "-q"], { cwd: d });
   const pmCli = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd: d, encoding: "utf8" });
   assert.equal(pmCli("cmd", "view", "@nestjs/ai", "version", "time", "--json").stdout.trim(), "npm view @nestjs/ai version time --json");
+  // --json em qualquer posição não engole o campo seguinte.
+  assert.equal(pmCli("cmd", "view", "ai", "--json", "version", "time").stdout.trim(), "npm view ai version time --json");
+  assert.equal(pmCli("cmd", "view", "ai@^7", "dist-tags.latest", "versions[0]").stdout.trim(), "npm view ai@^7 dist-tags.latest versions[0]");
   const none = pmCli("cmd", "view");
-  assert.notEqual(none.status, 0);
-  assert.match(none.stderr, /pacote/);
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /falta o pacote/);
+  for (const [args, msg] of [
+    [["ai", "--fields", "version"], /opção desconhecida --fields/],
+    [["ai", "-x"], /opção desconhecida -x/],
+    [["-ai"], /opção desconhecida -ai/],
+    [["ai;rm"], /nome de pacote inválido/],
+    [["ai", "a;b"], /campo inválido: a;b/],
+  ]) {
+    const r = pmCli("cmd", "view", ...args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.stderr, msg);
+  }
 });
 
 test("pm dlx: ferramenta sem instalar, por gerenciador; Yarn 1 cai no npx --yes", () => {
