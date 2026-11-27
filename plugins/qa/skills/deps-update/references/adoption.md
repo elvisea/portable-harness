@@ -17,7 +17,7 @@ Inspirada no radar de tecnologia da Thoughtworks, nos níveis de maturidade da C
 
 - **O anel mede só maturidade.** Ser oficial ou indicado pela doc não muda o anel: entra na [ordem de decisão](#ordem-de-decisão), que escolhe entre pacotes do mesmo anel. Assim uma biblioteca madura comum (validação, datas) fica em Adotar sem ser oficial de nada.
 - **O anel mais baixo vence.** Confira de baixo para cima: Evitar, Avaliar, Experimentar e só então Adotar. Um pacote ≥ 1.0 com um mantenedor só fica em Avaliar, mesmo citado pela doc oficial.
-- **Um mantenedor só:** uma pessoa concentra a publicação no registro (`maintainers`) e quase todos os commits do repositório. Conta de organização ou de equipe (como a do framework) vale como organização por trás.
+- **Um mantenedor só:** uma pessoa concentra a publicação no registro (`maintainers`) e quase todos os commits do repositório. Conta de organização ou de equipe (como a do framework) vale como organização por trás. É exigência de Adotar, não sinal como os downloads: biblioteca madura de um mantenedor só fica em Avaliar e só entra num projeto com ADR dele.
 - **Downloads são sinal, não corte.** Pacote oficial novo sempre começa com poucos. "Adoção irrisória" é para pacote sem dono reconhecido, nunca o único critério contra um oficial.
 - **Recurso novo dentro de pacote em Adotar** (uma API que entrou numa minor recente) herda o anel do pacote, porque o semver dele cobre a API. Registre a versão mínima ("`@nestjs/core` ≥ 12.1") e leia as limitações que a doc lista.
 - **Major recente** de um pacote em Adotar não muda o anel; a migração segue o [major-migration.md](major-migration.md).

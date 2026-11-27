@@ -20,18 +20,19 @@ Pesaram:
 1. **Sem régua: "use a solução oficial".** Simples, mas põe em produção pacote 0.0.x com semanas de vida, e a minor do bot quebra a API sem aviso.
 2. **Corte só por versão (≥ 1.0).** Fácil de conferir, mas deixa passar pacote ≥ 1.0 abandonado, de um mantenedor só ou recém-publicado.
 3. **Corte por downloads.** Penaliza o pacote oficial novo e favorece o popular abandonado.
-4. **Anéis com "oficial ou indicado pela doc" como critério de Adotar.** Empurra para a solução oficial, mas deixa toda biblioteca madura comum (validação, datas) fora de Adotar, e o review passaria a acusar quase toda dependência nova.
-5. **Quatro anéis só de maturidade** (inspirados no radar de tecnologia da Thoughtworks, nos níveis de maturidade da CNCF, no OpenSSF Scorecard e no semver 0.x), com a tabela da stack datada e o detalhe de cada decisão no ADR do projeto.
+4. **Mantenedores como sinal, não como exigência** (como os downloads). Deixaria em Adotar uma biblioteca ≥ 1.0 mantida por uma pessoa só, que pode parar sem aviso. Descartada: a #298 já punha "um mantenedor só" em Avaliar, e a diretriz é de limites conservadores.
+5. **Anéis com "oficial ou indicado pela doc" como critério de Adotar.** Empurra para a solução oficial, mas deixa toda biblioteca madura comum (validação, datas) fora de Adotar, e o review passaria a acusar quase toda dependência nova.
+6. **Quatro anéis só de maturidade** (inspirados no radar de tecnologia da Thoughtworks, nos níveis de maturidade da CNCF, no OpenSSF Scorecard e no semver 0.x), com a tabela da stack datada e o detalhe de cada decisão no ADR do projeto.
 
 ## Decisão
 
-Opção **5**. Quem decidiu o quê:
+Opção **6**, decidida pelo dono em 27/11/2026:
 
-- **Dono, em 27/11/2026 (#298):** os quatro anéis; os limites conservadores (≥ 1.0, primeira release há ≥ 6 meses, release nos últimos 6 meses); a diretriz de preferir sempre o já bem testado e recomendado; Experimentar fora do padrão, com as salvaguardas; o `ignore` de minor para 0.x.
-- **Revisão do PR #300 (orquestrador), pendente de confirmação do dono:** o anel medir só maturidade, com "oficial ou indicado pela doc" só na ordem de decisão; e o critério "organização por trás ou mais de um mantenedor ativo" em Adotar. Se o dono não confirmar, estes dois pontos voltam à forma da #298 (oficial como critério de Adotar e Experimentar).
+- **Na #298:** os quatro anéis; os limites conservadores (≥ 1.0, primeira release há ≥ 6 meses, release nos últimos 6 meses); a diretriz de preferir sempre o já bem testado e recomendado; Experimentar fora do padrão, com as salvaguardas; o `ignore` de minor para 0.x.
+- **Na revisão do PR #300:** o anel mede só maturidade, e ser oficial pesa só na ordem de decisão (proposta da revisão, aceita pelo dono); e Adotar **exige** organização por trás ou mais de um mantenedor ativo, como exigência e não como sinal (decisão do dono a partir da recomendação do orquestrador, coerente com "um mantenedor só" em Avaliar na #298 e com os limites conservadores).
 
-- **O anel mede só maturidade.** "Oficial ou indicado pela doc" não é critério de anel: pesa só na ordem de decisão. Assim uma biblioteca madura comum (validação, datas) cai em Adotar, e o review não acusa toda dependência que não é do framework. (Ajuste da revisão do PR #300; a #298 punha "oficial" no critério de Adotar.)
-- **Adotar:** ≥ 1.0; primeira release há ≥ 6 meses; release nos últimos 6 meses; peer deps compatíveis; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo (limite conservador; ajuste da revisão do PR #300). Código próprio no lugar dele exige ADR do projeto.
+- **O anel mede só maturidade.** "Oficial ou indicado pela doc" não é critério de anel: pesa só na ordem de decisão. Assim uma biblioteca madura comum (validação, datas) cai em Adotar, e o review não acusa toda dependência que não é do framework. (A #298 punha "oficial" no critério de Adotar; mudou na revisão do PR #300.)
+- **Adotar:** ≥ 1.0; primeira release há ≥ 6 meses; release nos últimos 6 meses; peer deps compatíveis; nenhum advisory alto ou crítico aberto; organização por trás ou mais de um mantenedor ativo (exigência, não sinal). Código próprio no lugar dele exige ADR do projeto.
 - **Experimentar** (não é padrão, mesmo oficial): mantido como em Adotar, mas 0.x ou com menos de 6 meses. O padrão é a alternativa madura. Usar exige ADR do projeto, versão exata, uso isolado num módulo e testes do comportamento usado, e só em feature nova.
 - **Avaliar:** sem release estável, um mantenedor só, peer incompatível ou adoção irrisória. Só em teste numa branch; bloqueado em produção até subir de anel, salvo exceção explícita do dono do projeto registrada em ADR.
 - **Evitar:** abandonado, advisory sem correção, deprecated ou substituído por sucessor mantido. Uso existente vira issue de migração.
@@ -48,6 +49,7 @@ Tabela inicial (27/11/2026): Adotar `@nestjs/config`, `@nestjs/throttler`, `@nes
 
 - **Melhora:** a escolha entre oficial imaturo, biblioteca madura e código próprio deixa de depender do agente; a minor quebradiça de 0.x não entra mais pelo grupo do bot; a decisão fica datada e com números.
 - **Piora:** a tabela envelhece. Um pacote pode chegar a Adotar e o harness ainda tratá-lo como Experimentar até a próxima release do `stack`. A lista da convenção tem de andar junto com a tabela (o teste do repo pega a divergência).
+- **Biblioteca madura de um mantenedor só** (o caso do `csrf-csrf`) fica em Avaliar, por mais usada que seja, e só entra num projeto com ADR dele.
 - **Passa a exigir:** ADR do projeto para usar pacote em Experimentar, para levar pacote em Avaliar à produção ou para fazer à mão o que um pacote em Adotar resolve; `ignore` com `updateTypes` e atualização manual para 0.x em Experimentar.
 - **Migração:** projeto que já usa pacote em Experimentar registra um ADR (ou abre a issue de migração para a alternativa madura), fixa a versão exata e põe o `ignore` de minor no bot. Código existente não é migrado à força.
 

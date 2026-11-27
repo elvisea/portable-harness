@@ -4,7 +4,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ## [qa 0.2.0 · stack 0.19.0 · flow 0.41.0 · sdd 0.10.0 · CLI] — 2026-11-27
 
-Régua de maturidade para **adotar** dependência nova, em quatro anéis (Adotar, Experimentar, Avaliar, Evitar), com limites conservadores: o padrão é a implementação já bem testada e recomendada. O anel mede só maturidade (inclui organização por trás ou mais de um mantenedor ativo); ser oficial pesa só na ordem de decisão. Pacote oficial 0.x ou com menos de 6 meses (`@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) fica em Experimentar e não é padrão (#298).
+Régua de maturidade para **adotar** dependência nova, em quatro anéis (Adotar, Experimentar, Avaliar, Evitar), com limites conservadores: o padrão é a implementação já bem testada e recomendada. O anel mede só maturidade, e Adotar exige organização por trás ou mais de um mantenedor ativo (exigência, não sinal); ser oficial pesa só na ordem de decisão. Pacote oficial 0.x ou com menos de 6 meses (`@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows`, `@nestjs/mcp`) fica em Experimentar e não é padrão (#298).
 
 ### Adicionado
 - ADR 0010 do harness: régua de maturidade em quatro anéis; "sem régua", corte só por versão e corte por downloads ficam registrados como alternativas descartadas (#298).
