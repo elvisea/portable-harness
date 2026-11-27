@@ -32,6 +32,10 @@ Cada etapa roda num subagente com contexto próprio. Subagente não abre outro s
 ```
 Invoque a skill sdd:implement com "<pasta> --yes" (se a Skill tool não estiver disponível,
 leia ${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md e siga). Trabalhe em <caminho absoluto do repo>.
+Framework primeiro: antes de escrever infraestrutura própria (rate limit, CSRF, hashing, cifra,
+transação, auth, fila, cache), consulte a doc oficial do framework (Context7 ou a página) e use a
+solução dela, como manda o sdd:implement § 3. Sem ADR nem spec § 8 que autorize desviar: registre
+como [hipótese] e pare a fase; não escreva a implementação própria.
 Ao terminar, devolva só:
 {"status":"success|incomplete|regressions|stopped-at-phase-N|aborted","phases":"X/Y",
  "commits":["sha"],"pending":["…"],"deviations":["…"],"reason":null}
@@ -40,10 +44,15 @@ Ao terminar, devolva só:
 **Prompt do fix** (ciclo N ≥ 1):
 ```
 Invoque a skill sdd:fix com "<pasta> --report <relatório> --cycle <N>" (fallback:
-${CLAUDE_PLUGIN_ROOT}/skills/fix/SKILL.md). O commit já está autorizado. Ao terminar, devolva só:
+${CLAUDE_PLUGIN_ROOT}/skills/fix/SKILL.md). O commit já está autorizado.
+<para cada falha que pede infraestrutura: "<ID>: use <solução oficial pelo nome>, como indica <doc ou tabela da stack>.">
+Framework primeiro (sdd:fix § 4): sem ADR nem spec § 8 que autorize desviar, não escreva a
+implementação própria; registre como [hipótese] e devolva aborted com o motivo. Ao terminar, devolva só:
 {"status":"fixed|gates-failed|aborted","commit":"sha|null","items":["ID"],
  "files":["…"],"pending":["…"],"reason":null}
 ```
+
+**Ao montar o prompt de correção** (fix do ciclo ou do review da fase): cite a solução oficial pelo nome (a que o achado, a doc oficial ou a tabela da skill de stack indicam, como `@nestjs/throttler` no lugar de um `RateLimitGuard` próprio) e **nunca** ofereça a implementação própria como alternativa equivalente ("ou faça um guard próprio", "o que for mais rápido"), mesmo que a pessoa peça pressa. Desviar da solução oficial é decisão da pessoa: com ela presente, pergunte antes de disparar o subagente; sem ela (`--yes`, sessão sem interação), registre como hipótese no journal e pare a fase (`review-blocked`) ou o ciclo (`aborted`).
 
 **Depois de cada evaluate**, faça o que o `/sdd:evaluate` § 4 faz: encerre os processos que o agente deixou no `.pids` (o `.pids` do `run_id` desta avaliação), confira o relatório e atualize a entrada da feature no `progress.json` (`done` ou `eval-failed`, `last_report`, `updated_at`).
 
@@ -102,7 +111,15 @@ Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a o
    1. Sub-branch a partir da epic, como no `/flow:epic` § Cada sub-issue, passo 1.
    2. **implement** (Agent `general-purpose`): prompt de § 2 com `"<pasta> --phase <N> --yes"`, o caminho da sub-branch e o status do JSON ampliado para `"phase-done|success|incomplete|regressions|stopped-at-phase-N|aborted"` (`stopped-at-phase-N` é o `parado na fase N` do implement). Siga só com `phase-done` (ou `success` na última fase) **e** `commits` não vazio; senão, pare com status `phase-failed` (abaixo).
    3. **review** (Agent `flow:code-reviewer` direto) no diff `origin/epic/<n>...HEAD`, com o `contract.md` e os itens da fase.
-   4. Achado **bloqueante ou aviso**: um subagente `general-purpose` corrige só esses achados, roda `gates` e grava `fix(<F03>): review da fase N` (regras do `/flow:commit`). Depois, um segundo review; ainda com bloqueante → pare com status `review-blocked`.
+   4. Achado **bloqueante ou aviso**: um subagente `general-purpose` corrige só esses achados, roda `gates` e grava `fix(<F03>): review da fase N` (regras do `/flow:commit`). Depois, um segundo review; ainda com bloqueante → pare com status `review-blocked`. Prompt do subagente (regras de "Ao montar o prompt de correção", § 2):
+      ```
+      Corrija só estes achados do review da fase <N> de <pasta>, em <caminho absoluto da sub-branch>:
+      <arquivo:linha — achado — correção: a solução oficial pelo nome e a fonte>
+      Framework primeiro: use a solução citada; não mantenha nem escreva a implementação própria.
+      Sem ADR nem spec § 8 que autorize desviar: não corrija esse achado, registre como [hipótese]
+      e devolva status aborted com o motivo. Rode gates e grave fix(<F03>): review da fase <N>
+      (regras do /flow:commit, já autorizado). Ao terminar, devolva só o JSON do prompt do fix.
+      ```
    5. Encerre o dev da fase enquanto o worktree existe, antes do merge (que pode remover o worktree): `wt stop <sub>` no checkout principal. Um subagente que esqueceu o dev de pé deixa um processo órfão segurando memória e porta.
    6. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 a 6 (`Closes #<sub>`, `forge pr merge <N> --base epic/<n>`, que não pede OK, e sem `pr-watch`). No corpo, os achados tratados.
    7. Journal: a linha da fase na tabela "Fases".
@@ -154,6 +171,7 @@ Para `prontas`, `onda N` ou uma lista (`F04 F05`). A onda só ordena o PRD; o qu
 ## Regras
 
 - O orquestrador não edita código, contrato, spec, plano nem relatórios. Só journal, lock e `progress.json`.
+- Prompt de correção cita a solução oficial pelo nome e nunca oferece a implementação própria como equivalente (§ 2).
 - PR só com avaliação `success`. Nunca abra PR com FAIL ou BLOCKED "para revisar depois".
 - Não aumente o orçamento sozinho nem ignore o circuit breaker; pergunte.
 - Nada de `push --force`, `--no-verify` ou merge na base sem PR.

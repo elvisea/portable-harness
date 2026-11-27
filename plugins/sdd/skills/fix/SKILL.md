@@ -46,6 +46,7 @@ Causa que a evidência do relatório não explica, ou primeira correção que n�
 - **O menor conjunto de mudanças** que faça os itens passarem. Nada de refatorar o que não falhou.
 - **Contrato manda no observável; spec manda na estrutura.** Corrija o código, não a expectativa.
 - Teste existente que afirma o formato antigo e contradiz o contrato: ajuste o teste. Teste novo que cubra a regressão é bem-vindo, se for barato.
+- **Framework primeiro:** correção que precisa de infraestrutura (rate limit, CSRF, hashing, cifra, transação, auth, fila, cache) usa a solução da doc oficial do framework (Context7 quando disponível, senão a página), na ordem de decisão do `qa:deps-update` → `references/adoption.md` e com o anel da tabela da skill de stack (no NestJS, `stack:nestjs` → "Framework primeiro"). Achado ou falha que cita a solução oficial pelo nome: aplique essa solução; a implementação própria não é alternativa equivalente. Desviar exige motivo registrado (ADR do projeto ou spec § 8): com usuário presente, pergunte; sem usuário (chamado pelo `/sdd:loop`), não escreva a implementação própria, registre como **[hipótese]** nas pendências e termine com `aborted` e o motivo.
 - Migration: edite o schema do projeto e gere a migration com o comando do projeto (`pm exec prisma migrate dev --name …` só se não for interativo; senão, registre o comando que falta rodar).
 - **Nunca** edite `contract.md`, `spec.md`, `plan.md` nem relatórios. Se a correção exige mudar o contrato (o item está errado ou o escopo mudou), pare e diga: o caminho é ajustar o PRD ou a issue e rodar `/sdd:spec <id> --regen`.
 - Proibido enfraquecer gate ou teste para passar (regras do `/flow:gates`).
@@ -89,4 +90,4 @@ Próximo passo: /sdd:evaluate F03 (ou only failed)
 
 - `fixed`: commit feito, gates verdes.
 - `gates-failed`: 3 tentativas sem verde; sem commit.
-- `aborted`: correção exigiria mudar contrato ou escopo, ou faltou insumo (relatório, pasta, branch).
+- `aborted`: correção exigiria mudar contrato ou escopo, desviar da solução oficial sem ADR (sem usuário para decidir), ou faltou insumo (relatório, pasta, branch).

@@ -81,6 +81,8 @@ graph TD
 
 Decisão que contraria o PRD, o contexto ou um ADR leva o ADR novo em "Origem", e a fonte é editada na mesma entrega.
 
+**Soluções do framework/bibliotecas usadas:** quando a feature toca rate limit, CSRF, hashing, cifra, transação, auth, fila ou cache, uma linha por necessidade com a solução que a doc oficial do framework indica (conferida na versão do projeto, pelo Context7 ou pela página) e a fonte, por exemplo `Rate limit | @nestjs/throttler | guard próprio | — | doc oficial (security/rate-limiting)`. Na stack com tabela necessidade → solução (no NestJS, `stack:nestjs` → "Framework primeiro"), parta dela. Solução própria no lugar da oficial cita o ADR do projeto em "Origem"; em `--auto`, escolha a solução oficial, nunca a própria sem ADR. Se a solução é um pacote novo, é a mesma linha, com o anel (abaixo).
+
 Dependência nova entra como uma linha desta tabela com o anel de maturidade e a data da avaliação (`qa:deps-update` → `references/adoption.md`; a tabela da skill da stack, se houver), por exemplo `rate-limit-lib 2.3.0: Adotar (avaliado em 27/11/2026)`. Fora de Adotar, a linha cita o ADR do projeto em "Origem" e a alternativa madura descartada em "Alternativa".
 
 Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
