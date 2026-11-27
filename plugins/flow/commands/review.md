@@ -64,7 +64,8 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - versão estável atual;
   - licença compatível;
   - `pm audit --all` sem alta ou crítica (o `--all` inclui as dependências de dev);
-  - lockfile gerado pelo gerenciador do projeto.
+  - lockfile gerado pelo gerenciador do projeto;
+  - anel de maturidade (régua em `qa:deps-update` → `references/adoption.md`; a tabela da skill da stack, se houver). O anel mede só maturidade: biblioteca madura comum, mesmo não oficial, fica em Adotar e não é achado. **Aviso:** pacote novo fora de Adotar sem ADR do projeto (Avaliar sem ADR com a exceção do dono não vai para produção); pacote em Experimentar sem versão exata (sem `^`, `~` nem range) ou, em 0.x, sem `ignore` de minor (e de patch em 0.0.x) no bot; camada própria (infraestrutura que a stack já resolve) onde há pacote em Adotar, sem ADR do projeto. Pacote fora da tabela: confira pela régua antes de acusar.
 - **Next.js:**
   - conferir a doc da versão instalada (`node_modules/next/dist/docs/`) antes de usar uma API;
   - `"use client"` só onde há estado, efeito ou API do navegador;

@@ -81,6 +81,8 @@ graph TD
 
 Decisão que contraria o PRD, o contexto ou um ADR leva o ADR novo em "Origem", e a fonte é editada na mesma entrega.
 
+Dependência nova entra como uma linha desta tabela com o anel de maturidade e a data da avaliação (`qa:deps-update` → `references/adoption.md`; a tabela da skill da stack, se houver), por exemplo `rate-limit-lib 2.3.0: Adotar (avaliado em 27/11/2026)`. Fora de Adotar, a linha cita o ADR do projeto em "Origem" e a alternativa madura descartada em "Alternativa".
+
 Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
 
 ## 9. Estratégia de testes

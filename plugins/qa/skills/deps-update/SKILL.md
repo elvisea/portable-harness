@@ -1,16 +1,19 @@
 ---
 name: deps-update
-description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências" ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para adicionar uma dependência nova numa feature.
+description: Triagem e atualização de dependências — PRs abertos de bot (Dependabot, Renovate) no GitHub, ou atualização manual quando não há bot. Classifica cada atualização (mesclar, consertar lockfile, consertar código, fechar major e abrir issue de migração), mostra o quadro e só executa após confirmação. Funciona com npm, pnpm, yarn e bun. Também classifica um pacote candidato na régua de maturidade (anéis Adotar, Experimentar, Avaliar, Evitar) antes de adotá-lo. Use quando pedirem "triagem do Dependabot/Renovate", "o que faço com esses PRs de dependência", "limpa a fila de dependências", "atualiza as dependências", "posso adotar esse pacote?", "esse pacote está maduro?", "em que anel fica X" (para pacote Nest, consulte também a tabela do stack:nestjs), ou diante de alerta de segurança alta/crítica. NÃO use para auditar segurança do app como um todo (use qa:security) nem para instalar e usar numa feature uma dependência já escolhida (siga a spec ou /flow:ship).
 argument-hint: "[--bot dependabot|renovate] [--manual] [números de PR]"
 ---
 
 # Atualização de dependências
 
-A política e a árvore de decisão estão nas referências. **Leia o playbook antes de classificar.** Esta skill organiza a execução.
+**Pedido de adoção** ("posso adotar X?", "em que anel fica X"): não siga a triagem abaixo. Leia [references/adoption.md](references/adoption.md), confira o pacote no registro (§ Como conferir um pacote), consulte a tabela da skill da stack (no NestJS, `stack:nestjs` → `references/packages.md`) e responda com o anel, a data, os números e a alternativa madura quando o anel não for Adotar.
+
+**Triagem e atualização:** a política e a árvore de decisão estão nas referências. **Leia o playbook antes de classificar os PRs.** Esta skill organiza a execução.
 
 - Política genérica: [references/policy.md](references/policy.md).
 - Árvore de decisão e receitas: [references/playbook.md](references/playbook.md).
 - Migração de major: [references/major-migration.md](references/major-migration.md).
+- Adotar pacote novo (régua de maturidade): [references/adoption.md](references/adoption.md).
 - Configuração do bot: **gerada** com `harness deps` a partir de `.harness/config.json` → `deps`. Para mudar cooldown, grupos ou `ignore`, altere a config e gere de novo. Nunca edite o `dependabot.yml`/`renovate.json` à mão.
 
 **Overlay do projeto:** se existir `.harness/deps-policy.md` (ou `docs/dependencias/POLITICA.md` / `PLAYBOOK.md`), ele **sobrescreve** a política genérica onde divergir (cadência, épico de majors, board, regras de lockfile, repos irmãos que atualizam juntos). Leia antes de tudo.
@@ -74,6 +77,7 @@ Siga a receita do caso no playbook. Em resumo:
 - **Código (3):** conserte no branch do PR só se for pequeno e óbvio; senão, fechar + issue `fix(deps)` + `ignore` da versão.
 - **Vários majors na mesma triagem:** junte todos os `ignore` novos num **único** PR `chore(deps): ignora majors em migração no <bot>`, cada linha com motivo e issue.
 - **Major (5, 6):** branch `chore/<nº-issue>` a partir da integração (`/flow:start`), `ignore` com motivo e issue, PR da config, fechar o PR do bot com o comentário padrão.
+- **Minor de pacote 0.x em Experimentar:** mesma receita do major, com `updateTypes` no `ignore` ([references/adoption.md](references/adoption.md)).
 - **Segurança alta/crítica (7):** triagem de alerta do playbook primeiro (produção? de onde vem? alcançável? qual correção?). Ela decide se é mesmo dia; KEV ou exploração pública em produção é sempre mesmo dia. Registre a conclusão no PR ou na issue. Sem correção publicada: mitigação e exceção em `deps.auditIgnore` com issue e validade (playbook § Alerta sem correção).
 
 Depois de qualquer mudança local: `gates` antes do push.

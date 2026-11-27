@@ -2,7 +2,7 @@
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
 import { auditIgnoreStatus, auditVerdict, todayUtc } from "./lib/audit.mjs";
-import { auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, packageDirFor, resolveCmd, runCmd } from "./lib/pm.mjs";
+import { auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, packageDirFor, resolveCmd, runCmd, viewCmd, viewFallback } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `pm — gerenciador de pacotes agnóstico
@@ -17,8 +17,11 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev.
                            Com deps.auditIgnore no .harness/config.json, lê o JSON do audit e ignora os GHSA das
                            exceções vigentes; exceção vencida ou inválida falha
+  pm view <pacote> [campos…] [--json]   metadados do registro, sem instalar: npm view | pnpm view |
+                           yarn npm info --fields (yarn ≥ 2) | yarn info (yarn 1) | bun pm view.
+                           Ex.: pm view @nestjs/ai version time peerDependencies --json (--json por último)
   pm has <script>          exit 0 se o script existe no package.json
-  pm cmd <install|run|exec|dlx|audit> [...]   só imprime o comando, sem executar
+  pm cmd <install|run|exec|dlx|audit|view> [...]   só imprime o comando, sem executar
 
 run, exec e has agem no package.json mais próximo da pasta atual (dentro do projeto), como o
 npm e o pnpm fazem num workspace; com --filter ou --root, a partir da raiz do projeto.`;
@@ -82,6 +85,20 @@ function command(v, args) {
       return dlxCmd(pm, args[0] ?? fail("pacote", 2), args.slice(1));
     case "audit":
       return auditCmd(pm, { prod: !a.all });
+    case "view": {
+      // Argumentos crus (argsOf): o --json vale em qualquer posição e não engole o campo seguinte.
+      const json = args.includes("--json");
+      const flags = args.filter((x) => x.startsWith("-") && x !== "--json");
+      if (flags.length) fail(`pm view: opção desconhecida ${flags.join(", ")} (só --json)`, 2);
+      const [pkg, ...fields] = args.filter((x) => x !== "--json");
+      if (!pkg) fail("pm view: falta o pacote", 2);
+      if (!/^[@\w][\w@./^~-]*$/.test(pkg)) fail(`pm view: nome de pacote inválido: ${pkg}`, 2);
+      const bad = fields.filter((f) => !/^[\w.[\]][\w.[\]-]*$/.test(f));
+      if (bad.length) fail(`pm view: campo inválido: ${bad.join(", ")}`, 2);
+      const why = viewFallback(pm, fields);
+      if (why) process.stderr.write(`aviso: ${why}\n`);
+      return viewCmd(pm, pkg, fields, { json });
+    }
     default:
       fail(`subcomando desconhecido: ${v}\n\n${HELP}`, 2);
   }
@@ -89,7 +106,7 @@ function command(v, args) {
 
 // Em run, exec e dlx, repassa os argumentos crus depois do script/binário (inclusive flags) sem reinterpretar.
 function argsOf(v, from, parsed) {
-  if (v !== "run" && v !== "exec" && v !== "dlx") return parsed;
+  if (v !== "run" && v !== "exec" && v !== "dlx" && v !== "view") return parsed;
   const raw = argv.slice(argv.indexOf(v, from) + 1).filter((x) => x !== "--no-frozen");
   return raw.filter((x, i) => !(x === "--" && i === 1));
 }
