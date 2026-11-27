@@ -126,7 +126,17 @@ export function ownThrottlers(root, dirs = packageDirs(root)) {
 
 // Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
 // a lista bate com a tabela: pacote que sobe para Adotar sai daqui na mesma mudança.
-export const EXPERIMENTAL_DEPS = ["@nestjs/ai", "@nestjs/authentication", "@nestjs/mcp", "@nestjs/resilience", "@nestjs/workflows"];
+export const EXPERIMENTAL_DEPS = [
+  "@modelcontextprotocol/client",
+  "@modelcontextprotocol/express",
+  "@modelcontextprotocol/node",
+  "@modelcontextprotocol/server",
+  "@nestjs/ai",
+  "@nestjs/authentication",
+  "@nestjs/mcp",
+  "@nestjs/resilience",
+  "@nestjs/workflows",
+];
 const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 
 /** Pastas com package.json onde uma dependência pode entrar: a raiz, `apps/*`, `packages/*` e os workspaces declarados. */
