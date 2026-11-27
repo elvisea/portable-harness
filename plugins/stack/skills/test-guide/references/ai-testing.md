@@ -120,9 +120,12 @@ O 503 se prova no teste do filtro (com `APICallError`, `RetryError` e `TimeoutEr
 
 ## 6. Tools
 
-- **Lógica da tool:** chame o `execute` com o contexto, sem modelo: `await lookupOrder.execute!({ orderId: "o1" }, { toolCallId: "t1", messages: [], context: { tenantId: "t1" } })`. Prove o filtro por tenant (pedido de outro tenant não volta) e a validação.
+- **Lógica da tool:** chame o `execute` com o contexto, sem modelo: `await lookupOrder.execute!({ orderId: "o1" }, { toolCallId: "t1", messages: [], context: { tenantId: "t1", userId: "u1" } })`. Prove o filtro por tenant (pedido de outro tenant não volta) e a validação.
 - **Loop de várias etapas:** `doGenerate` com uma lista, `[toolCallReply("lookupOrder", { orderId: "o1" }), textReply("Pedido enviado.")]`. Confira `result.steps[0].toolResults`, a segunda chamada com a mensagem `role: "tool"` em `doGenerateCalls[1].prompt` e o `stopWhen` (o loop para no limite).
-- Como o contexto chega à tool na chamada (`toolsContext` no `ai` 7) e o resto do padrão de tools e agentes: #294.
+- **Contexto da chamada:** a chamada passa `toolsContext: { lookupOrder: { tenantId, userId } }`, montado pelo service a partir do usuário autenticado. Prove que o `inputSchema` em `doGenerateCalls[0].tools` não tem `tenantId` nem `userId`, e que um `orderId` de outro tenant, mandado pelo modelo falso, não volta.
+- **Erro da tool:** o modelo recebe o texto do erro do `execute` (`output: { type: "error-text" }` na mensagem `role: "tool"` de `doGenerateCalls[1].prompt`). Com o `execute` lançando um erro interno, prove que esse texto é o genérico, sem a mensagem original.
+- **Aprovação:** com `toolApproval: { refundOrder: "user-approval" }`, a primeira chamada devolve `tool-approval-request` e o `execute` não roda. Acrescente o `tool-approval-response` às mensagens, chame de novo e prove que a tool roda (ou, negada, que não roda). Teste também a rota de decisão: aprovação de outro tenant e segunda resposta ao mesmo pendente.
+- Padrão de tools e agentes: `stack:nestjs` → `references/ai-tools.md`.
 
 ## 7. Streaming
 
@@ -154,5 +157,5 @@ Só se o projeto tem feature de IA: `ai`, `@ai-sdk/*`, `@nestjs/ai` ou o SDK de 
 
 - § 5 "Sistemas externos": linha "Provedor de IA" com o que os testes fazem hoje (modelo falso, mock do SDK, provedor real) e como a CI provê; o modelo falso injetado, se ainda não é o padrão, como Proposta.
 - § 6 "Não faça": mock do SDK ou do `generateText`, teste que exige chave.
-- § 8 "Checklist ao implementar": chamada nova ao modelo → teste do service com o modelo falso (enviado + saída), um caso de erro do provedor e um de saída inválida; tool nova → teste do `execute` com o tenant.
+- § 8 "Checklist ao implementar": chamada nova ao modelo → teste do service com o modelo falso (enviado + saída), um caso de erro do provedor e um de saída inválida; tool nova → teste do `execute` com o tenant; tool sensível → teste da aprovação.
 - Projeto que hoje mocka o SDK ou chama o provedor nos testes: divergência em "A decidir", com a migração como proposta.

@@ -83,7 +83,7 @@ export const AI_CALL_DEFAULTS = {
 
 | Política | No AI SDK | Nota |
 | --- | --- | --- |
-| Timeout | `timeout` (ms) ou `abortSignal` | Cancelar quando o cliente desconecta exige ligar um `AbortController` ao evento `close` da request e passar o `signal` dele; o SDK não faz isso sozinho. |
+| Timeout | `timeout` (ms) ou `abortSignal` | Cancelar quando o cliente desconecta exige ligar um `AbortController` ao evento `close` da resposta e passar o `signal` dele; o SDK não faz isso sozinho ([ai-tools.md](ai-tools.md) § 4). |
 | Retry | `maxRetries` (padrão 2) | Cobre a chamada à API (erro que o provedor marca como repetível). Saída inválida não é repetida. |
 | Limite de passos | `stopWhen: isStepCount(n)` | Obrigatório com tools. Na 6 era `stepCountIs`. |
 | Tamanho da resposta | `maxOutputTokens` | Por nome, no `defaultSettingsMiddleware` (§ 2). Na chamada, só para reduzir num caso específico. |
@@ -206,17 +206,17 @@ Onde cada erro é tratado:
 ## 8. Seções reservadas
 
 - **Testes:** o modelo falso do `ai/test` (`MockLanguageModelV4`) entra num `customProvider` com os mesmos nomes, por `overrideProvider(AI_MODELS)`. O service roda de verdade, e só a rede fica de fora. Os asserts recaem sobre o que foi enviado (`doGenerateCalls`: instruções, mensagem do usuário, `responseFormat`, tools) e sobre o resultado. Erro do provedor (429/529) e timeout devem virar 503, e saída inválida, exceção de domínio. Teste e CI nunca chamam o provedor real nem exigem chave, e o SDK não é mockado. Padrão completo: `stack:test-guide` → [references/ai-testing.md](../../test-guide/references/ai-testing.md).
-- **Tools e agentes:** a definir na #294.
+- **Tools e agentes:** [ai-tools.md](ai-tools.md). A tool fica em `<feature>.tools.ts` e chama o service; no AI SDK direto ela não passa pelos guards do Nest, então tenant e usuário vêm do `toolsContext` montado pelo service, nunca do input do modelo. Também cobre o erro dentro da tool, o streaming SSE com abort, a conversa no banco a partir de `responseMessages`, a aprovação humana (`toolApproval`), a execução longa em fila (`@nestjs/bullmq`) com chave de idempotência, o MCP e a opção `@nestjs/ai`.
 - **Embeddings:** a definir na #295.
 
-Até lá, tool, agente ou embedding numa feature segue o § 3 (limite de passos explícito), o § 9 (tenant e escopo em toda tool e em toda busca) e a seção "Framework primeiro" do `SKILL.md`: a solução vem da doc do AI SDK, e um desvio dela (ou uma camada própria) exige ADR do projeto ou a `spec.md` § 8. Com usuário presente, pergunte antes.
+Até lá, embedding numa feature segue o § 9 (tenant em toda busca) e a seção "Framework primeiro" do `SKILL.md`: a solução vem da doc do AI SDK, e um desvio dela (ou uma camada própria) exige ADR do projeto ou a `spec.md` § 8. Com usuário presente, pergunte antes.
 
 ## 9. Segurança
 
 Vale nos dois caminhos (AI SDK direto e `@nestjs/ai`):
 
 - **Chave só no env** (ou no cofre), lida pelo `ConfigService`. Nunca em código, log, resposta, teste ou commit; `.env.example` com placeholder.
-- **Tenant e escopo:** todo dado que entra no prompt vem de uma busca por `id` **e** tenant ou dono (`SKILL.md` §7). O modelo nunca escolhe o tenant: ele vem do usuário autenticado.
+- **Tenant e escopo:** todo dado que entra no prompt vem de uma busca por `id` **e** tenant ou dono (`SKILL.md` §7). O modelo nunca escolhe o tenant: ele vem do usuário autenticado. Em tool, pelo contexto montado pelo service ([ai-tools.md](ai-tools.md) § 1).
 - **Sem texto do usuário fora da chamada:** nem log, nem telemetria (§ 5), nem rastreio de erros (§ 6).
 - **Saída não confiável:** validada pelo schema e pela regra de negócio; nunca executada, nem renderizada como HTML sem escape.
 
