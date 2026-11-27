@@ -1,0 +1,73 @@
+# 0010. Régua de maturidade em quatro anéis para adotar dependência nova
+
+- **Status:** aceita
+- **Data:** 2026-11-27
+- **Relacionada a:** #298 (épico #290); `qa:deps-update` → [references/adoption.md](../../plugins/qa/skills/deps-update/references/adoption.md) e [references/policy.md](../../plugins/qa/skills/deps-update/references/policy.md) (regra 3); `stack:nestjs` → [references/packages.md](../../plugins/stack/skills/nestjs/references/packages.md); checklist do [`/flow:review`](../../plugins/flow/commands/review.md); `sdd:spec` § 8
+
+## Contexto
+
+A política de dependências cobria só a **atualização** do que já está instalado. Não havia régua para **adotar** um pacote novo. A diretiva "framework primeiro" (#289) manda usar a solução oficial do NestJS, mas parte das soluções oficiais é recente e pré-1.0. Em 27/11/2026, no registro npm: `@nestjs/ai` 0.0.2 (primeira release em 05/11/2026), `@nestjs/resilience` 0.0.3 (25/09/2026), `@nestjs/workflows` 0.0.5 (01/10/2026) e `@nestjs/mcp` 0.0.5 (04/11/2026). Sem régua, cada agente escolhia sozinho entre o pacote oficial imaturo, uma biblioteca madura e o código próprio.
+
+Pesaram:
+
+- **Diretriz do dono:** limites conservadores; aderir sempre a implementações já bem testadas e recomendadas.
+- **Semver 0.x:** antes da 1.0, qualquer release pode quebrar a API. O grupo `patch-minor` do bot mesclaria essa quebra na triagem.
+- **Incidente de origem (#289, CSRF):** a solução foi escolhida sem ler a doc atual. O padrão do Nest ≥ 12.1 é o `app.enableCsrfProtection()` embutido; `csrf-csrf` e `@fastify/csrf-protection` são só a alternativa com token. A régua tem de partir da doc oficial e de dados do registro, não da memória.
+- **Downloads** não separam bem: pacote oficial novo sempre começa com poucos.
+
+## Opções consideradas
+
+1. **Sem régua: "use a solução oficial".** Simples, mas põe em produção pacote 0.0.x com semanas de vida, e a minor do bot quebra a API sem aviso.
+2. **Corte só por versão (≥ 1.0).** Fácil de conferir, mas deixa passar pacote ≥ 1.0 abandonado, de um mantenedor só ou recém-publicado.
+3. **Corte por downloads.** Penaliza o pacote oficial novo e favorece o popular abandonado.
+4. **Quatro anéis com critérios objetivos** (inspirados no radar de tecnologia da Thoughtworks, nos níveis de maturidade da CNCF, no OpenSSF Scorecard e no semver 0.x), com a tabela da stack datada e o detalhe de cada decisão no ADR do projeto.
+
+## Decisão
+
+Opção **4**, decidida pelo dono em 27/11/2026.
+
+- **Adotar** (padrão): ≥ 1.0; oficial ou indicado pela doc oficial; primeira release há ≥ 6 meses; release nos últimos 6 meses; peer deps compatíveis; nenhum advisory alto ou crítico aberto. Código próprio no lugar dele exige ADR do projeto.
+- **Experimentar** (não é padrão): oficial ou indicado pela doc, mas 0.x ou com menos de 6 meses. O padrão é a alternativa madura. Usar exige ADR do projeto, versão exata, uso isolado num módulo e testes do comportamento usado, e só em feature nova.
+- **Avaliar:** sem release estável, um mantenedor só, peer incompatível ou adoção irrisória. Só em teste numa branch.
+- **Evitar:** abandonado, deprecated, advisory sem correção ou substituído pela solução oficial. Uso existente vira issue de migração.
+- O anel mais baixo que o pacote atinge vence. Downloads são sinal, não corte. Recurso novo dentro de pacote em Adotar herda o anel do pacote.
+- **Ordem de decisão:** doc oficial → solução oficial em Adotar → biblioteca madura em Adotar → código próprio com ADR. Camada própria nunca é o plano B quando há biblioteca madura.
+- **Atualização de 0.x em Experimentar:** a minor (e, em 0.0.x, o patch) sai do grupo do bot com `ignore` (regra 7: com issue e dono) e sobe à mão, como uma major. Isso ajusta a regra 3 da política. Para isso, `deps.ignoreMajors` ganha o campo opcional `updateTypes` (`major`, `minor`, `patch`; padrão `["major"]`), que o `harness deps` leva ao Dependabot e ao Renovate. Campo opcional novo: a config existente continua válida.
+- **Onde fica:** critérios em `qa:deps-update` → `references/adoption.md` (valem para qualquer stack); tabela do NestJS com anel e data em `stack:nestjs` → `references/packages.md`, reavaliada a cada release do plugin `stack`; decisão do projeto no ADR dele; `sdd:spec` § 8 registra o anel do pacote novo; o `/flow:review` dá **Aviso** para pacote fora de Adotar sem ADR, pacote em Experimentar sem versão exata ou sem `ignore` de minor, e camada própria onde há pacote em Adotar.
+- **Convenção `experimental-deps-guarded`** no `harness doctor`: pacote da lista Experimentar no `package.json` de uma app sem versão exata ou sem o `ignore` de minor (e de patch em 0.0.x). A lista (`EXPERIMENTAL_DEPS` em `cli/lib/conventions.mjs`) é conferida contra a tabela do `stack:nestjs` pelo `tests/repo.test.mjs`. O ADR do projeto não é conferido: achar e ler ADR não é checagem barata.
+
+Tabela inicial (27/11/2026): Adotar `@nestjs/config`, `@nestjs/throttler`, `@nestjs/schedule`, `app.enableCsrfProtection()` do `@nestjs/core` ≥ 12.1, `ai` (AI SDK) e `@fastify/csrf-protection`; Experimentar `@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows` e `@nestjs/mcp`; Avaliar `csrf-csrf` (um mantenedor só). Efeito em IA: enquanto o `@nestjs/ai` estiver em Experimentar, o padrão é o AI SDK `ai` direto.
+
+## Consequências
+
+- **Melhora:** a escolha entre oficial imaturo, biblioteca madura e código próprio deixa de depender do agente; a minor quebradiça de 0.x não entra mais pelo grupo do bot; a decisão fica datada e com números.
+- **Piora:** a tabela envelhece. Um pacote pode chegar a Adotar e o harness ainda tratá-lo como Experimentar até a próxima release do `stack`. A lista da convenção tem de andar junto com a tabela (o teste do repo pega a divergência).
+- **Passa a exigir:** ADR do projeto para usar pacote em Experimentar ou para fazer à mão o que um pacote em Adotar resolve; `ignore` com `updateTypes` e atualização manual para 0.x em Experimentar.
+- **Migração:** projeto que já usa pacote em Experimentar registra um ADR (ou abre a issue de migração para a alternativa madura), fixa a versão exata e põe o `ignore` de minor no bot. Código existente não é migrado à força.
+
+## Evidência
+
+No harness:
+
+```bash
+grep -n "## Os quatro anéis" plugins/qa/skills/deps-update/references/adoption.md
+grep -n "Exceção: pacote 0.x no anel Experimentar" plugins/qa/skills/deps-update/references/policy.md
+grep -n "avaliação de 27/11/2026" plugins/stack/skills/nestjs/references/packages.md
+grep -n "anel de maturidade" plugins/flow/commands/review.md plugins/sdd/skills/spec/references/spec.md
+node --test --test-name-pattern "#298" tests/harness.test.mjs tests/repo.test.mjs
+```
+
+Resultado em 2026-11-27: as quatro referências trazem a régua, a exceção da regra 3, a tabela datada e os itens de review e spec; os testes do `updateTypes` (Dependabot e Renovate), da convenção `experimental-deps-guarded` e da lista contra a tabela passam.
+
+Dados do registro (só leitura) que sustentam a tabela, para repetir na reavaliação:
+
+```bash
+npm view @nestjs/ai version time peerDependencies maintainers --json
+```
+
+Num projeto consumidor:
+
+```bash
+harness doctor        # sem o aviso experimental-deps-guarded
+grep -n "semver-minor" .github/dependabot.yml   # o ignore de minor dos pacotes 0.x em Experimentar
+```

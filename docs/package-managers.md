@@ -105,6 +105,7 @@ harness deps --yes      # aplica
 | Espera de 7 dias após publicação (supply-chain) | `cooldownDays` |
 | Patch e minor agrupados; prettier fora do grupo | `ownPr` |
 | Major nunca pelo bot; `@types/node` ignorado | `ignoreMajors: [{ name, reason, issue }]` |
+| Pacote 0.x em Experimentar: minor (e patch em 0.0.x) também fora do bot | `ignoreMajors: [{ name, reason, issue, updateTypes: ["major", "minor", "patch"] }]` (padrão `["major"]`; `qa:deps-update` → `references/adoption.md`) |
 | Imagem base dos Dockerfiles (ecossistema `docker`), major de `node` e `oven/bun` ignorada | `docker`: `false` desliga; lista de pastas (`["/", "/apps/api"]`) fixa as do Dependabot |
 | Limite de PRs abertos | `limits.packages`, `limits.actions`, `limits.docker` |
 

@@ -1,0 +1,42 @@
+# Pacotes do NestJS por anel de maturidade
+
+Anel de cada pacote pela régua de maturidade do `qa:deps-update` (`references/adoption.md`): **Adotar** é o padrão; **Experimentar** não é padrão e só entra com ADR do projeto, versão exata, uso isolado num módulo, testes e só em feature nova; **Avaliar** nunca vai para produção; **Evitar** não entra. O anel mais baixo que o pacote atinge vence.
+
+**Ordem de decisão:** doc oficial do NestJS (Context7 quando disponível) → solução oficial em Adotar → biblioteca madura em Adotar → código próprio só com ADR do projeto. Camada própria nunca é o plano B quando há biblioteca madura.
+
+A tabela é reavaliada a cada release do plugin `stack`. Pacote fora dela: confira pela régua antes de adotar e registre o anel na spec (§ 8) ou no ADR. Um ADR do projeto vence a tabela.
+
+## Tabela (avaliação de 27/11/2026)
+
+Dados do registro npm em 27/11/2026 (`npm view <pacote> version time peerDependencies maintainers --json`; advisories pelo endpoint de advisories do registro; downloads da última semana, 20 a 26/11, como sinal). Nenhum dos pacotes tinha advisory aberto nem estava deprecated.
+
+| Pacote | Anel | Versão | 1ª release | Última release | Peer deps | Mantenedores (npm) | Downloads/semana | Observação |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `@nestjs/config` | Adotar | 12.1.1 | 08/12/2019 (1.0.0 em 07/07/2021) | 06/11/2026 | `@nestjs/common` ^11 ou ^12, `rxjs` ^7.1 | 2 (equipe Nest) | 12,4 mi | Configuração validada na inicialização (§5 do `SKILL.md`). |
+| `@nestjs/throttler` | Adotar | 6.8.0 | 26/02/2021 | 16/11/2026 | `@nestjs/core`/`common` ^7 a ^12 | 2 (equipe Nest) | 6,6 mi | Rate limit. |
+| `@nestjs/schedule` | Adotar | 12.0.4 | 14/12/2019 (1.0.0 em 07/07/2021) | 13/11/2026 | `@nestjs/core`/`common` ^11 ou ^12 | 2 (equipe Nest) | 7,1 mi | Cron, intervalos e timeouts. |
+| `@nestjs/core` ≥ 12.1: `app.enableCsrfProtection()` | Adotar | 12.6.3 | 14/05/2017 | 26/11/2026 | `@nestjs/common` ^12 | 1 (conta da organização Nest) | 24,4 mi | CSRF embutido, sem pacote. Entrou na 12.1.0 (23/09/2026); herda o anel do `@nestjs/core`. Limitações abaixo. |
+| `ai` (AI SDK) | Adotar | 7.0.183 | nome desde 2014; major 7 em 25/06/2026 | 26/11/2026 | `zod` ^3.25.76 ou ^4.1.8 | 5 (Vercel) | 44,8 mi | Padrão para IA enquanto o `@nestjs/ai` estiver em Experimentar. É peer dep do próprio `@nestjs/ai`. |
+| `@fastify/csrf-protection` | Adotar | 8.0.2 | 13/05/2022 | 09/10/2026 | nenhuma | 3 (equipe Fastify) | 191 mil | Alternativa **com token**, só no adapter Fastify, para navegador muito antigo. |
+| `csrf-csrf` | Avaliar | 4.1.0 | 24/09/2022 | 01/11/2026 | nenhuma | **1** | 309 mil | Alternativa **com token** no Express, citada pela doc. Cai em Avaliar por ter um mantenedor só: uma pessoa publica e fez quase todos os commits (GitHub, 27/11/2026). |
+| `@nestjs/ai` | Experimentar | 0.0.2 | 05/11/2026 | 06/11/2026 | `@nestjs/core`/`common`/`testing` ^12, `ai` ^7, `@nestjs/workflows` e `@nestjs/resilience` < 1 | 2 (equipe Nest) | 3,6 mil | 0.0.x e 22 dias de vida. Padrão: `ai` direto. |
+| `@nestjs/resilience` | Experimentar | 0.0.3 | 25/09/2026 | 27/10/2026 | `@nestjs/core`/`common`/`websockets`/`microservices` ^12, `graphql` ^16 ou ^17 | 2 (equipe Nest) | 28,8 mil | 0.0.x e 2 meses de vida. |
+| `@nestjs/workflows` | Experimentar | 0.0.5 | 01/10/2026 | 06/11/2026 | `@nestjs/core`/`common`/`cqrs` ^11 ou ^12 | 2 (equipe Nest) | 6,7 mil | 0.0.x e 2 meses de vida. |
+| `@nestjs/mcp` | Experimentar | 0.0.5 | 04/11/2026 | 26/11/2026 | `@nestjs/core`/`common` ^12, `@modelcontextprotocol/client` e `server` ^2.4 | 2 (equipe Nest) | 29,7 mil | 0.0.x e 23 dias de vida. |
+
+Os quatro pacotes em Experimentar exigem Nest 12. O `harness doctor` avisa quando um deles aparece no `package.json` sem versão exata ou sem o `ignore` de minor e patch no bot (convenção `experimental-deps-guarded`). Pacote que muda de anel nesta tabela muda também a lista `EXPERIMENTAL_DEPS` do `cli/lib/conventions.mjs` do harness, e o teste do repo confere as duas.
+
+## CSRF
+
+O padrão é a proteção embutida `app.enableCsrfProtection()` do `@nestjs/core` ≥ 12.1 (doc oficial, `docs.nestjs.com/security/csrf`, conferida em 27/11/2026). Ela confere `Sec-Fetch-Site` e `Origin`, funciona nos adapters Express, Fastify e Node, sem pacote, cookie ou mudança no cliente, e aceita as opções `trustedOrigins` e `exclude`. Limitações que a doc lista:
+
+- as origens do CORS **não** entram sozinhas em `trustedOrigins`: liste-as também;
+- middleware registrado antes da proteção roda sem a checagem;
+- o upgrade de WebSocket não é verificado;
+- proxy que reescreve o `Host` exige ajuste.
+
+Proteção com token (`csrf-csrf` no Express, `@fastify/csrf-protection` no Fastify) é a alternativa da doc só para quem precisa atender navegador muito antigo, que não manda nenhum dos dois headers. Com o `csrf-csrf` em Avaliar, essa necessidade pede ADR do projeto.
+
+## IA
+
+Enquanto o `@nestjs/ai` estiver em Experimentar, o padrão para IA é o AI SDK (`ai`) direto. O `@nestjs/ai` é opção com ADR do projeto e as salvaguardas do anel; vira padrão quando chegar a Adotar (≥ 1.0 e 6 meses de vida). As regras de segurança valem nos dois caminhos.

@@ -515,6 +515,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "updateTypes": {
+                "type": "array",
+                "items": {
+                  "enum": ["major", "minor", "patch"]
+                },
+                "description": "Tipos de atualização ignorados (padrão [\"major\"]). Pacote 0.x em Experimentar: [\"major\", \"minor\"]; em 0.0.x, também \"patch\" (qa:deps-update → references/adoption.md)."
               }
             }
           }

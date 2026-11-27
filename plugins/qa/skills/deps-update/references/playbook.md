@@ -6,7 +6,7 @@ As regras e o porquê estão na [política](policy.md). Overlay do projeto (`.ha
 
 - `bump the patch-minor group with N updates` (Dependabot) ou `Update ... (minor/patch)` agrupado (Renovate) → grupo de **patch/minor**.
 - `bump the actions-patch-minor group …` → grupo de **actions**.
-- `bump <pacote> from X.a.b to Y.c.d` com **X ≠ Y** (Renovate: `Update dependency <pacote> to vY`) → **major**. Em `0.x`, mudança do segundo número também é major.
+- `bump <pacote> from X.a.b to Y.c.d` com **X ≠ Y** (Renovate: `Update dependency <pacote> to vY`) → **major**. Em `0.x`, mudança do segundo número também é major. Em `0.0.x`, mudança do terceiro também.
 - `bump <pacote> from X.a.b to X.c.d` fora do grupo → patch/minor de pacote excluído do grupo (normalmente o formatador).
 
 ## Árvore de decisão
@@ -145,6 +145,14 @@ Renovate:
 ```json
 { "matchPackageNames": ["<pacote>"], "matchUpdateTypes": ["major"], "enabled": false, "description": "<motivo>. #<issue>" }
 ```
+
+**Pacote 0.x no anel Experimentar** ([adoption.md](adoption.md)): a mesma entrada com `updateTypes`, porque a minor (e, em 0.0.x, o patch) pode quebrar a API. A atualização sobe à mão, como uma major.
+
+```json
+{ "name": "<pacote>", "reason": "0.x em Experimentar: minor pode quebrar a API; sobe à mão", "issue": "#<issue>", "updateTypes": ["major", "minor", "patch"] }
+```
+
+Em 0.y.z (y ≥ 1), `["major", "minor"]`. O Dependabot recebe uma linha `version-update:semver-<tipo>` por tipo; o Renovate, `matchUpdateTypes` com os mesmos tipos.
 
 O `ignore` vale para o ecossistema onde foi escrito. Pacotes que migram juntos (ex.: `react` + `react-dom` + `@types/react*`) apontam para a mesma issue.
 

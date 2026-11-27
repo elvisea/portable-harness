@@ -1,6 +1,6 @@
 # Política genérica de dependências
 
-O **como fazer** está no [playbook](playbook.md). Este documento diz **o quê** e **por quê**.
+O **como fazer** está no [playbook](playbook.md). Este documento diz **o quê** e **por quê** para o que já está instalado. Para **adotar** um pacote novo, a régua de maturidade (anéis Adotar, Experimentar, Avaliar e Evitar) está em [adoption.md](adoption.md).
 
 Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `docs/dependencias/POLITICA.md`). Onde houver overlay, ele vence.
 
@@ -8,7 +8,7 @@ Um projeto pode sobrescrever qualquer item em `.harness/deps-policy.md` (ou `doc
 
 1. **Nada entra sem CI verde.** Um PR só é mesclado quando todos os checks estão `success`. `failure` **ou** `skipped` (pulado por dependência de um job que falhou) bloqueia. Vale para PR de pessoa e de bot.
 2. **Sem auto-merge.** O bot abre PRs; uma pessoa (ou agente com confirmação dela) decide. Ver "Por que não há auto-merge".
-3. **Patch e minor** chegam **agrupados** num PR periódico (`patch-minor`). Com CI verde, são mesclados na triagem.
+3. **Patch e minor** chegam **agrupados** num PR periódico (`patch-minor`). Com CI verde, são mesclados na triagem. **Exceção: pacote 0.x no anel Experimentar** ([adoption.md](adoption.md)). Em 0.x a minor pode quebrar a API (em 0.0.x, até o patch), então ela fica com `ignore` na config do bot (regra 7) e sobe à mão, lendo o changelog, como uma major ([major-migration.md](major-migration.md)).
 4. **Major nunca é mesclado a partir do PR do bot.** Major é **migração**: o PR é fechado, o major ganha `ignore` na config do bot apontando para uma issue, e a migração é feita à mão em branch própria ([major-migration.md](major-migration.md)).
 5. **Actions de CI** seguem a mesma lógica. Major de action é atualizado por PR manual `chore(ci)`, depois de ler o changelog; se vários repos compartilham as mesmas actions, atualize todos na mesma leva.
 6. **O lockfile é gerado com o gerenciador e a versão do campo `packageManager`**, os mesmos do CI e do Dockerfile. Lockfile gerado com outra versão causa diferença falsa e derruba o CI.

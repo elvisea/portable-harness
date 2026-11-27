@@ -317,6 +317,15 @@ test("deps: renovate opcional", () => {
   assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
   assert.match(r.schedule[0], / 2$/);
 });
+test("deps: updateTypes estende o ignore a minor e patch (pacote 0.x em Experimentar, #298)", () => {
+  const deps = { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#9", updateTypes: ["patch", "minor", "x"] }, { name: "next", reason: "migração 16", issue: "#8" }] };
+  const y = renderDependabot({ deps, pm: "npm", target: "main", hasActions: false });
+  assert.match(y, /- dependency-name: "@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n {10}- "version-update:semver-patch"\n/);
+  assert.match(y, /- dependency-name: "next"\n {8}update-types:\n {10}- "version-update:semver-major"\n(?! {10}-)/);
+  const r = JSON.parse(renderRenovate({ deps, target: "main" }));
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("@nestjs/ai")).matchUpdateTypes, ["major", "minor", "patch"]);
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("next")).matchUpdateTypes, ["major"]);
+});
 
 import { dockerDirectories, findDockerfiles } from "../cli/lib/deps.mjs";
 const dockerProject = (files) => {
@@ -1016,6 +1025,30 @@ test("conventions: repository Nest com runInTransaction próprio é aviso; herda
   // Sem repository, a regra não aparece.
   const empty = conventionsProject({ "package.json": { dependencies: { "@nestjs/core": "11" } } });
   assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
+});
+
+test("conventions: pacote em Experimentar exige versão exata e ignore de minor (e patch em 0.0.x) no bot (#298)", async () => {
+  const { checkConventions, experimentalDeps } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", "@nestjs/ai": "^0.0.2", "@nestjs/workflows": "0.3.1" } },
+  });
+  const deps = { ignoreMajors: [{ name: "@nestjs/workflows", reason: "0.x em Experimentar", issue: "#7", updateTypes: ["minor"] }] };
+  assert.deepEqual(experimentalDeps(d, [join(d, "apps/api")], deps), [
+    { name: "@nestjs/ai", app: "apps/api", version: "^0.0.2", missing: ["versão exata", "ignore de minor e patch no bot"] },
+    { name: "@nestjs/workflows", app: "apps/api", version: "0.3.1", missing: [] },
+  ]);
+  const [conv] = checkConventions(d, { deps }).filter((c) => c.id === "experimental-deps-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /@nestjs\/ai \^0\.0\.2 \(apps\/api\): versão exata, ignore de minor e patch no bot/);
+  assert.doesNotMatch(conv.fix, /@nestjs\/workflows/);
+  // Versão exata e ignore com minor e patch: adotada.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/ai": "0.0.2" } }));
+  const ok = { deps: { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#8", updateTypes: ["patch", "minor"] }] } };
+  assert.equal(byId(checkConventions(d, ok))["experimental-deps-guarded"], true);
+  // Sem pacote em Experimentar, a regra não aparece; conventions.ignore a cala.
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(conventionsProject({ "package.json": { dependencies: { ai: "^7.0.0" } } })))));
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(d, { conventions: { ignore: ["experimental-deps-guarded"] } }))));
 });
 
 test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {

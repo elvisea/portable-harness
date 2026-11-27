@@ -12,7 +12,9 @@ export const DEPS_DEFAULTS = {
   limits: { packages: 8, actions: 5, docker: 5 },
   // Formatadores reescrevem código: chegam em PR próprio, com o reformat no mesmo PR.
   ownPr: ["prettier", "eslint-plugin-prettier"],
-  // Majors ignorados de forma permanente ou até uma migração: { name, reason, issue }.
+  // Majors ignorados de forma permanente ou até uma migração: { name, reason, issue, updateTypes? }.
+  // updateTypes (padrão ["major"]) estende o ignore a minor e patch: pacote 0.x em Experimentar, em que a minor
+  // (e, em 0.0.x, o patch) pode quebrar a API (qa:deps-update → references/adoption.md).
   ignoreMajors: [{ name: "@types/node", reason: "acompanha o runtime do projeto (.nvmrc), não a última major", issue: null }],
   directory: "/",
   // Imagens base dos Dockerfiles: null = descobre as pastas com Dockerfile; false desliga; lista = pastas explícitas.
@@ -72,6 +74,13 @@ export function dockerDirectories(root, deps = {}) {
 const ECOSYSTEM = { npm: "npm", pnpm: "npm", yarn: "npm", bun: "bun" };
 // Aspas duplas, como o formatador de YAML do Biome (2.6) deixa: o arquivo gerado passa no `biome ci`.
 const q = (s) => JSON.stringify(String(s));
+const UPDATE_TYPES = ["major", "minor", "patch"];
+/** Tipos de atualização ignorados de uma entrada de deps.ignoreMajors, na ordem major → patch. */
+export const ignoredTypes = (i) => {
+  const set = new Set([i.updateTypes ?? []].flat().filter((t) => UPDATE_TYPES.includes(t)));
+  set.add("major");
+  return UPDATE_TYPES.filter((t) => set.has(t));
+};
 
 export function resolveDeps(cfg = {}) {
   return { ...DEPS_DEFAULTS, ...cfg, limits: { ...DEPS_DEFAULTS.limits, ...(cfg.limits ?? {}) } };
@@ -117,7 +126,7 @@ export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = []
       // O motivo costuma já começar pelo nome do pacote ("dotenv 18: …"); não repetir.
       const label = i.reason.toLowerCase().startsWith(i.name.toLowerCase()) ? i.reason : `${i.name}: ${i.reason}`;
       lines.push(`      # ${label}${i.issue && !i.reason.includes(i.issue) ? ` ${i.issue}` : ""}`);
-      lines.push(`      - dependency-name: ${q(i.name)}`, "        update-types:", '          - "version-update:semver-major"');
+      lines.push(`      - dependency-name: ${q(i.name)}`, "        update-types:", ...ignoredTypes(i).map((t) => `          - "version-update:semver-${t}"`));
     }
   }
   if (hasActions) {
@@ -197,7 +206,7 @@ export function renderRenovate({ deps, target, style = 80 }) {
     ...d.ignoreMajors.map((i) => ({
       description: `${i.name}: ${i.reason}${i.issue ? ` (${i.issue})` : ""}`,
       matchPackageNames: [i.name],
-      matchUpdateTypes: ["major"],
+      matchUpdateTypes: ignoredTypes(i),
       enabled: false,
     })),
     docker

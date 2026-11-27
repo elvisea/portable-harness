@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
-import { findDockerfiles } from "./deps.mjs";
+import { findDockerfiles, ignoredTypes, resolveDeps } from "./deps.mjs";
 import { stripJsonc } from "./json.mjs";
 
 // Pasta no lugar do arquivo vale como ausente: checagem opcional não derruba o doctor nem o sync.
@@ -99,6 +99,38 @@ export function nestRepositories(root, dirs) {
   return { total, own: own.sort() };
 }
 
+// Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
+// a lista bate com a tabela: pacote que sobe para Adotar sai daqui na mesma mudança.
+export const EXPERIMENTAL_DEPS = ["@nestjs/ai", "@nestjs/mcp", "@nestjs/resilience", "@nestjs/workflows"];
+const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
+
+/**
+ * Pacotes em Experimentar usados pelas apps e o que falta a cada um (qa:deps-update → references/adoption.md):
+ * versão exata no package.json e ignore no bot de minor (0.x) e de patch (0.0.x). O ADR do projeto não é conferido.
+ * Devolve [{ name, app, version, missing: ["versão exata", "ignore de minor no bot"] }].
+ */
+export function experimentalDeps(root, dirs, deps = {}) {
+  const ignores = resolveDeps(deps).ignoreMajors;
+  const out = [];
+  for (const dir of dirs) {
+    const p = parse(readText(join(dir, "package.json")) ?? "{}");
+    for (const name of EXPERIMENTAL_DEPS) {
+      const version = p?.dependencies?.[name] ?? p?.devDependencies?.[name];
+      if (typeof version !== "string") continue;
+      const missing = [];
+      if (!EXACT.test(version)) missing.push("versão exata");
+      const base = version.replace(/^[^\d]*/, "");
+      const need = base.startsWith("0.0.") ? ["minor", "patch"] : base.startsWith("0.") ? ["minor"] : [];
+      const entry = ignores.find((i) => i.name === name);
+      const types = entry ? ignoredTypes(entry) : [];
+      const lacking = need.filter((t) => !types.includes(t));
+      if (lacking.length) missing.push(`ignore de ${lacking.join(" e ")} no bot`);
+      out.push({ name, app: relative(root, dir).split(sep).join("/") || ".", version, missing });
+    }
+  }
+  return out;
+}
+
 export function checkConventions(root, config = {}) {
   const apps = appDirs(root);
   const next = apps.filter((d) => hasDep(d, "next"));
@@ -130,6 +162,12 @@ export function checkConventions(root, config = {}) {
   if (repos.total) {
     const fix = `${repos.own.join(", ")}: estenda a base PrismaRepository e apague o runInTransaction próprio (stack:nestjs → references/architecture.md §6); com ADR que mantém o wrapper, conventions.ignore`;
     add("nest-base-transaction", "stack 0.18.0", "transação do Nest aberta pela base única de repository", !repos.own.length, fix);
+  }
+  const experimental = experimentalDeps(root, apps, config.deps);
+  if (experimental.length) {
+    const pending = experimental.filter((e) => e.missing.length);
+    const fix = `${pending.map((e) => `${e.name} ${e.version} (${e.app}): ${e.missing.join(", ")}`).join("; ")}. Versão sem ^ e deps.ignoreMajors com updateTypes, depois harness deps --yes; uso sem ADR do projeto vira ADR ou issue de migração (qa:deps-update → references/adoption.md)`;
+    add("experimental-deps-guarded", "qa 0.2.0", "pacote em Experimentar com versão exata e minor fora do bot", !pending.length, fix);
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 
