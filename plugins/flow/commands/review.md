@@ -90,6 +90,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Aviso:** service ou mapper que importa `*.select.ts`, builder, tabela do schema ou monta `where` do ORM;
   - **Aviso:** ciclo de import entre select, interface, builder e repository; builder que importa de `services/`;
   - **Aviso:** método chamado dentro de transação sem `tx`, ou `tx` acrescentado onde nada roda em transação;
+  - **Aviso:** `runInTransaction` (ou outro wrapper de `$transaction(fn)`/`db.transaction(fn)`) reimplementado num repository em vez de herdado da base única (`PrismaRepository`, `DrizzleRepository`). O service chamar `this.<domínio>.runInTransaction(…)` herdado da base é o padrão, não duplicação; também não é achado sugerir trocar por biblioteca de transação por CLS (`@nestjs-cls/transactional`) sem ADR do projeto;
   - **Aviso:** spec que imita o client do ORM em vez de mockar o repository; builder ou mapper novo sem spec;
   - **Aviso:** `where` ou `data` com regra montado no repository (spread condicional, `if` acrescentando chave), em vez de `<entidade>-prisma.builder.ts`; soft delete sem `ACTIVE_X_WHERE` em alguma leitura; escopo de acesso que, vazio, vira "sem filtro" em vez de não casar nada;
   - **Aviso:** SQL cru com `$queryRawUnsafe`/string interpolada, ou fora de um `<entidade>.sql.ts`.

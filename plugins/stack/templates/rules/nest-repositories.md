@@ -16,6 +16,6 @@ Padrão completo: `stack:nestjs` → `references/architecture.md` (equivalentes 
 - Devolve `Row`, `null`, `boolean` ou `{ rows, total }`. Nunca DTO, nunca exceção HTTP, nunca tradução de `P20xx`. Não encontrado é `null`.
 - Multi-tenant: tenant como primeiro parâmetro e no `where` de toda leitura, `update` e `delete`. Exceção só para busca por segredo em rota anônima, nomeada na interface.
 - `findManyPaginated({ skip, take, ...filtros })` com `$transaction([findMany, count])` e o mesmo `where`.
-- `runInTransaction<T>(fn)`; `tx?: Prisma.TransactionClient` como último parâmetro, com `(tx ?? this.prisma)`, só em método que roda em transação; obrigatório quando a escrita nunca pode ocorrer fora dela. Sem alias de tipo por domínio.
+- `runInTransaction<T>(fn)` herdado da base única `PrismaRepository` (`extends PrismaRepository`, em `src/common/database/prisma.repository.ts` ou ao lado do `PrismaService`); nenhum repository reimplementa o wrapper de `$transaction(fn)`. `tx?: Prisma.TransactionClient` como último parâmetro, com `(tx ?? this.prisma)`, só em método que roda em transação; obrigatório quando a escrita nunca pode ocorrer fora dela. Sem alias de tipo por domínio.
 - Lock (`FOR UPDATE`) só para regra que depende de estado concorrente.
 - SQL cru em `<entidade>.sql.ts`, com `Prisma.sql` parametrizado; nunca `$queryRawUnsafe` com string interpolada.
