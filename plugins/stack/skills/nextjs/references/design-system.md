@@ -193,3 +193,50 @@ Só quando houver pacote de tema ou registry compartilhado. Sem a chave, vale o 
 - `registry`: de onde vêm os itens da ordem de resolução (seção 2, passo 2).
 - `version`: a versão do pacote em uso, para o review conferir com o `package.json`.
 - `references`: caminhos no repo ou URLs de prints de referência visual, para a aprovação visual comparar.
+
+## 11. Dependências do shadcn e modo escuro
+
+O anel de cada pacote que o shadcn instala, gera ou documenta (Tailwind, Base UI, CLI, ícones, fonte, `cva`, `cn`, `tw-animate-css`, `next-themes`) está em [packages.md](packages.md), com a data da avaliação. Os que ficam fora de Adotar (`cva`, `cn` e `tw-animate-css` em Avaliar; `next-themes` e `clsx` em Evitar) entram pelo ADR modelo [adr-shadcn-deps.md](adr-shadcn-deps.md): o projeto copia para `docs/adr/` com o `sdd:adr` antes do primeiro `shadcn init` (ou na adoção, se o shadcn já está instalado), refazendo a consulta ao registro. Sem esse ADR, o `/flow:review` acusa os pacotes.
+
+- `cva` só em `components/ui`; `cn` só em `components/ui` e no `lib/utils.ts` (o código do projeto importa do alias `utils`); `tw-animate-css` só no `@import` do `globals.css`.
+- `lib/utils.ts` antigo (`twMerge(clsx(...))`): `clsx` está em Evitar. Issue de migração e `shadcn migrate cn`.
+
+**Modo escuro sem pacote.** O `next-themes`, que a doc do shadcn indica, está em Evitar (abandonado). Pela ordem de decisão, vale a doc oficial do Next (guia "Preventing flash before hydration", `docs/01-app/02-guides/preventing-flash-before-hydration.mdx`, conferido em 28/11/2026): um script inline no `<head>` do layout raiz aplica o tema salvo antes da pintura, e o `<html>` leva `suppressHydrationWarning`. Adaptado à classe `.dark` do modelo de tema (`@custom-variant dark (&:is(.dark *))`) e à preferência do sistema:
+
+```tsx
+// app/layout.tsx (server component)
+const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+```ts
+// lib/theme.ts: chamado pelo toggle (client component)
+export type Theme = "light" | "dark" | "system";
+
+export function setTheme(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem("theme");
+    else localStorage.setItem("theme", theme);
+  } catch {}
+  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+}
+```
+
+- O script fica no layout raiz, que é server component: não renderize `<script>` dentro de client component (é o aviso do React 19 que o `next-themes` dispara).
+- O toggle lê o tema atual num efeito (`localStorage` e a classe do `<html>`), nunca no render: o servidor não sabe o tema, e ler no render dá erro de hidratação ([gotchas.md](gotchas.md)).
+- Com o tema em `"system"`, a troca do sistema com a página aberta só vale no próximo carregamento. Se o projeto precisar, o toggle escuta `matchMedia("(prefers-color-scheme: dark)")` com `addEventListener("change", ...)`.
+- Com cookie no lugar do `localStorage` (o guia do Next mostra as duas), o script lê o cookie; ler `cookies()` no layout raiz tira a página do pré-render estático.
+
+Não foi medido no navegador: o esboço segue o guia do Next e precisa da conferência do projeto (claro, escuro e sistema, sem flash no primeiro carregamento).
