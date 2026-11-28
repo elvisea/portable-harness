@@ -1049,6 +1049,28 @@ test("conventions: repository Nest com runInTransaction próprio é aviso; herda
   assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
 });
 
+test("conventions: modelo falso de IA sem a trava AI_EVAL_ENV é aviso (#297)", async () => {
+  const { aiFakeGuard, checkConventions } = await import("../cli/lib/conventions.mjs");
+  const mod = "apps/api/src/common/ai/ai-models.module.ts";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", ai: "7.0.184" } },
+    [mod]: 'const script = config.get("AI_FAKE_SCRIPT");\n',
+    "apps/api/src/common/ai/ai-models.module.spec.ts": 'process.env.AI_EVAL_ENV = "1";\n',
+  });
+  // A trava citada só no teste não conta.
+  assert.deepEqual(aiFakeGuard(d), { total: 1, unguarded: [mod] });
+  const [conv] = checkConventions(d).filter((c) => c.id === "ai-fake-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /ai-models\.module\.ts: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1/);
+  writeFileSync(join(d, "apps/api/src/env.schema.ts"), 'export const lock = (e) => e.AI_EVAL_ENV === "1";\n');
+  assert.equal(byId(checkConventions(d))["ai-fake-guarded"], true);
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(d, { conventions: { ignore: ["ai-fake-guarded"] } }))));
+  // Sem modelo falso, a regra não aparece.
+  const plain = conventionsProject({ "package.json": { dependencies: { ai: "7.0.184" } }, "src/ai.models.ts": "export {};\n" });
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(plain))));
+});
+
 test("conventions: guard de rate limit próprio em app Nest sem @nestjs/throttler é aviso (#289)", async () => {
   const { checkConventions, ownThrottlers } = await import("../cli/lib/conventions.mjs");
   const infra = "apps/api/src/infra/throttling";
