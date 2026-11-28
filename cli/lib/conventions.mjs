@@ -181,8 +181,8 @@ export function aiFakeGuard(root, dirs = packageDirs(root)) {
   return { total, unguarded: [...new Set(unguarded)].sort() };
 }
 
-// Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
-// a lista bate com a tabela: pacote que sobe para Adotar sai daqui na mesma mudança.
+// Pacotes do anel Experimentar nas tabelas do stack:nestjs e do stack:nextjs (references/packages.md). O tests/repo.test.mjs
+// confere que a lista bate com as tabelas: pacote que sobe para Adotar sai daqui na mesma mudança.
 export const EXPERIMENTAL_DEPS = [
   "@modelcontextprotocol/client",
   "@modelcontextprotocol/express",

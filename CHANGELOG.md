@@ -2,6 +2,33 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.27.0 · flow 0.50.0 · qa 0.5.1 · sdd 0.14.1] — 2026-11-28
+
+Anéis da base de UI do Next com shadcn e um ADR modelo para os pacotes que o shadcn gera e que ficam fora de Adotar. A régua não foi relaxada (decisão do dono na #305). Aplicada pacote a pacote em 28/11/2026, ela pôs `next-themes` e `clsx` em **Evitar** (abandonados). O modo escuro passa a seguir o guia oficial do Next, sem pacote (#305, épico #311).
+
+### Adicionado
+- stack: `stack:nextjs` → `references/packages.md`, com anel, versão, datas, peers, mantenedores e downloads de 11 pacotes, conferidos com `pm view`, o endpoint de advisories do registro e o GitHub. Adotar: `tailwindcss`, `@base-ui/react`, `shadcn`, `lucide-react` e `geist`. Avaliar: `class-variance-authority`, `cn`, `tailwind-merge` e `tw-animate-css`. Evitar: `clsx` e `next-themes`. O que o `shadcn init` atual instala foi conferido no registry do base-nova: `cva`, `cn`, `lucide-react` e `@base-ui/react`, mais `tw-animate-css` e `shadcn` como devDependencies. O `clsx` e o `tailwind-merge` são legado, trocados pelo `cn` desde setembro de 2026 (#305).
+- stack: `stack:nextjs` → `references/adr-shadcn-deps.md`, ADR modelo para copiar com o `sdd:adr`. Cobre a exceção para `cva`, `cn` e `tw-animate-css`, com versões de exemplo datadas e o uso isolado: `cva` só em `components/ui`, `cn` só em `components/ui` e `lib/utils.ts`, `tw-animate-css` só no `@import`. Também traz a versão exata e o `ignore` de minor para os 0.x, o modo escuro sem `next-themes`, a migração do legado (`shadcn migrate cn`), os gatilhos de reavaliação e a evidência por `pm view` e `grep`. Fica em `references/` e não em `templates/` porque não é cópia literal: o `sdd:adr` dá o número, a data e a consulta do dia (#305).
+- stack: `design-system.md` § 11, dependências do shadcn e modo escuro pelo guia "How to prevent flash before hydration" do Next (lastUpdated 06/11/2026). A técnica é um script inline e síncrono no `<head>` do layout raiz, não o `next/script`, com `suppressHydrationWarning` e o claro como padrão no `<html>`. Usa a classe `.dark` do shadcn no lugar do `data-theme` do guia, e o `globals.css` modelo documenta essa escolha. O tema vem do `localStorage`, ou do cookie lido no script, nunca por `cookies()` no layout. O guia não cobre o tema do sistema: o `prefers-color-scheme` sem preferência salva e a troca ao vivo são extensão nossa. Um `ThemeSync` sem UI, montado uma vez no layout, cuida do Strict Mode em dev (`useLayoutEffect`) e da troca ao vivo, e o toggle usa o `hooks/use-theme.ts` (`useSyncExternalStore`). Também traz o `useServerInsertedHTML` como alternativa e a meta `theme-color` acompanhando o tema escolhido (o `THEME_COLOR` copia o `--background` do bloco "MARCA"). O esboço não foi medido no navegador (#305).
+- stack: eval de disparo `nextjs-05-pos` (`shadcn init` e modo escuro), ainda não rodado (#305).
+- harness: o `tests/repo.test.mjs` confere `EXPERIMENTAL_DEPS` contra as duas tabelas, a do `stack:nestjs` e a do `stack:nextjs`. Ele também verifica se a tabela do Next tem os 11 pacotes e a data, e se o ADR modelo está citado no `SKILL.md`, no `design-system.md` e no `/flow:review` (#305).
+
+### Alterado
+- flow: `/flow:review`, grupo **Next.js, UI e design system**. Passa a dar **Aviso** para: `cva`, `cn` ou `tw-animate-css` sem ADR do projeto com status `aceita`; uso fora do lugar isolado; e `next-themes` ou `clsx` novos no diff. **Não é achado:** os três primeiros com o ADR aceito, e `next-themes` ou `clsx` já instalados com a issue de migração aberta. Isso substitui o "`cva` e `next-themes` com ADR" da flow 0.49.0 (#305).
+- flow: `/flow:review`, **Aviso** para o modo escuro fora do § 11: `next/script` para o tema, `cookies()` no layout raiz, `viewport.themeColor` junto da meta, ou `dark` no `className` do `<html>` (#305).
+- flow: o gate `contraste-tema` também reconhece o tema escuro pelo script de tema (`themeScript` ou `classList.toggle("dark"` num `.ts`/`.tsx`), além de `dark:` e `next-themes` (#305).
+- qa e sdd: o `qa:smoke` e as regras de contrato do `sdd:spec` contam o script de tema como sinal de modo escuro. (#305).
+- stack: no `SKILL.md` do `stack:nextjs`, o parágrafo **Dependências da UI** aponta a tabela e o ADR modelo, a descrição ganha o gatilho de `shadcn init` e modo escuro, e o anti-gatilho manda classificar pacote na régua com o `qa:deps-update`. O `gotchas.md` deixa de citar o `next-themes` como exemplo (#305).
+- qa: o `deps-update` (descrição, pedido de adoção e `adoption.md`) aponta também a tabela do `stack:nextjs` (#305).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json`: nada a fazer.
+2. Confira o que o projeto tem: `grep -nE '"(class-variance-authority|cn|tw-animate-css|clsx|tailwind-merge|next-themes)"' package.json`.
+3. **Sem ADR para isso:** copie o `references/adr-shadcn-deps.md` do `stack:nextjs` para `docs/adr/` com o `/sdd:adr`, refaça a consulta da seção "Evidência" com a data do dia, tire o que o projeto não usa e peça o OK do dono para o status `aceita`. Sem esse ADR aceito, o `/flow:review` dá Aviso.
+4. **Já tem um ADR próprio para isso:** confira se ele cobre os pontos do modelo: pacotes com versão exata e anel, uso isolado, motivo, gatilhos de reavaliação (advisory, deprecated, repositório arquivado, troca no próprio shadcn) e evidência por `pm view`. Se não cobrir, complete o ADR. Se ele aceita `next-themes` ou `clsx`, ele contraria o Evitar: abra a issue de migração.
+5. Com `next-themes` instalado, abra a issue de migração para o guia do Next (`design-system.md` § 11). Com o `lib/utils.ts` antigo (`twMerge(clsx(...))`), a issue é para o `shadcn migrate cn`.
+6. Os 0.x (`class-variance-authority`, `cn`) ficam com versão exata e com `deps.ignoreMajors` + `updateTypes: ["major", "minor"]` no `.harness/config.json`, depois `harness deps --yes`. O `harness doctor` não confere isso: nenhum dos pacotes está em Experimentar.
+
 ## [sdd 0.14.0 · qa 0.5.0] — 2026-11-28
 
 Feature com tela ganha um bloco mensurável no contrato e no evaluator: alvo de toque, fonte dos campos, foco, axe, reflow a 320 px e Lighthouse, com os números do `stack:nextjs` → `references/design-system.md` e da WCAG 2.2 AA. O `qa:smoke` passa a 320 px e faz a triagem de alvo e fonte (#315, épico #311).

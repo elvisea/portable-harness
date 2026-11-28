@@ -162,7 +162,7 @@ O modelo de tema já traz todos. O projeto ajusta os valores, não cria escala p
 | `input` / `background` · `card` | 3,95 · 3,95 | 4,08 · 3,69 | 3 |
 | `ring/50` / `background` · `card` | 3,18 · 3,18 | 3,76 · 3,74 | 3 |
 
-O projeto troca **só os blocos "MARCA"**. Ao trocar, refaça a conta dos pares que envolvem `primary`, `highlight` e `ring`. O `--ring` claro fica escuro de propósito: a 50 %, cor de marca média não chega a 3:1.
+O projeto troca **só os blocos "MARCA"**. Ao trocar, refaça a conta dos pares que envolvem `primary`, `highlight` e `ring`. Trocar o `--background` exige atualizar também o `THEME_COLOR` em `lib/theme.ts` (a meta `theme-color`, § 11). O `--ring` claro fica escuro de propósito: a 50 %, cor de marca média não chega a 3:1.
 
 **Adoção em projeto existente:**
 1. Abra o `globals.css` do projeto (o `tailwindCssFile` do `components.json`) ao lado do modelo e compare bloco a bloco. Mantenha os `@import` que o `shadcn init` gerou e a marca atual.
@@ -193,3 +193,136 @@ Só quando houver pacote de tema ou registry compartilhado. Sem a chave, vale o 
 - `registry`: de onde vêm os itens da ordem de resolução (seção 2, passo 2).
 - `version`: a versão do pacote em uso, para o review conferir com o `package.json`.
 - `references`: caminhos no repo ou URLs de prints de referência visual, para a aprovação visual comparar.
+
+## 11. Dependências do shadcn e modo escuro
+
+O anel de cada pacote que o shadcn instala, gera ou documenta (Tailwind, Base UI, CLI, ícones, fonte, `cva`, `cn`, `tw-animate-css`, `next-themes`) está em [packages.md](packages.md), com a data da avaliação. Os que ficam fora de Adotar (`cva`, `cn` e `tw-animate-css` em Avaliar; `next-themes` e `clsx` em Evitar) entram pelo ADR modelo [adr-shadcn-deps.md](adr-shadcn-deps.md): o projeto copia para `docs/adr/` com o `sdd:adr` antes do primeiro `shadcn init` (ou na adoção, se o shadcn já está instalado), refazendo a consulta ao registro. Sem esse ADR, o `/flow:review` acusa os pacotes.
+
+- `cva` só em `components/ui`; `cn` só em `components/ui` e no `lib/utils.ts` (o código do projeto importa do alias `utils`); `tw-animate-css` só no `@import` do `globals.css`.
+- `lib/utils.ts` antigo (`twMerge(clsx(...))`): `clsx` está em Evitar. Issue de migração e `shadcn migrate cn`.
+
+**Modo escuro sem pacote.** O `next-themes`, que a doc do shadcn indica, está em Evitar (abandonado). Pela ordem de decisão, vale a doc oficial do Next: o guia "How to prevent flash before hydration" (`nextjs.org/docs/app/guides/preventing-flash-before-hydration`, lastUpdated 06/11/2026, conferido em 28/11/2026).
+
+**Técnica do guia:** um `<script>` inline e síncrono no `<head>` do layout raiz, por `dangerouslySetInnerHTML`. Ele roda enquanto o navegador lê o HTML, antes da primeira pintura e antes do React. Não use o `next/script`, nem com `beforeInteractive`: o guia usa o `<script>` inline, e o `next/script` serve para outros casos (script externo ou de terceiros). O `<html>` sai do servidor com um valor padrão (o claro) e leva `suppressHydrationWarning`, para o React aceitar o que o script mudou. Nem `useEffect` nem `useLayoutEffect` substituem o script: os dois rodam depois que o HTML já foi pintado.
+
+**Classe `.dark`, não `data-theme`.** O guia aplica `data-theme` no `<html>`. O padrão do harness é a classe `.dark` do shadcn, a mesma do `@custom-variant dark (&:is(.dark *))` e do bloco `.dark` do [modelo de tema](../../../templates/next/globals.css), e a mesma que o gate `contraste-tema` lê. O script do guia muda só no que aplica: `classList.toggle("dark", …)` no lugar do `setAttribute("data-theme", …)`. Trocar para `data-theme` exige trocar junto o variant (`@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *))`), os seletores `.dark` do tema e o script.
+
+**Origem do tema:** o `localStorage` é o caminho principal, como no guia. A variante do guia com cookie também mantém o prerender estático, porque o cookie é lido **dentro do script** (`document.cookie`). Ler `cookies()` no layout raiz tira o app inteiro do prerender estático.
+
+**Tema do sistema** (extensão nossa, o guia não cobre): sem preferência salva, vale o `matchMedia("(prefers-color-scheme: dark)")`. Com a escolha "sistema", o componente de tema escuta a troca ao vivo.
+
+**`theme-color`:** a barra do navegador no celular segue a meta `theme-color`. O `viewport.themeColor` do Next com `media` acompanha só o tema do sistema, e não a escolha do usuário. Por isso o layout renderiza uma meta só, com a cor do claro, e o script e o `applyTheme` trocam o `content` junto com a classe. As cores são o `--background` de cada tema, em hex. Não exporte `themeColor` no `viewport`: as duas metas brigariam.
+
+```ts
+// lib/theme.ts (sem "use client": o layout importa o script, o componente importa as funções)
+export type Theme = "light" | "dark" | "system";
+export const THEME_KEY = "theme";
+/** Cópia em hex do --background de :root e .dark no globals.css, para a meta theme-color.
+ *  O --background está no bloco "MARCA": trocou lá, troque aqui. */
+export const THEME_COLOR = { light: "#ffffff", dark: "#0a0a0a" } as const;
+/** Evento que o setTheme dispara, para o useTheme reler o tema. */
+export const THEME_EVENT = "themechange";
+
+// Guia do Next, com a classe .dark, o tema do sistema e a theme-color (extensões nossas).
+export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?${JSON.stringify(THEME_COLOR.dark)}:${JSON.stringify(THEME_COLOR.light)})}catch(e){}})()`;
+
+export function readTheme(): Theme {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "light" || t === "dark" ? t : "system";
+  } catch {
+    return "system";
+  }
+}
+
+export function applyTheme(theme: Theme) {
+  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light);
+}
+
+export function setTheme(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, theme);
+  } catch {}
+  applyTheme(theme);
+  dispatchEvent(new Event(THEME_EVENT));
+}
+```
+
+```tsx
+// app/layout.tsx (server component)
+import { ThemeSync } from "@/components/theme-sync";
+import { THEME_COLOR, themeScript } from "@/lib/theme";
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <meta name="theme-color" content={THEME_COLOR.light} suppressHydrationWarning />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        <ThemeSync />
+        {children}
+      </body>
+    </html>
+  );
+}
+```
+
+```tsx
+// components/theme-sync.tsx: montado uma vez só, no layout raiz; não tem UI
+"use client";
+import { useLayoutEffect } from "react";
+import { applyTheme, readTheme } from "@/lib/theme";
+
+export function ThemeSync() {
+  useLayoutEffect(() => {
+    const sync = () => applyTheme(readTheme());
+    // Guia do Next: em dev, o Strict Mode remonta e limpa a classe do <html>; reaplica antes da pintura.
+    // Em produção não muda nada.
+    sync();
+    // Extensões nossas: com "sistema", acompanha a troca ao vivo (com escolha salva, não muda nada),
+    // e reaplica quando outra aba troca o tema.
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", sync);
+    addEventListener("storage", sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      removeEventListener("storage", sync);
+    };
+  }, []);
+  return null;
+}
+```
+
+```ts
+// hooks/use-theme.ts: para o toggle mostrar e trocar o tema
+import { useSyncExternalStore } from "react";
+import { readTheme, setTheme, THEME_EVENT, type Theme } from "@/lib/theme";
+
+function subscribe(onChange: () => void) {
+  addEventListener(THEME_EVENT, onChange);
+  addEventListener("storage", onChange);
+  return () => {
+    removeEventListener(THEME_EVENT, onChange);
+    removeEventListener("storage", onChange);
+  };
+}
+
+/** No servidor e na hidratação vale "system"; depois, o tema salvo. */
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribe, readTheme, (): Theme => "system");
+  return { theme, setTheme };
+}
+```
+
+- O toggle só chama o `setTheme` (pelo `useTheme()`) e mostra o tema que o hook devolve, que é `"system"` até hidratar. Não leia o `localStorage` no render: dá erro de hidratação ([gotchas.md](gotchas.md)). O Strict Mode e a troca ao vivo ficam no `ThemeSync`, que existe uma vez só.
+- **Não ponha `dark` no `className` do `<html>`** nem deixe esse `className` dinâmico (por estado, cookie ou `next-themes`): quem aplica a classe é o script, e o React reescreveria o atributo na hidratação ou na remontagem.
+- Com cookie no lugar do `localStorage`, o script lê o `document.cookie` (`/(?:^|; )theme=([^;]*)/`), e o `setTheme` grava com `path=/; max-age=31536000; SameSite=Lax`, como no guia.
+- Alternativa do guia para não pôr o script no layout: o `useServerInsertedHTML` num client component, com uma flag `useRef` para inserir uma vez só. Também evita o aviso do React sobre `<script>` renderizado no cliente. Serve para o tema porque a classe no `<html>` sobrevive à navegação.
+- Com CSP estrita (sem `'unsafe-inline'`), o script inline precisa de nonce (guia de CSP do Next).
+
+Não foi medido no navegador. O esboço segue o guia do Next, e o projeto confere claro, escuro e sistema: sem flash no primeiro carregamento, com a troca ao vivo e com a barra do navegador acompanhando o tema. Trocou o `--background` de `:root` ou `.dark` (bloco "MARCA")? Atualize o `THEME_COLOR` em `lib/theme.ts`.

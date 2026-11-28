@@ -14,6 +14,8 @@
 @import "tailwindcss";
 /* Mantenha aqui os outros @import que o `shadcn init` gerou no projeto (ex.: "tw-animate-css", "shadcn/tailwind.css"). */
 
+/* Tema escuro = classe .dark no <html>, aplicada pelo script de tema do layout raiz (design-system.md § 11).
+   Trocar para data-theme exige trocar junto este variant, os seletores .dark e o script. */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

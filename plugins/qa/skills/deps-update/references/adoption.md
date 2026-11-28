@@ -1,6 +1,6 @@
 # Régua de maturidade para adotar dependência nova
 
-A [política](policy.md) cuida do que já está instalado. Esta régua decide se um pacote **entra**. Vale para qualquer stack. A tabela com o anel de cada pacote de um framework fica na skill da stack (no NestJS: `stack:nestjs` → `references/packages.md`). A decisão de cada projeto fica num ADR dele (`docs/adr/`).
+A [política](policy.md) cuida do que já está instalado. Esta régua decide se um pacote **entra**. Vale para qualquer stack. A tabela com o anel de cada pacote de um framework fica na skill da stack (no NestJS: `stack:nestjs` → `references/packages.md`; na base de UI do Next com shadcn: `stack:nextjs` → `references/packages.md`, com o ADR modelo das dependências do shadcn fora de Adotar). A decisão de cada projeto fica num ADR dele (`docs/adr/`).
 
 **Diretriz:** limites conservadores. O padrão é a implementação já bem testada e recomendada. Pacote novo, mesmo oficial, espera amadurecer.
 

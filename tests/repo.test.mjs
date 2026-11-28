@@ -142,10 +142,24 @@ test("evals de comportamento: forma, skill existente, fixture e grader de compor
   assert.ok(cases > 0, "nenhum eval de comportamento");
 });
 
-test("lista EXPERIMENTAL_DEPS da convenção igual ao anel Experimentar da tabela do stack:nestjs (#298)", async () => {
+test("lista EXPERIMENTAL_DEPS da convenção igual ao anel Experimentar das tabelas do stack:nestjs e do stack:nextjs (#298, #305)", async () => {
   const { EXPERIMENTAL_DEPS } = await import("../cli/lib/conventions.mjs");
-  const table = read("plugins/stack/skills/nestjs/references/packages.md");
-  const rows = [...table.matchAll(/^\| `([^`]+)`[^|]*\| Experimentar \|/gm)].map((m) => m[1]).sort();
+  const tables = ["nestjs", "nextjs"].map((s) => read(`plugins/stack/skills/${s}/references/packages.md`));
+  const rows = tables.flatMap((t) => [...t.matchAll(/^\| `([^`]+)`[^|]*\| Experimentar \|/gm)].map((m) => m[1])).sort();
   assert.ok(rows.length, "tabela sem linha em Experimentar");
   assert.deepEqual([...EXPERIMENTAL_DEPS].sort(), rows, "pacote mudou de anel: ajuste EXPERIMENTAL_DEPS em cli/lib/conventions.mjs junto com a tabela");
+});
+
+test("tabela de UI do stack:nextjs com cada pacote da base do shadcn, anel e data, e o ADR modelo ligado (#305)", () => {
+  const table = read("plugins/stack/skills/nextjs/references/packages.md");
+  assert.match(table, /## Tabela \(avaliação de \d{2}\/\d{2}\/\d{4}\)/, "tabela sem data da avaliação");
+  const rings = Object.fromEntries([...table.matchAll(/^\| `([^`]+)`[^|]*\| (Adotar|Experimentar|Avaliar|Evitar) \|/gm)].map((m) => [m[1], m[2]]));
+  for (const p of ["tailwindcss", "@base-ui/react", "shadcn", "lucide-react", "tailwind-merge", "clsx", "cn", "class-variance-authority", "next-themes", "tw-animate-css", "geist"]) {
+    assert.ok(rings[p], `${p} sem linha na tabela`);
+  }
+  const adr = "references/adr-shadcn-deps.md";
+  assert.match(read(`plugins/stack/skills/nextjs/${adr}`), /^# NNNN\. /m, "ADR modelo sem o título no formato do sdd:adr");
+  for (const f of ["plugins/stack/skills/nextjs/SKILL.md", "plugins/stack/skills/nextjs/references/design-system.md", "plugins/flow/commands/review.md"]) {
+    assert.match(read(f), /adr-shadcn-deps\.md/, `${f} não cita o ADR modelo`);
+  }
 });

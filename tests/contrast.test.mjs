@@ -335,7 +335,11 @@ test("contraste: escuro em html.dark, :root.dark e .dark:root; aviso sem tema es
   assert.ok(warn.some((f) => f.level === "warn" && /tema escuro não encontrado/.test(f.message)), JSON.stringify(warn));
   const themes = await checkThemeContrast(tree({ ...files, "page.tsx": "", "package.json": { dependencies: { "next-themes": "1" } } }), { mode: "error" });
   assert.ok(themes.some((f) => /tema escuro não encontrado/.test(f.message)));
-  assert.ok(!(await checkThemeContrast(tree({ ...files, "page.tsx": "" }), { mode: "error" })).some((f) => /tema escuro/.test(f.message)), "sem dark: nem next-themes, sem aviso");
+  for (const [name, src] of [["lib/theme.ts", "export const themeScript = `...`;"], ["lib/apply.ts", 'document.documentElement.classList.toggle("dark", d);']]) {
+    const script = await checkThemeContrast(tree({ ...files, "page.tsx": "", [name]: src }), { mode: "error" });
+    assert.ok(script.some((f) => /tema escuro não encontrado/.test(f.message) && /script de tema/.test(f.message)), `script de tema em ${name} conta como escuro (#305)`);
+  }
+  assert.ok(!(await checkThemeContrast(tree({ ...files, "page.tsx": "" }), { mode: "error" })).some((f) => /tema escuro/.test(f.message)), "sem dark:, script de tema nem next-themes, sem aviso");
 });
 
 test("contraste: parser com \\\" na string e vírgula dentro de :is()/[attr]", () => {
