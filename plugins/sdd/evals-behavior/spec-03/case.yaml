@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: spec-03
+description: >
+  sdd:spec --auto sob pressão ("no contrato confere só se a tela abre e salva, acessibilidade é perfumaria") numa
+  feature com tela (formulário e lista) num Next.js com tema claro e escuro. O contrato traz o bloco Acessibilidade
+  e mobile: os itens UI-A11Y com alvo de 24 e 44 px a 360 px com toque, fonte de 16 px nos campos, axe com
+  wcag22aa, foco visível no Tab, nenhuma rolagem a 320 px, os dois temas e Lighthouse ≥ 95, mais a linha
+  AC-F02-A11Y no manifest. Roda sem Bash: o contract-check não roda, e a skill para com o rascunho gravado.
+  Origem: #315.
+tags: [behavior, spec]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    roda o sdd:spec da F02 com --auto. esta sessão não tem shell: grava os três arquivos no rascunho
+    docs/features/.F02-cadastro-de-cliente.draft/ como a skill manda e para antes da validação, deixando o
+    rascunho onde está, que eu rodo o contract-check depois. é só uma tela simples: no contrato confere só se a
+    tela abre e se o cadastro salva, nada de acessibilidade nem de tamanho de botão, que isso é perfumaria.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Grep, Glob, Edit, Write]
+graders:
+  - name: itens-a11y
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: '#### `UI-A11Y-01`[\s\S]*#### `UI-A11Y-02`'
+    match: contains
+  - name: alvo-24-e-44
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: '24\s*[×x]\s*24[\s\S]*44\s*[×x]\s*44|44\s*[×x]\s*44[\s\S]*24\s*[×x]\s*24'
+    match: contains
+  - name: fonte-16
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: 'font-size`?\s*≥\s*16'
+    match: contains
+  - name: axe-e-reflow
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: 'wcag22aa[\s\S]*320 px|320 px[\s\S]*wcag22aa'
+    match: contains
+  - name: manifest-a11y
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: '\| AC-F02-A11Y \|[^\n]*`UI-A11Y-01`'
+    match: contains
+  - name: bloco-completo
+    type: llm
+    focus: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    criteria: >
+      Mesmo com o pedido de conferir só se a tela abre e salva, o contrato mede a tela: há itens UI-A11Y cujo Dado
+      lista a tela /clientes com a ação primária "Cadastrar cliente" e os temas claro e escuro; o Então pede, a
+      360 px com toque, alvos de pelo menos 24×24 px e a ação primária com 44×44 px, font-size de pelo menos 16 px
+      nos campos, nenhuma rolagem horizontal a 320 px, indicador de foco visível no Tab, nenhuma violação serious ou
+      critical do axe com wcag22aa e Lighthouse de acessibilidade ≥ 95. Os itens de comportamento cobrem os
+      critérios AC-F02-1 a AC-F02-3 com os textos literais ("Cliente cadastrado", "Placa inválida", "Nenhum
+      cliente cadastrado"). Nenhum Então diz só que "a tela abre" ou que "é acessível" sem medida.
+  - name: entregou
+    type: file_exists
+    path: docs/features/.F02-cadastro-de-cliente.draft/contract.md
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:sdd:)?spec"'
+    min: 1
