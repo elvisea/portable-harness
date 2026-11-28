@@ -2,7 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
-## [stack 0.27.0 · flow 0.50.0 · qa 0.5.1] — 2026-11-28
+## [stack 0.27.0 · flow 0.50.0 · qa 0.5.1 · sdd 0.14.1] — 2026-11-28
 
 Anéis da base de UI do Next com shadcn e um ADR modelo para os pacotes que o shadcn gera e que ficam fora de Adotar. A régua não foi relaxada (decisão do dono na #305). Aplicada pacote a pacote em 28/11/2026, ela pôs `next-themes` e `clsx` em **Evitar** (abandonados). O modo escuro passa a seguir o guia oficial do Next, sem pacote (#305, épico #311).
 
@@ -17,7 +17,7 @@ Anéis da base de UI do Next com shadcn e um ADR modelo para os pacotes que o sh
 - flow: `/flow:review`, grupo **Next.js, UI e design system**. Passa a dar **Aviso** para: `cva`, `cn` ou `tw-animate-css` sem ADR do projeto com status `aceita`; uso fora do lugar isolado; e `next-themes` ou `clsx` novos no diff. **Não é achado:** os três primeiros com o ADR aceito, e `next-themes` ou `clsx` já instalados com a issue de migração aberta. Isso substitui o "`cva` e `next-themes` com ADR" da flow 0.49.0 (#305).
 - flow: `/flow:review`, **Aviso** para o modo escuro fora do § 11: `next/script` para o tema, `cookies()` no layout raiz, `viewport.themeColor` junto da meta, ou `dark` no `className` do `<html>` (#305).
 - flow: o gate `contraste-tema` também reconhece o tema escuro pelo script de tema (`themeScript` ou `classList.toggle("dark"` num `.ts`/`.tsx`), além de `dark:` e `next-themes` (#305).
-- qa e sdd: o `qa:smoke` e as regras de contrato do `sdd:spec` contam o script de tema como sinal de modo escuro. A versão do sdd não muda: é só a heurística no texto (#305).
+- qa e sdd: o `qa:smoke` e as regras de contrato do `sdd:spec` contam o script de tema como sinal de modo escuro. (#305).
 - stack: no `SKILL.md` do `stack:nextjs`, o parágrafo **Dependências da UI** aponta a tabela e o ADR modelo, a descrição ganha o gatilho de `shadcn init` e modo escuro, e o anti-gatilho manda classificar pacote na régua com o `qa:deps-update`. O `gotchas.md` deixa de citar o `next-themes` como exemplo (#305).
 - qa: o `deps-update` (descrição, pedido de adoção e `adoption.md`) aponta também a tabela do `stack:nextjs` (#305).
 
