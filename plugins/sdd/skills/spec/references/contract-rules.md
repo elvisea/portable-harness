@@ -90,7 +90,7 @@ Regras:
 - **Roteiro:** o arquivo de roteiro é uma fixture (`**Fixtures:**`, no caminho de fixtures do projeto), e as chaves que ligam o modelo falso vão em `**Configuração:**` (`AI_EVAL_ENV=1`, `AI_FAKE_SCRIPT=<caminho do roteiro>`). O provedor simulado aparece em `**Dependências externas:**`.
 - **Todo item que passa pelo modelo** tem a linha `- **Roteiro:**`, com a regra que ele usa e o que ela fixa: `` regra `reembolsa o pedido o-100` de `F07-assistente.json` (modelo `default`: tool `refundOrder` com `{ "orderId": "o-100" }`, depois texto) ``. O Quando manda a mensagem que casa a regra.
 - **Nunca** um Então sobre a qualidade do texto ("responde algo útil", "a resposta é coerente", "entende a pergunta"). O texto só entra quando o roteiro o fixa, e o Então cita o literal.
-- **Item com o provedor real** leva `[provedor-real]` no fim do título, não tem linha **Roteiro** e declara a chave em **Configuração** pelo nome (`ANTHROPIC_API_KEY` exportada no ambiente de quem avalia), nunca o valor. É opcional: sem a chave, quem verifica marca `SKIPPED`, e o resultado dele não muda o status da avaliação. Ele nunca é a única cobertura de um critério do manifest (o `contract-check` recusa).
+- **Item com o provedor real** leva `[provedor-real]` no fim do título, não tem linha **Roteiro** e declara a chave em **Configuração** pelo nome (`ANTHROPIC_API_KEY` exportada no ambiente de quem avalia), nunca o valor. É opcional: sem a chave, quem verifica marca `SKIPPED`, e o resultado dele não muda o status da avaliação. Ele nunca é a única cobertura de um critério do manifest (o `contract-check` recusa) e não tem linha **Roteiro** (o `contract-check` avisa).
 
 ```markdown
 #### `API-CHAT-03` — reembolso fica pendente de aprovação

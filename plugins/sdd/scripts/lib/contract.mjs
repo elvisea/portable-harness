@@ -18,6 +18,7 @@ export const RULES = {
   "manifest-unknown": "todo item citado no manifest existe",
   "manifest-orphan": "todo item aparece no manifest",
   "manifest-real-only": "nenhum critério coberto só por itens [provedor-real] (opcionais, não bloqueiam a avaliação)",
+  "real-with-script": "aviso: item [provedor-real] não tem linha Roteiro (ele roda sem o modelo falso)",
   "prereq-used-by": "todo Usado por cita itens que existem",
   "prereq-orphan": "toda declaração de Estado ou Fixtures é usada por algum item",
   "prereq-undeclared": "aviso: arquivo citado no Dado, no Quando ou no Roteiro e ausente dos Pré-requisitos (apelido de conta: confira à mão)",
@@ -264,6 +265,7 @@ export function checkContract({ contract, plan, spec }) {
       else if (it.id.split("-")[0] !== s.title) err(it.line, "item-id", `${it.id} está na superfície ${s.title}: o prefixo deve ser ${s.title}-`);
       const missing = FIELDS.filter((f) => !it.fields.has(f));
       if (missing.length) err(it.line, "item-fields", `${it.id} sem ${missing.join(", ")}`);
+      if (it.realProvider && it.fields.has("Roteiro")) add("warning", "contract.md", it.line, "real-with-script", `${it.id} é [provedor-real] e tem Roteiro: o item roda sem o modelo falso; tire a linha Roteiro ou o marcador`);
       if (it.then > 10) err(it.line, "item-then-size", `${it.id} tem ${it.then} linhas no Então (máximo 10: provavelmente são duas ações)`);
       else if (it.then > 5) add("warning", "contract.md", it.line, "item-then-size", `${it.id} tem ${it.then} linhas no Então (recomendado até ~5)`);
     }

@@ -179,6 +179,9 @@ test("contract-check: feature de IA com roteiro e item [provedor-real] (#297)", 
   assert.deepEqual(rules(so, "error"), ["manifest-real-only"]);
   assert.match(so[0].message, /AC-F03-2 coberto só por item \[provedor-real\]/);
   assert.deepEqual(check(real.replace("| AC-F03-2 | recusa grande | `API-UPLOAD-02` |", "| AC-F03-2 | recusa grande | `API-UPLOAD-01`, `API-UPLOAD-02` |")), []);
+  // [provedor-real] com Roteiro: aviso (o item roda sem o modelo falso).
+  const ambos = check(ai.replace("#### `API-UPLOAD-02` — grande demais", "#### `API-UPLOAD-02` — grande demais [provedor-real]").replace("| AC-F03-2 | recusa grande | `API-UPLOAD-02` |", "| AC-F03-2 | recusa grande | `API-UPLOAD-01`, `API-UPLOAD-02` |"));
+  assert.deepEqual(ambos.map((f) => [f.level, f.rule]), [["warning", "real-with-script"]]);
 });
 
 test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
