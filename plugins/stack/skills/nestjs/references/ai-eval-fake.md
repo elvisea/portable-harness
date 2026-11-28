@@ -1,6 +1,6 @@
 # Modelo falso no ambiente de avaliação
 
-Como a app sobe com o modelo falso do AI SDK para o `sdd:evaluate` verificar o contrato de uma feature de IA sem chamar o provedor. Decisão e alternativas: ADR 0011 do harness (`docs/adr/0011-modelo-falso-no-ambiente-de-avaliacao.md`, status proposta). Base: o módulo `ai/` de [ai.md](ai.md) § 2 e o modelo falso dos testes (`stack:test-guide` → [references/ai-testing.md](../../test-guide/references/ai-testing.md) § 3).
+Como a app sobe com o modelo falso do AI SDK para o `sdd:evaluate` verificar o contrato de uma feature de IA sem chamar o provedor. Decisão e alternativas: ADR 0011 do harness (`docs/adr/0011-modelo-falso-no-ambiente-de-avaliacao.md`). Base: o módulo `ai/` de [ai.md](ai.md) § 2 e o modelo falso dos testes (`stack:test-guide` → [references/ai-testing.md](../../test-guide/references/ai-testing.md) § 3).
 
 **Confira na versão instalada.** Conferido em 27/11/2026 contra o `ai` 7.0.184, num `node` comum (Node 24), fora de runner de teste: o `ai/test` importa só `@ai-sdk/provider` e `@ai-sdk/provider-utils`; o `MockLanguageModelV4` roda num `customProvider`; o passo sem estado (abaixo) cobre o fluxo de aprovação; o 429 com `retry-after-ms: "0"` sai como `RetryError` depois de 3 chamadas. O `ai/test` também carregou por `require` de CommonJS (build do Nest CLI). Em Node 22, isso exige ≥ 22.12, o que não foi conferido. Os trechos abaixo são esboço: os tipos não passaram pelo `tsc`.
 

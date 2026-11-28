@@ -1,6 +1,6 @@
 # 0011. Avaliar feature de IA com o modelo falso do AI SDK trocado por configuração, travado fora do ambiente de avaliação
 
-- **Status:** proposta (aguarda a confirmação do dono antes do merge)
+- **Status:** aceita (opção (a) confirmada pelo dono em 27/11/2026)
 - **Data:** 2026-11-27
 - **Relacionada a:** #297 (épico #290); [ADR 0010](0010-regua-de-maturidade-de-dependencias.md) (AI SDK `ai` 7 direto em Adotar); `stack:nestjs` → [references/ai.md](../../plugins/stack/skills/nestjs/references/ai.md) e [references/ai-eval-fake.md](../../plugins/stack/skills/nestjs/references/ai-eval-fake.md); `stack:test-guide` → [references/ai-testing.md](../../plugins/stack/skills/test-guide/references/ai-testing.md); `sdd:spec` → [references/contract-rules.md](../../plugins/sdd/skills/spec/references/contract-rules.md) § Feature de IA; agente [`evaluator`](../../plugins/sdd/agents/evaluator.md)
 
@@ -65,4 +65,4 @@ node --test tests/sdd.test.mjs   # manifest-real-only: critério coberto só por
 
 No projeto que adotar: o teste da config (boot com `AI_FAKE_SCRIPT` em `NODE_ENV=production` lança erro) passa em `gates --only test`.
 
-Pendência: o dono confirma a opção (a) e o status passa a `aceita` antes do merge da #297.
+Decisão: o dono confirmou a opção (a) em 27/11/2026, na revisão do PR da #297.

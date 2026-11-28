@@ -76,7 +76,7 @@ Cinco subseções, nesta ordem, omitindo as vazias: **Serviços**, **Estado**, *
 
 ## Feature de IA
 
-O texto do modelo varia, então o contrato verifica o **comportamento determinístico em volta do modelo**, com a app rodando sobre o modelo falso e o roteiro da feature (no NestJS, o mecanismo de `stack:nestjs` → `references/ai-eval-fake.md`; a decisão é o ADR 0011 do harness, ainda em proposta, e estas regras bastam para gerar o contrato):
+O texto do modelo varia, então o contrato verifica o **comportamento determinístico em volta do modelo**, com a app rodando sobre o modelo falso e o roteiro da feature (no NestJS, o mecanismo de `stack:nestjs` → `references/ai-eval-fake.md`; a decisão é o ADR 0011 do harness, e estas regras bastam para gerar o contrato):
 
 - a tool é chamada com os argumentos certos, e o efeito dela aparece no banco ou na resposta;
 - o escopo ou o tenant de outro usuário é recusado (o modelo pede o recurso alheio, e ele não volta);

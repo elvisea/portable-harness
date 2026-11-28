@@ -4,7 +4,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ## [sdd 0.12.0 · stack 0.25.0] — 2026-11-27
 
-Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comportamento determinístico em volta do modelo, com a app rodando sobre o modelo falso do AI SDK (`MockLanguageModelV4`) e um roteiro versionado da feature. O item com o provedor real é opcional e não bloqueia a avaliação. O mecanismo está no ADR 0011, com status **proposta** até o dono confirmar (#297, épico #290).
+Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comportamento determinístico em volta do modelo, com a app rodando sobre o modelo falso do AI SDK (`MockLanguageModelV4`) e um roteiro versionado da feature. O item com o provedor real é opcional e não bloqueia a avaliação. O mecanismo está no ADR 0011, aceito pelo dono (#297, épico #290).
 
 ### Adicionado
 - docs: ADR 0011, modelo falso no ambiente de avaliação. Recomenda o provider trocado por configuração (`AI_FAKE_SCRIPT`), travado na validação da config (`AI_EVAL_ENV=1` e `NODE_ENV` diferente de `production`), com import condicional do `ai/test`. Compara com o servidor HTTP falso no `baseURL` do provedor e com a avaliação só com o provedor real. Conferido na doc e executado fora de runner de teste contra o `ai` 7.0.184 (#297).
@@ -21,7 +21,6 @@ Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comport
 1. Projeto sem feature de IA: nada a fazer.
 2. Com feature de IA e contrato: regenere o contrato pelo `/sdd:spec <id> --regen`. Itens com Então sobre a qualidade do texto viram itens com **Roteiro**, e o roteiro entra em `test/fixtures/ai/` (ou no caminho de fixtures do projeto).
 3. Para avaliar sem o provedor, implemente o mecanismo de `stack:nestjs` → `references/ai-eval-fake.md`: a trava na config com o teste dela, o desvio no `AiModelsModule` e `AI_FAKE_SCRIPT=` e `AI_EVAL_ENV=` vazios no `.env.example`. Confira com `grep -rn "AI_FAKE_SCRIPT\|AI_EVAL_ENV" src apps/*/src` e com o `harness doctor` (convenção `ai-fake-guarded`).
-4. O ADR 0011 está em **proposta**: se o dono escolher outra opção, esta entrada muda junto.
 
 ## [flow 0.46.0] — 2026-11-27
 
