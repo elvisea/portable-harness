@@ -125,7 +125,7 @@ Regras:
 - **Plano:** os itens `UI-A11Y-` entram na fase do `plan.md` que entrega a última tela da lista.
 - **Dado:** as telas avaliadas, uma por linha, com a rota, o estado e o texto visível da ação primária (os mesmos da `spec.md` § 5), e os temas.
 - **Ação primária** é a que conclui a tarefa da tela ("Enviar", "Salvar", "Entrar"): uma por tela. Tela sem ação que conclui algo (só leitura): "sem ação primária".
-- **Temas:** claro e escuro quando o projeto tem os dois (classe `dark`, `next-themes`, `prefers-color-scheme` no CSS); só o claro quando não tem tema escuro.
+- **Temas:** claro e escuro quando o projeto tem os dois (classe `dark`, script de tema no layout raiz, `next-themes`, `prefers-color-scheme` no CSS); só o claro quando não tem tema escuro.
 - **Manifest:** uma linha `AC-<id>-A11Y` (ex.: `AC-F03-A11Y`) com o texto "Acessibilidade e mobile das telas (bloco herdado de contract-rules.md)", coberta pelos itens `UI-A11Y-`. É a única linha do manifest sem texto literal da fonte, e passa pelo portão de cobertura como as outras.
 - **Contraste de controle e de foco** (WCAG 1.4.11: borda de campo e anel de foco com ≥ 3:1) não tem regra no axe. Fica com os gates do projeto sobre os tokens do tema, descritos na referência de design system, e o contrato não o repete.
 - Critério do PRD mais duro que o bloco (alvo de 48 px, nível AAA) substitui a linha correspondente, com o número da fonte. Mais brando, não: o bloco é o piso.

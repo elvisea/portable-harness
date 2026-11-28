@@ -22,7 +22,7 @@ Siga [references/target.md](references/target.md):
 ## Passos
 
 1. **Aba nova:** `new_page`. Não reaproveite abas do usuário.
-2. **Tema:** descubra se o app tem modo escuro (procure `dark:` no CSS/Tailwind, `next-themes`, `prefers-color-scheme`). Defina a matriz `viewport × tema`.
+2. **Tema:** descubra se o app tem modo escuro (procure `dark:` no CSS/Tailwind, o script de tema no layout raiz (`themeScript`, `classList.toggle("dark"`), `next-themes`, `prefers-color-scheme`). Defina a matriz `viewport × tema`.
 3. Para cada combinação:
    - `emulate` com `viewport` (`400x860x2,mobile,touch`, `320x640x2,mobile,touch` ou `1280x900x1`) e `colorScheme` (`light` ou `dark`). O estreito (320 px) roda só no tema claro: ele mede reflow, alvo e fonte, que não mudam com o tema;
    - para cada rota:
