@@ -126,8 +126,10 @@ export function ownThrottlers(root, dirs = packageDirs(root)) {
 
 /**
  * Modelo falso de IA sem a trava de produção (ADR 0011; stack:nestjs → references/ai-eval-fake.md): arquivos de
- * `src` das apps que leem `AI_FAKE_SCRIPT` quando nenhum arquivo de `src` do mesmo pacote cita `AI_EVAL_ENV`.
+ * `src` das apps que leem `AI_FAKE_SCRIPT` quando nenhum arquivo de `src` do mesmo pacote cita `AI_EVAL_ENV` junto
+ * com `NODE_ENV` ou `production` (a trava compara os dois; uma menção solta, como num comentário, não conta).
  * Teste e `.d.ts` ficam de fora (o `walk` os exclui). Não confere a lógica da trava, só que ela existe.
+ * Falso positivo conhecido: a trava fora do `src` do pacote (schema em outro pacote ou fora de `src`) não é vista.
  * Devolve { total: arquivos com AI_FAKE_SCRIPT, unguarded: ["apps/api/src/common/ai/ai-models.module.ts"] }.
  */
 export function aiFakeGuard(root, dirs = packageDirs(root)) {
@@ -137,7 +139,8 @@ export function aiFakeGuard(root, dirs = packageDirs(root)) {
     const files = [...walk(join(dir, "src"))].map((f) => ({ f, text: readText(f) ?? "" }));
     const fake = files.filter((x) => x.text.includes("AI_FAKE_SCRIPT"));
     total += fake.length;
-    if (fake.length && !files.some((x) => x.text.includes("AI_EVAL_ENV"))) unguarded.push(...fake.map((x) => relative(root, x.f).split(sep).join("/")));
+    const guarded = files.some((x) => x.text.includes("AI_EVAL_ENV") && /NODE_ENV|production/.test(x.text));
+    if (fake.length && !guarded) unguarded.push(...fake.map((x) => relative(root, x.f).split(sep).join("/")));
   }
   return { total, unguarded: [...new Set(unguarded)].sort() };
 }
@@ -249,7 +252,7 @@ export function checkConventions(root, config = {}) {
   }
   const fakes = aiFakeGuard(root, packageDirs(root));
   if (fakes.total) {
-    const fix = `${fakes.unguarded.join(", ")}: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1 e NODE_ENV diferente de production, validado na config, com teste (stack:nestjs → references/ai-eval-fake.md § 2)`;
+    const fix = `${fakes.unguarded.join(", ")}: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1 e NODE_ENV diferente de production, validado na config, com teste (stack:nestjs → references/ai-eval-fake.md § 2); a trava em outro pacote ou fora de src não é vista: com ela no lugar, conventions.ignore`;
     add("ai-fake-guarded", "stack 0.25.0", "modelo falso de IA travado fora do ambiente de avaliação", !fakes.unguarded.length, fix);
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
