@@ -7,7 +7,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 Ajustes da primeira adoção do épico #311 num projeto Next: a convenção `next-ui-via-molecules` deixa de acusar o `Button`, o `harness doctor` confere o `theme-contrast` e o `stack` ganha a regra por caminho de UI (#324).
 
 ### Adicionado
-- stack: `templates/rules/next-ui.md`, regra por caminho para `components/**/*.tsx`, `src/components/**/*.tsx` e `globals.css` do App Router. Resume o design system: 44 px no toque e 36–40 px com mouse pelo tema (`data-slot`), campo com ≥ 16 px, formulário por molécula, textos por prop, cor, tamanho e z-index só por token, foco visível e `components/ui` como o CLI gerou, com o link para `stack:nextjs` → `references/design-system.md`. Chega ao projeto como os outros modelos: cópia para `.claude/rules/` (README do `stack`), e o `harness doctor` avisa quando a cópia diverge do modelo (#324).
+- stack: `templates/rules/next-ui.md`, regra por caminho para `components/**/*.tsx` e `features/**/*.tsx` (com e sem `src/`) e para o `globals.css` do App Router. Vale para o código do projeto: o `components/ui` gerado e a definição dos tokens ficam fora. Resume o design system: 44 px no toque e 36–40 px com mouse pelo tema (`data-slot`), campo com ≥ 16 px, formulário por molécula, textos por prop, cor, tamanho e z-index só por token, foco visível e `components/ui` como o CLI gerou, com o link para `stack:nextjs` → `references/design-system.md`. Chega ao projeto como os outros modelos: cópia para `.claude/rules/` (README do `stack`), e o `harness doctor` avisa quando a cópia diverge do modelo. Nem o `init`, nem o `sync`, nem o doctor avisam quando o modelo falta no projeto: isso vale para todos os modelos e fica fora desta versão (#324).
 - harness: o `harness doctor` confere o `theme-contrast` no PATH, junto de `forge`, `pm`, `gates` e `wt`. Sem ele, sai o aviso "rode harness install-bin". É só aviso: o doctor não reprova por isso (#324).
 
 ### Corrigido
@@ -16,7 +16,7 @@ Ajustes da primeira adoção do épico #311 num projeto Next: a convenção `nex
 **Adoção em projeto existente:**
 1. Rode `harness doctor`. Os avisos de `next-ui-via-molecules` que eram só de `Button` somem. Os que restam são campos crus (`Input`, `Textarea`, `SelectTrigger`, `InputGroup`) em view ou organismo: troque pela molécula de `components/molecules/form/` (`design-system.md` § 5).
 2. Se o doctor mostrar "✗ theme-contrast no PATH", rode `harness install-bin`.
-3. Projeto Next: copie `plugins/stack/templates/rules/next-ui.md` para `.claude/rules/` e ajuste os `paths:` à estrutura. Em monorepo, prefixe com o app: `apps/web/components/**/*.tsx`, `apps/web/src/components/**/*.tsx` e `apps/web/app/globals.css` (ou `apps/web/src/app/globals.css`). Mantenha o nome do arquivo, para o doctor avisar quando o modelo mudar.
+3. Projeto Next: copie `plugins/stack/templates/rules/next-ui.md` para `.claude/rules/` e ajuste os `paths:` à estrutura. Em monorepo, prefixe com o app os globs que começam na raiz (`apps/web/components/**/*.tsx`, `apps/web/features/**/*.tsx`). Os `**/app/globals.css` já cobrem o app. Mantenha o nome do arquivo, para o doctor avisar quando o modelo mudar.
 
 ## [stack 0.27.0 · flow 0.50.0 · qa 0.5.1 · sdd 0.14.1] — 2026-11-28
 
