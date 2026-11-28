@@ -218,6 +218,10 @@ test("contract-check: bloco Acessibilidade e mobile do contract-rules.md passa l
   const plan = PLAN.replace("**Itens do contrato atendidos:** `API-UPLOAD-02`", "**Itens do contrato atendidos:** `API-UPLOAD-02`, `UI-A11Y-01`, `UI-A11Y-02`");
   assert.deepEqual(check(contract, plan).map((f) => `${f.rule}: ${f.message}`), []);
   assert.equal(summarizeContract(contract).criteria, 3);
+  // Sem o bloco, a tela vira aviso.
+  const semBloco = CONTRACT + "\n## UI\n\n**Verificação:** navegador real.\n\n### Tela\n\n#### `UI-UPLOAD-01` — abre\n- **Dado:** `alice` autenticada\n- **Quando:** abre `/upload`\n- **Então:**\n  - aparece o botão \"Enviar\"\n- **Verificar:** browser\n";
+  assert.deepEqual(check(semBloco).filter((f) => f.rule === "ui-a11y").map((f) => f.level), ["warning"]);
+  assert.deepEqual(check(contract, plan).filter((f) => f.rule === "ui-a11y"), []);
   // O modelo do contrato traz o mesmo bloco.
   const modelo = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract.md"), "utf8");
   for (const id of ["UI-A11Y-01", "UI-A11Y-02", "AC-F03-A11Y"]) assert.ok(modelo.includes(id), `modelo do contrato sem ${id}`);
