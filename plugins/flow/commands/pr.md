@@ -12,6 +12,39 @@ argument-hint: "[base; padrão: branch de integração]"
 3. **Review** sem crítico em aberto (`/flow:review` ou agente `code-reviewer`).
 4. **Verificação no navegador**, quando houver mudança visual ou de rota: `qa:smoke` (plugin `qa`). Para feature com contrato: `sdd:evaluate`.
 5. **Branch atualizada** com a base: `git fetch origin && git merge origin/<base>`. Se entrou algo novo, rode `gates` de novo.
+6. **Aprovação visual** do dono, quando o diff tem tela (§ Aprovação visual). Contrato verde não a substitui.
+
+## Aprovação visual
+
+Feature com tela só abre PR depois de o dono aprovar os prints. Gates, review e contrato verdes não substituem esse OK: tamanho de controle, densidade e padrão visual só aparecem olhando a tela.
+
+**Diff com tela:** o comando abaixo lista algum arquivo.
+
+```bash
+git diff --name-only --diff-filter=ACMR origin/<base>...HEAD \
+  | grep -E '(\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)|tailwind\.config\.[cm]?[jt]s)$' \
+  | grep -vE '(\.(test|spec|stories)\.|__tests__/|(^|/)(e2e|tests?)/)'
+```
+
+Isso pega página e componente de UI (no Next.js, `app/**/page.tsx`, `components/`, `features/**/view`) e estilo ou tema (`globals.css`), e deixa de fora teste, story e código sem marcação (`route.ts`, service, hook em `.ts`). Feature do sdd com item `UI-` ou `E2E-` no contrato também conta. Sub-PR para a epic não passa por aqui: a aprovação é do PR final `epic/<nº> → <integração>`.
+
+1. **Telas:** cada rota nova ou alterada, ou seja, as páginas do diff e as rotas que importam os componentes do diff. Estilo global ou tema: as rotas principais (lista do `qa:smoke` → `references/target.md` § 4). Rota dinâmica usa um valor real do seed; rota autenticada, a sessão confirmada no Chrome do MCP ou o login com o usuário do seed.
+2. **Servidor do worktree:** `app.url` do `.harness/config.json` ou a porta do `wt env`. Fora do ar: `pm run dev` na raiz do worktree, com log e PID com o nome do worktree. No fim, encerre só o que você subiu (o PID ou `wt stop`, nunca `pkill`).
+3. **Captura** com o chrome-devtools-mcp, numa aba nova (`new_page`). Para cada tela, viewport e tema, um `emulate` com tudo junto antes do `navigate_page` (cada chamada substitui a anterior):
+   - toque: `viewport: "360x800x2,mobile,touch"`;
+   - desktop: `viewport: "1440x900x1"` (ou `1280x800x1`);
+   - `colorScheme: "light"` e `"dark"` se o app tiver modo escuro (detecção do `qa:smoke`); sem modo escuro, só `light`, e diga isso.
+
+   Confira a largura com `evaluate_script` (`window.innerWidth`); deu diferente, `resize_page` uma vez. Depois, `take_screenshot` com `fullPage: true` e `filePath` relativo à pasta atual (o MCP só grava nas pastas da sessão), no nome `<rota>-<360|1440>-<tema>.png`. Feche a aba (`close_page`).
+4. **Onde gravar:** numa pasta por rodada, `<ISO>` = `date -u +%Y-%m-%dT%H-%M-%SZ`, dentro do worktree e nunca no scratchpad, porque sem usuário quem mostra os prints é outra sessão, mais tarde.
+   - Feature do sdd: `docs/features/<id>-<slug>/screens/<ISO>/`. A rodada aprovada é commitada (`docs(<F03>): aprovação visual`), ao lado das screenshots do `eval-<run_id>/`: fica no PR como registro do que o dono aprovou e sobrevive ao `wt rm`. Rodadas recusadas não entram no commit; apague-as depois do OK.
+   - Sem feature: `.screens/<ISO>/` na raiz do worktree, fora do commit (`git add` só dos arquivos da mudança). Apague a pasta depois de abrir o PR.
+5. **Mostre:** o caminho absoluto de cada print e, por tela, uma linha com o que se vê (abra as imagens com `Read`). Com `ui.designSystem.references` no `.harness/config.json` (URLs ou caminhos de prints de referência), ponha a referência ao lado de cada print, na mesma linha. Pergunte: "Aprova as telas? (OK, ou o que ajustar)".
+6. **Espere o OK.** Sem resposta, não abra o PR. "Ajusta X" volta para a implementação: corrija, rode `gates` e faça uma rodada nova. Aprovação parcial ("a /login ok, a /painel não") é ajuste.
+7. **Registre** na seção Verificação do corpo do PR: `Aprovação visual: <AAAA-MM-DD>, <telas> (360 px com toque e 1440 px; claro e escuro) — <pasta>`. Feature do sdd: também no `progress.json` (`sdd:implement` § 4).
+8. **Validade:** a aprovação vale enquanto nenhum arquivo de tela mudar depois do commit aprovado (o comando do critério com `<commit aprovado>..HEAD` no lugar de `origin/<base>...HEAD` sai vazio). Listou algo: rodada nova. Feature do sdd com `visual_approval.at` preenchido no `progress.json` e ainda válida: use essa aprovação, sem rodada nova.
+
+**Sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios): capture e grave os prints, **não abra o PR** e termine com o status `awaiting-visual-approval` e o caminho da pasta. Quem retomar com o dono presente mostra os prints (passos 5 a 7) e só então abre o PR.
 
 ## Base
 
@@ -69,6 +102,8 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto deste 
 ## Confirmação
 
 Mostre título e descrição ao usuário e **crie o PR só depois do OK**, a menos que ele tenha autorizado o fluxo completo (`/flow:ship` ou `/flow:epic`).
+
+Autorizar o fluxo completo cobre o PR, não a aprovação visual: diff com tela continua esperando o OK dos prints (§ Aprovação visual).
 
 ## Comandos
 
