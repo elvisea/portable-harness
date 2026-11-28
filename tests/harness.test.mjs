@@ -317,6 +317,15 @@ test("deps: renovate opcional", () => {
   assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
   assert.match(r.schedule[0], / 2$/);
 });
+test("deps: updateTypes estende o ignore a minor e patch (pacote 0.x em Experimentar, #298)", () => {
+  const deps = { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#9", updateTypes: ["patch", "minor", "x"] }, { name: "next", reason: "migração 16", issue: "#8" }] };
+  const y = renderDependabot({ deps, pm: "npm", target: "main", hasActions: false });
+  assert.match(y, /- dependency-name: "@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n {10}- "version-update:semver-patch"\n/);
+  assert.match(y, /- dependency-name: "next"\n {8}update-types:\n {10}- "version-update:semver-major"\n(?! {10}-)/);
+  const r = JSON.parse(renderRenovate({ deps, target: "main" }));
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("@nestjs/ai")).matchUpdateTypes, ["major", "minor", "patch"]);
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("next")).matchUpdateTypes, ["major"]);
+});
 
 import { dockerDirectories, findDockerfiles } from "../cli/lib/deps.mjs";
 const dockerProject = (files) => {
@@ -367,6 +376,28 @@ test("deps: harness deps gera o docker no dependabot.yml do projeto com Dockerfi
   writeFileSync(join(d, "Dockerfile"), "FROM node:24.22.1-alpine3.24\n");
   assert.equal(harness(d, "deps", "--yes").status, 0);
   assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /package-ecosystem: "docker"\n {4}directory: "\/"/);
+});
+test("deps: updateTypes inválido vira aviso no harness deps e é ignorado (#298)", async () => {
+  const { invalidUpdateTypes } = await import("../cli/lib/deps.mjs");
+  assert.deepEqual(invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r" }, { name: "b", reason: "r", updateTypes: ["minor", "patch"] }] }), []);
+  const single = { ignoreMajors: [{ name: "b", reason: "r", updateTypes: "minor" }] };
+  assert.deepEqual(invalidUpdateTypes(single), []); // string única válida: sem aviso
+  assert.match(renderDependabot({ deps: single, pm: "npm", target: "main", hasActions: false }), /"b"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
+  assert.deepEqual(JSON.parse(renderRenovate({ deps: single, target: "main" })).packageRules.find((p) => p.matchPackageNames?.includes("b")).matchUpdateTypes, ["major", "minor"]);
+  assert.deepEqual(validate(JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8")), { deps: single }), []);
+  const bad = invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r", updateTypes: ["minro", "patch"] }, { name: "c", reason: "r", updateTypes: "pacth" }] });
+  assert.equal(bad.length, 2);
+  assert.match(bad[0], /deps\.ignoreMajors\[0\] \(a\): updateTypes com valor inválido "minro";/);
+  assert.match(bad[1], /deps\.ignoreMajors\[1\] \(c\): updateTypes com valor inválido "pacth"/);
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const cfgPath = join(d, ".harness/config.json");
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+  cfg.deps = { ...cfg.deps, ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#1", updateTypes: ["minro", "minor"] }] };
+  writeFileSync(cfgPath, JSON.stringify(cfg));
+  const r = harness(d, "deps", "--yes");
+  assert.match(r.stderr, /aviso: deps\.ignoreMajors\[0\] \(@nestjs\/ai\): updateTypes com valor inválido "minro"/);
+  assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /"@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
 });
 test("deps: renovate inclui dockerfile no patch-minor e desliga major do runtime (#277)", () => {
   const r = JSON.parse(renderRenovate({ deps: {}, target: "main" }));
@@ -990,6 +1021,172 @@ test("conventions: FROM node só com a major é aviso; versão exata, digest e A
   const pinned = conventionsProject({ "package.json": {}, Dockerfile: "FROM node:24.22.1-alpine3.24\n" });
   assert.equal(byId(checkConventions(pinned))["node-image-pinned"], true);
   assert.ok(!("node-image-pinned" in byId(checkConventions(conventionsProject({ "package.json": {}, Dockerfile: "FROM oven/bun:1.3-alpine\n" })))));
+});
+
+test("conventions: repository Nest com runInTransaction próprio é aviso; herdado da base não (#291)", async () => {
+  const { checkConventions, nestRepositories } = await import("../cli/lib/conventions.mjs");
+  const repo = "apps/api/src/modules/orders/repositories";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } },
+    [`${repo}/order.repository.ts`]: "export class OrderRepository {\n  runInTransaction<T>(fn) {\n    return this.prisma.$transaction(fn);\n  }\n}\n",
+    [`${repo}/line.repository.ts`]: "export class LineRepository extends PrismaRepository {\n  async runInTransaction(fn) { return fn(); }\n}\n",
+    [`${repo}/customer.repository.ts`]: "export class CustomerRepository extends PrismaRepository {}\n",
+    [`${repo}/order.repository.interface.ts`]: "export interface IOrderRepository {\n  runInTransaction<T>(fn): Promise<T>;\n}\n",
+    [`${repo}/order.repository.spec.ts`]: "  runInTransaction(fn) {}\n",
+    "apps/api/src/modules/orders/services/create-order.service.ts": "    const row = await this.orders.runInTransaction(async (tx) => 1);\n",
+    "apps/api/src/common/database/prisma.repository.ts": "export abstract class PrismaRepository {\n  runInTransaction<T>(fn) {}\n}\n",
+  });
+  assert.deepEqual(nestRepositories(d, [join(d, "apps/api")]), { total: 3, own: [`${repo}/line.repository.ts`, `${repo}/order.repository.ts`].sort() });
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-base-transaction");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /order\.repository\.ts.*PrismaRepository/);
+  for (const f of ["order", "line"]) writeFileSync(join(d, repo, `${f}.repository.ts`), "export class X extends PrismaRepository {}\n");
+  assert.equal(byId(checkConventions(d))["nest-base-transaction"], true);
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(d, { conventions: { ignore: ["nest-base-transaction"] } }))));
+  // Sem repository, a regra não aparece.
+  const empty = conventionsProject({ "package.json": { dependencies: { "@nestjs/core": "11" } } });
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
+});
+
+test("conventions: modelo falso de IA sem a trava AI_EVAL_ENV é aviso (#297)", async () => {
+  const { aiFakeGuard, checkConventions } = await import("../cli/lib/conventions.mjs");
+  const mod = "apps/api/src/common/ai/ai-models.module.ts";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", ai: "7.0.184" } },
+    [mod]: 'const script = config.get("AI_FAKE_SCRIPT");\n',
+    "apps/api/src/common/ai/ai-models.module.spec.ts": 'process.env.AI_EVAL_ENV = "1";\n',
+  });
+  // A trava citada só no teste não conta.
+  assert.deepEqual(aiFakeGuard(d), { total: 1, unguarded: [mod] });
+  const [conv] = checkConventions(d).filter((c) => c.id === "ai-fake-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /ai-models\.module\.ts: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1/);
+  // Menção solta (comentário, sem NODE_ENV nem production) não é trava.
+  writeFileSync(join(d, "apps/api/src/notes.ts"), "// TODO: AI_EVAL_ENV\n");
+  assert.deepEqual(aiFakeGuard(d).unguarded, [mod]);
+  writeFileSync(join(d, "apps/api/src/env.schema.ts"), 'export const lock = (e) => e.AI_EVAL_ENV === "1" && e.NODE_ENV !== "production";\n');
+  assert.equal(byId(checkConventions(d))["ai-fake-guarded"], true);
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(d, { conventions: { ignore: ["ai-fake-guarded"] } }))));
+  // Trava num pacote compartilhado: falso positivo conhecido, documentado no fix (conventions.ignore).
+  const lock = 'export const lock = (e) => e.AI_EVAL_ENV === "1" && e.NODE_ENV !== "production";\n';
+  const shared = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    [mod]: 'config.get("AI_FAKE_SCRIPT");\n',
+    "libs/config/package.json": {},
+    "libs/config/src/env.schema.ts": lock,
+  });
+  assert.deepEqual(aiFakeGuard(shared).unguarded, [mod]);
+  assert.match(checkConventions(shared).find((c) => c.id === "ai-fake-guarded").fix, /outro pacote ou fora de src.*conventions\.ignore/);
+  // Dois pacotes com o fake: só o sem trava aparece.
+  const two = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": {},
+    [mod]: 'config.get("AI_FAKE_SCRIPT");\n',
+    "apps/api/src/env.schema.ts": lock,
+    "apps/worker/package.json": {},
+    "apps/worker/src/ai.module.ts": 'config.get("AI_FAKE_SCRIPT");\n',
+  });
+  assert.deepEqual(aiFakeGuard(two), { total: 2, unguarded: ["apps/worker/src/ai.module.ts"] });
+  // Sem modelo falso, a regra não aparece.
+  const plain = conventionsProject({ "package.json": { dependencies: { ai: "7.0.184" } }, "src/ai.models.ts": "export {};\n" });
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(plain))));
+});
+
+test("conventions: guard de rate limit próprio em app Nest sem @nestjs/throttler é aviso (#289)", async () => {
+  const { checkConventions, ownThrottlers } = await import("../cli/lib/conventions.mjs");
+  const infra = "apps/api/src/infra/throttling";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    [`${infra}/rate-limit.guard.ts`]: "export class RateLimitGuard {}\n",
+    [`${infra}/rate-limit.store.ts`]: "export class RateLimitStore {}\n",
+    "apps/api/src/auth/login-throttle.guard.ts": "export class LoginThrottleGuard {}\n",
+    "apps/api/src/auth/auth.guard.ts": "export class AuthGuard {}\n",
+    "apps/api/src/auth/accelerate.guard.ts": "export class AccelerateGuard {}\n",
+  });
+  assert.deepEqual(ownThrottlers(d, [join(d, "apps/api")]), ["apps/api/src/auth/login-throttle.guard.ts", `${infra}/rate-limit.guard.ts`]);
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-framework-throttler");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /rate-limit\.guard\.ts.*@nestjs\/throttler/);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d, { conventions: { ignore: ["nest-framework-throttler"] } }))));
+  // Com @nestjs/throttler na app ou na raiz, o guard é extensão do pacote: a regra não aparece.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/core": "12.6.3", "@nestjs/throttler": "6.8.0" } }));
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d))));
+  const rootDep = conventionsProject({
+    "package.json": { devDependencies: { "@nestjs/throttler": "6.8.0" } },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/throttler.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(rootDep, [join(rootDep, "apps/api")]), []);
+  // App Nest em packages/* e app na raiz também são varridas.
+  const pkg = conventionsProject({
+    "package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "src/rate-limiter.guard.ts": "",
+    "packages/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "packages/api/src/throttling.guard.ts": "",
+    "packages/ui/package.json": {},
+    "packages/ui/src/rate-limit.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(pkg), ["packages/api/src/throttling.guard.ts", "src/rate-limiter.guard.ts"]);
+  assert.equal(byId(checkConventions(pkg))["nest-framework-throttler"], false);
+  // @nestjs/throttler num pacote compartilhado vale para o projeto: o guard da doc (atrás de proxy) não é acusado.
+  const shared = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/common/custom-throttler-behind-proxy.guard.ts": "export class ThrottlerBehindProxyGuard extends ThrottlerGuard {}\n",
+    "libs/seguranca/package.json": { dependencies: { "@nestjs/throttler": "6.8.0" } },
+  });
+  assert.deepEqual(ownThrottlers(shared), []);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(shared))));
+  // Sem Nest, não olha.
+  const plain = conventionsProject({ "package.json": {}, "src/rate-limit.guard.ts": "" });
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(plain))));
+});
+
+test("conventions: pacote em Experimentar exige versão exata e ignore de minor (e patch em 0.0.x) no bot (#298)", async () => {
+  const { checkConventions, experimentalDeps } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", "@nestjs/ai": "^0.0.2", "@nestjs/workflows": "0.3.1" } },
+  });
+  const deps = { ignoreMajors: [{ name: "@nestjs/workflows", reason: "0.x em Experimentar", issue: "#7", updateTypes: ["minor"] }] };
+  assert.deepEqual(experimentalDeps(d, [join(d, "apps/api")], deps), [
+    { name: "@nestjs/ai", app: "apps/api", version: "^0.0.2", missing: ["versão exata (sem ^, ~ nem range)", "ignore de minor e patch no bot"] },
+    { name: "@nestjs/workflows", app: "apps/api", version: "0.3.1", missing: [] },
+  ]);
+  const [conv] = checkConventions(d, { deps }).filter((c) => c.id === "experimental-deps-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /@nestjs\/ai \^0\.0\.2 \(apps\/api\): versão exata \(sem \^, ~ nem range\), ignore de minor e patch no bot/);
+  assert.doesNotMatch(conv.fix, /@nestjs\/workflows/);
+  // packages/* e workspaces declarados também entram; entradas repetidas somam os tipos.
+  const ws = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "packages/ia/package.json": { dependencies: { "@nestjs/mcp": "0.0.5" } },
+    "libs/agentes/package.json": { devDependencies: { "@nestjs/ai": "0.0.2" } },
+    "libs/peer/package.json": { peerDependencies: { "@nestjs/resilience": "^0.0.3" } },
+  });
+  const twice = { deps: { ignoreMajors: ["@nestjs/mcp", "@nestjs/ai"].flatMap((name) => [{ name, reason: "r", issue: "#1", updateTypes: ["minor"] }, { name, reason: "r", issue: "#1", updateTypes: ["patch"] }]) } };
+  assert.equal(byId(checkConventions(ws, twice))["experimental-deps-guarded"], true);
+  const [half] = checkConventions(ws, { deps: { ignoreMajors: [{ name: "@nestjs/mcp", reason: "r", updateTypes: ["minor"] }] } }).filter((c) => c.id === "experimental-deps-guarded");
+  assert.match(half.fix, /@nestjs\/mcp 0\.0\.5 \(packages\/ia\): ignore de patch no bot/);
+  assert.match(half.fix, /@nestjs\/ai 0\.0\.2 \(libs\/agentes\): ignore de minor e patch no bot/);
+  assert.doesNotMatch(half.fix, /resilience/); // peerDependencies fica de fora
+  // Experimentar ≥ 1.0 (MCP v2, menos de 6 meses de estável): só a versão exata, sem ignore no bot (#294).
+  const mcp = conventionsProject({ "package.json": { dependencies: { "@modelcontextprotocol/server": "^2.4.0", "@modelcontextprotocol/node": "2.1.2" } } });
+  assert.deepEqual(experimentalDeps(mcp, [mcp]), [
+    { name: "@modelcontextprotocol/node", app: ".", version: "2.1.2", missing: [] },
+    { name: "@modelcontextprotocol/server", app: ".", version: "^2.4.0", missing: ["versão exata (sem ^, ~ nem range)"] },
+  ]);
+  // Versão exata e ignore com minor e patch: adotada.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/ai": "0.0.2" } }));
+  const ok = { deps: { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#8", updateTypes: ["patch", "minor"] }] } };
+  assert.equal(byId(checkConventions(d, ok))["experimental-deps-guarded"], true);
+  // Sem pacote em Experimentar, a regra não aparece; conventions.ignore a cala.
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(conventionsProject({ "package.json": { dependencies: { ai: "^7.0.0" } } })))));
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(d, { conventions: { ignore: ["experimental-deps-guarded"] } }))));
 });
 
 test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {

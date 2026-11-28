@@ -50,5 +50,8 @@ Adaptado do `testing-fundamentals.md` do devfullcycle/mba-ia-greenfield-project.
 | E-mail (SMTP)            | fake (captura em memória)   | lento e com efeito colateral            |
 | API de terceiros         | fake (servidor HTTP ou MSW) | custo, limite de taxa, instabilidade    |
 | Armazenamento de arquivo | fake local ou emulador      | evita rede e custo                      |
+| Provedor de IA (LLM)     | modelo falso injetado       | custo, chave, resposta variável         |
+
+Provedor de IA: padrão em [ai-testing.md](ai-testing.md).
 
 Regra: sobe em container em menos de 5 s, sem custo nem instabilidade → real; senão, fake que captura o comportamento observável.

@@ -29,6 +29,8 @@ cat .harness/config.json 2>/dev/null     # app.url, worktree.ports, db.perWorktr
 
 Monte `env` com: URL da API, URL do web (`app.url`, ou `http://localhost:<porta do worktree>`), env file e nome do banco (sem credenciais). Não deu para resolver: passe `descobrir`.
 
+**Feature de IA** (itens com a linha **Roteiro** no contrato): acrescente ao `env` o caminho do roteiro e as chaves de **Configuração** que ligam o modelo falso (`AI_EVAL_ENV=1`, `AI_FAKE_SCRIPT=<roteiro>`). O agente sobe a própria instância com elas e confere que o modelo falso está ativo. O agente usa a URL dessa instância, mesmo que o `env` aponte para outro dev. A chave do provedor real, quando um item `[provedor-real]` a pede, precisa estar exportada no ambiente desta sessão (a do `.env` que só a app carrega não conta): não leia `.env*` para achá-la. Sem ela, o item fica `SKIPPED`. O veredito desse item não muda o status, vem na linha `INFO:` do agente e não entra no `only failed`.
+
 ## 3. Chamar o agente
 
 Use a ferramenta Agent com `subagent_type: "sdd:evaluator"` e este prompt:
@@ -66,7 +68,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 ```
 F03 Upload de vídeo — failure (ciclo 1)
 Itens: 9 PASS · 2 FAIL · 1 BLOCKED · 0 MANUAL · Critérios: 5 ✓ · 1 ✗ · 1 ⊘
-Simuladas: modelo de IA (stub)
+Simuladas: modelo de IA (modelo falso, roteiro test/fixtures/ai/F03-….json)
 FAIL
 - API-UPLOAD-02 — esperado 413, observado 500
 - UI-UPLOAD-03 — "Vídeo enviado" não aparece

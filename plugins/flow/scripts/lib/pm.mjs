@@ -206,6 +206,34 @@ export function auditCmd(pm, { prod = true, json = false } = {}) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
+/**
+ * Metadados de um pacote no registro, sem instalar nem tocar o lockfile: npm view | pnpm view |
+ * yarn npm info --fields (yarn ≥ 2) | yarn info (yarn 1, um campo só) | bun pm view.
+ * O yarn 1 com mais de um campo cai para o npm view (viewFallback diz o motivo).
+ */
+export function viewCmd(pm, pkg, fields = [], { json = false } = {}) {
+  const j = json ? ["--json"] : [];
+  if (viewFallback(pm, fields)) return ["npm", "view", pkg, ...fields, ...j];
+  switch (pm.name) {
+    case "npm":
+      return ["npm", "view", pkg, ...fields, ...j];
+    case "pnpm":
+      return ["pnpm", "view", pkg, ...fields, ...j];
+    case "yarn":
+      if (yarnBerry(pm.version)) return ["yarn", "npm", "info", pkg, ...(fields.length ? ["--fields", fields.join(",")] : []), ...j];
+      return ["yarn", "info", pkg, ...fields, ...j];
+    case "bun":
+      return ["bun", "pm", "view", pkg, ...fields, ...j];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** Motivo para o `pm view` usar o npm view em vez do gerenciador do projeto; null quando não precisa. */
+export function viewFallback(pm, fields = []) {
+  if (pm.name === "yarn" && !yarnBerry(pm.version) && fields.length > 1) return "o yarn 1 mostra um campo por vez no yarn info: usando npm view (só lê o registro)";
+  return null;
+}
+
 export function hasScript(dir, script) {
   return Boolean(readPackageJson(dir)?.scripts?.[script]);
 }

@@ -1,9 +1,11 @@
 // Regras canônicas com verificação barata: diz se o projeto adota cada uma e o que falta. Os projetos criados antes
 // de uma regra não ficam sabendo dela pelo plugin. Só avisa: `conventions.ignore` no config cala as que não se aplicam.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
-import { findDockerfiles } from "./deps.mjs";
+import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
+import { discoverWorkspaces } from "../../plugins/monorepo/scripts/lib/discover.mjs";
+import { findDockerfiles, ignoredTypes, resolveDeps } from "./deps.mjs";
 import { stripJsonc } from "./json.mjs";
 
 // Pasta no lugar do arquivo vale como ausente: checagem opcional não derruba o doctor nem o sync.
@@ -75,6 +77,136 @@ export function nodeImages(root) {
   return { total, floating };
 }
 
+// Declaração de `runInTransaction` no corpo de um repository (não a chamada `this.x.runInTransaction(…)`).
+const OWN_TX = /^\s+(?:public\s+)?(?:async\s+)?runInTransaction\s*[<(]/m;
+
+/**
+ * Repositories de apps Nest (`repositories/*.repository.ts` dentro de `src`) que declaram o próprio `runInTransaction`,
+ * em vez de herdá-lo da base `PrismaRepository`/`DrizzleRepository` (stack:nestjs → references/architecture.md §6).
+ * Devolve { total, own: ["apps/api/src/modules/orders/repositories/order.repository.ts"] }.
+ */
+export function nestRepositories(root, dirs) {
+  let total = 0;
+  const own = [];
+  for (const dir of dirs) {
+    for (const file of walk(join(dir, "src"))) {
+      const rel = relative(root, file).split(sep).join("/");
+      const parts = rel.split("/");
+      if (parts.at(-2) !== "repositories" || !/\.repository\.[cm]?ts$/.test(rel)) continue;
+      total++;
+      if (OWN_TX.test(readText(file) ?? "")) own.push(rel);
+    }
+  }
+  return { total, own: own.sort() };
+}
+
+// Guard de rate limit pelo nome do arquivo (`rate-limit.guard.ts`, `throttle.guard.ts`, `throttler.guard.ts`).
+// Teste (`*.spec.ts`, `*.test.ts`) e `.d.ts` não chegam aqui: o `walk` já os exclui.
+const OWN_THROTTLE = /(?:^|[./-])(?:rate-?limit(?:er|ing)?|throttl(?:e|er|ing))[^/]*\.guard\.[cm]?ts$/i;
+
+/**
+ * Guards de rate limit escritos à mão em apps Nest (pastas de `packageDirs` com `@nestjs/core`) quando nenhum
+ * package.json do projeto (raiz, `apps/*`, `packages/*`, workspaces) declara `@nestjs/throttler`
+ * (stack:nestjs → "Framework primeiro"). Com o pacote em qualquer um deles, o guard é tratado como extensão dele.
+ * Limitações: só olha o nome do arquivo, então guard próprio com outro nome passa; e não lê o código, então um
+ * guard próprio num projeto que também instalou o `@nestjs/throttler` não é acusado (fica para o review).
+ * Devolve ["apps/api/src/infra/throttling/rate-limit.guard.ts"].
+ */
+export function ownThrottlers(root, dirs = packageDirs(root)) {
+  if (dirs.some((d) => hasDep(d, "@nestjs/throttler")) || hasDep(root, "@nestjs/throttler")) return [];
+  const own = [];
+  for (const dir of dirs.filter((d) => hasDep(d, "@nestjs/core"))) {
+    for (const file of walk(join(dir, "src"))) {
+      const rel = relative(root, file).split(sep).join("/");
+      if (OWN_THROTTLE.test(rel.split("/").at(-1))) own.push(rel);
+    }
+  }
+  return [...new Set(own)].sort();
+}
+
+/**
+ * Modelo falso de IA sem a trava de produção (ADR 0011; stack:nestjs → references/ai-eval-fake.md): arquivos de
+ * `src` das apps que leem `AI_FAKE_SCRIPT` quando nenhum arquivo de `src` do mesmo pacote cita `AI_EVAL_ENV` junto
+ * com `NODE_ENV` ou `production` (a trava compara os dois; uma menção solta, como num comentário, não conta).
+ * Teste e `.d.ts` ficam de fora (o `walk` os exclui). Não confere a lógica da trava, só que ela existe.
+ * Falso positivo conhecido: a trava fora do `src` do pacote (schema em outro pacote ou fora de `src`) não é vista.
+ * Devolve { total: arquivos com AI_FAKE_SCRIPT, unguarded: ["apps/api/src/common/ai/ai-models.module.ts"] }.
+ */
+export function aiFakeGuard(root, dirs = packageDirs(root)) {
+  let total = 0;
+  const unguarded = [];
+  for (const dir of dirs) {
+    const files = [...walk(join(dir, "src"))].map((f) => ({ f, text: readText(f) ?? "" }));
+    const fake = files.filter((x) => x.text.includes("AI_FAKE_SCRIPT"));
+    total += fake.length;
+    const guarded = files.some((x) => x.text.includes("AI_EVAL_ENV") && /NODE_ENV|production/.test(x.text));
+    if (fake.length && !guarded) unguarded.push(...fake.map((x) => relative(root, x.f).split(sep).join("/")));
+  }
+  return { total, unguarded: [...new Set(unguarded)].sort() };
+}
+
+// Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
+// a lista bate com a tabela: pacote que sobe para Adotar sai daqui na mesma mudança.
+export const EXPERIMENTAL_DEPS = [
+  "@modelcontextprotocol/client",
+  "@modelcontextprotocol/express",
+  "@modelcontextprotocol/node",
+  "@modelcontextprotocol/server",
+  "@nestjs/ai",
+  "@nestjs/authentication",
+  "@nestjs/mcp",
+  "@nestjs/resilience",
+  "@nestjs/workflows",
+];
+const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
+
+/** Pastas com package.json onde uma dependência pode entrar: a raiz, `apps/*`, `packages/*` e os workspaces declarados. */
+function packageDirs(root) {
+  let workspaces = [];
+  try {
+    workspaces = discoverWorkspaces(root).workspaces.map((w) => join(root, w.dir));
+  } catch {
+    // package.json ou pnpm-workspace.yaml ilegível: segue com as pastas convencionais
+  }
+  const conventional = [];
+  for (const parent of ["apps", "packages"]) {
+    try {
+      for (const n of readdirSync(join(root, parent))) conventional.push(join(root, parent, n));
+    } catch {
+      // pasta ausente, ou arquivo no lugar dela
+    }
+  }
+  return [...new Set([root, ...conventional, ...workspaces])].filter((d) => existsSync(join(d, "package.json"))).sort();
+}
+
+/**
+ * Pacotes em Experimentar usados pelas apps e o que falta a cada um (qa:deps-update → references/adoption.md):
+ * versão exata no package.json e ignore no bot de minor (0.x) e de patch (0.0.x). O ADR do projeto não é conferido.
+ * Só `dependencies` e `devDependencies`: `peerDependencies` e `optionalDependencies` ficam de fora.
+ * Devolve [{ name, app, version, missing: ["versão exata (sem ^, ~ nem range)", "ignore de minor no bot"] }].
+ */
+export function experimentalDeps(root, dirs, deps = {}) {
+  const ignores = resolveDeps(deps).ignoreMajors;
+  const out = [];
+  for (const dir of dirs) {
+    const p = parse(readText(join(dir, "package.json")) ?? "{}");
+    for (const name of EXPERIMENTAL_DEPS) {
+      const version = p?.dependencies?.[name] ?? p?.devDependencies?.[name];
+      if (typeof version !== "string") continue;
+      const missing = [];
+      if (!EXACT.test(version)) missing.push("versão exata (sem ^, ~ nem range)");
+      const base = version.replace(/^[^\d]*/, "");
+      const need = base.startsWith("0.0.") ? ["minor", "patch"] : base.startsWith("0.") ? ["minor"] : [];
+      // Várias entradas com o mesmo nome: vale a união dos tipos ignorados.
+      const types = ignores.filter((i) => i.name === name).flatMap(ignoredTypes);
+      const lacking = need.filter((t) => !types.includes(t));
+      if (lacking.length) missing.push(`ignore de ${lacking.join(" e ")} no bot`);
+      out.push({ name, app: relative(root, dir).split(sep).join("/") || ".", version, missing });
+    }
+  }
+  return out;
+}
+
 export function checkConventions(root, config = {}) {
   const apps = appDirs(root);
   const next = apps.filter((d) => hasDep(d, "next"));
@@ -101,6 +233,27 @@ export function checkConventions(root, config = {}) {
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));
     add("next-reference-levels", "stack 0.12.0", "referência do Next com níveis atômicos", adopted, `${reference} é copiada pelo scaffold: migre-a para components/{atoms,molecules,organisms} ou troque stack.reference`);
+  }
+  const repos = nestRepositories(root, nest);
+  if (repos.total) {
+    const fix = `${repos.own.join(", ")}: estenda a base PrismaRepository e apague o runInTransaction próprio (stack:nestjs → references/architecture.md §6); com ADR que mantém o wrapper, conventions.ignore`;
+    add("nest-base-transaction", "stack 0.18.0", "transação do Nest aberta pela base única de repository", !repos.own.length, fix);
+  }
+  const throttlers = ownThrottlers(root, packageDirs(root));
+  if (throttlers.length) {
+    const fix = `${throttlers.join(", ")}: troque por @nestjs/throttler (ThrottlerModule + ThrottlerGuard; stack:nestjs → "Framework primeiro"); com ADR que mantém o guard próprio, conventions.ignore`;
+    add("nest-framework-throttler", "stack 0.20.0", "rate limit do Nest pelo @nestjs/throttler, não por guard próprio", false, fix);
+  }
+  const experimental = experimentalDeps(root, packageDirs(root), config.deps);
+  if (experimental.length) {
+    const pending = experimental.filter((e) => e.missing.length);
+    const fix = `${pending.map((e) => `${e.name} ${e.version} (${e.app}): ${e.missing.join(", ")}`).join("; ")}. Versão sem ^ e deps.ignoreMajors com updateTypes, depois harness deps --yes; uso sem ADR do projeto vira ADR ou issue de migração (qa:deps-update → references/adoption.md)`;
+    add("experimental-deps-guarded", "qa 0.2.0", "pacote em Experimentar com versão exata e minor fora do bot", !pending.length, fix);
+  }
+  const fakes = aiFakeGuard(root, packageDirs(root));
+  if (fakes.total) {
+    const fix = `${fakes.unguarded.join(", ")}: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1 e NODE_ENV diferente de production, validado na config, com teste (stack:nestjs → references/ai-eval-fake.md § 2); a trava em outro pacote ou fora de src não é vista: com ela no lugar, conventions.ignore`;
+    add("ai-fake-guarded", "stack 0.25.0", "modelo falso de IA travado fora do ambiente de avaliação", !fakes.unguarded.length, fix);
   }
   if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 

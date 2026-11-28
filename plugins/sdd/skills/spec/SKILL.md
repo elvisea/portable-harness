@@ -39,6 +39,7 @@ Pasta: `docs/features/<id>-<slug>/`, ex.: `docs/features/F03-upload-de-video/`.
    - contratos anteriores em `docs/features/*/contract.md` (as convenções deles valem para este);
    - ADRs em `docs/adr/` que afetam a feature;
    - portas e URL: `.harness/config.json` (`app.url`, `worktree.ports`).
+   - feature de IA: o módulo de modelos por nome, se o mecanismo do modelo falso já existe (no NestJS, `AI_FAKE_SCRIPT`, `stack:nestjs` → `references/ai-eval-fake.md`) e onde ficam os roteiros de contratos anteriores.
    - Repo vazio: as perguntas de stack entram na entrevista.
 5. **Medição:** a feature cria ou altera uma **ação de conversão**, uma etapa do funil AARRR ([metrics.md](../prd/references/metrics.md) do `sdd:prd`)? Exemplos: cadastro, primeira ação-chave, compra, assinatura, toque no CTA principal, compartilhamento. Se não, siga. Se sim:
    - **Procure a fonte** da métrica dessa etapa, nesta ordem: o plano de medição do PRD § 4 (peça ao `context-reader` também essa tabela e a lista de eventos), uma tabela de negócio que a ação grava (a métrica sai por consulta: tem fonte) ou um evento já declarado no projeto (o enum de eventos do contrato da API). Projeto sem PRD ou sem lista de eventos: a falta da lista também é lacuna.
@@ -67,6 +68,8 @@ Anuncie: "Gerando spec, plano e contrato…". Os arquivos vão para a pasta de r
   3. gere itens por capacidade, cobrindo sucesso, erro e bordas;
   4. monte o Coverage Manifest;
   5. derive os Pré-requisitos dos apelidos usados nos itens.
+
+  Feature de IA: itens sobre o comportamento em volta do modelo, cada um com a linha **Roteiro**, nunca sobre a qualidade do texto (`contract-rules.md` § Feature de IA). O roteiro é um pré-requisito do contrato: o plano o entrega junto com o mecanismo do modelo falso, se o projeto ainda não o tem, e a `spec.md` § 8 registra as linhas "IA: …".
 
   O cabeçalho em itálico avisa que o arquivo é gerado e que edição manual é sobrescrita.
 

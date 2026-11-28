@@ -12,7 +12,7 @@ import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
-import { depsPath, dockerDirectories, renderDependabot, renderRenovate } from "./lib/deps.mjs";
+import { depsPath, dockerDirectories, renderDependabot, renderRenovate, warnDeps } from "./lib/deps.mjs";
 import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
@@ -319,7 +319,7 @@ function cmdAgent() {
 function cmdDeps() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: nada para o bot de dependências");
-  const deps = ctx.config.deps ?? {};
+  const deps = warnDeps(ctx.config.deps ?? {});
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const bot = a.bot ?? deps.bot ?? "dependabot";
   const target = ctx.config.branches.integration ?? ctx.config.branches.production;

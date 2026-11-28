@@ -13,7 +13,7 @@ controller → service → repository → ORM (Prisma, Drizzle…)
 - **Controller:** **uma rota**. Recebe, valida pelo DTO, chama o service do caso de uso e devolve o DTO de resposta.
 - **Service:** **um caso de uso**. Regra de negócio, autorização por dono/tenant, 404, paginação (janela e meta), transação de caso de uso e mapeamento para a resposta.
 - **Repository:** único lugar que fala com o ORM. Sem regra de negócio, sem HTTP.
-- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md` da API: num monorepo, o do app; num repo só da API, o da raiz ou o da pasta da infraestrutura. Guard, checker, listener e job também passam pelo repository.
+- **Quem injeta o client do banco** (`PrismaService`, o `db` do Drizzle): só `repositories/*.repository.ts` e a base `PrismaRepository` (§6), que também termina em `.repository.ts`. Infraestrutura que precisa do client (health check, gravação de auditoria) é exceção **nomeada** no `AGENTS.md` da API: num monorepo, o do app; num repo só da API, o da raiz ou o da pasta da infraestrutura. Guard, checker, listener e job também passam pelo repository.
 
 ## 2. Layout
 
@@ -31,7 +31,7 @@ src/modules/<domínio>/
   dtos/   mappers/   testing/   utils/
   repositories/
     <entidade>.repository.interface.ts   # IXRepository + tipos Row, params, data e result
-    <entidade>.repository.ts             # @Injectable() XRepository implements IXRepository
+    <entidade>.repository.ts             # @Injectable() XRepository extends PrismaRepository implements IXRepository
     <entidade>.select.ts                 # select e orderBy fixos
     <entidade>-prisma.builder.ts         # where e data com regra (funções puras, com spec); critério abaixo
     <entidade>.sql.ts                    # opcional: SQL cru parametrizado (lock, consulta que o ORM não expressa)
@@ -114,8 +114,7 @@ export interface CreateOrderData { customerId: string; lines: OrderLineData[] } 
 export interface ListOrdersParams { tenantId: string; skip: number; take: number; status?: OrderStatus; search?: string }
 export interface ListOrdersResult { rows: OrderSummaryRow[]; total: number }
 
-export interface IOrderRepository {
-  runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
+export interface IOrderRepository extends ITransactionalRepository {   // runInTransaction vem da base (§6)
   findById(tenantId: string, id: string, tx?: Prisma.TransactionClient): Promise<OrderRow | null>;
   findManyPaginated(params: ListOrdersParams): Promise<ListOrdersResult>;
   create(tenantId: string, data: CreateOrderData, tx: Prisma.TransactionClient): Promise<OrderRow>;
@@ -130,12 +129,8 @@ export interface IOrderRepository {
 
 ```ts
 @Injectable()
-export class OrderRepository implements IOrderRepository {
-  constructor(private readonly prisma: PrismaService) {}
-
-  runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) {
-    return this.prisma.$transaction(fn);
-  }
+export class OrderRepository extends PrismaRepository implements IOrderRepository {
+  // sem construtor: o PrismaService chega pela base. Com outra dependência: constructor(prisma: PrismaService, x: X) { super(prisma); }
 
   findById(tenantId: string, id: string, tx?: Prisma.TransactionClient) {
     return (tx ?? this.prisma).order.findFirst({ where: { id, tenantId }, select: ORDER_SELECT });
@@ -222,18 +217,19 @@ it('sem filtros não escreve chave vazia', () => {
 
 ### `<entidade>.sql.ts` (opcional)
 
-SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela) fica num arquivo irmão do repository, como função que recebe os parâmetros e devolve `Prisma.sql` (tagged template, parametrizado). Nunca `$queryRawUnsafe` com interpolação de string. O repository chama `(tx ?? this.prisma).$queryRaw(lockOrderSql(id))`.
+SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela) fica num arquivo irmão do repository, como função que recebe os parâmetros e devolve `Prisma.sql` (tagged template, parametrizado). Nunca `$queryRawUnsafe` com interpolação de string. O repository chama `(tx ?? this.prisma).$queryRaw(lockOrderSql(id))`. A escrita e a busca vetorial (pgvector) também ficam aqui, com o vetor como parâmetro e cast `::vector` ([ai-embeddings.md](ai-embeddings.md) § 3).
 
 ## 3. Imports (sem ciclo)
 
-| Arquivo             | Pode importar                                                        | Não importa                                  |
-| ------------------- | -------------------------------------------------------------------- | -------------------------------------------- |
-| `*.select.ts`       | `@prisma/client`                                                     | nada do módulo                               |
-| `*.interface.ts`    | select (tipos), tipos de domínio do módulo                           | repository, builder, `services/`             |
-| `*-prisma.builder.ts` | tipos da interface, utils de `src/common`                          | `services/`, `PrismaService`                 |
-| `*.sql.ts`          | `@prisma/client` (`Prisma.sql`)                                      | nada do módulo                               |
-| `*.repository.ts`   | select, interface, builder, `*.sql.ts`, `PrismaService`              | `services/`, `dtos/`, `mappers/`             |
-| `services/`, `mappers/` | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient` | `PrismaService`, `*.select.ts`, builder, `*.sql.ts` |
+| Arquivo                                  | Pode importar                                                                                | Não importa                                         |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `*.select.ts`                            | `@prisma/client`                                                                             | nada do módulo                                      |
+| `*.interface.ts`                         | select (tipos), tipos de domínio do módulo, `transactional-repository.interface.ts`          | repository (inclusive a base), builder, `services/` |
+| `transactional-repository.interface.ts`  | `@prisma/client` (tipo da transação)                                                         | repository, `PrismaService`, nada de módulo         |
+| `*-prisma.builder.ts`                    | tipos da interface, utils de `src/common`                                                    | `services/`, `PrismaService`                        |
+| `*.sql.ts`                               | `@prisma/client` (`Prisma.sql`)                                                              | nada do módulo                                      |
+| `*.repository.ts`                        | select, interface, builder, `*.sql.ts`, `PrismaService`, base `PrismaRepository`             | `services/`, `dtos/`, `mappers/`                    |
+| `services/`, `mappers/`                  | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient`             | `PrismaService`, `*.select.ts`, builder, `*.sql.ts` |
 
 Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`.
 
@@ -255,7 +251,33 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
 
 ## 6. Transações e locks
 
-- `runInTransaction<T>(fn)` no repository abre a transação; o service orquestra o caso de uso dentro dela.
+- **Um ponto só para abrir a transação:** a base abstrata `PrismaRepository`, ao lado do `PrismaService` (ex.: `src/common/database/prisma.repository.ts`), implementa `runInTransaction<T>(fn, options?)` uma vez; cada repository a estende. O contrato `ITransactionalRepository` fica num arquivo próprio, sem `.repository.ts` no nome, para a interface de cada repository estendê-lo sem importar um repository (§3). O service chama `this.<domínio>.runInTransaction(async (tx) => …)` e orquestra o caso de uso dentro dela, repassando `tx` aos repositories envolvidos. Decisão e alternativas descartadas no ADR 0009 do agent-harness (`docs/adr/0009-transacao-nest-em-base-de-repository.md`).
+
+  ```ts
+  // src/common/database/transactional-repository.interface.ts
+  export interface TransactionOptions {
+    isolationLevel?: Prisma.TransactionIsolationLevel;
+    maxWait?: number;
+    timeout?: number;
+  }
+
+  export interface ITransactionalRepository {
+    runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: TransactionOptions): Promise<T>;
+  }
+
+  // src/common/database/prisma.repository.ts
+  @Injectable()
+  export abstract class PrismaRepository implements ITransactionalRepository {
+    constructor(protected readonly prisma: PrismaService) {}
+
+    runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: TransactionOptions): Promise<T> {
+      return this.prisma.$transaction(fn, options);
+    }
+  }
+  ```
+
+- Repository **não** reimplementa `runInTransaction` nem outro wrapper de `$transaction(fn)`: opção de transação (isolamento, `timeout`) vai pelo `options` da base (`this.orders.runInTransaction(fn, { isolationLevel: 'Serializable' })`). O `$transaction([findMany, count])` da paginação (§5) é leitura em lote, não wrapper, e fica no método.
+- O nome da base termina em `.repository.ts` para o gate `architecture` tratar a base como camada de dados (o client injetado ali não é achado). Sem `TransactionRunner` injetado no service: seria mais uma dependência por caso de uso e uma infra a liberar em `architecture.dataLayer.allow` em todo projeto.
 - Método que participa de transação recebe `tx?: Prisma.TransactionClient` como **último** parâmetro e usa `(tx ?? this.prisma)`. Só os que de fato rodam em transação; não acrescente `tx` "por via das dúvidas".
 - `tx` **obrigatório** quando a escrita nunca pode acontecer fora de transação (cabeçalho + linhas, conta + credencial).
 - `Prisma.TransactionClient` direto, sem alias por domínio. O mesmo `tx` passa entre repositories de domínios diferentes; nunca se abre transação aninhada.
@@ -277,7 +299,7 @@ Regra de domínio compartilhada por DTO e builder (lista de status, nome normali
   // testing/<domínio>-fixtures.ts
   export const runInTx = () => vi.fn((fn: (t: Prisma.TransactionClient) => unknown) => fn({} as Prisma.TransactionClient));
   ```
-  Ordem que importa (lock antes da leitura) se afirma com `mock.invocationCallOrder`.
+  O `runInTransaction` herdado da base se mocka igual ao de antes: o service não sabe de onde ele vem. Ordem que importa (lock antes da leitura) se afirma com `mock.invocationCallOrder`.
 - **Builder e mapper:** spec direta, sem mock.
 - **Repository:** coberto pelo e2e contra o banco de teste; spec própria só para lógica que não passa pelo e2e.
 - `testing/` fora do build (`tsconfig.build.json` → `exclude: ["**/testing/**"]`).
@@ -289,7 +311,7 @@ O padrão acima (nível 1) deixa os tipos do Prisma chegarem ao service pelo `Ro
 - a interface não importa `@prisma/client` e devolve tipos de domínio (`Order`, `OrderSummary`);
 - `repositories/<entidade>.persistence.mapper.ts` converte `Row` → domínio, dentro da camada de dados;
 - `mappers/` continua convertendo domínio → DTO de resposta;
-- `tx` vira um tipo opaco do projeto (`TransactionContext`) em vez de `Prisma.TransactionClient`.
+- `tx` vira um tipo opaco do projeto (`TransactionContext`) em vez de `Prisma.TransactionClient`, inclusive no contrato: `ITransactionalRepository` declara `runInTransaction<T>(fn: (tx: TransactionContext) => Promise<T>, options?)` e não importa `@prisma/client`; só a base `PrismaRepository` converte o `TransactionContext` no client da transação.
 
 Builder, select e mapper não ganham interface em nenhum dos níveis: são funções e constantes atrás da costura do repository. O que se fiscaliza é a direção dos imports (§3).
 
@@ -306,6 +328,7 @@ grep -rlnE "\.select'|-prisma\.builder'|\.sql'" src/modules/*/services src/modul
 grep -rn "HttpException\|NotFoundException\|Dto\b" src/modules/*/repositories            # vazio
 grep -nE "\.\.\.\(|where\.\w+ = " src/modules/*/repositories/*.repository.ts       # vazio: where com regra vai para o builder
 grep -rn "queryRawUnsafe\|executeRawUnsafe" src/modules                                  # vazio: SQL cru com Prisma.sql
+grep -nE '^\s+(async\s+)?runInTransaction\s*[<(]' src/modules/*/repositories/*.repository.ts   # vazio: runInTransaction só na base (§6)
 ```
 
 Com Drizzle, troque `PrismaService` por `@Inject(DB)` no primeiro grep.
@@ -316,17 +339,18 @@ Migração de projeto que ainda injeta o client do banco nos services, ou que te
 
 As camadas, o contrato (§5), os imports (§3) e os testes (§8) não mudam. Muda a forma:
 
-| Prisma                                   | Drizzle                                                                                         |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `PrismaService` injetado no repository   | client por token do módulo de banco: `@Inject(DB) private readonly db: Database`                |
-| `<entidade>.select.ts` com `satisfies Prisma.XSelect` | objeto de colunas `as const` (`{ id: orders.id, total: orders.totalCents }`) passado a `db.select(…)` |
-| `Row` via `Prisma.XGetPayload<{ select }>` | `Row` via `InferSelectModel<typeof tabela>` ou o tipo inferido do objeto de colunas            |
-| `<entidade>-prisma.builder.ts` → `Prisma.XWhereInput` | `<entidade>-drizzle.builder.ts` → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)` (o gate `architecture` reconhece os dois nomes; builder com outro nome não é tratado como da camada de dados) |
-| `ACTIVE_X_WHERE = { deletedAt: null }`    | `const activeOrder = isNull(orders.deletedAt)`, combinado com `and(activeOrder, …)`             |
-| escopo `none` → `{ id: { in: [] } }`      | escopo `none` → `sql\`false\`` (nunca `undefined`, que no `where` significa "sem filtro")        |
-| `<entidade>.sql.ts` com `Prisma.sql`      | `<entidade>.sql.ts` com o `sql` do Drizzle (parametrizado), executado por `db.execute(…)`        |
-| `$transaction([findMany, count])`        | `Promise.all([select…limit/offset, db.$count(tabela, where)])` ou dentro de `db.transaction`    |
-| `Prisma.TransactionClient`               | um tipo do módulo de banco (ex.: `DbTransaction`), declarado uma vez, nunca por domínio          |
-| `P2002` / `P2025` / `P2003`              | código do Postgres no erro: `23505` (único), `23503` (FK); não encontrado é `null` do select     |
+| Prisma                                                     | Drizzle |
+| ---------------------------------------------------------- | --- |
+| `PrismaService` injetado no repository                     | client por token do módulo de banco: `@Inject(DB) private readonly db: Database` |
+| base `PrismaRepository` com `this.prisma.$transaction(fn)` | base `DrizzleRepository` (`drizzle.repository.ts`) com `@Inject(DB) protected readonly db` e `this.db.transaction(fn)` |
+| `<entidade>.select.ts` com `satisfies Prisma.XSelect`      | objeto de colunas `as const` (`{ id: orders.id, total: orders.totalCents }`) passado a `db.select(…)` |
+| `Row` via `Prisma.XGetPayload<{ select }>`                 | `Row` via `InferSelectModel<typeof tabela>` ou o tipo inferido do objeto de colunas |
+| `<entidade>-prisma.builder.ts` → `Prisma.XWhereInput`      | `<entidade>-drizzle.builder.ts` → `SQL \| undefined` montado com `and(…)`, `eq(…)`, `ilike(…)` (o gate `architecture` reconhece os dois nomes; builder com outro nome não é tratado como da camada de dados) |
+| `ACTIVE_X_WHERE = { deletedAt: null }`                     | `const activeOrder = isNull(orders.deletedAt)`, combinado com `and(activeOrder, …)` |
+| escopo `none` → `{ id: { in: [] } }`                       | escopo `none` → `sql\`false\`` (nunca `undefined`, que no `where` significa "sem filtro") |
+| `<entidade>.sql.ts` com `Prisma.sql`                       | `<entidade>.sql.ts` com o `sql` do Drizzle (parametrizado), executado por `db.execute(…)` |
+| `$transaction([findMany, count])`                          | `Promise.all([select…limit/offset, db.$count(tabela, where)])` ou dentro de `db.transaction` |
+| `Prisma.TransactionClient`                                 | um tipo do módulo de banco (ex.: `DbTransaction`), declarado uma vez, nunca por domínio |
+| `P2002` / `P2025` / `P2003`                                | código do Postgres no erro: `23505` (único), `23503` (FK); não encontrado é `null` do select |
 
 Conversão de tipo do banco (`numeric` como string → `number`) é responsabilidade do repository, na borda; o service já recebe o valor do domínio.

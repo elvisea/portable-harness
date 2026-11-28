@@ -141,3 +141,11 @@ test("evals de comportamento: forma, skill existente, fixture e grader de compor
   }
   assert.ok(cases > 0, "nenhum eval de comportamento");
 });
+
+test("lista EXPERIMENTAL_DEPS da convenção igual ao anel Experimentar da tabela do stack:nestjs (#298)", async () => {
+  const { EXPERIMENTAL_DEPS } = await import("../cli/lib/conventions.mjs");
+  const table = read("plugins/stack/skills/nestjs/references/packages.md");
+  const rows = [...table.matchAll(/^\| `([^`]+)`[^|]*\| Experimentar \|/gm)].map((m) => m[1]).sort();
+  assert.ok(rows.length, "tabela sem linha em Experimentar");
+  assert.deepEqual([...EXPERIMENTAL_DEPS].sort(), rows, "pacote mudou de anel: ajuste EXPERIMENTAL_DEPS em cli/lib/conventions.mjs junto com a tabela");
+});
