@@ -53,7 +53,7 @@ const HELP = `harness — agent-harness no projeto atual
                              e habilita o que faltar (escopo project); --prune lista as versões do cache sem uso (--yes apaga)
   harness agents-split <plano.json> [--yes] | --verify <original>  divide o AGENTS.md da raiz por pasta (docs/adoption.md)
   harness install-bin [--dir ~/.local/bin]
-                             expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
+                             expõe forge, pm, gates, wt, theme-contrast e harness no PATH (terminal, Cursor, Codex)
 
 Perfis: templates/profiles/<nome>.json no harness, ou um caminho (ex.: ../acme-standards/harness-profile.json).`;
 
@@ -473,7 +473,7 @@ function cmdDoctor() {
   }
   for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, c.detail);
   for (const c of rulesChecks(staleRules(ctx.root, HARNESS), ctx.config.conventions?.ignore ?? [])) ok(c.name, c.pass, c.detail);
-  for (const b of ["forge", "pm", "gates", "wt"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : "opcional: harness install-bin");
+  for (const b of ["forge", "pm", "gates", "wt", "theme-contrast"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : b === "theme-contrast" ? "rode harness install-bin" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
     const lsp = has("typescript-language-server");
