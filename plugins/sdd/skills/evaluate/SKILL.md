@@ -57,7 +57,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 
    | Status | `status` | Outros campos |
    | ------ | -------- | ------------- |
-   | `success` | `done` | `last_report`, `updated_at` |
+   | `success` | `done` (com `visual_approval.at: null`, feature com tela ainda sem o OK: `awaiting-visual-approval`) | `last_report`, `updated_at` |
    | `failure` | `eval-failed` | `last_report`, `updated_at` |
 
    `cycles` não muda aqui (quem conta ciclo é o `/sdd:fix`).

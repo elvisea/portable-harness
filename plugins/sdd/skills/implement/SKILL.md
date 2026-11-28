@@ -68,7 +68,7 @@ Depois da última fase:
 5. **Aprovação visual** (feature com tela: item `UI-` ou `E2E-` no contrato, ou diff com tela pelo critério do `/flow:pr` § Aprovação visual), ao fim da última fase que toca tela, depois dos passos 1 a 4. Chamado pelo `/sdd:loop` (o prompt avisa), pule: o loop aprova antes do PR, com o contrato verde, porque o fix ainda pode mudar a tela. Siga os passos 1 a 6 do `/flow:pr` § Aprovação visual: prints de cada tela nova ou alterada em 360 px com toque e em desktop, nos dois temas se houver, em `<pasta>/screens/<ISO>/`, mostrados ao usuário com a referência de `ui.designSystem.references` ao lado, e espere o OK.
    - **OK:** commit `docs(<F03>): aprovação visual` com a rodada aprovada e a entrada da feature no `progress.json` com `"visual_approval": {"at": "<ISO>", "commit": "<sha do código aprovado>", "screens": ["/rota"], "dir": "<pasta>/screens/<ISO>/"}`. O `/flow:pr` põe a linha `Aprovação visual:` no corpo a partir dela.
    - **"Ajusta X":** volte ao § 3 com o ajuste (teste quando muda comportamento, código, gates, commit `fix(<F03>): ajuste visual — <resumo>`) e faça uma rodada nova.
-   - **Sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios): grave os prints, ponha a entrada em `status: "awaiting-visual-approval"` com `visual_approval.at: null` (e `dir`, `commit`, `screens`) e termine com esse status. Quem retomar com o usuário presente mostra os prints e grava o OK.
+   - **Sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios): grave os prints, ponha `visual_approval` na entrada com `at: null` (e `dir`, `commit`, `screens`), mantenha `status: "in-progress"` (o contrato ainda não foi avaliado; o `/sdd:evaluate` com `success` passa a entrada para `awaiting-visual-approval`) e termine com o status `awaiting-visual-approval`. Quem retomar com o usuário presente mostra os prints e grava o OK.
 
 Status final:
 - `success`: tudo acima verde.
@@ -78,7 +78,7 @@ Status final:
 - `phase-done`: com `--phase N`, a fase N foi commitada com gates verdes e não é a última.
 - `awaiting-visual-approval`: tudo verde, prints gravados, sem ninguém para aprovar (passo 5).
 
-Atualize o `progress.json`: mantenha `status: "in-progress"` (o `done` vem só do evaluate; `awaiting-visual-approval` no caso do passo 5) e `updated_at`.
+Atualize o `progress.json`: mantenha `status: "in-progress"` (o `done` vem só do evaluate) e `updated_at`.
 
 ## 5. Relatório
 
