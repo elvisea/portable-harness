@@ -58,7 +58,7 @@ Por que funciona:
 - Onde há briga (o `min-w-8` do `toggle`, o `md:text-sm` do `input`), a regra fica **fora de `@layer`**: no CSS, declaração sem camada vence qualquer camada, inclusive a `utilities` do Tailwind.
 - Casos compostos: dentro do `InputGroup` quem tem a altura é o grupo (o botão interno fica com o piso); a `tabs-list` leva 7 px a mais, porque a aba tem `h-[calc(100%-1px)]` dentro de `p-[3px]`.
 
-**Validado** com as classes do JSON do base-nova compiladas pelo Tailwind 4.3.5 e medidas no Chrome. Com mouse a 1280 px: botão, ícone, input, select, input group e toggle com 36 px, e a aba com 36 px. No toque emulado a 820 px (iPad): todos com 44 px, o botão de ícone com 44 × 44, os campos e o `SelectTrigger` com 16 px apesar do `md:text-sm`, e a aba com 44 px. Não foram medidos: os itens de menu dentro de portal e o comportamento no Safari real.
+**Validado em 28/11/2026** com as classes do JSON do base-nova compiladas pelo Tailwind 4.3.5 e medidas no Chrome. Com mouse a 1280 px: botão, ícone, input, select, input group e toggle com 36 px, e a aba com 36 px. No toque emulado a 820 px (iPad): todos com 44 px, o botão de ícone com 44 × 44, os campos e o `SelectTrigger` com 16 px apesar do `md:text-sm`, e a aba com 44 px. Não foram medidos: os itens de menu dentro de portal e o comportamento no Safari real. Reconfira a lista de slots quando o shadcn mudar o estilo.
 
 Checkbox, radio e switch têm 16 px visuais com área de clique ampliada por `after:-inset-*` no base-nova. Use sempre com `FieldLabel` clicável e, no toque, a linha do `Field` com `min-h-target`.
 
