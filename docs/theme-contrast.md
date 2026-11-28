@@ -121,7 +121,7 @@ Para não gerar falso positivo, o gate **não acusa**:
 
 - **token e valor do ambiente:** `[var(--x)]`, `[env(safe-area-inset-bottom)]`, `[--spacing(4)]`, `theme()` e `calc()` que contém algum deles (`w-[calc(100%-var(--sidebar-width))]`);
 - **unidade relativa:** `%`, `ch`, `vh`, `dvh`, `vw` e `fr`, também num `calc()` que a mistura com literal (`w-[calc(100vw-2rem)]`, `h-[calc(100%-44px)]`);
-- **texto para gente:** o valor de `placeholder`, `alt`, `title` e `aria-label`;
+- **texto para gente:** o valor de `placeholder`, `alt`, `title`, `aria-label`, `aria-description` e `aria-placeholder`;
 - **número sem unidade** (`z-[60]`);
 - **largura de borda e anel** (`border-[3px]`, `ring-[3px]`);
 - **valor que não é cor nem medida:** `bg-[url(…)]` e `shadow-[0_1px_2px_rgba(…)]`;

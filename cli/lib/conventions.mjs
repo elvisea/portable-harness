@@ -269,7 +269,7 @@ export function checkConventions(root, config = {}) {
   const primitives = uiPrimitivesInViews(root, next);
   if (primitives.total) {
     const fix = `${primitives.direct.join(", ")}: use a molécula do design system (campo com rótulo e erro, botão com alvo de toque) em vez do primitivo de components/ui (stack:nextjs → references/design-system.md)`;
-    add("next-ui-via-molecules", "flow 0.47.0", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
+    add("next-ui-via-molecules", "flow 0.48.0", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
   }
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));
