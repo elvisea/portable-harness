@@ -12,7 +12,7 @@ Leva uma feature de `spec + plan + contract` até um PR com avaliação `success
 ## 1. Preparar
 
 1. **Resolver** a feature (`F03`, `#42` via `docs/features/progress.json`, ou pasta). Faltou `spec.md`, `plan.md` ou `contract.md`: pare e indique `/sdd:spec <id>`. `prontas`, `onda N` ou lista (`F04 F05`) → vá para § Em paralelo. `--by-phase`, ou entrada com `phases` no `progress.json` → vá para § Por fase (sem `phases`, peça antes o fatiamento ao `/sdd:spec`, § 6).
-2. **Estado** no `progress.json`: `parked` (parada de propósito pela pessoa) → pare e informe; quem tira do `parked` é a pessoa, editando a entrada. `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `in-progress` com commits de fase → o implement pula as fases já commitadas.
+2. **Estado** no `progress.json`: `parked` (parada de propósito pela pessoa) → pare e informe; quem tira do `parked` é a pessoa, editando a entrada. `done` → avise que vai reavaliar; `eval-failed` → retoma pelo fix; `awaiting-visual-approval` → retoma pela aprovação visual (§ 4, passo 3), com os prints de `visual_approval.dir`, se nenhum arquivo de tela mudou desde `visual_approval.commit` (mudou: avalie antes); `in-progress` com commits de fase → o implement pula as fases já commitadas.
 3. **Branch**: não pode ser a de integração nem a de produção. Sem branch da feature: rode `/flow:start <issue>` (ou `wt new <issue>`) antes.
 4. **Autorização única**: "Vou implementar F03 (N fases, um commit por fase), avaliar, corrigir até 3 ciclos com um commit por ciclo e, se der `success`, abrir o PR. Sigo?". Com `--yes`, a pessoa já autorizou. Essa autorização vale para os commits do implement e do fix nesta execução.
 5. **Lock**: `<pasta>/.loop.lock` com `PID run_id`. Existe e o PID está vivo (`kill -0`): pare (outra execução em andamento). PID morto: sobrescreva e anote no journal. Remova o lock no fim, em qualquer caminho.
@@ -33,6 +33,7 @@ Cada etapa roda num subagente com contexto próprio. Subagente não abre outro s
 Invoque a skill sdd:implement com "<pasta> --yes" (se a Skill tool não estiver disponível,
 leia ${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md e siga). Trabalhe em <caminho absoluto do repo>.
 Framework primeiro: siga o § 3 do sdd:implement (você está sem usuário).
+Aprovação visual: pule o § 4, passo 5, do sdd:implement; o loop cuida dela antes do PR.
 Ao terminar, devolva só:
 {"status":"success|incomplete|regressions|stopped-at-phase-N|aborted","phases":"X/Y",
  "commits":["sha"],"pending":["…"],"deviations":["…"],"reason":null}
@@ -58,7 +59,7 @@ Framework primeiro: siga o § 4 do sdd:fix (você está sem usuário). Ao termin
 
 Depois de cada avaliação, nesta ordem:
 
-1. `STATUS: success` → **success**. Vá para § PR.
+1. `STATUS: success` → **success**. Vá para § PR, que começa pela aprovação visual em feature com tela: o contrato verde não a substitui.
 2. `failure` com FAIL e BLOCKED vazios (só MANUAL) → **manual-pending**. Pare: revisão humana.
 3. `aborted` (contrato malformado, pasta errada) → **aborted**.
 4. **Circuit breaker**: o conjunto de IDs FAIL ∪ BLOCKED (ou o gate vermelho) é **igual ao da avaliação anterior** e nada passou a PASS → **stuck**. A mesma falha duas vezes seguidas significa que mais ciclos não convergem.
@@ -81,21 +82,25 @@ Com `--no-pr`, pare em success e informe.
    - Já atualizada: siga.
    - Merge limpo com novidades: rode `gates` e **uma** avaliação a mais (não conta no orçamento). Falhou: volte para § 3 como um ciclo normal.
    - **Conflito**: `git merge --abort`, pare com status `pr-blocked` e liste os arquivos. Resolver conflito é decisão humana (ou `/flow:pr` depois de resolver).
-3. **Abrir o PR**: invoque `/flow:pr` e siga o command. Na descrição:
-   - **Verificação**: `gates` OK; "Contrato: X/X itens PASS, Y/Y critérios ✓ — `<último eval-report>`"; ciclos usados; dependências simuladas do relatório, se houver, inclusive `não determinado`.
+3. **Aprovação visual** (feature com tela: item `UI-` ou `E2E-` no contrato, ou diff com tela pelo critério do `/flow:pr` § Aprovação visual). Contrato `success` não a substitui. O orquestrador captura os prints (`/flow:pr` § Aprovação visual, passos 1 a 4, em `<pasta>/screens/<ISO>/`; capturar não é escrever código) e:
+   - **com usuário:** mostra e espera o OK (passos 5 e 6). OK → commit `docs(<F03>): aprovação visual` com a rodada, `visual_approval` no `progress.json` (formato do `sdd:implement` § 4, passo 5) e uma linha `visual` na Linha do tempo do journal. "Ajusta X" → um subagente `general-purpose` faz o ajuste com o prompt do review da fase (§ Por fase, passo 3.4), com o pedido do usuário no lugar dos achados e o commit `fix(<F03>): ajuste visual — <resumo>` (em `--by-phase`, numa sub-branch da epic, como o fix); depois, uma avaliação a mais (não conta no orçamento; falhou, volte para § 3) e uma rodada nova de prints;
+   - **sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios): grave os prints, ponha a entrada em `awaiting-visual-approval` com `visual_approval.at: null`, registre a pasta no journal e termine com o status `awaiting-visual-approval`, **sem PR**. Quem retomar com o usuário presente volta direto a este passo (§ 1, passo 2).
+4. **Abrir o PR**: invoque `/flow:pr` e siga o command. Na descrição:
+   - **Verificação**: `gates` OK; "Contrato: X/X itens PASS, Y/Y critérios ✓ — `<último eval-report>`"; `Aprovação visual: <data>, <telas> — <pasta>` (feature com tela); ciclos usados; dependências simuladas do relatório, se houver, inclusive `não determinado`.
    - **Para revisar**: itens `MANUAL`, desvios e hipóteses da spec.
    - `Closes #<issue>` com o `issue` do `progress.json`.
-4. Depois de abrir, o `/flow:pr` passa para a skill `pr-watch`.
+5. Depois de abrir, o `/flow:pr` passa para a skill `pr-watch`.
 
 ## 5. Relatório final
 
 ```
-F03 Upload de vídeo — success | manual-pending | stuck | exhausted | aborted | pr-blocked | phase-failed | review-blocked
+F03 Upload de vídeo — success | manual-pending | stuck | exhausted | aborted | pr-blocked | phase-failed | review-blocked | awaiting-visual-approval
 Ciclos de correção: 1/3
   0 implement success (3/3 fases) · evaluate failure (FAIL 2, BLOCKED 1)
   1 fix fixed (d4e5f6a) · evaluate success
 Último relatório: docs/features/F03-…/eval-report-<ts>.md
 Journal: docs/features/F03-…/orchestration-<run_id>.md
+Aprovação visual: <data e telas | aguardando: <pasta dos prints> | sem tela>
 PR: #57 (ou o motivo de não abrir)
 ```
 
@@ -122,7 +127,7 @@ Feature fatiada em sub-issues (uma por fase, em `phases` no `progress.json`; a o
    6. Sub-PR e merge na epic: `/flow:epic` § Cada sub-issue, passos 4 a 6 (`Closes #<sub>`, `forge pr merge <N> --base epic/<n>`, que não pede OK, e sem `pr-watch`). No corpo, os achados tratados.
    7. Journal: a linha da fase na tabela "Fases".
 4. **Avaliar** na epic atualizada: § 2 e § 3 como sempre. O `fix` trabalha numa sub-branch da epic (`fix/<issue da feature>-c<N>`) e entra por sub-PR, como uma fase; commit direto na epic só se o projeto não protege a epic.
-5. **Fechar** com `success`: § 4 com a base de integração e o `/flow:epic` § Fechar. O PR `epic/<n> → <integração>` acumula os `Closes` das sub-issues e da feature, roda a CI e segue para o `pr-watch`. Na descrição, liste as sub-PRs com os achados de cada uma: o PR final continua grande, mas já foi revisado em partes.
+5. **Fechar** com `success`: § 4 com a base de integração e o `/flow:epic` § Fechar. A aprovação visual (§ 4, passo 3) vale neste PR final, com todas as telas, e não nas sub-PRs de fase, nem na fase que entrega tela: a sub-PR entra na epic sem OK do usuário, o contrato só é avaliado no fim e o fix ainda pode mudar a tela, então aprovar antes faria o usuário olhar duas vezes. O PR `epic/<n> → <integração>` acumula os `Closes` das sub-issues e da feature, roda a CI e segue para o `pr-watch`. Na descrição, liste as sub-PRs com os achados de cada uma: o PR final continua grande, mas já foi revisado em partes.
 
 **Parada numa fase** (`phase-failed` ou `review-blocked`): as fases anteriores já estão na epic; a sub-branch fica aberta, sem sub-PR. O relatório final (§ 5) mostra a fase, o motivo (status do implement, gate vermelho ou achados) e a sub-branch. Depois do ajuste humano, rodar `/sdd:loop F03 --by-phase` de novo retoma pelo passo 3.
 
@@ -168,8 +173,9 @@ Para `prontas`, `onda N` ou uma lista (`F04 F05`). A onda só ordena o PRD; o qu
 
 ## Regras
 
-- O orquestrador não edita código, contrato, spec, plano nem relatórios. Só journal, lock e `progress.json`.
+- O orquestrador não edita código, contrato, spec, plano nem relatórios. Só journal, lock, `progress.json` e os prints da aprovação visual.
 - Prompt de correção cita a solução oficial pelo nome e nunca oferece a implementação própria como equivalente (§ 2).
 - PR só com avaliação `success`. Nunca abra PR com FAIL ou BLOCKED "para revisar depois".
+- Feature com tela: PR só depois do OK do usuário aos prints (§ 4, passo 3). Sem usuário, `awaiting-visual-approval` e nenhum PR.
 - Não aumente o orçamento sozinho nem ignore o circuit breaker; pergunte.
 - Nada de `push --force`, `--no-verify` ou merge na base sem PR.
