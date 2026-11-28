@@ -22,7 +22,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { customProvider, defaultSettingsMiddleware, wrapLanguageModel } from "ai";
 import { usageLogMiddleware } from "./usage-log.middleware";
 
-export function createAiModels(apiKey: string) {
+export function createAiModels(apiKey: string) { // com embeddings, vira createAiModels({ anthropic, openai }) (ai-embeddings.md § 1)
   const anthropic = createAnthropic({ apiKey });
   const named = (id: string, maxOutputTokens: number) =>
     wrapLanguageModel({
@@ -52,6 +52,7 @@ import { AI_MODELS, createAiModels } from "./ai.models";
     {
       provide: AI_MODELS,
       inject: [ConfigService],
+      // com embeddings, o factory lê também OPENAI_API_KEY e passa as duas chaves (ai-embeddings.md § 1)
       useFactory: (config: ConfigService) => createAiModels(config.getOrThrow<string>("ANTHROPIC_API_KEY")),
     },
   ],
@@ -66,7 +67,7 @@ export class AiModelsModule {}
 - O nome `AiModelsModule` (e não `AiModule`) evita colidir com o `AiModule` do `@nestjs/ai` (§ 10).
 - Configuração padrão **por nome** (`maxOutputTokens`, `providerOptions` do modelo) vai no `defaultSettingsMiddleware`, como acima. Parâmetro passado na chamada vence o do middleware: não repita esses campos no `AI_CALL_DEFAULTS` (§ 3), senão o default por nome nunca vale. Doc: "Provider & Model Management" e `customProvider`.
 - O ID do modelo pode vir da config (`AI_MODEL_DEFAULT`), se o projeto quiser trocar sem deploy. Pela mesma regra, validado na inicialização.
-- Modelo de embedding entra no mesmo `customProvider`, em `embeddingModels`, com a dimensão registrada por nome: [ai-embeddings.md](ai-embeddings.md) § 1.
+- Modelo de embedding entra no mesmo `customProvider`, em `embeddingModels`, com a dimensão registrada por nome: [ai-embeddings.md](ai-embeddings.md) § 1. Como o `@ai-sdk/anthropic` não tem modelo de embedding, o projeto com embeddings muda a assinatura para `createAiModels({ anthropic, openai })` e o `useFactory` do `AiModelsModule` lê as duas chaves (`ANTHROPIC_API_KEY` e `OPENAI_API_KEY`, ambas no schema da config e no `.env.example`).
 
 ## 3. Políticas: as do AI SDK
 
