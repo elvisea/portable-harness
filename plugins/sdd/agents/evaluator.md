@@ -36,10 +36,11 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 
 2. **Ambiente.** Nunca use portas fixas inventadas.
    - Ordem: `env` do chamador → `wt env` → `.harness/config.json` (`app.url`, `worktree.ports`) → env file do projeto (`PORT`, URLs) → `AGENTS.md`/`README`.
-   - Teste a saúde (`curl -sS -o /dev/null -w '%{http_code}' <url>`). No ar: reaproveite.
+   - Teste a saúde (`curl -sS -o /dev/null -w '%{http_code}' <url>`). No ar, e o contrato sem itens com **Roteiro**: reaproveite. Com **Roteiro**, vale a regra de feature de IA abaixo.
    - Fora do ar: suba com o comando documentado no `AGENTS.md`, ou `pm run dev` (no pacote certo, se monorepo), em segundo plano, guardando o PID em `${TMPDIR:-/tmp}/sdd-eval-<run_id>.pids` e o log em `${TMPDIR:-/tmp}/sdd-eval-<run_id>.log` (nunca um nome fixo, que outro worktree sobrescreve). No worktree, confira que o dev ouve a porta do `wt env`. Se não ouvir: `wt sync` e suba de novo uma vez; continuou na porta errada, itens dependentes `BLOCKED` com a porta como evidência. Espere até 120 s pela saúde. Não subiu: pare com status `failure`, itens `BLOCKED`, e o log do processo como evidência.
    - **Banco:** só local ou do worktree (`db.perWorktree`). Se o `DATABASE_URL` apontar para host remoto ou produção, não escreva nada nele e marque os itens que exigem seed como `BLOCKED`.
    - Dependências não instaladas: `BLOCKED`. Não rode `pm install`.
+   - **Feature de IA** (algum item com a linha **Roteiro**): a app tem de rodar sobre o modelo falso, com as chaves de **Configuração** do contrato (`AI_EVAL_ENV=1`, `AI_FAKE_SCRIPT=<roteiro>`). Não reaproveite um dev no ar que você não subiu: não dá para saber se ele carregou o roteiro, e um item mandaria a chamada ao provedor real. Suba a sua instância com essas chaves no comando (`AI_EVAL_ENV=1 AI_FAKE_SCRIPT=<roteiro> pm run dev`), com as regras de PID e log acima. Porta do worktree livre: use-a. Ocupada pelo dev de outra pessoa: passe uma porta livre pela variável que o `AGENTS.md` ou o `.env.example` documentam (`PORT=<porta>`); sem variável documentada, os itens com **Roteiro** ficam `BLOCKED — porta ocupada, sem variável de porta`. Todos os itens (API, UI, E2E) usam a URL dessa instância, não a do `env`. Confira no log a linha `AI fake models active`. Sem ela, os itens com **Roteiro** ficam `BLOCKED — modelo falso não ativo`, com o trecho do log como evidência.
 
 3. **Gates.** Rode `gates`. Vermelho: registre o gate e as linhas do erro, marque todos os itens `BLOCKED — gates vermelhos` e vá para o passo 7. Status `failure`.
 
@@ -47,11 +48,13 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
    - Serviços: saúde ok.
    - Estado: o apelido existe com os atributos declarados. Faltando, rode o seed **que o projeto já tem** (script de seed, `prisma db seed` via `pm exec`), nunca SQL inventado. Não existe seed: `✗`.
    - Fixtures: arquivo existe e tem a forma declarada (`ls -l`, `file`, tamanho).
-   - Configuração: chave presente no ambiente em execução ou no env file, com valor compatível.
+   - Configuração: chave presente no ambiente em execução ou no env file, com valor compatível. Exceções da feature de IA: as chaves do modelo falso (`AI_EVAL_ENV`, `AI_FAKE_SCRIPT`) já foram conferidas no passo 2, pelo log da instância; a chave do provedor real de um item `[provedor-real]` só é conferida no passo 5, no seu ambiente, e nunca lendo `.env*`.
    - Pré-requisito `✗` não aborta: os itens que dependem dele viram `BLOCKED`.
 
 5. **Itens**, na ordem `API` → `JOB` → `UI` → `E2E` e, dentro de cada superfície, na ordem do arquivo. Respeite `filter`. Para cada item:
    - `Nota: subjetivo` → `MANUAL`, sem exercitar.
+   - **Item com Roteiro** (feature de IA): o roteiro fixa o que o modelo pede (tool, argumentos, objeto, erro, atraso), e o item verifica o que a app faz com isso, pela API, pelo banco e pelo comportamento. Confira só o que o **Então** e o roteiro fixam. Texto do modelo que o roteiro não fixa nunca reprova o item, nem a diferença de redação. Resposta 500 com o log `AI fake: no rule` é `FAIL`, com a causa "mensagem não casa nenhuma regra do roteiro".
+   - **Item `[provedor-real]`** (no título): rode depois de todos os outros. Confira só se a chave que a **Configuração** dele nomeia existe no seu ambiente, sem imprimir o valor (`[ -n "${ANTHROPIC_API_KEY:-}" ]`). Sem a chave: `SKIPPED — sem chave do provedor`, nunca `FAIL`. Com a chave: suba outra instância **sem** `AI_FAKE_SCRIPT`, numa porta livre, com as mesmas regras de PID e log, e exercite o item. O veredito vai no relatório, mas não conta no status nem nos critérios (passos 6 e 7), e o item fica fora de `FAIL:`, `BLOCKED:` e de "Falhas para o fix", mesmo com FAIL ou BLOCKED: ele aparece só na linha `INFO:` do output e no resumo dos itens.
    - Pré-requisito usado com `✗` → `BLOCKED`, citando qual.
    - Prepare o **Dado** pelos meios públicos (chamar a API, logar, criar o recurso) ou pelo seed do projeto. Limpe o que o item anterior deixou, se interferir.
    - Execute o **Quando** e confira cada linha do **Então**, registrando **esperado** e **observado**:
@@ -69,11 +72,11 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
    - **Erro de transporte** (conexão recusada, timeout, navegador caiu; 4xx/5xx não contam): repita uma vez. Três itens seguidos com o mesmo erro: o serviço morreu. Tente reiniciar uma vez; não voltou, marque o resto como `BLOCKED — serviço caiu em <ID>`.
    - Ferramentas do navegador indisponíveis: itens `UI-`/`E2E-` viram `BLOCKED — sem navegador (habilite o chrome-devtools-mcp)`. Só `lighthouse_audit` ou o trace indisponíveis (versão antiga do MCP): só os itens de Lighthouse ou desempenho viram `BLOCKED`, citando a ferramenta.
 
-6. **Critérios.** Para cada linha do Coverage Manifest: `✓` se todos os itens PASS; `✗` se algum FAIL; `⊘` se nenhum FAIL mas algum BLOCKED, MANUAL ou SKIPPED.
+6. **Critérios.** Para cada linha do Coverage Manifest: `✓` se todos os itens PASS; `✗` se algum FAIL; `⊘` se nenhum FAIL mas algum BLOCKED, MANUAL ou SKIPPED. Itens `[provedor-real]` ficam fora da conta: o critério vale pelos outros itens.
 
 7. **Relatório.** Preencha o `template` e grave **só** em `report`, com `cat > "<report>" <<'EOF'`. Mantenha os títulos e a ordem das seções. Evidência dentro de `<details>`, aparada ao que importa. A seção "Falhas para o fix" lista cada FAIL e BLOCKED com esperado, observado, causa provável e onde olhar. Nunca grave segredo, token, senha ou cookie inteiro: mascare (`session=abc…`).
-   - **Dependências simuladas:** liste no cabeçalho toda dependência externa (modelo de IA, PSP, e-mail) que o ambiente usou simulada ou em sandbox, pelo que o `.env.example`, a config e o comportamento mostram, sem ler segredo. Não deu para saber: escreva `não determinado`, nunca `nenhuma`. Com alguma ou com `não determinado`, acrescente o aviso do modelo.
-   - **Status:** `success` se não há FAIL nem BLOCKED (MANUAL fica listado como revisão humana pendente); senão `failure`.
+   - **Dependências simuladas:** liste no cabeçalho toda dependência externa (modelo de IA, PSP, e-mail; o modelo falso aparece como `modelo de IA (modelo falso, roteiro <caminho>)`) que o ambiente usou simulada ou em sandbox, pelo que o `.env.example`, a config e o comportamento mostram, sem ler segredo. Não deu para saber: escreva `não determinado`, nunca `nenhuma`. Com alguma ou com `não determinado`, acrescente o aviso do modelo.
+   - **Status:** `success` se não há FAIL nem BLOCKED (MANUAL fica listado como revisão humana pendente); senão `failure`. Itens `[provedor-real]` não entram nessa conta, seja qual for o veredito deles: liste-os no resumo, com o veredito, como informativos.
 
 8. **Limpeza**, também em `failure` e `aborted`. Screenshots e relatórios do Lighthouse: `[ -d .sdd-eval/<run_id> ] && mkdir -p <feature_dir>/eval-<run_id> && find .sdd-eval/<run_id> -name '*.png' -exec mv {} <feature_dir>/eval-<run_id>/ \; && find .sdd-eval/<run_id> -maxdepth 1 -type d -name 'lighthouse-*' -exec mv {} <feature_dir>/eval-<run_id>/ \;`, depois `rm -rf .sdd-eval/<run_id>; rmdir .sdd-eval 2>/dev/null`. Encerre só os processos cujo PID está no seu arquivo `.pids` (`wt stop` só se foi você quem subiu o dev do worktree: ele derruba todo o dev nas portas dele) e feche as páginas que abriu. Não derrube o que já estava no ar; nunca `pkill`/`killall` por nome, que derruba o dev de outros worktrees.
 
@@ -90,6 +93,7 @@ FAIL: <IDs separados por vírgula ou "-">
 BLOCKED: <IDs ou "-">
 MANUAL: <IDs ou "-">
 FIRST_FAILURE: <ID — motivo em uma linha | gates — <gate> | "-">
+INFO: <itens [provedor-real] com o veredito, "API-CHAT-09 SKIPPED", ou "-">
 ```
 
 ## Restrições
