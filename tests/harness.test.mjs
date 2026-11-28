@@ -878,6 +878,16 @@ test("schema: o config.schema.json só usa palavras-chave do validador e aceita 
   assert.deepEqual(errs(schema, JSON.parse(readFileSync(resolve(import.meta.dirname, "../.harness/config.json"), "utf8"))), []);
 });
 
+test("schema: ui.designSystem é opcional e só aceita theme, registry, version e references", () => {
+  const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8"));
+  const ds = { theme: "@acme/ui-theme", registry: "@acme", version: "1.2.0", references: ["docs/design/home-360.png", "https://example.com/desktop.png"] };
+  assert.deepEqual(errs(schema, { ui: {} }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: ds } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { registry: "owner/repo" } } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { tema: "x" } } }), ['$.ui.designSystem.tema: chave não prevista no schema: "tema"']);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { references: "print.png" } } }), ["$.ui.designSystem.references: esperado array, veio string"]);
+});
+
 test("doctor: valida o .harness/config.json contra o schema", () => {
   const d = repo();
   assert.equal(harness(d, "init", "--yes").status, 0);

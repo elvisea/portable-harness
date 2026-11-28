@@ -194,6 +194,7 @@ Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json)
 | `worktree.ports`, `db.perWorktree` | portas e banco próprios por worktree |
 | `board` | adicionar PRs a um GitHub Project automaticamente |
 | `stack.reference` | módulo de referência para o `stack:scaffold` |
+| `ui.designSystem` | pacote de tema, registry shadcn e prints de referência de um design system compartilhado (opcional; sem ele, vale o modelo de tema do `stack:nextjs`, em `references/design-system.md`) |
 | `deps` | ajustes do Dependabot/Renovate gerado |
 | `merge.approval` | `"all"` (padrão): todo merge pede seu OK · `"release-only"`: PR para a `develop` com CI verde é mesclado sozinho |
 | `hooks.stopGates` | desligar os gates ao encerrar (ex.: repo de infra) |

@@ -352,6 +352,24 @@
         }
       }
     },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Interface do front (stack:nextjs → references/design-system.md).",
+      "properties": {
+        "designSystem": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Design system compartilhado, quando houver pacote ou registry. Sem a chave, vale o modelo de tema copiado (plugins/stack/templates/next/globals.css).",
+          "properties": {
+            "theme": { "type": "string", "minLength": 1, "description": "Pacote do tema (CSS) importado no globals.css." },
+            "registry": { "type": "string", "minLength": 1, "description": "Registry shadcn do design system: namespace (@meu-ds) ou owner/repo." },
+            "version": { "type": "string", "minLength": 1, "description": "Versão do pacote do tema em uso." },
+            "references": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Prints de referência visual (caminhos no repo ou URLs) para a aprovação visual." }
+          }
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
