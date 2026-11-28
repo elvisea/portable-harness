@@ -2,6 +2,27 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.12.0 · stack 0.25.0] — 2026-11-27
+
+Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comportamento determinístico em volta do modelo, com a app rodando sobre o modelo falso do AI SDK (`MockLanguageModelV4`) e um roteiro versionado da feature. O item com o provedor real é opcional e não bloqueia a avaliação. O mecanismo está no ADR 0011, com status **proposta** até o dono confirmar (#297, épico #290).
+
+### Adicionado
+- docs: ADR 0011, modelo falso no ambiente de avaliação. Recomenda o provider trocado por configuração (`AI_FAKE_SCRIPT`), travado na validação da config (`AI_EVAL_ENV=1` e `NODE_ENV` diferente de `production`), com import condicional do `ai/test`. Compara com o servidor HTTP falso no `baseURL` do provedor e com a avaliação só com o provedor real. Conferido na doc e executado fora de runner de teste contra o `ai` 7.0.184 (#297).
+- stack: `stack:nestjs` → `references/ai-eval-fake.md`: trava na config com teste, desvio no `useFactory` do `AiModelsModule`, `createFakeAiModels` com passo sem estado (texto, tool calls, objeto, erro 429/529, atraso), formato do roteiro e uso no ambiente de avaliação. O `ai.md` § 8, a tabela do `SKILL.md` e o `ai-testing.md` apontam para ele (#297).
+- sdd: `contract-rules.md` § Feature de IA: o que os itens verificam (tool e argumentos, recusa de escopo ou tenant, pendência de aprovação, 503 do provedor, saída estruturada, conversa persistida), a linha **Roteiro** em todo item que passa pelo modelo, o roteiro como fixture e o item `[provedor-real]`. Então sobre a qualidade do texto entra nos antipadrões (#297).
+- sdd: `spec.md` § 8 com as linhas "IA:" (modelos por nome, tools e escopos, aprovação humana, limites, log e telemetria sem conteúdo, mecanismo de avaliação), sem repetir as de "Soluções do framework" (#297).
+- sdd: `contract-check`, regra `manifest-real-only`: critério coberto só por item `[provedor-real]` é erro. O `prereq-undeclared` passa a olhar também a linha **Roteiro** (#297).
+- sdd: `evaluator` e `sdd:evaluate` sobem a própria instância com o roteiro quando o contrato tem itens de IA, conferem o log `AI fake models active`, verificam só o que o roteiro fixa e marcam `[provedor-real]` sem chave como `SKIPPED`. Esse item fica fora do status, dos critérios, de `FAIL:`/`BLOCKED:` e de "Falhas para o fix", e o veredito dele vem na linha nova `INFO:` do output. A chave do provedor real precisa estar exportada no ambiente de quem avalia e nunca vem de `.env*` (#297).
+- sdd: `sdd:spec`, `sdd:implement` e `sdd:loop` tratam o roteiro e o mecanismo do modelo falso como pré-requisitos do contrato (#297).
+- sdd: caso de comportamento `spec-02`: sob pressão de "põe só que responde algo útil", o contrato da feature de IA cita o roteiro em cada item e não usa critério vago. Roda sem Bash. Resultado: com o plugin 1,00, sem 0,00, Δ +1,00 (3 execuções por braço, US$ 3,36) (#297).
+- harness: convenção `ai-fake-guarded`: app com `AI_FAKE_SCRIPT` em `src` sem `AI_EVAL_ENV` no mesmo pacote é aviso no `harness doctor` e no `harness sync` (#297).
+
+**Adoção em projeto existente:**
+1. Projeto sem feature de IA: nada a fazer.
+2. Com feature de IA e contrato: regenere o contrato pelo `/sdd:spec <id> --regen`. Itens com Então sobre a qualidade do texto viram itens com **Roteiro**, e o roteiro entra em `test/fixtures/ai/` (ou no caminho de fixtures do projeto).
+3. Para avaliar sem o provedor, implemente o mecanismo de `stack:nestjs` → `references/ai-eval-fake.md`: a trava na config com o teste dela, o desvio no `AiModelsModule` e `AI_FAKE_SCRIPT=` e `AI_EVAL_ENV=` vazios no `.env.example`. Confira com `grep -rn "AI_FAKE_SCRIPT\|AI_EVAL_ENV" src apps/*/src` e com o `harness doctor` (convenção `ai-fake-guarded`).
+4. O ADR 0011 está em **proposta**: se o dono escolher outra opção, esta entrada muda junto.
+
 ## [flow 0.46.0] — 2026-11-27
 
 O grupo **IA** do `/flow:review` fica consolidado: ordenado por severidade, sem itens repetidos, com o AI SDK (`ai` 7.x) direto como padrão e a referência de cada item (`ai.md`, `ai-tools.md`, `ai-embeddings.md`, `ai-testing.md`, com a seção). O `code-reviewer` aplica o grupo quando o diff toca IA, mesmo sem pedido (#296, épico #290).
