@@ -133,7 +133,41 @@ O 503 se prova no teste do filtro (com `APICallError`, `RetryError` e `TimeoutEr
 
 ## 8. Embeddings
 
-`new MockEmbeddingModelV4({ doEmbed: async ({ values }) => ({ embeddings: values.map(() => [0.1, 0.2, 0.3]), warnings: [] }) })` no `customProvider` (`embeddingModels`). Detalhes na #295.
+Padrão de embeddings e busca vetorial: `stack:nestjs` → `references/ai-embeddings.md`. O `MockEmbeddingModelV4` entra no `customProvider` em `embeddingModels`, no mesmo nome (`default`), pelo mesmo `overrideProvider(AI_MODELS)` do § 3:
+
+```ts
+// src/common/ai/testing/ai-fakes.ts (acréscimo)
+import { MockEmbeddingModelV4 } from "ai/test";
+
+// vetor determinístico na dimensão registrada: o teste não depende do provedor
+export const fakeEmbeddingModel = (dimensions: number, maxEmbeddingsPerCall = 2048) =>
+  new MockEmbeddingModelV4({
+    maxEmbeddingsPerCall,
+    doEmbed: async ({ values }) => ({
+      embeddings: values.map((_, i) => Array.from({ length: dimensions }, (_, d) => (d === i % dimensions ? 1 : 0))),
+      usage: { tokens: values.length },
+      warnings: [],
+    }),
+  });
+```
+
+```ts
+// no setup do teste do job ou do service
+const embedding = fakeEmbeddingModel(EMBEDDING_MODELS.default.dimensions);
+moduleBuilder.overrideProvider(AI_MODELS).useValue(customProvider({ languageModels: { /* ... */ }, embeddingModels: { default: embedding } }));
+```
+
+| O que provar | Como |
+| --- | --- |
+| Os textos enviados | `embedding.doEmbedCalls[i].values` tem os chunks da aplicação, na ordem |
+| Divisão do SDK | com `maxEmbeddingsPerCall` baixo (ex.: 2) e 5 valores, `doEmbedCalls.length` é 3 e o resultado volta na ordem dos valores |
+| Idempotência do job | com o repository devolvendo os hashes já gravados, a segunda execução não chama o modelo (`doEmbedCalls` não cresce) e não regrava |
+| Job de versão velha | com o `lockVersion` devolvendo outra versão (ou `null`, documento removido), o job devolve `"stale"` e não grava |
+| Modelo e dimensão gravados | o repository recebe o `embeddingTag("default")` do registro, nunca um valor da feature |
+| Erro do provedor | `doEmbed: async () => { throw providerError(429) }`: com o `maxRetries: 2` do `AI_EMBED_DEFAULTS` e o `retry-after-ms: "0"` do helper, sai `RetryError` após 3 chamadas, sem esperar (conferido); o job falha com o erro limpo do `toEmbeddingJobError` (mensagem só com rótulo e status, sem o texto) e sem gravar o grupo; um 400 sai como `UnrecoverableError`; na busca, o filtro devolve 503 |
+
+- O override tira os middlewares do nome, como no § 3: o `providerOptions` da dimensão e o log de uso não aparecem em `doEmbedCalls`. Teste-os à parte, com `wrapEmbeddingModel({ model: fakeEmbeddingModel(3), middleware })`, e confira `doEmbedCalls[0].providerOptions` (conferido: chega `{ openai: { dimensions } }`).
+- **Query vetorial no banco real de teste:** o repository é coberto contra o banco do e2e (`stack:nestjs` → `references/architecture.md` § 8), com `migrate deploy` (a migration cria a extensão e o índice) e uma imagem do Postgres com pgvector. Sem provedor: grave vetores fixos de um-quente (`[1,0,0,…]` na dimensão da coluna) pelo próprio repository e prove o filtro por tenant (o vetor idêntico de outro tenant não volta), a exclusão de linha de outro modelo ou dimensão, que chunk de documento removido por soft delete não volta, o escopo (`own` só traz o do dono, `none` não traz nada), a ordem por distância e o `LIMIT`. Banco sem a extensão falha na migration, e o teste acusa a imagem errada.
 
 ## 9. Opção: `@nestjs/ai`
 

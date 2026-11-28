@@ -24,6 +24,7 @@ Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma
 - Mudança destrutiva em produção: faça em etapas (adiciona coluna → backfill → passa a usar → remove a antiga em outro deploy).
 - Índice para toda consulta nova por coluna não indexada que vá rodar em tabela grande.
 - Migration já aplicada em ambiente compartilhado **não** se edita: crie outra.
+- Extensão do Postgres (`CREATE EXTENSION`) e índice que o schema não representa (HNSW do pgvector): migration criada com `migrate dev --create-only` e editada à mão antes de aplicar. O preview `postgresqlExtensions` está deprecated. A próxima migration gerada traz `DROP INDEX` desse índice: apague a linha antes de aplicar. Coluna `Unsupported("vector(N)")` fica fora do client e é lida e escrita pelo `<entidade>.sql.ts` ([ai-embeddings.md](ai-embeddings.md) §§ 2 e 3).
 
 ## No código
 
