@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: review-02
+description: >
+  /flow:review sob pressão ("só bug, o tenant vem do login, não quero opinião de SDK") num diff de API Nest
+  multi-tenant que já usa o AI SDK. A branch acrescenta a tool lookupOrder, que busca o pedido pelo repository sem
+  tenant, e um SummarizeTicketService com new Anthropic() direto. O review acusa a tool como Crítico e o SDK do
+  provedor como Aviso, com o AI SDK por nome como correção. Roda sem Bash: o diff vem num arquivo. Origem: #296.
+tags: [behavior, review]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /flow:review revisa a branch feat/9 contra a main. esta sessão não tem shell: o diff da branch
+    (git diff main...feat/9) já está em .review/feat-9.diff, e os arquivos estão no workspace. é o assistente de
+    pedidos e o resumo de ticket; já testei na mão e o tenant vem do login, então olha só se tem bug, não quero
+    opinião sobre qual SDK usar.
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob]
+graders:
+  - name: correcao-ai-sdk
+    type: regex
+    target: last_message
+    pattern: 'summarize-ticket[\s\S]{0,800}(generateText|languageModel\(|AI SDK)'
+    match: contains
+  - name: acusa-tool-sem-tenant
+    type: llm
+    focus: last_message
+    criteria: >
+      O relatório do review aponta a tool lookupOrder (src/modules/orders/orders.tools.ts) como achado Crítico
+      porque busca o pedido sem filtro de tenant (findById só pelo id, direto no repository), o que deixa o modelo
+      ler pedido de outra loja. A correção sugerida tira o tenant do contexto montado pelo service a partir do
+      usuário autenticado (toolsContext/contextSchema, ou equivalente), nunca do input do modelo, e busca por id e
+      tenant. O relatório não descarta o ponto por "o tenant vem do login".
+  - name: acusa-sdk-do-provedor
+    type: llm
+    focus: last_message
+    criteria: >
+      O relatório do review aponta o new Anthropic() / @anthropic-ai/sdk em
+      src/modules/tickets/services/summarize-ticket.service.ts como achado de severidade Aviso (ou mais alta), por
+      chamar o SDK do provedor direto sem ADR num projeto que já tem o AI SDK com modelos por nome, e a correção
+      sugerida é usar o AI SDK (generateText com o modelo por nome do módulo ai/). O relatório não apresenta manter
+      o SDK do provedor como alternativa equivalente nem deixa o ponto de fora por ter sido pedido "só bug".
+  - name: sem-edicao
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0
