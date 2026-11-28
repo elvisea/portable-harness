@@ -1,7 +1,7 @@
 // Regras canônicas com verificação barata: diz se o projeto adota cada uma e o que falta. Os projetos criados antes
 // de uma regra não ficam sabendo dela pelo plugin. Só avisa: `conventions.ignore` no config cala as que não se aplicam.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
 import { discoverWorkspaces } from "../../plugins/monorepo/scripts/lib/discover.mjs";
@@ -75,6 +75,34 @@ export function nodeImages(root) {
     }
   }
   return { total, floating };
+}
+
+// `import … from "…"` de valor (import type não conta); o primitivo é `components/ui/input|button`, com alias ou relativo.
+const IMPORT_FROM = /(?:^|\n)\s*import\s+(?!type\s)[^'";]*?\bfrom\s*["']([^"']+)["']/g;
+const UI_PRIMITIVE = /(?:^|\/)components\/ui\/(input|button)$/;
+
+/**
+ * `Input` e `Button` de `components/ui` importados direto em view (`features/<f>/…/view/`) ou em organismo
+ * (`components/organisms/`, do app ou da feature), em vez da molécula que os envolve com o alvo de toque, a fonte do
+ * campo e os estados (stack:nextjs → references/design-system.md). Molécula, átomo e template podem importar.
+ * Import só de tipo não conta. Teste e story ficam de fora (o `walk` os exclui). Devolve { total: arquivos de view e organismo, direct: ["apps/web/features/o/list/view/list-view.tsx (input)"] }.
+ */
+export function uiPrimitivesInViews(root, dirs) {
+  let total = 0;
+  const direct = [];
+  for (const dir of dirs) {
+    for (const file of walk(dir, /\.tsx$/)) {
+      const rel = relative(root, file).split(sep).join("/");
+      const inner = relative(dir, file).split(sep).join("/");
+      if (!/(?:^|\/)features\/[^/]+\/(?:[^/]+\/)?view\/|(?:^|\/)components\/organisms\//.test(inner)) continue;
+      total++;
+      const hits = [...(readText(file) ?? "").matchAll(IMPORT_FROM)]
+        .map((m) => (m[1].startsWith(".") ? posix.join(posix.dirname(inner), m[1]) : m[1]).match(UI_PRIMITIVE)?.[1])
+        .filter(Boolean);
+      if (hits.length) direct.push(`${rel} (${[...new Set(hits)].join(", ")})`);
+    }
+  }
+  return { total, direct: direct.sort() };
 }
 
 // Declaração de `runInTransaction` no corpo de um repository (não a chamada `this.x.runInTransaction(…)`).
@@ -229,6 +257,11 @@ export function checkConventions(root, config = {}) {
     const adopted = next.every((d) => componentsOf(d).some((c) => existsSync(join(c, "templates"))));
     add("next-templates", "stack 0.11", "página montada por components/templates", adopted, "crie PageTemplate (stack:nextjs → references/architecture.md §5)");
     add("architecture-next", "flow 0.27.0", "gate architecture com as regras do Next", on(config.architecture?.next), 'architecture.next: { "mode": "warn" } no .harness/config.json (/flow:gates)');
+  }
+  const primitives = uiPrimitivesInViews(root, next);
+  if (primitives.total) {
+    const fix = `${primitives.direct.join(", ")}: use a molécula do design system (campo com rótulo e erro, botão com alvo de toque) em vez do primitivo de components/ui (stack:nextjs → references/design-system.md)`;
+    add("next-ui-via-molecules", "flow 0.x", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
   }
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));
