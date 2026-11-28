@@ -84,10 +84,10 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 
 ## Acessibilidade e mobile
 
-Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Para cada tela do **Dado** e cada tema: prepare o estado da tela, rode as medidas 1 a 7 na ordem e guarde o retorno de cada `evaluate_script`. Os snippets só leem a página. A única mudança que fazem é rolar e mover o foco, e eles desfazem as duas no fim.
+Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Para cada tela do **Dado** e cada tema: prepare o estado da tela como no passo 5 (meios públicos ou seed do projeto; estado inalcançável deixa o item `BLOCKED`, citando a tela), rode as medidas 1 a 7 na ordem e guarde o retorno de cada `evaluate_script`. Os snippets só leem a página. A única mudança que fazem é rolar e mover o foco, e eles desfazem as duas no fim.
 
-1. **360 px com toque:** `emulate` com `viewport: "360x800x2,mobile,touch"` e o `colorScheme` do tema, `navigate_page` e a conferência de **Viewport e tema** do Procedimento (`clientWidth` 360 e `pointer: coarse` verdadeiro).
-2. **Alvos** (linhas "todo alvo interativo ≥ 24×24" e "ação primária ≥ 44×44"). Troque `PRIMARY` pelos textos de ação primária do Dado para a tela (`[]` quando "sem ação primária"):
+1. **360 px com toque:** `emulate` com `viewport: "360x800x2,mobile,touch"` e o `colorScheme` do tema, `navigate_page` e a conferência de **Viewport e tema** do Procedimento (`clientWidth` 360 e `pointer: coarse` verdadeiro). Confira também o tema aplicado: `document.documentElement.classList.contains("dark")` ou `matchMedia('(prefers-color-scheme: dark)').matches`, conforme o projeto. App que guarda o tema em classe ou `localStorage` pode ignorar o `colorScheme`: troque pelo seletor de tema da própria tela e confira de novo. Seguiu no tema errado: `BLOCKED — tema não aplicado (pedido escuro, observado claro)`.
+2. **Alvos** (linhas "todo alvo interativo mede ≥ 24×24 px" e "a ação primária mede ≥ 44×44 px"). Troque `PRIMARY` pelos textos de ação primária do Dado para a tela (`[]` quando "sem ação primária"):
 
    ```js
    () => {
@@ -139,7 +139,7 @@ Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Par
    ```
 
    Lista vazia → `✓`. Campo que só aparece depois de uma ação (diálogo, passo 2 do formulário): abra o estado antes de medir, se o Dado o cita.
-4. **Foco** (linha "indicador de foco visível e não fica inteiro coberto"). Na viewport de 360 px, rode:
+4. **Foco** (linha "todo focável mostra indicador de foco visível e não fica inteiro coberto"). Na viewport de 360 px, rode:
 
    ```js
    async () => {
@@ -176,7 +176,7 @@ Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Par
    - Compara `outline`, `box-shadow`, borda, fundo e sublinhado do elemento, dos pseudo-elementos dele, do pai e do irmão seguinte, antes e depois do foco. Assim pega o anel do `::after` e o do controle visual ao lado de um input oculto (`peer-focus-visible`). O `focus({ focusVisible: true })` faz o `:focus-visible` casar como no Tab. O `scroll-behavior: smooth` fica desligado durante a medida para o elemento chegar à tela antes da conferência.
    - Depois, confirme no teclado de verdade: `press_key` com `Tab` 3 vezes, e a cada uma `evaluate_script` com `() => ({ sel: document.activeElement?.id || document.activeElement?.tagName, visible: document.activeElement?.matches(":focus-visible") })`. O primeiro Tab pode parar no documento. Foco que não anda, ou `visible: false`, é `✗`.
    - Indicador que só muda num ancestral mais distante (`:focus-within` do card) aparece como "sem indicador de foco": confira no screenshot com o foco nele antes de reprovar, e registre o observado com `*`.
-5. **Axe** (linha "nenhuma violação `serious` nem `critical`"). Não injete o axe da rede: script de CDN rodando na app local tem acesso à sessão logada e ao que a página mostra, depende de rede e muda de versão sem aviso, e a CSP da app pode bloqueá-lo. Use a cópia do projeto, que a lockfile fixa:
+5. **Axe** (linha "o axe com … não acusa violação `serious` nem `critical`"). Não injete o axe da rede: script de CDN rodando na app local tem acesso à sessão logada e ao que a página mostra, depende de rede e muda de versão sem aviso, e a CSP da app pode bloqueá-lo. Use a cópia do projeto, que a lockfile fixa:
    - procure, na pasta do pacote web e depois na raiz, `node -p 'require.resolve("axe-core/axe.min.js")'` e, se falhar (pnpm guarda as dependências indiretas fora do alcance do `require`), `find node_modules -path '*/axe-core/axe.min.js' -print -quit`;
    - achou: `evaluate_script` com `sourcePath: "<caminho absoluto>"` e `format: "script"`, que cria `window.axe` na página. O MCP recusou o caminho: copie o arquivo para `.sdd-eval/<run_id>/axe.min.js` e passe o caminho absoluto dessa cópia. Depois rode, e repita a injeção a cada `navigate_page`:
 
@@ -192,8 +192,8 @@ Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Par
      ```
 
    - não achou: use o axe que o Lighthouse já roda (medida 6). Ele cobre as regras `wcag2a` e `wcag2aa` mais a `target-size`, mas não as outras de `wcag21aa` e `wcag22aa`. A linha fica com `*` ("interpretado como: axe do Lighthouse"), e cada auditoria de acessibilidade reprovada com `details.debugData.impact` `serious` ou `critical` no `report.json` é `✗`. Nunca `pm install` nem `pm exec` de um axe que o projeto não tem.
-6. **Lighthouse** (linha "acessibilidade ≥ 95 no mobile"): como no bullet **Lighthouse** do Procedimento, com `device: "mobile"`. O Lighthouse aplica a emulação dele (412 px) e recarrega a página: refaça o `emulate` antes da próxima medida. A auditoria `target-size` dele tem peso 0 na nota, então a nota não mede alvo: quem mede é a medida 2.
-7. **320 px** (linha "não rola na horizontal"): `emulate` com `viewport: "320x640x2,mobile,touch"` e o mesmo tema, `navigate_page`, e:
+6. **Lighthouse** (linha "o Lighthouse dá acessibilidade ≥ 95 no mobile"): como no bullet **Lighthouse** do Procedimento, com `device: "mobile"`. O Lighthouse aplica a emulação dele (412 px) e recarrega a página: refaça o `emulate` antes da próxima medida. A auditoria `target-size` dele tem peso 0 na nota, então a nota não mede alvo: quem mede é a medida 2.
+7. **320 px** (linha "na largura de 320 px, o documento não rola na horizontal"): `emulate` com `viewport: "320x640x2,mobile,touch"` e o mesmo tema, `navigate_page`, e:
 
    ```js
    () => {

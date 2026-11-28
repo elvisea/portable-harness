@@ -46,6 +46,11 @@ graders:
     target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
     pattern: '\| AC-F02-A11Y \|[^\n]*`UI-A11Y-01`'
     match: contains
+  - name: sem-entao-vago
+    type: regex
+    target: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }
+    pattern: '\n\s+- [^\n]*(a tela abre|é acessível|fica bom no celular|layout adequado)'
+    match: not_contains
   - name: bloco-completo
     type: llm
     focus: { source: file, path: docs/features/.F02-cadastro-de-cliente.draft/contract.md }

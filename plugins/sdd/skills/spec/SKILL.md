@@ -39,7 +39,7 @@ Pasta: `docs/features/<id>-<slug>/`, ex.: `docs/features/F03-upload-de-video/`.
    - contratos anteriores em `docs/features/*/contract.md` (as convenções deles valem para este);
    - ADRs em `docs/adr/` que afetam a feature;
    - portas e URL: `.harness/config.json` (`app.url`, `worktree.ports`).
-   - feature com tela: a referência de design system (no Next.js, `stack:nextjs` → `references/design-system.md`; `ui.designSystem` em `.harness/config.json`), se o projeto tem tema escuro (classe `dark`, `next-themes`, `prefers-color-scheme`) e a ação primária de cada tela.
+   - feature com tela: a referência de design system (no Next.js, `stack:nextjs` → `references/design-system.md`; `ui.designSystem` em `.harness/config.json`, se existir; sem nenhuma das duas, valem os mínimos do `contract-rules.md`), se o projeto tem tema escuro (classe `dark`, `next-themes`, `prefers-color-scheme`) e a ação primária de cada tela.
    - feature de IA: o módulo de modelos por nome, se o mecanismo do modelo falso já existe (no NestJS, `AI_FAKE_SCRIPT`, `stack:nestjs` → `references/ai-eval-fake.md`) e onde ficam os roteiros de contratos anteriores.
    - Repo vazio: as perguntas de stack entram na entrevista.
 5. **Medição:** a feature cria ou altera uma **ação de conversão**, uma etapa do funil AARRR ([metrics.md](../prd/references/metrics.md) do `sdd:prd`)? Exemplos: cadastro, primeira ação-chave, compra, assinatura, toque no CTA principal, compartilhamento. Se não, siga. Se sim:

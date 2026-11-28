@@ -106,14 +106,14 @@ Regras:
 
 ## Feature com tela: acessibilidade e mobile
 
-Toda feature com superfície `UI` (ou com item `E2E` no navegador) ganha o bloco **Acessibilidade e mobile**, medido em cada tela que ela cria ou altera, mesmo que o PRD ou a issue não fale nisso. Os números vêm da WCAG 2.2 AA e da referência de design system do projeto (no Next.js, `stack:nextjs` → `references/design-system.md`):
+Toda feature que cria ou altera tela ganha o bloco **Acessibilidade e mobile**, medido em cada uma dessas telas, mesmo que o PRD ou a issue não fale nisso. Feature cuja tela só aparece em item `E2E` ganha também a seção `## UI`, com a linha **Verificação**, para os itens do bloco. Os números vêm da WCAG 2.2 AA e da referência de design system do projeto (no Next.js, `stack:nextjs` → `references/design-system.md`). Sem referência no projeto, valem os mínimos da tabela:
 
 | Medida | Mínimo | Origem |
 | ------ | ------ | ------ |
-| alvo interativo, a 360 px com toque | ≥ 24×24 px, sem a exceção de espaçamento | WCAG 2.5.8; o piso do projeto é mais duro que o critério |
+| alvo interativo, a 360 px com toque | ≥ 24×24 px, sem a exceção de espaçamento (o link dentro de uma frase fica de fora) | WCAG 2.5.8; o piso do projeto é mais duro que o critério |
 | ação primária da tela, a 360 px com toque | ≥ 44×44 px | design system (WCAG 2.5.5 é AAA) |
 | `input`, `select` e `textarea` | `font-size` ≥ 16 px | evita o zoom do iOS ao focar o campo |
-| axe com `wcag2a`, `wcag2aa`, `wcag21aa` e `wcag22aa` | nenhuma violação `serious` ou `critical` | WCAG 1.4.3 (contraste de texto) e as outras regras automáticas |
+| axe com `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` | nenhuma violação `serious` ou `critical` | WCAG 1.4.3 (contraste de texto) e as outras regras automáticas |
 | foco pelo Tab | indicador visível em todo focável, que nunca fica inteiro coberto | WCAG 2.4.7 e 2.4.11 |
 | largura de 320 px | sem rolagem horizontal | WCAG 1.4.10 |
 | Lighthouse, acessibilidade no mobile | ≥ 95 | |
@@ -149,7 +149,7 @@ Regras:
 - **Quando:** percorre cada tela com Tab, do primeiro ao último focável
 - **Então:**
   - todo focável mostra indicador de foco visível e não fica inteiro coberto
-  - o axe com `wcag2a`, `wcag2aa`, `wcag21aa` e `wcag22aa` não acusa violação `serious` nem `critical`
+  - o axe com `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` não acusa violação `serious` nem `critical`
   - o Lighthouse dá acessibilidade ≥ 95 no mobile
 - **Verificar:** browser
 ```

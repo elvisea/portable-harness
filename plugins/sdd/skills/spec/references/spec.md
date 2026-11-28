@@ -63,7 +63,7 @@ graph TD
 - **Textos visíveis:** <rótulos e mensagens que o contrato verifica>
 - **Ação primária:** o texto visível do botão que conclui a tarefa da tela ("Enviar"), ou "sem ação primária".
 
-**Telas avaliadas** (acessibilidade e mobile): rota, estado e ação primária de cada tela criada ou alterada, os temas do projeto (claro e escuro, ou só claro) e a referência de design system que a feature segue (no Next.js, `stack:nextjs` → `references/design-system.md`; com `ui.designSystem` no `.harness/config.json`, o pacote indicado ali). São as telas dos itens `UI-A11Y-` do contrato.
+**Telas avaliadas** (acessibilidade e mobile): rota, estado e ação primária de cada tela criada ou alterada, os temas do projeto (claro e escuro, ou só claro) e a referência de design system que a feature segue (no Next.js, `stack:nextjs` → `references/design-system.md`; com `ui.designSystem` no `.harness/config.json`, o pacote indicado ali; sem referência, os mínimos do bloco no contrato). São as telas dos itens `UI-A11Y-` do contrato.
 
 ## 6. Regras de negócio
 

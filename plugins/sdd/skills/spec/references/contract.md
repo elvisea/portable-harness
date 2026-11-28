@@ -109,7 +109,7 @@ O comando `gates` do projeto (format, lint, typecheck, test, build e extras) pas
 - **Quando:** percorre cada tela com Tab, do primeiro ao último focável
 - **Então:**
   - todo focável mostra indicador de foco visível e não fica inteiro coberto
-  - o axe com `wcag2a`, `wcag2aa`, `wcag21aa` e `wcag22aa` não acusa violação `serious` nem `critical`
+  - o axe com `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` não acusa violação `serious` nem `critical`
   - o Lighthouse dá acessibilidade ≥ 95 no mobile
 - **Verificar:** browser
 

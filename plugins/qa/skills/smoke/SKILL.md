@@ -50,7 +50,7 @@ Siga [references/target.md](references/target.md):
         }
         ```
 
-        `smallTargets` e `smallInputs` só contam no mobile e no estreito. A medida é a caixa do elemento: um `::after` pode aumentar a área de toque sem aparecer nela.
+        `smallTargets` e `smallInputs` só contam no mobile e no estreito: no desktop, ignore os dois. A medida é a caixa do elemento: um `::after` pode aumentar a área de toque sem aparecer nela.
 
      6. `take_screenshot` (página inteira) no diretório de rascunho da sessão, nunca no repositório.
 4. **Olhe os screenshots** das rotas tocadas pelo diff da branch (`git diff --name-only origin/<integration>...HEAD`). As demais, por amostragem. Procure texto cortado, sobreposição, contraste ruim no tema escuro, elemento fora da tela no mobile.
@@ -64,7 +64,7 @@ Tabela: rota | mobile claro | mobile escuro | estreito | desktop claro | desktop
 - **AVISO:** aviso de console, detalhe visual, imagem lenta, alvo de toque abaixo de 24 px (`smallTargets`; pode ter área maior por pseudo-elemento).
 - **FALHA:** erro de console, 4xx/5xx de recurso do app, rolagem horizontal (inclusive a 320 px), campo com fonte abaixo de 16 px (`smallInputs`), `h1` ausente ou duplicado, imagem quebrada, tela quebrada ou redirecionamento inesperado.
 
-Isto é uma triagem. A medida completa (área de toque real, ação primária com 44 px, foco no Tab, axe, Lighthouse) é do agente `evaluator` do plugin sdd, nos itens `UI-A11Y-` do contrato da feature (`/sdd:evaluate`). Não a repita aqui: com contrato, indique o `/sdd:evaluate`.
+Isto é uma triagem. A medida completa (área de toque real, ação primária com 44 px, foco no Tab, axe, Lighthouse) é do agente `evaluator` do plugin sdd, nos itens `UI-A11Y-` do contrato da feature (`/sdd:evaluate`). Não a repita aqui: se o projeto usa o sdd e a feature tem contrato, indique o `/sdd:evaluate`.
 
 Depois da tabela:
 
