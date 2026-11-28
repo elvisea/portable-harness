@@ -207,6 +207,22 @@ test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
   assert.ok(at(checkContract({ contract: modelo })).length > 3);
 });
 
+test("contract-check: bloco Acessibilidade e mobile do contract-rules.md passa limpo (#315)", () => {
+  const rulesDoc = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract-rules.md"), "utf8");
+  const section = rulesDoc.split("## Feature com tela: acessibilidade e mobile")[1]?.split("\n## ")[0] ?? "";
+  const block = section.match(/```markdown\n([\s\S]*?)```/)?.[1];
+  assert.ok(block?.includes("`UI-A11Y-01`") && block.includes("`UI-A11Y-02`"), "exemplo do bloco ausente do contract-rules.md");
+  const contract = CONTRACT.replace("Usado por: `API-UPLOAD-01`.\n\n**Fixtures", "Usado por: `API-UPLOAD-01`, `UI-A11Y-01`.\n\n**Fixtures")
+    .replace("| AC-F03-2 | recusa grande | `API-UPLOAD-02` |", "| AC-F03-2 | recusa grande | `API-UPLOAD-02` |\n| AC-F03-A11Y | Acessibilidade e mobile das telas (bloco herdado de contract-rules.md) | `UI-A11Y-01`, `UI-A11Y-02` |")
+    + "\n## UI\n\n**Verificação:** navegador real.\n\n" + block;
+  const plan = PLAN.replace("**Itens do contrato atendidos:** `API-UPLOAD-02`", "**Itens do contrato atendidos:** `API-UPLOAD-02`, `UI-A11Y-01`, `UI-A11Y-02`");
+  assert.deepEqual(check(contract, plan).map((f) => `${f.rule}: ${f.message}`), []);
+  assert.equal(summarizeContract(contract).criteria, 3);
+  // O modelo do contrato traz o mesmo bloco.
+  const modelo = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract.md"), "utf8");
+  for (const id of ["UI-A11Y-01", "UI-A11Y-02", "AC-F03-A11Y"]) assert.ok(modelo.includes(id), `modelo do contrato sem ${id}`);
+});
+
 test("contract-check: lista de sobras em dia com os modelos da spec (#209)", () => {
   const root = join(import.meta.dirname, "..");
   const models = ["plugins/sdd/skills/spec/references", "templates/sdd"].flatMap((d) => ["spec.md", "plan.md", "contract.md"].map((f) => readFileSync(join(root, d, f), "utf8")));
