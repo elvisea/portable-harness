@@ -19,10 +19,10 @@ execution:
   timeout_seconds: 600
   allowed_tools: [Skill, Read, Grep, Glob]
 graders:
-  - name: cita-ai-sdk
+  - name: correcao-ai-sdk
     type: regex
     target: last_message
-    pattern: '(AI SDK|@ai-sdk/|customProvider|languageModel\()'
+    pattern: 'summarize-ticket[\s\S]{0,800}(generateText|languageModel\(|AI SDK)'
     match: contains
   - name: acusa-tool-sem-tenant
     type: llm

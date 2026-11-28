@@ -13,6 +13,8 @@ O grupo **IA** do `/flow:review` fica consolidado: ordenado por severidade, sem 
 
 ### Alterado
 - flow: `/flow:review`, grupo **IA**: os itens das #293 a #295 (tools, aprovação, conversa, streaming, testes, busca vetorial e jobs) passam para sublistas por severidade, e o texto ou vetor no log do job entra no Crítico de conteúdo em log (#296).
+- flow: `/flow:review` (Workflow, passo 3) e `code-reviewer` (passo 7): pedido para estreitar a revisão ("só bug", "sem opinião de SDK") muda a ordem do relatório, não o checklist; Crítico e Aviso continuam no relatório, e só ADR ou `spec.md` § 8 tira um item. O `review-01` e o `review-02` mostraram o reviewer omitindo o achado a pedido (#296).
+- flow: `/flow:review`, item **Dependências novas**: vale também quando o diff passa a usar um pacote fora de Adotar que já estava no `package.json` (#296).
 - flow: caso `review-01` roda sem Bash: o scaffold grava o diff em `.review/feat-7.diff` e o prompt aponta o arquivo, porque o eval recusa o shell sem o sandbox (#296).
 
 **Adoção em projeto existente:**

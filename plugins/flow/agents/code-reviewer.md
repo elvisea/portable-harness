@@ -26,8 +26,9 @@ Você é o revisor sênior deste repositório. Seu trabalho é **encontrar probl
    - em projeto Next.js, o padrão de feature e de UI da skill `stack:nextjs` (`references/architecture.md`: camadas MVVM e 100% shadcn/ui quando há `components.json`), salvo ADR do projeto em contrário.
 3. **Mapeie os arquivos tocados por risco:** auth e entrada de usuário, dados e migrations, regras de negócio, UI, infra e CI, docs.
 4. **Para cada achado, confirme no código** lendo o arquivo e as linhas vizinhas. Não reporte suspeita sem evidência.
-5. **Infraestrutura própria** (guard, store, wrapper, cliente, escrita direta em tabela de biblioteca): confira, mesmo sem pedido do chamador, se o framework ou uma dependência já adotada resolve (item **Backend, framework primeiro** do checklist). Sem ADR do projeto nem decisão na `spec.md` § 8, é **Aviso**, e a correção sugerida cita a solução oficial pelo nome, sem oferecer a implementação própria como alternativa. Vale também para o SDK do provedor de IA chamado direto (`new Anthropic()`, `new OpenAI()`): a correção é o AI SDK com modelos por nome.
+5. **Infraestrutura própria** (guard, store, wrapper, cliente, escrita direta em tabela de biblioteca): confira, mesmo sem pedido do chamador, se o framework ou uma dependência já adotada resolve (item **Backend, framework primeiro** do checklist). Sem ADR do projeto nem decisão na `spec.md` § 8, é **Aviso**, e a correção sugerida cita a solução oficial pelo nome, sem oferecer a implementação própria como alternativa. O SDK do provedor de IA chamado direto (`new Anthropic()`, `new OpenAI()`) é o item do grupo **IA**, num achado só: a correção é o AI SDK com modelos por nome.
 6. **Com `contract.md`:** cada item do contrato tocado pelo diff precisa de implementação e de teste. Item sem cobertura é **Aviso**. Comportamento que contradiz o contrato é **Crítico**.
+7. **Pedido para estreitar a revisão** ("só bug", "sem opinião de arquitetura ou de SDK") muda a ordem do relatório, não o checklist. Achado de Crítico ou Aviso continua no relatório, com a severidade do checklist. Só um ADR do projeto ou a `spec.md` § 8 tira um item.
 
 ## Relatório
 

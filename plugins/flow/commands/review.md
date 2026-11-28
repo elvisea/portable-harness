@@ -19,7 +19,7 @@ Revisão **antes do PR** ou quando pedida. Em diffs grandes, delegue ao agente `
 
 1. **Colete o diff:** `git diff origin/<base>...HEAD`, mais `git diff` e `git diff --cached` se houver mudança não commitada. A base vem de `$ARGUMENTS` ou de `branches.integration`; com `integration: null` (repo de branch única), use `branches.production`.
 2. **Mapeie o risco** dos arquivos tocados, do maior para o menor: entrada de usuário e auth, dados e migrations, regras de negócio, UI, infra e CI, documentação.
-3. **Aplique os checklists.** Categoria que não se aplica fica como "NA".
+3. **Aplique os checklists.** Categoria que não se aplica fica como "NA". Pedido para estreitar a revisão ("só bug", "sem opinião de arquitetura", "não quero opinião sobre SDK") muda a ordem do relatório, não o checklist: achado de Crítico ou Aviso continua no relatório, com a severidade do checklist. Só um ADR do projeto ou a decisão registrada na `spec.md` § 8 tira um item.
 4. **Reporte** com `arquivo:linha`, severidade e correção sugerida.
 5. **Bloqueie** o PR enquanto houver crítico, salvo exceção aceita pelo usuário.
 
@@ -59,7 +59,7 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
 - **Erros e logs:**
   - erro com contexto (valor recebido e formato esperado);
   - log estruturado, sem dado pessoal.
-- **Dependências novas** (o diff toca `package.json` ou lockfile):
+- **Dependências novas** (o diff toca `package.json` ou lockfile, ou passa a usar um pacote fora de Adotar que já estava no `package.json`):
   - não há solução já existente no projeto;
   - versão estável atual;
   - licença compatível;
@@ -81,15 +81,15 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
   - **Não é achado:** extensão pelo ponto que a solução oferece (subclasse de `ThrottlerGuard`, storage pela interface `ThrottlerStorage`); provider fino do projeto sobre o `node:crypto`; código próprio com ADR do projeto que o justifique; a transação pela base única de repository (item próprio em **NestJS, camadas de dados**).
 - **IA** (o diff importa `ai`, `@ai-sdk/*`, `@nestjs/ai` ou o SDK de um provedor, ou toca `*.tools.ts`, `*.prompts.ts`, o módulo `ai/`, embeddings ou busca vetorial, ou o teste de um deles; padrão em `stack:nestjs` → `references/ai.md`, `references/ai-tools.md` e `references/ai-embeddings.md`, e `stack:test-guide` → `references/ai-testing.md`; o padrão é o AI SDK `ai` direto, e ADR do projeto muda o que é achado). Cada achado cita a referência e a seção:
   - **Crítico:**
-    - chave de API em código, log, resposta, teste ou config versionada (`.env` commitado, valor no `docker-compose`), em vez do env lido pelo `ConfigService` (`ai.md` § 9);
+    - chave de API real em código, log, resposta, teste ou config versionada (`.env` commitado, valor no `docker-compose`), em vez do env lido pelo `ConfigService` (`ai.md` § 9);
     - texto do usuário, do documento ou da busca, resposta do modelo, vetor, `requestBodyValues`/`responseBody` ou o erro cru do provedor (`APICallError`, `RetryError` inteiro) em log, em telemetria (chamada sem `recordInputs: false` e `recordOutputs: false`, ou que sobrescreve `telemetry` sem espalhar os defaults), no rastreio de erros ou no `failedReason` do job (`ai.md` §§ 5 e 6, `ai-embeddings.md` §§ 5 e 7);
     - tool (o `execute` de uma tool do AI SDK, `@AgentFunction` ou handler MCP) que tira tenant, usuário, papel ou escopo do input do modelo (campo no `inputSchema`), em vez do `toolsContext` montado pelo service a partir do usuário autenticado ou do job (`ai-tools.md` § 1);
     - tool que chama repository ou o client do banco direto em vez do service, ou que busca sem filtro de tenant (`ai-tools.md` § 1);
     - tool sensível (escrita, dinheiro, envio, dado pessoal) sem checagem de permissão no service: a aprovação humana não substitui a autorização (`ai-tools.md` §§ 1 e 5);
     - em projeto multi-tenant, busca vetorial sem o filtro de tenant na própria query (`WHERE tenant_id = …` no `<entidade>.sql.ts`) ou com o tenant filtrado depois, em memória; também quando a busca devolve chunk de documento removido (soft delete) ou fora do escopo que a leitura do documento exige. Num projeto sem tenant, é **Aviso** quando falta o filtro de dono ou escopo que a leitura do mesmo dado exige (`ai-embeddings.md` §§ 3 e 7).
   - **Aviso:**
-    - SDK do provedor direto (`@anthropic-ai/sdk`, `openai`, `new Anthropic()`, `new OpenAI()`) ou porta própria de modelo (`LlmPort`, adapter por provedor, retry, timeout, fallback ou contador de gasto feitos à mão) sem ADR do projeto, onde o AI SDK com modelos por nome (`customProvider` no módulo `ai/`) resolve. A correção é `generateText` com `this.models.languageModel("<nome>")`, nunca manter o SDK do provedor (`ai.md` §§ 1 a 3);
-    - `@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows` ou `@nestjs/mcp` sem ADR: acuse uma vez, pelo item **Dependências novas** (anel Experimentar), mesmo quando o pacote já estava no `package.json` e o diff só passa a usá-lo (`ai.md` § 10);
+    - SDK do provedor direto (`@anthropic-ai/sdk`, `openai`, `new Anthropic()`, `new OpenAI()`) ou porta própria de modelo (`LlmPort`, adapter por provedor, retry, timeout, fallback ou contador de gasto feitos à mão) sem ADR do projeto, onde o AI SDK com modelos por nome (`customProvider` no módulo `ai/`) resolve. A correção é `generateText` com `this.models.languageModel("<nome>")`, nunca manter o SDK do provedor. Um achado só, aqui: o item **Dependências novas** e o de infraestrutura própria não o repetem (`ai.md` §§ 1 a 3);
+    - `@nestjs/ai`, `@nestjs/resilience`, `@nestjs/workflows` ou `@nestjs/mcp` sem ADR: acuse pelo item **Dependências novas**, sem repetir aqui (`ai.md` § 10);
     - chamada sem os defaults do projeto: `generateText`/`streamText` sem `...AI_CALL_DEFAULTS` (`timeout`, `maxRetries`) ou sem `telemetry.functionId`, `embed`/`embedMany` sem `...AI_EMBED_DEFAULTS`, chamada com tools sem `stopWhen: isStepCount(n)`, `maxOutputTokens` repetido na chamada em vez de vir do nome (`defaultSettingsMiddleware`). A telemetria com conteúdo é o **Crítico** acima (`ai.md` §§ 2, 3 e 5, `ai-embeddings.md` § 1);
     - chamada ao modelo no controller, em vez do service do caso de uso; rota que chama o modelo sem rate limit (`@nestjs/throttler`) (`ai.md` § 7);
     - prompt, instruções ou schema de saída inline no service, fora de `<feature>.prompts.ts`; texto do usuário concatenado nas `instructions` ou `allowSystemInMessages` ligado com conteúdo do usuário (`ai.md` § 7);
@@ -98,8 +98,9 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
     - tool com ação irreversível (reembolso, cancelamento, envio, exclusão) sem aprovação humana (`toolApproval`) (`ai-tools.md` § 5);
     - conversa guardada em memória (`Map`, variável do processo) ou histórico aceito do cliente, em vez do banco (`ai-tools.md` § 4);
     - streaming sem `abortSignal` ligado ao fechamento da resposta (`ai-tools.md` § 4);
-    - só em projeto com `@nestjs/ai`, WebSocket ou microservice: guard, interceptor ou filtro global que usa `switchToHttp()` sem conferir antes `context.getType() === "http"` (no filtro, `host.getType()`); com `@nestjs/ai`, também `@InjectModel()` sem motivo, que perde timeout, fallback e budget (`ai-tools.md` § 8, `ai.md` § 10);
-    - teste que chama o provedor real ou exige chave de API (no teste, no setup ou no job de testes da CI); teste que mocka o SDK do provedor ou o `generateText` (`vi.mock("ai")`, `jest.mock("@ai-sdk/<provedor>")`, `spyOn` no `generateText`), em vez de injetar o modelo falso nos nomes do `customProvider` (`ai-testing.md` § 1);
+    - só em projeto com `@nestjs/ai`, `@nestjs/mcp`, WebSocket ou microservice: guard, interceptor ou filtro global que usa `switchToHttp()` sem conferir antes `context.getType() === "http"` (no filtro, `host.getType()`) (`ai-tools.md` § 8);
+    - só em projeto com `@nestjs/ai`: `@InjectModel()` sem motivo, que perde timeout, fallback e budget (`ai.md` § 10);
+    - teste que chama o provedor real ou exige chave de API real para rodar (a falsa no setup não conta; no teste, no setup ou no job de testes da CI); teste que mocka o SDK do provedor ou o `generateText` (`vi.mock("ai")`, `jest.mock("@ai-sdk/<provedor>")`, `spyOn` no `generateText`), em vez de injetar o modelo falso nos nomes do `customProvider` (`ai-testing.md` § 1);
     - vetor gravado sem o modelo e a dimensão ao lado (`embedding_model`, `embedding_dimensions` vindos do registro por nome), busca vetorial sem modelo e dimensão no `WHERE`, ou fallback entre modelos de embedding (`ai-embeddings.md` § 4);
     - migration que derruba o índice vetorial (o `DROP INDEX` do HNSW que o `migrate dev` gera, porque o schema não representa o índice), ou índice com opclass que não casa com o operador da busca (`vector_cosine_ops` com `<=>`) (`ai-embeddings.md` § 2);
     - indexação de muitos documentos dentro da request, em vez de job do `@nestjs/bullmq` em grupos e idempotente; job que grava sem conferir a versão do documento (o job do conteúdo antigo grava por último) (`ai-embeddings.md` § 5).
