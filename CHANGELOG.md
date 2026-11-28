@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.26.0] — 2026-11-28
+
+Design system mensurável no `stack:nextjs`: as regras de alvo, fonte, contraste, foco e movimento viram números que o agente confere, e um modelo de tema traz os tokens e o bloco de base para o projeto copiar. O pacote compartilhado fica para depois, pela regra de dois consumidores (ADR 0012; #312, épico #311).
+
+### Adicionado
+- stack: `stack:nextjs` → `references/design-system.md`. Fundação na estrutura do Material 3 com a WCAG 2.2 AA e o visual do base-nova; ordem de resolução (`components/ui` → item do design system → wrapper ou molécula → componente novo); regras mensuráveis (44 px com `pointer: coarse`, 36–40 px com mouse, piso de 24 px, campo ≥ 16 px em qualquer largura, texto ≥ 4,5:1, `--input` e foco ≥ 3:1 com a opacidade aplicada, foco não encoberto, reduced motion global, safe areas, reflow a 320 px); os 44 px pelo CSS por `data-slot` no tema, validado com as classes do JSON do base-nova no Tailwind 4.3.5 e no Chrome; moléculas de formulário (`aria-describedby`, sem `role="alert"`, dica e erro juntos, `cn` no lugar de `??`, `aria-*` depois do spread); textos por prop; tokens; armadilhas com a conta (o tema neutro do shadcn dá `--input` 1,26:1 e `ring/50` 1,54:1) (#312).
+- stack: modelo `templates/next/globals.css`: `@theme inline` com os papéis do shadcn mais `heading`, `surface`, `highlight`, `success`, `warning` e `info` (cada um com `-foreground`), controle (`h-control`, `min-h-target`), sombra, papéis tipográficos em `--text-*`, z-index e duração; paleta neutra que passa em todos os pares nos dois temas; bloco de marca marcado; bloco de base com foco sólido, campo ≥ 16 px, alvo por ponteiro, reduced motion, `scroll-padding-top: var(--header-height)` e safe areas (#312).
+- harness: chave opcional `ui.designSystem` (`theme`, `registry`, `version`, `references`) no `config.schema.json`, documentada no `getting-started.md`, para quando houver pacote de tema ou registry compartilhado (#312).
+- stack: evals de disparo `nextjs-01-pos` (design system, tokens e contraste), `nextjs-03-pos` (contraste do tema e mobile first), `nextjs-02-neg` (percorrer as telas e tirar screenshots é de `qa:smoke`) e `nextjs-04-neg` (auditoria de acessibilidade e SEO no navegador é de `qa:seo`). Sem convenção nova no `harness doctor`: a checagem de valor arbitrário, fonte de campo e contraste vira gate na #313 (#312).
+- docs: ADR 0012, design system mensurável no fluxo de agentes, com as alternativas descartadas (visual do Material 3, pacote agora, só texto) (#312).
+
+### Alterado
+- stack: `stack:nextjs`, descrição com os gatilhos de design system ("tamanho dos botões", "acessibilidade da tela", "contraste", "mobile first") e os anti-gatilhos `qa:smoke`, `qa:seo` e `/flow:review`; o `SKILL.md` e o `architecture.md` §5 apontam para a referência nova (#312).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json` (sem shadcn): nada a fazer.
+2. Compare o `globals.css` do projeto (o `tailwindCssFile` do `components.json`) com `plugins/stack/templates/next/globals.css`. Mantenha os `@import` do `shadcn init` e a marca atual, e acrescente os papéis e tokens que faltam. Onde `accent` era a cor de marca, passe o uso para `highlight`.
+3. Corrija `--input` e `--ring` nos dois temas até 3:1 sobre `background` e `card`, com o `ring` a 50 % (a opacidade do anel do base-nova), e troque o `outline-ring/50` do `@layer base` por `outline-ring`.
+4. Adote o bloco de base inteiro (foco, campo ≥ 16 px, alvo por `data-slot`, reduced motion, `scroll-padding` e safe areas) e ponha `viewportFit: "cover"` no `viewport` do layout raiz. Depois remova o que ficou redundante: `h-11`/`min-h-11` aplicados à mão, `z-[100]` no header, `scroll-smooth` sem `motion-safe:` e redefinições de `.tabular-nums`. Confira com `grep -rnE 'h-11|min-h-11|z-\[100\]|scroll-smooth' app components features`.
+
 ## [sdd 0.12.0 · stack 0.25.0] — 2026-11-27
 
 Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comportamento determinístico em volta do modelo, com a app rodando sobre o modelo falso do AI SDK (`MockLanguageModelV4`) e um roteiro versionado da feature. O item com o provedor real é opcional e não bloqueia a avaliação. O mecanismo está no ADR 0011, aceito pelo dono (#297, épico #290).

@@ -1,0 +1,354 @@
+/*
+ * Modelo de tema (stack:nextjs → references/design-system.md).
+ * shadcn base-nova + Tailwind v4, com a estrutura do Material 3 e as regras da WCAG 2.2 AA.
+ *
+ * Como usar: compare com o globals.css do projeto (o `tailwindCssFile` do components.json) e traga os
+ * blocos que faltam. O projeto troca SÓ os blocos "MARCA" (em :root e .dark); o resto é o padrão.
+ * Depois de trocar a marca, confira o contraste dos pares da referência (texto ≥ 4,5:1; --input e foco
+ * ≥ 3:1, com a opacidade que o componente aplica).
+ *
+ * Camadas (Material 3): marca (primitivo) → papel (:root/.dark) → componente (--control-*, --z-*,
+ * --elevation-*). Componente usa papel ou token de componente, nunca valor fixo.
+ */
+
+@import "tailwindcss";
+/* Mantenha aqui os outros @import que o `shadcn init` gerou no projeto (ex.: "tw-animate-css", "shadcn/tailwind.css"). */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-heading: var(--heading);
+  --color-heading-foreground: var(--heading-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* next/font define --font-geist-sans e --font-geist-mono no <html> (variable: "--font-geist-sans"). */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+
+  /* Altura de controle: h-control, h-control-sm, h-control-lg, min-h-target, min-w-target. */
+  --spacing-control: var(--control-height-md);
+  --spacing-control-sm: var(--control-height-sm);
+  --spacing-control-lg: var(--control-height-lg);
+  --spacing-target: var(--control-target);
+
+  /* Elevação: poucos níveis. No escuro, a superfície mais alta já é mais clara (card, popover). */
+  --shadow-raised: var(--elevation-1);
+  --shadow-overlay: var(--elevation-2);
+  --shadow-modal: var(--elevation-3);
+}
+
+/* Tokens estáticos. O projeto ajusta os valores aqui, sem criar escala paralela. */
+@theme {
+  /* Papéis tipográficos (Material 3): text-display, text-headline, text-title, text-body, text-label. */
+  --text-display: 2.25rem;
+  --text-display--line-height: 2.75rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 600;
+  --text-headline: 1.5rem;
+  --text-headline--line-height: 2rem;
+  --text-headline--letter-spacing: -0.01em;
+  --text-headline--font-weight: 600;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 500;
+
+  /* Larguras (architecture.md §5): max-w-site, max-w-content… Só template e shell aplicam. */
+  --container-site: 72rem;
+  --container-content: 56rem;
+  --container-reading: 36rem;
+  --container-form: 28rem;
+  --container-narrow: 24rem;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+}
+
+:root {
+  /* ── MARCA (o projeto troca só este bloco e o do .dark) ─────────────────────────────── */
+  --radius: 0.625rem;
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --highlight: oklch(0.5 0.2 275); /* cor de destaque da marca; NÃO use --accent para isso */
+  --highlight-foreground: oklch(0.985 0 0);
+  --ring: oklch(0.25 0 0); /* foco: ring/50 tem de dar ≥ 3:1 sobre background e card */
+  /* ──────────────────────────────────────────────────────────────────────────────────── */
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --surface: oklch(0.975 0 0);
+  --surface-foreground: oklch(0.145 0 0);
+  --heading: oklch(0.145 0 0);
+  --heading-foreground: oklch(1 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: oklch(0.96 0 0); /* fundo sutil de hover e item ativo, como no shadcn */
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.5 0.2 27);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.47 0.12 150);
+  --success-foreground: oklch(0.985 0 0);
+  --warning: oklch(0.5 0.11 65);
+  --warning-foreground: oklch(0.985 0 0);
+  --info: oklch(0.48 0.15 250);
+  --info-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0); /* decorativo: divisor, contorno de card */
+  --input: oklch(0.6 0 0); /* borda de controle: ≥ 3:1 sobre background e card (WCAG 1.4.11) */
+
+  /* Controle: 36–40 px com mouse; 44 px no toque (abaixo); piso de 24 px em tudo. */
+  --control-height-sm: 2.25rem;
+  --control-height-md: 2.25rem;
+  --control-height-lg: 2.5rem;
+  --control-target: 1.5rem;
+
+  /* Camadas: z-(--z-header) etc. Os portais do shadcn usam z-50; o header fica abaixo deles. */
+  --z-header: 40;
+  --z-overlay: 50;
+  --z-popover: 50;
+  --z-toast: 60;
+  --z-skip: 70;
+
+  /* Duração: duration-(--duration-fast). Zerada com prefers-reduced-motion (abaixo). */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+
+  /* Barras fixas: o shell define a altura real (scroll-padding e posicionamento). */
+  --header-height: 0px;
+  --tab-bar-height: 0px;
+
+  --elevation-1: 0 1px 2px 0 oklch(0 0 0 / 0.06), 0 1px 3px 1px oklch(0 0 0 / 0.04);
+  --elevation-2: 0 2px 6px 2px oklch(0 0 0 / 0.08), 0 1px 2px 0 oklch(0 0 0 / 0.1);
+  --elevation-3: 0 8px 24px 4px oklch(0 0 0 / 0.1), 0 4px 8px 0 oklch(0 0 0 / 0.1);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height-sm: 2.75rem;
+    --control-height-md: 2.75rem;
+    --control-height-lg: 3rem;
+    --control-target: 2.75rem;
+  }
+}
+
+.dark {
+  /* ── MARCA (escuro) ─────────────────────────────────────────────────────────────────── */
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --highlight: oklch(0.72 0.14 275);
+  --highlight-foreground: oklch(0.145 0 0);
+  --ring: oklch(0.85 0 0);
+  /* ──────────────────────────────────────────────────────────────────────────────────── */
+
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --surface: oklch(0.18 0 0);
+  --surface-foreground: oklch(0.985 0 0);
+  --heading: oklch(0.985 0 0);
+  --heading-foreground: oklch(0.145 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.72 0.17 22);
+  --destructive-foreground: oklch(0.145 0 0);
+  --success: oklch(0.74 0.15 150);
+  --success-foreground: oklch(0.145 0 0);
+  --warning: oklch(0.8 0.14 80);
+  --warning-foreground: oklch(0.145 0 0);
+  --info: oklch(0.74 0.12 250);
+  --info-foreground: oklch(0.145 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(0.55 0 0);
+
+  --elevation-1: 0 1px 2px 0 oklch(0 0 0 / 0.3), 0 1px 3px 1px oklch(0 0 0 / 0.15);
+  --elevation-2: 0 2px 6px 2px oklch(0 0 0 / 0.3), 0 1px 2px 0 oklch(0 0 0 / 0.3);
+  --elevation-3: 0 8px 24px 4px oklch(0 0 0 / 0.4), 0 4px 8px 0 oklch(0 0 0 / 0.3);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring; /* o shadcn gera outline-ring/50, que fica abaixo de 3:1 */
+  }
+
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Foco e âncora não ficam atrás do header nem da tab bar fixos (WCAG 2.4.11). */
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+    scroll-padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom));
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
+
+  /* Foco visível com o --ring sólido, para link, elemento nativo e o que não tem anel próprio. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Pisos de acessibilidade FORA de camada: vencem as utilities do componente gerado (h-8, min-w-8,
+ * text-sm, md:text-sm) sem editar components/ui. Os seletores são os data-slot do base-nova.
+ */
+
+/* Campos com ≥ 16 px em qualquer largura: abaixo disso o iOS/iPadOS dá zoom ao focar (o iPad tem ≥ 768 px). */
+:is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):is(
+    .text-xs,
+    .text-sm,
+    .sm\:text-xs,
+    .sm\:text-sm,
+    .md\:text-xs,
+    .md\:text-sm,
+    .lg\:text-xs,
+    .lg\:text-sm
+  ),
+[data-slot="select-trigger"] {
+  font-size: 1rem;
+}
+
+/*
+ * Alvo por ponteiro. min-* vence o h-8/size-8 do cva sem brigar pela altura (min-height prevalece sobre height).
+ * Controle: --control-height-md (36 px com mouse, 44 px no toque). Item de lista e menu: --control-target
+ * (24 px com mouse, que é o piso; 44 px no toque).
+ */
+:where(
+    [data-slot="button"],
+    [data-slot="toggle"],
+    [data-slot="select-trigger"],
+    [data-slot="input"],
+    [data-slot="input-group"]
+  ) {
+  min-height: var(--control-height-md);
+}
+
+/* A aba tem h-[calc(100%-1px)] dentro da lista com p-[3px]: a lista leva 7 px a mais para a aba ter a altura do controle. */
+:where([data-slot="tabs-list"]) {
+  min-height: calc(var(--control-height-md) + 7px);
+}
+
+:where([data-slot="button"], [data-slot="toggle"]) {
+  min-width: var(--control-height-md);
+}
+
+:where(
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="command-item"],
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"]
+  ) {
+  min-height: var(--control-target);
+}
+
+/* Dentro do InputGroup quem tem a altura é o grupo; o campo ocupa o grupo e o botão interno fica com o piso. */
+:where([data-slot="input-group"] [data-slot="input-group-control"]) {
+  min-height: calc(var(--control-height-md) - 2px);
+}
+
+:where([data-slot="input-group"] [data-slot="button"]) {
+  min-height: min(var(--control-target), calc(var(--control-height-md) - 2px));
+  min-width: var(--control-target);
+}
+
+/* Movimento reduzido global (vence animação e transição das utilities e o scroll suave). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Safe areas (notch, barra de gestos). Exigem viewportFit: "cover" no `viewport` do layout raiz. */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Preso acima da tab bar fixa (barra de ação no celular). */
+@utility bottom-above-tab-bar {
+  bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom));
+}

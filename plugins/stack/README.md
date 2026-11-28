@@ -15,6 +15,7 @@ Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` �
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
 | `templates/eslint/next-layers.mjs` | modelo | fronteiras entre camadas e níveis do design atômico de um front Next.js (`no-restricted-imports`), para o `eslint.config.mjs` |
 | `templates/docker/nest/`, `templates/docker/next/` | modelo | imagem de produção: `Dockerfile` (+ `entrypoint.sh` com a migração na API) e `.dockerignore`. Ajustes em `skills/nestjs/references/docker.md` e `skills/nextjs/references/docker.md` |
+| `templates/next/globals.css` | modelo | tema do Next.js com shadcn: tokens em camadas, paleta neutra que passa na WCAG 2.2 AA e o bloco de base (foco, campo com 16 px, alvo por ponteiro, movimento reduzido, safe areas). Regras em `skills/nextjs/references/design-system.md` |
 | `templates/nest/route-order.ts` | modelo | `shadowedRoutes` (com spec): trava a ordem das rotas no `<domínio>.module.spec.ts` com um controller por caso de uso; copie para `src/common/testing/` |
 | `typescript`      | LSP      | erros de tipo logo após cada edição, definição e referências em `.ts/.tsx/.js`    |
 
