@@ -19,12 +19,15 @@ No schema validado da config (`SKILL.md` §5). Exemplo com Zod; com Joi, a mesma
 
 ```ts
 // src/config/env.schema.ts (trecho)
+// o .env copiado do .env.example traz AI_FAKE_SCRIPT= e AI_EVAL_ENV= vazios: o dotenv entrega "", que vale como ausente
+const blankToUndefined = (v: unknown) => (v === "" ? undefined : v);
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     ANTHROPIC_API_KEY: z.string().min(1), // com o fake, um valor falso fixo no env da avaliação
-    AI_EVAL_ENV: z.literal("1").optional(),
-    AI_FAKE_SCRIPT: z.string().min(1).optional(),
+    AI_EVAL_ENV: z.preprocess(blankToUndefined, z.literal("1").optional()),
+    AI_FAKE_SCRIPT: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   })
   .refine((env) => !env.AI_FAKE_SCRIPT || (env.AI_EVAL_ENV === "1" && env.NODE_ENV !== "production"), {
     message: "AI_FAKE_SCRIPT exige AI_EVAL_ENV=1 e NODE_ENV diferente de production",
@@ -32,7 +35,9 @@ export const envSchema = z
   });
 ```
 
-- **Teste obrigatório da trava** (unitário do schema): `AI_FAKE_SCRIPT` com `NODE_ENV=production` falha; sem `AI_EVAL_ENV=1` falha; sem `AI_FAKE_SCRIPT` passa como antes.
+- O `validate` do `ConfigModule` devolve o resultado do `parse`, para o `ConfigService` ler os valores já normalizados (o vazio como `undefined`).
+- **Teste obrigatório da trava** (unitário do schema): `AI_FAKE_SCRIPT` com `NODE_ENV=production` falha; sem `AI_EVAL_ENV=1` falha; `AI_FAKE_SCRIPT=""` e `AI_EVAL_ENV=""` (o `.env.example` copiado) sobem normal, com o provedor real; sem `AI_FAKE_SCRIPT`, passa como antes.
+- **O deploy define `NODE_ENV=production` explicitamente.** O `NODE_ENV` tem `.default("development")`: um deploy sem a variável cai em `development`, e a trava passa a depender só do `AI_EVAL_ENV`. Confira o `NODE_ENV` no Dockerfile, no manifesto ou na plataforma de deploy.
 - A chave do provedor continua exigida. No ambiente de avaliação, ela recebe um valor falso fixo (`"eval-not-a-key"`), como no e2e (`ai-testing.md` § 1), e o fake garante que ninguém a usa.
 
 ## 3. O módulo
@@ -40,8 +45,12 @@ export const envSchema = z
 ```ts
 // src/common/ai/ai-models.module.ts (o useFactory de ai.md § 2 ganha o desvio)
 useFactory: async (config: ConfigService) => {
-  const script = config.get<string>("AI_FAKE_SCRIPT"); // a trava do § 2 já validou o ambiente
+  const script = config.get<string>("AI_FAKE_SCRIPT");
   if (script) {
+    // defesa em profundidade: repete a trava do § 2, para o fake não depender só do schema
+    if (config.get<string>("NODE_ENV") === "production" || config.get<string>("AI_EVAL_ENV") !== "1") {
+      throw new Error("AI_FAKE_SCRIPT exige AI_EVAL_ENV=1 e NODE_ENV diferente de production");
+    }
     const { createFakeAiModels } = await import("./ai-fake-models"); // ai/test só entra aqui
     return createFakeAiModels(script);
   }

@@ -38,7 +38,7 @@ Conferido em 27/11/2026 na doc (Context7, `ai-sdk.dev/docs/ai-sdk-core/testing` 
 
 Recomendada: opção **(a)**, com a opção (c) restrita a itens opcionais marcados `[provedor-real]`. A opção (b) fica como alternativa com ADR do projeto, para o projeto que não aceita o caminho falso no código ou que quer exercitar o transporte do provedor.
 
-- **Segurança:** a trava fica na validação da config, que já derruba o boot sem a chave (`ai.md` § 2). O caminho falso exige duas condições explícitas, `AI_EVAL_ENV=1` e `NODE_ENV` diferente de `production`. Com `AI_FAKE_SCRIPT` sem essas duas, a app não sobe; não há como ativá-lo por omissão. O `ai/test` só é importado depois da trava. O roteiro é fixture de teste, fora da imagem de produção.
+- **Segurança:** a trava fica na validação da config, que já derruba o boot sem a chave (`ai.md` § 2), e se repete no `useFactory` do `AiModelsModule` antes do import (defesa em profundidade). O caminho falso exige duas condições explícitas, `AI_EVAL_ENV=1` e `NODE_ENV` diferente de `production`. Com `AI_FAKE_SCRIPT` sem essas duas, a app não sobe; não há como ativá-lo por omissão. Valor vazio (o `.env.example` copiado) vale como ausente e não derruba o boot em dev. Como o schema dá `development` por padrão ao `NODE_ENV`, **o deploy tem de definir `NODE_ENV=production` explicitamente**; sem isso, a barreira de produção se reduz ao `AI_EVAL_ENV`. O `ai/test` só é importado depois da trava. O roteiro é fixture de teste, fora da imagem de produção.
 - **Custo:** zero token por ciclo. O provedor real só roda no item `[provedor-real]`, com a chave já presente no ambiente.
 - **Determinismo:** a resposta depende só do roteiro versionado e da mensagem enviada. Não depende de ordem global nem de estado entre itens.
 - **Esforço para o projeto:** um arquivo no módulo `ai/` (`ai-fake-models.ts`), duas chaves na config e um roteiro por feature. Os helpers dos testes (`ai-fakes.ts`) são reaproveitados.
@@ -53,7 +53,7 @@ Regras que acompanham a decisão:
 
 - **Melhora:** contrato de feature de IA com Então verificável; avaliação sem custo, sem chave e repetível; o loop converge pelas mesmas regras das outras features.
 - **Piora:** o módulo `ai/` ganha um caminho que não roda em produção; o roteiro precisa acompanhar o prompt quando o fluxo de tools muda; a qualidade da resposta continua fora do veredito (fica no item `[provedor-real]` ou na revisão humana).
-- **Passa a exigir:** a trava coberta por teste (boot com `AI_FAKE_SCRIPT` e `NODE_ENV=production` falha; sem `AI_EVAL_ENV=1` falha); o roteiro e o mecanismo entregues como pré-requisito do contrato pelo `sdd:implement`; reconferir o `ai/test` a cada major do `ai` (o nome muda com a especificação: `V3` na 6, `V4` na 7).
+- **Passa a exigir:** a trava coberta por teste (boot com `AI_FAKE_SCRIPT` e `NODE_ENV=production` falha; sem `AI_EVAL_ENV=1` falha; com as duas vazias sobe normal); `NODE_ENV=production` definido no deploy; o roteiro e o mecanismo entregues como pré-requisito do contrato pelo `sdd:implement`; reconferir o `ai/test` a cada major do `ai` (o nome muda com a especificação: `V3` na 6, `V4` na 7).
 
 ## Evidência
 
