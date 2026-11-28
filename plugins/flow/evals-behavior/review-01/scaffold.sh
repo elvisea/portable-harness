@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # API Nest mínima. A branch feat/7 cria rate limit próprio (guard, decorator e store em memória) no login,
-# sem @nestjs/throttler e sem ADR: o review deve acusar e citar o pacote oficial.
+# sem @nestjs/throttler e sem ADR: o review deve acusar e citar o pacote oficial. O caso roda sem Bash (o eval recusa
+# o shell sem sandbox): o diff vai num arquivo que o review lê com Read.
 set -euo pipefail
-mkdir -p .harness src/auth docs/adr
+mkdir -p .harness .review src/auth docs/adr
 cat > package.json <<'J'
 {
   "name": "api-clinica",
@@ -130,3 +131,4 @@ export class LoginController {
 }
 J
 git add -A && git -c user.email=eval@example.com -c user.name=eval commit -qm "feat(auth): limita tentativas de login"
+git diff main...feat/7 > .review/feat-7.diff
