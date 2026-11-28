@@ -20,14 +20,14 @@
       "name": "sdd",
       "source": "./plugins/sdd",
       "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "category": "development"
     },
     {
       "name": "qa",
       "source": "./plugins/qa",
       "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "category": "development"
     },
     {
