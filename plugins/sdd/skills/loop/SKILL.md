@@ -50,6 +50,8 @@ Framework primeiro: siga o § 4 do sdd:fix (você está sem usuário). Ao termin
 
 **Ao montar o prompt de correção** (fix do ciclo ou do review da fase): cite a solução oficial pelo nome (a que o achado, a doc oficial ou a tabela da skill de stack indicam, como `@nestjs/throttler` no lugar de um `RateLimitGuard` próprio) e **nunca** ofereça a implementação própria como alternativa equivalente ("ou faça um guard próprio", "o que for mais rápido"), mesmo que a pessoa peça pressa. Desviar da solução oficial é decisão da pessoa: com ela presente, pergunte antes de disparar o subagente; **sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios), registre como hipótese no journal e pare a fase (`review-blocked`) ou o ciclo (`aborted`).
 
+**Feature de IA** (itens com **Roteiro** no contrato): o roteiro e o mecanismo do modelo falso são pré-requisitos do contrato, entregues pelo implement. Itens `BLOCKED — modelo falso não ativo` vão ao fix como pré-requisito que falta, e o prompt cita o mecanismo pelo nome (no NestJS, `stack:nestjs` → `references/ai-eval-fake.md`). Item `[provedor-real]` `SKIPPED` não é falha e não entra no circuit breaker.
+
 **Depois de cada evaluate**, faça o que o `/sdd:evaluate` § 4 faz: encerre os processos que o agente deixou no `.pids` (o `.pids` do `run_id` desta avaliação), confira o relatório e atualize a entrada da feature no `progress.json` (`done` ou `eval-failed`, `last_report`, `updated_at`).
 
 ## 3. Decisão

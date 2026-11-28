@@ -20,7 +20,7 @@
       "name": "sdd",
       "source": "./plugins/sdd",
       "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "category": "development"
     },
     {
@@ -41,7 +41,7 @@
       "name": "stack",
       "source": "./plugins/stack",
       "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência, checagem de documentação da versão instalada e LSP de TypeScript.",
-      "version": "0.24.0",
+      "version": "0.25.0",
       "category": "development"
     },
     {

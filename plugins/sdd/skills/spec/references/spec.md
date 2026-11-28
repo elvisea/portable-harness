@@ -85,6 +85,15 @@ Decisão que contraria o PRD, o contexto ou um ADR leva o ADR novo em "Origem", 
 
 Dependência nova entra como uma linha desta tabela com o anel de maturidade e a data da avaliação (`qa:deps-update` → `references/adoption.md`; a tabela da skill da stack, se houver), por exemplo `rate-limit-lib 2.3.0: Adotar (avaliado em 27/11/2026)`. Fora de Adotar, a linha cita o ADR do projeto em "Origem" e a alternativa madura descartada em "Alternativa".
 
+**Feature de IA** (chama LLM, expõe tool a um modelo ou gera embedding): uma linha da tabela para cada item abaixo, com "IA" no início do tema. O pacote do SDK e a solução de cada política (timeout, retry, limite de passos) já são linhas de "Soluções do framework", com o anel. Aqui fica só o que é desta feature:
+
+- **IA: modelos:** os nomes usados (`default`, `fast`) e o caso de uso de cada um, nunca o ID do provedor (no NestJS, `stack:nestjs` → `references/ai.md` § 2).
+- **IA: tools:** cada tool exposta, com o escopo ou a permissão que o service confere e a origem do tenant e do usuário (contexto montado pelo service, nunca o input do modelo).
+- **IA: aprovação humana:** que tool ou ação exige aprovação, quem pode aprovar e o que acontece na recusa. Nenhuma: escreva "nenhuma".
+- **IA: limites:** passos (`isStepCount(5)`), tokens de saída por nome, timeout e retries da chamada.
+- **IA: log e telemetria:** rótulo da chamada (`orders.support-chat`), `usage`, `finishReason` e duração, sem prompt, mensagem nem resposta.
+- **IA: avaliação:** o mecanismo do modelo falso (no NestJS, `references/ai-eval-fake.md`; ADR 0011 do harness) e o caminho do roteiro da feature, que o contrato declara como fixture.
+
 Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
 
 ## 9. Estratégia de testes

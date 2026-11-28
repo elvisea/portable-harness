@@ -5,7 +5,7 @@
 **Execução:** `<2026-05-02T14-30-00Z>` · **Ciclo:** <0 | N>
 **Branch:** `<branch>` · **Commit:** `<sha curto>`
 **Ambiente:** API `<url>` · Web `<url>` · banco `<nome, sem credenciais>` (origem: `wt env` | `app.url` | `.env`)
-**Dependências simuladas:** <nenhuma | não determinado | modelo de IA (stub), PSP (sandbox)>
+**Dependências simuladas:** <nenhuma | não determinado | modelo de IA (modelo falso, roteiro `test/fixtures/ai/F03-….json`), PSP (sandbox)>
 **Status:** `success | failure`
 **Itens:** <P> PASS · <F> FAIL · <B> BLOCKED · <M> MANUAL · <S> SKIPPED (de <total>)
 **Critérios:** <V> ✓ · <X> ✗ · <U> ⊘ (de <total>)
@@ -42,6 +42,8 @@
 | -- | -------- | ------ |
 | `API-UPLOAD-01` | PASS | 201, linha criada |
 | `API-UPLOAD-02` | FAIL | esperado 413, observado 500 |
+
+Item `[provedor-real]` (feature de IA): `SKIPPED` sem a chave do provedor; com ela, o veredito fica aqui como informativo, fora do **Status** do cabeçalho, dos critérios e de "Falhas para o fix".
 
 ## Falhas para o fix
 

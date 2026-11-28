@@ -8,6 +8,7 @@ Padrão do harness para testar feature que chama LLM com o AI SDK (`ai` 7.x) dir
 
 - **Teste e CI nunca chamam o provedor real**, e nenhum teste exige chave de API. Quando a validação da config pede a chave para o app subir (e2e com o `AppModule`), o setup do teste põe um valor fixo e falso (`"test-not-a-key"`), e o override do § 3 garante que ninguém o usa. Chave de verdade em arquivo de teste, no setup ou no workflow de CI dos testes é achado de review.
 - **Não mocke o SDK** (`vi.mock("ai")`, `jest.mock("@ai-sdk/anthropic")`, `jest.spyOn` no `generateText`): o teste deixa de exercitar o schema, as instruções, as tools e o tratamento de erro, e quebra a cada versão. Troque o **modelo**, não a função.
+- A app no ar para o `sdd:evaluate` usa o mesmo modelo falso, trocado por configuração e travado fora do ambiente de avaliação: `stack:nestjs` → `references/ai-eval-fake.md`.
 - Teste com o provedor real, se o time quiser (conferir um prompt contra o modelo), fica **fora da suíte padrão**: arquivo e script próprios (ex.: `*.live-spec.ts` e `pm run test:ai-live`), que só rodam com opt-in explícito (variável como `AI_LIVE=1` mais a chave do dev) e **nunca** na CI. O runner padrão exclui o padrão desse arquivo.
 
 ## 2. O que o `ai/test` oferece
