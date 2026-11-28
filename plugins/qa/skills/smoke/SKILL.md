@@ -1,6 +1,6 @@
 ---
 name: smoke
-description: Smoke test visual de app web com chrome-devtools-mcp — percorre as rotas principais em mobile (400 px) e desktop (1280 px), nos temas claro e escuro quando houver, tira screenshots e aponta erro de console, falha de rede, rolagem horizontal, h1 ausente ou duplicado e tela quebrada. Use quando pedirem para "rodar um smoke test", "ver se o app está de pé", "conferir as telas", "tirar screenshots das rotas" ou antes de um PR com mudança visual. NÃO use para medir performance (use qa:perf), investigar um erro específico (use qa:errors) nem auditar SEO (use qa:seo).
+description: Smoke test visual de app web com chrome-devtools-mcp — percorre as rotas principais em mobile (400 px), estreito (320 px) e desktop (1280 px), nos temas claro e escuro quando houver, tira screenshots e aponta erro de console, falha de rede, rolagem horizontal, alvo de toque abaixo de 24 px, campo com fonte abaixo de 16 px, h1 ausente ou duplicado e tela quebrada. Use quando pedirem para "rodar um smoke test", "ver se o app está de pé", "conferir as telas", "tirar screenshots das rotas" ou antes de um PR com mudança visual. NÃO use para medir performance (use qa:perf), investigar um erro específico (use qa:errors), auditar SEO (use qa:seo) nem dar o veredito do contrato de uma feature (use sdd:evaluate).
 argument-hint: "[rotas separadas por espaço; padrão: descobertas] [--base <url>] [--prod]"
 ---
 
@@ -24,7 +24,7 @@ Siga [references/target.md](references/target.md):
 1. **Aba nova:** `new_page`. Não reaproveite abas do usuário.
 2. **Tema:** descubra se o app tem modo escuro (procure `dark:` no CSS/Tailwind, `next-themes`, `prefers-color-scheme`). Defina a matriz `viewport × tema`.
 3. Para cada combinação:
-   - `emulate` com `viewport` (`400x860x2,mobile,touch` ou `1280x900x1`) e `colorScheme` (`light` ou `dark`);
+   - `emulate` com `viewport` (`400x860x2,mobile,touch`, `320x640x2,mobile,touch` ou `1280x900x1`) e `colorScheme` (`light` ou `dark`). O estreito (320 px) roda só no tema claro: ele mede reflow, alvo e fonte, que não mudam com o tema;
    - para cada rota:
      1. `navigate_page`; com conteúdo dinâmico, `wait_for` o texto principal;
      2. confira se não houve redirecionamento inesperado (rota pública caindo no login, por exemplo);
@@ -33,12 +33,24 @@ Siga [references/target.md](references/target.md):
      5. `evaluate_script`:
 
         ```js
-        () => ({
-          scroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-          h1: document.querySelectorAll("h1").length,
-          brokenImages: [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
-        })
+        () => {
+          const shown = (el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+          const id = (el) => el.id ? `#${el.id}` : el.tagName.toLowerCase() + [...el.classList].slice(0, 2).map((c) => `.${c}`).join("");
+          const text = (n) => n?.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "";
+          return {
+            scroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            h1: document.querySelectorAll("h1").length,
+            brokenImages: [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.src),
+            smallTargets: [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=tab], [role=switch], [tabindex]:not([tabindex="-1"])')]
+              .filter((el) => { if (!shown(el)) return false; const r = el.getBoundingClientRect(); const inline = getComputedStyle(el).display === "inline" && (text(el.previousSibling) || text(el.nextSibling)); return r.width >= 2 && !inline && (r.width < 24 || r.height < 24); })
+              .slice(0, 10).map((el) => { const r = el.getBoundingClientRect(); return `${id(el)} ${Math.round(r.width)}x${Math.round(r.height)}`; }),
+            smallInputs: [...document.querySelectorAll('input:not([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=submit], [type=button]), select, textarea')]
+              .filter((el) => shown(el) && parseFloat(getComputedStyle(el).fontSize) < 16).map((el) => `${id(el)} ${getComputedStyle(el).fontSize}`),
+          };
+        }
         ```
+
+        `smallTargets` e `smallInputs` só contam no mobile e no estreito: no desktop, ignore os dois. A medida é a caixa do elemento: um `::after` pode aumentar a área de toque sem aparecer nela.
 
      6. `take_screenshot` (página inteira) no diretório de rascunho da sessão, nunca no repositório.
 4. **Olhe os screenshots** das rotas tocadas pelo diff da branch (`git diff --name-only origin/<integration>...HEAD`). As demais, por amostragem. Procure texto cortado, sobreposição, contraste ruim no tema escuro, elemento fora da tela no mobile.
@@ -46,11 +58,13 @@ Siga [references/target.md](references/target.md):
 
 ## Relatório
 
-Tabela: rota | mobile claro | mobile escuro | desktop claro | desktop escuro | observação. Colunas de tema escuro somem quando o app não tem modo escuro (diga isso).
+Tabela: rota | mobile claro | mobile escuro | estreito | desktop claro | desktop escuro | observação. Colunas de tema escuro somem quando o app não tem modo escuro (diga isso).
 
 - **OK:** sem erro de console nem falha de rede, sem rolagem horizontal, exatamente um `h1`.
-- **AVISO:** aviso de console, detalhe visual, imagem lenta.
-- **FALHA:** erro de console, 4xx/5xx de recurso do app, rolagem horizontal, `h1` ausente ou duplicado, imagem quebrada, tela quebrada ou redirecionamento inesperado.
+- **AVISO:** aviso de console, detalhe visual, imagem lenta, alvo de toque abaixo de 24 px (`smallTargets`; pode ter área maior por pseudo-elemento).
+- **FALHA:** erro de console, 4xx/5xx de recurso do app, rolagem horizontal (inclusive a 320 px), campo com fonte abaixo de 16 px (`smallInputs`), `h1` ausente ou duplicado, imagem quebrada, tela quebrada ou redirecionamento inesperado.
+
+Isto é uma triagem. A medida completa (área de toque real, ação primária com 44 px, foco no Tab, axe, Lighthouse) é do agente `evaluator` do plugin sdd, nos itens `UI-A11Y-` do contrato da feature (`/sdd:evaluate`). Não a repita aqui: se o projeto usa o sdd e a feature tem contrato, indique o `/sdd:evaluate`.
 
 Depois da tabela:
 

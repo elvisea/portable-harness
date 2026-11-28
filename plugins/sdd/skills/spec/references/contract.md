@@ -14,7 +14,7 @@ Condições do ambiente em que os itens são exercitados. Produzi-las faz parte 
 - o banco está migrado
 
 **Estado:**
-- `alice`: usuária `alice@example.com` / `Senha1234`, ativa. Usado por: `API-UPLOAD-01`, `UI-UPLOAD-01`.
+- `alice`: usuária `alice@example.com` / `Senha1234`, ativa. Usado por: `API-UPLOAD-01`, `UI-UPLOAD-01`, `UI-A11Y-01`.
 
 **Fixtures:**
 - `<caminho de fixtures do projeto>/video-30s.mp4`: MP4 H.264, cerca de 30 s, menos de 5 MB. Usado por: `API-UPLOAD-01`.
@@ -36,6 +36,7 @@ O comando `gates` do projeto (format, lint, typecheck, test, build e extras) pas
 | -- | ----------------------------------- | ----------- |
 | AC-F03-1 | <texto literal do critério> | `API-UPLOAD-01`, `UI-UPLOAD-01` |
 | AC-F03-2 | <texto literal> | `API-UPLOAD-02` |
+| AC-F03-A11Y | Acessibilidade e mobile das telas (bloco herdado de contract-rules.md) | `UI-A11Y-01`, `UI-A11Y-02` |
 
 ## API
 
@@ -88,6 +89,28 @@ O comando `gates` do projeto (format, lint, typecheck, test, build e extras) pas
   - aparece uma barra de progresso
   - ao terminar, aparece o texto "Vídeo enviado"
   - nenhum erro no console
+- **Verificar:** browser
+
+### Acessibilidade e mobile
+
+#### `UI-A11Y-01` — toque, fonte e reflow
+- **Dado:** `alice` autenticada; temas claro e escuro; as telas:
+  - `/upload`, vazia, ação primária "Enviar"
+- **Quando:** abre cada tela na viewport de 360 px com toque
+- **Então:**
+  - todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8
+  - a ação primária mede ≥ 44×44 px
+  - todo `input`, `select` e `textarea` tem `font-size` ≥ 16 px
+  - na largura de 320 px, o documento não rola na horizontal
+- **Verificar:** browser
+
+#### `UI-A11Y-02` — teclado e auditoria
+- **Dado:** as telas e os temas de `UI-A11Y-01`
+- **Quando:** percorre cada tela com Tab, do primeiro ao último focável
+- **Então:**
+  - todo focável mostra indicador de foco visível e não fica inteiro coberto
+  - o axe com `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` não acusa violação `serious` nem `critical`
+  - o Lighthouse dá acessibilidade ≥ 95 no mobile
 - **Verificar:** browser
 
 ## E2E

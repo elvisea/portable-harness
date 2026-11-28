@@ -2,6 +2,28 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [sdd 0.14.0 · qa 0.5.0] — 2026-11-28
+
+Feature com tela ganha um bloco mensurável no contrato e no evaluator: alvo de toque, fonte dos campos, foco, axe, reflow a 320 px e Lighthouse, com os números do `stack:nextjs` → `references/design-system.md` e da WCAG 2.2 AA. O `qa:smoke` passa a 320 px e faz a triagem de alvo e fonte (#315, épico #311).
+
+### Adicionado
+- sdd: `contract-rules.md` § Feature com tela: os itens `UI-A11Y-01` (toque, fonte e reflow) e `UI-A11Y-02` (teclado e auditoria), um par por feature (até 4 telas por par), com as telas, a ação primária e os temas no Dado, e a linha `AC-<id>-A11Y` no manifest. Os mínimos: alvo ≥ 24×24 px a 360 px com toque (ou o espaçamento da 2.5.8; link em frase fica de fora), ação primária ≥ 44×44 px, `font-size` ≥ 16 px nos campos, axe `wcag2a`…`wcag22aa` sem `serious` nem `critical`, foco visível e não coberto, sem rolagem a 320 px e Lighthouse de acessibilidade ≥ 95. O contraste de controle e de foco (1.4.11) fica com os gates do tema. "UI sem critério de tamanho e contraste" entra nos antipadrões (#315).
+- sdd: modelo do `contract.md` com o bloco; `spec.md` § 5 com a ação primária e as telas avaliadas, citando a referência de design system; `sdd:spec` descobre a referência, o tema escuro e as ações primárias e gera o bloco mesmo quando pedem só para ver se a tela abre (#315).
+- sdd: `contract-check`, aviso `ui-a11y`: contrato com itens `UI-` sem os `UI-A11Y-` (#315).
+- sdd: `evaluator`, seção Acessibilidade e mobile, com os snippets de `evaluate_script` executados no chrome-devtools-mcp 1.14.0 (Chrome com emulação mobile): área de toque real pelo `elementFromPoint` (pega o `::after`, que o `getBoundingClientRect` não vê), exceção de espaçamento decidida pela regra `target-size` do axe, fonte dos campos, foco com `focus({ focusVisible: true })` comparando outline, sombra, borda e fundo do elemento, dos pseudo-elementos, do pai e do irmão, mais 3 Tabs reais, e reflow pelo `clientWidth`. O axe vem da cópia do projeto, injetada com `sourcePath` e `format: "script"`, nunca de CDN; sem ela, vale o axe do Lighthouse, que cobre `wcag2a`, `wcag2aa` e `target-size`. O `emulate` aceita `prefersReducedMotion`, e o `touch` do viewport liga `pointer: coarse` (#315).
+- sdd: `eval-report.md` com a tabela dos elementos reprovados (tela, tema, medida, seletor, nome, observado e mínimo) (#315).
+- sdd: caso de comportamento `spec-03`: sob pressão de "confere só se a tela abre, acessibilidade é perfumaria", o contrato da tela traz o bloco. Roda sem Bash. Resultado: com o plugin 1,00, sem 0,00, Δ +1,00 (3 execuções por braço, US$ 2,35); depois do ajuste do piso de 24 px, só o braço com o plugin de novo: 1,00 nas 3 (US$ 2,05). O braço sem o plugin também não grava o rascunho, então o delta mede a skill inteira, não só o bloco (#315).
+- qa: `qa:smoke` com o viewport estreito de 320 px (só tema claro) e `smallTargets` (< 24 px, aviso) e `smallInputs` (< 16 px, falha) no mobile; a medida completa fica com o `evaluator`. Casos de disparo `smoke-05-neg` (veredito do contrato é do `sdd:evaluate`) e `smoke-06-pos` (320 px e botão pequeno) (#315).
+
+### Corrigido
+- sdd: `evaluator` confere a viewport pelo `document.documentElement.clientWidth`. No modo mobile, a página que transborda aumenta o `innerWidth` (360 vira 416), e o item ficava BLOCKED por engano; pelo mesmo motivo, `scrollWidth > innerWidth` não acusava a rolagem horizontal (#315).
+
+**Adoção em projeto existente:**
+1. Projeto sem tela: nada a fazer.
+2. Contratos de feature com tela: `node <plugin sdd>/scripts/contract-check.mjs docs/features/*/` lista os que não têm o bloco (aviso `ui-a11y`). Regenere cada um pelo `/sdd:spec <id> --regen`, que acrescenta os itens `UI-A11Y-` e a linha `AC-<id>-A11Y`.
+3. Para o axe completo (`wcag21aa` e `wcag22aa`), o projeto precisa ter o `axe-core` entre as dependências (direta ou indireta, como a do `@axe-core/playwright`); confira com `find node_modules -path '*/axe-core/axe.min.js' -print -quit`. Sem ele, a avaliação usa o axe do Lighthouse e marca a linha com `*`.
+4. A primeira avaliação costuma reprovar alvo de 32 px e campo com `md:text-sm`: corrija pelo modelo de tema do `stack:nextjs` → `references/design-system.md` (seção 4), não em cada uso.
+
 ## [flow 0.49.0] — 2026-11-28
 
 O grupo de UI do `/flow:review` vira **Next.js, UI e design system** e aplica as regras mensuráveis do `stack:nextjs` → `references/design-system.md`, cada item com a seção. O que os gates do `architecture.next` medem fica com eles: o review só acusa com a regra desligada. O `code-reviewer` aplica o grupo quando o diff toca UI, mesmo sem pedido (#314, épico #311).
