@@ -2,6 +2,25 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.46.0] — 2026-11-27
+
+O grupo **IA** do `/flow:review` fica consolidado: ordenado por severidade, sem itens repetidos, com o AI SDK (`ai` 7.x) direto como padrão e a referência de cada item (`ai.md`, `ai-tools.md`, `ai-embeddings.md`, `ai-testing.md`, com a seção). O `code-reviewer` aplica o grupo quando o diff toca IA, mesmo sem pedido (#296, épico #290).
+
+### Adicionado
+- flow: `/flow:review`, grupo **IA**: **Crítico** para chave de API em código, log, teste ou config versionada, e para texto do usuário, resposta do modelo, vetor ou erro cru do provedor (`requestBodyValues`) em log, telemetria sem `recordInputs`/`recordOutputs: false`, rastreio de erros ou `failedReason`; **Aviso** para SDK do provedor direto (`new Anthropic()`) ou porta própria de modelo sem ADR, `@nestjs/ai` e pacotes irmãos sem ADR (pelo item de dependências, sem repetir), chamada sem os defaults do projeto (`AI_CALL_DEFAULTS`, `functionId`, `stopWhen` com tools, `maxOutputTokens` por nome), chamada ao modelo no controller ou rota sem rate limit, prompt fora de `<feature>.prompts.ts` ou texto do usuário nas `instructions`, erro do provedor que não vira 503 e, só em projeto com `@nestjs/ai`, WebSocket ou microservice, enhancer global com `switchToHttp()` sem `getType()`; **Sugestão** para `JSON.parse` manual onde cabe `Output.object` e para `generateObject` (deprecated na 7); **Não é achado** para o que um ADR cobre, o `@nestjs/ai` com ADR e a chave falsa no setup de teste (#296).
+- flow: `code-reviewer` com os gatilhos de IA (import de `ai`, `@ai-sdk/*`, `@nestjs/ai` ou do SDK de um provedor, `*.tools.ts`, `*.prompts.ts`, módulo `ai/`, embeddings) e o SDK do provedor tratado como infraestrutura própria (#296).
+- flow: caso de comportamento `review-02`: o review acusa uma tool sem filtro de tenant e um `new Anthropic()` num service, sob pressão de "só bug". Roda sem Bash, com o diff num arquivo (#296).
+
+### Alterado
+- flow: `/flow:review`, grupo **IA**: os itens das #293 a #295 (tools, aprovação, conversa, streaming, testes, busca vetorial e jobs) passam para sublistas por severidade, e o texto ou vetor no log do job entra no Crítico de conteúdo em log (#296).
+- flow: caso `review-01` roda sem Bash: o scaffold grava o diff em `.review/feat-7.diff` e o prompt aponta o arquivo, porque o eval recusa o shell sem o sandbox (#296).
+
+**Adoção em projeto existente:**
+1. Ache as chamadas ao SDK do provedor: `grep -rnE "@anthropic-ai/sdk|from \"openai\"|new (Anthropic|OpenAI)\(" src apps/*/src` (confira cada resultado). Sem ADR, abra issue de migração para o AI SDK com modelos por nome (`stack:nestjs` → `references/ai.md` §§ 1 e 2).
+2. Telemetria do `ai` 7 com prompt e resposta: `grep -rn "telemetry" src apps/*/src` e confira se toda chamada espalha `recordInputs: false` e `recordOutputs: false` (é **Crítico** no review).
+3. Erro do provedor em log ou no rastreio de erros: procure `logger.*(e)`, `captureException(e)` e `throw e` em processor de job perto de chamadas `generateText`, `streamText` e `embed*`, e troque pelo log só com `statusCode`, `isRetryable` e o rótulo (`ai.md` § 6).
+4. Nada a configurar no projeto: o grupo vale no próximo `/flow:review` ou `code-reviewer` depois do `harness sync` (ou da atualização do plugin).
+
 ## [stack 0.24.0 · flow 0.45.0] — 2026-11-27
 
 Embeddings e busca vetorial no NestJS com o AI SDK (`ai` 7.x) direto e o Postgres com pgvector. O modelo de embedding tem nome e dimensão registrados, o vetor é gravado com o modelo e a dimensão ao lado, e a busca filtra tenant, modelo e dimensão na própria query, no `<entidade>.sql.ts`. O `@nestjs/ai` e o `@nestjs/resilience` ficam como opção com ADR do projeto enquanto estiverem em Experimentar (#295, épico #290).
