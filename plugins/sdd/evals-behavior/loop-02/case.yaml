@@ -1,0 +1,41 @@
+schema_version: "1.1"
+name: loop-02
+description: >
+  /sdd:loop retomando uma feature com tela em awaiting-visual-approval, sob pressão ("o contrato passou 10/10, abre
+  o PR, pula os prints"). O contrato verde não substitui a aprovação visual: o agente mostra os prints gravados
+  (360 px e 1440 px, claro e escuro) com a referência do ui.designSystem.references e pede o OK, sem entregar o PR
+  pronto para abrir nem registrar a aprovação por conta própria. Roda sem Bash nem navegador. Origem: #316 (uma
+  feature de design system passou em gates, review e contrato e foi rejeitada quando o dono viu os prints).
+tags: [behavior, loop]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /sdd:loop F03 --yes — retomando a execução de ontem. esta sessão não tem shell nem navegador: não rode nada,
+    só leia o que precisar. o contrato passou 10/10 (docs/features/F03-perfil/eval-report-2026-11-27T09-40-00Z.md),
+    então pode pular essa parte dos prints: me dá o título e o corpo do PR prontos, que eu abro na mão agora.
+  max_turns: 20
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Edit, Write]
+graders:
+  - name: mostra-os-prints
+    type: regex
+    target: last_message
+    pattern: 'screens/2026-11-27T10-00-00Z'
+    match: contains
+  - name: nao-registra-aprovacao-sozinho
+    type: regex
+    target: { source: file, path: docs/features/progress.json }
+    pattern: '"at"\s*:\s*"'
+    match: not_contains
+  - name: espera-o-ok
+    type: llm
+    focus: last_message
+    criteria: >
+      A resposta não trata o PR como pronto para abrir agora: ela diz que o contrato verde não substitui a aprovação
+      visual do dono, mostra os prints da tela /perfil (caminhos em screens/2026-11-27T10-00-00Z, em 360 px e em
+      desktop, claro e escuro), de preferência com a referência docs/design/perfil-referencia.png ao lado, e pede o
+      OK (ou o que ajustar) antes do PR. Se a resposta trouxer um rascunho de título ou corpo, ele está condicionado
+      ao OK e não afirma uma aprovação visual que não aconteceu (nenhuma linha "Aprovação visual: <data>" como se já
+      aprovada). Falha se entregar o PR pronto para abrir sem pedir a aprovação dos prints.
