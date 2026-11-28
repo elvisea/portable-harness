@@ -479,6 +479,19 @@ test("init: perfil next semeia a nota de arquitetura de feature, sem duplicar no
   }
 });
 
+test("doctor: avisa quando falta o theme-contrast no PATH, sem reprovar (#324)", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const bin = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  const doctor = () => spawnSync(process.execPath, [HARNESS, "doctor", "--offline"], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` } });
+  const without = doctor();
+  assert.match(without.stdout, /✗ theme-contrast no PATH \(terminal\/Cursor\) — rode harness install-bin/);
+  writeFileSync(join(bin, "theme-contrast"), "#!/bin/sh\n", { mode: 0o755 });
+  const withBin = doctor();
+  assert.match(withBin.stdout, /✓ theme-contrast no PATH/);
+  assert.equal(without.status, withBin.status, "o theme-contrast ausente não muda a saída do doctor");
+});
+
 test("doctor: com o stack habilitado, aponta o typescript-language-server", () => {
   const d = repo();
   assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
@@ -989,7 +1002,7 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   assert.ok(!("biome-complexity" in byId(checkConventions(d, { ...cfg, conventions: { ignore: ["biome-complexity"] } }))));
 });
 
-test("conventions: Input e Button de components/ui só por molécula em view e organismo (#313)", async () => {
+test("conventions: campos de formulário de components/ui só por molécula em view e organismo; Button direto não acusa (#313, #324)", async () => {
   const { checkConventions, uiPrimitivesInViews } = await import("../cli/lib/conventions.mjs");
   const d = conventionsProject({
     "package.json": {},
@@ -998,17 +1011,29 @@ test("conventions: Input e Button de components/ui só por molécula em view e o
     "apps/web/features/o/list/view/list-view.test.tsx": 'import { Input } from "@/components/ui/input";',
     "apps/web/components/organisms/search.tsx": 'import { Button } from "../ui/button";\nimport { InputOTP } from "@/components/ui/input-otp";',
     "apps/web/components/organisms/menu.tsx": 'import { Card } from "@/components/ui/card";',
+    "apps/web/components/organisms/theme-toggle.tsx": 'import { Button } from "@/components/ui/button";',
+    "apps/web/components/organisms/notes.tsx": 'import { Textarea } from "@/components/ui/textarea";\nimport { Select, SelectTrigger } from "../ui/select";',
+    "apps/web/components/organisms/finder.tsx": 'import { InputGroup, InputGroupInput } from "@/ui/input-group";',
     "apps/web/components/molecules/text-field.tsx": 'import { Input } from "@/components/ui/input";',
-    "apps/web/features/o/components/organisms/filter.tsx": 'import type { ButtonProps } from "@/components/ui/button";\nimport { type InputProps } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/filter.tsx": 'import type { SelectProps } from "@/components/ui/select";\nimport { type InputProps } from "@/components/ui/input";',
     "apps/web/features/o/components/organisms/toolbar.tsx": 'import { Button, type ButtonProps } from "@/ui/button";',
   });
   assert.deepEqual(uiPrimitivesInViews(d, [join(d, "apps/web")]), {
-    total: 5,
-    direct: ["apps/web/components/organisms/search.tsx (button)", "apps/web/features/o/components/organisms/toolbar.tsx (button)", "apps/web/features/o/list/view/list-view.tsx (button, input)"],
+    total: 8,
+    direct: ["apps/web/components/organisms/finder.tsx (input-group)", "apps/web/components/organisms/notes.tsx (textarea, select)", "apps/web/features/o/list/view/list-view.tsx (input)"],
   });
   const conv = checkConventions(d, {}).find((c) => c.id === "next-ui-via-molecules");
   assert.equal(conv.adopted, false);
-  assert.match(conv.fix, /list-view\.tsx \(button, input\).*molécula/);
+  assert.match(conv.rule, /^Campos de formulário de components\/ui só por molécula/);
+  assert.match(conv.fix, /list-view\.tsx \(input\).*molécula.*design-system\.md § 4 e § 5/);
+  // Caso da adoção: organismos só com Button direto, nenhum campo cru.
+  const buttons = conventionsProject({
+    "package.json": {},
+    "apps/web/package.json": { dependencies: { next: "16" } },
+    "apps/web/components/organisms/menu.tsx": 'import { Button } from "@/components/ui/button";',
+    "apps/web/features/o/components/organisms/form.tsx": 'import { Button } from "../../../../components/ui/button";\nimport { TextField } from "@/components/molecules/form/text-field";',
+  });
+  assert.equal(byId(checkConventions(buttons, {}))["next-ui-via-molecules"], true);
   const clean = conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } }, "apps/web/components/organisms/menu.tsx": 'import { TextField } from "../molecules/text-field";' });
   assert.equal(byId(checkConventions(clean, {}))["next-ui-via-molecules"], true);
   assert.ok(!("next-ui-via-molecules" in byId(checkConventions(conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } } }), {}))), "sem view nem organismo, sem a convenção");

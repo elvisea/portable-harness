@@ -77,9 +77,11 @@ export function nodeImages(root) {
   return { total, floating };
 }
 
-// `import … from "…"`; o primitivo é `ui/input` ou `ui/button` (`@/components/ui/…`, `@/ui/…` ou relativo).
+// `import … from "…"`; o primitivo é um campo de formulário do base-nova: `ui/input`, `ui/textarea`, `ui/select` (de onde vem
+// o `SelectTrigger`) ou `ui/input-group` (`@/components/ui/…`, `@/ui/…` ou relativo). O `Button` fica de fora: os 44 px vêm
+// do tema por `data-slot` (design-system.md § 4), e o primitivo pode ser usado direto.
 const IMPORT_FROM = /(?:^|\n)\s*import\s+([^'";]*?)\s*\bfrom\s*["']([^"']+)["']/g;
-const UI_PRIMITIVE = /(?:^|\/)ui\/(input|button)$/;
+const UI_PRIMITIVE = /(?:^|\/)ui\/(input|textarea|select|input-group)$/;
 
 /** Import só de tipo: `import type …` ou `import { type A, type B }` sem default. */
 function typeOnlyImport(clause) {
@@ -89,9 +91,10 @@ function typeOnlyImport(clause) {
 }
 
 /**
- * `Input` e `Button` de `components/ui` importados direto em view (`features/<f>/…/view/`) ou em organismo
- * (`components/organisms/`, do app ou da feature), em vez da molécula que os envolve com o alvo de toque, a fonte do
- * campo e os estados (stack:nextjs → references/design-system.md). Molécula, átomo e template podem importar.
+ * Campos de formulário de `components/ui` (`input`, `textarea`, `select`, `input-group`) importados direto em view
+ * (`features/<f>/…/view/`) ou em organismo (`components/organisms/`, do app ou da feature), em vez da molécula que os
+ * envolve com o rótulo, a mensagem ligada por `aria-describedby` e a fonte do campo (stack:nextjs →
+ * references/design-system.md § 5). Molécula, átomo e template podem importar.
  * Import só de tipo (`import type`, `import { type X }`) não conta. Teste e story ficam de fora (o `walk` os exclui). Devolve { total: arquivos de view e organismo, direct: ["apps/web/features/o/list/view/list-view.tsx (input)"] }.
  */
 export function uiPrimitivesInViews(root, dirs) {
@@ -268,8 +271,8 @@ export function checkConventions(root, config = {}) {
   }
   const primitives = uiPrimitivesInViews(root, next);
   if (primitives.total) {
-    const fix = `${primitives.direct.join(", ")}: use a molécula do design system (campo com rótulo e erro, botão com alvo de toque) em vez do primitivo de components/ui (stack:nextjs → references/design-system.md)`;
-    add("next-ui-via-molecules", "flow 0.48.0", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
+    const fix = `${primitives.direct.join(", ")}: use a molécula de formulário (rótulo, mensagem por aria-describedby e fonte ≥ 16 px) em vez do campo cru de components/ui; o Button pode ser usado direto, com os 44 px no tema por data-slot (stack:nextjs → references/design-system.md § 4 e § 5)`;
+    add("next-ui-via-molecules", "flow 0.51.0", "Campos de formulário de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
   }
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));
