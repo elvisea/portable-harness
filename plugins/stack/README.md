@@ -55,6 +55,7 @@ Plugins não carregam `.claude/rules/`. Copie os modelos que fazem sentido de `p
 | `nest-repositories.md` | `src/**/repositories/**`                                          |
 | `nest-dto.md`          | `src/**/*.dto.ts`, `src/**/dto(s)/**`                             |
 | `next-app-router.md`   | `app/**/*.tsx`, `src/app/**`                                      |
+| `next-ui.md`           | `components/**/*.tsx`, `src/components/**`, `**/app/globals.css`  |
 | `prisma.md`            | `prisma/**`                                                       |
 
 A skill comunitária `nestjs-best-practices` (`kadajett/agent-nestjs-skills`) complementa `stack:nestjs`.

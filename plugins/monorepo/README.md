@@ -76,7 +76,7 @@ Plugins não carregam `.claude/rules/`. Copie de `templates/rules/` para o proje
 | `nest-dto-zod.md` | `apps/api/src/**/*.dto.ts`, `dtos/**` | **substitui** o `nest-dto.md` do `stack` |
 | `workspace-manifests.md` | `package.json` dos workspaces, `pnpm-workspace.yaml`, `turbo.json` | |
 
-As regras do `stack` (`nest-controllers`, `nest-services`, `nest-repositories`, `next-app-router`, `next-features`, `prisma`) continuam servindo, com os `paths:` prefixados pelo app (`apps/api/src/**`).
+As regras do `stack` (`nest-controllers`, `nest-services`, `nest-repositories`, `next-app-router`, `next-features`, `next-ui`, `prisma`) continuam servindo, com os `paths:` prefixados pelo app (`apps/api/src/**`, `apps/web/components/**/*.tsx`, `apps/web/app/globals.css`).
 
 ## Relação com os outros plugins
 
