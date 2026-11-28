@@ -55,8 +55,9 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
   - a classe `.dark` do shadcn no `<html>`, no lugar do `data-theme` do guia, a mesma do `@custom-variant dark` e do `globals.css`;
   - tema salvo no `localStorage`; com cookie, lido dentro do script, nunca por `cookies()` no layout, que tira o prerender estático;
   - sem preferência salva, o tema do sistema (`prefers-color-scheme`), e a troca ao vivo com a escolha "sistema" (extensão do projeto, o guia não cobre);
-  - `useLayoutEffect` no componente de tema que reaplica a classe depois da remontagem do Strict Mode em dev (ressalva do guia);
-  - a meta `theme-color` acompanhando o tema escolhido: uma meta só no layout, trocada pelo script e pelo `applyTheme`, sem `viewport.themeColor`.
+  - um `ThemeSync` sem UI, montado uma vez no layout raiz, com o `useLayoutEffect` que reaplica a classe depois da remontagem do Strict Mode em dev (ressalva do guia) e a troca ao vivo; o toggle só chama o `setTheme`;
+  - a meta `theme-color` acompanhando o tema escolhido: uma meta só no layout, trocada pelo script e pelo `applyTheme`, sem `viewport.themeColor`; o `THEME_COLOR` copia o `--background` do bloco "MARCA" e muda junto com ele;
+  - `dark` nunca no `className` do `<html>`, e esse `className` nunca dinâmico.
 
 **Versão exata** dos 0.x no `package.json` (`"class-variance-authority": "0.7.1"`, `"cn": "0.5.2"`), sem `^` nem `~`, e a minor fora do grupo do bot (`.harness/config.json` → `deps.ignoreMajors` com `updateTypes: ["major", "minor"]` para os dois, depois `harness deps --yes`): em 0.x a minor pode quebrar a API do código gerado. A atualização é à mão, com `shadcn add --diff`.
 
@@ -65,7 +66,7 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
 ## Consequências
 
 - **Melhora:** o shadcn fica como o CLI gera, sem fork; o modo escuro sai do pacote abandonado; a exceção fica datada e com números.
-- **Piora:** três pacotes de um mantenedor só no caminho de toda tela; o modo escuro passa a ser código do projeto (o script, o `applyTheme` e o componente de tema), sem a sincronização entre abas que o `next-themes` fazia; o script inline exige nonce se o projeto tiver CSP estrita.
+- **Piora:** três pacotes de um mantenedor só no caminho de toda tela; o modo escuro passa a ser código do projeto (o script, o `applyTheme`, o `ThemeSync` e o `useTheme`); o script inline exige nonce se o projeto tiver CSP estrita.
 - **Passa a exigir:** reavaliar este ADR em cada gatilho abaixo; atualizar cva e cn à mão.
 
 **Gatilhos de reavaliação** (qualquer um reabre o ADR):
@@ -94,7 +95,7 @@ Uso isolado e modo escuro (cada comando sai vazio):
 grep -rln "class-variance-authority" --include=*.ts --include=*.tsx . | grep -v node_modules | grep -v "components/ui/"
 grep -rlnE "from ['\"]cn['\"]" --include=*.ts --include=*.tsx . | grep -v node_modules | grep -vE "components/ui/|lib/utils\.ts"
 grep -n '"next-themes"' package.json
-grep -rn "next/script" app/layout.tsx
+grep -rn "next/script" app src 2>/dev/null   # o que aparecer não pode ser o tema (script externo pode)
 grep -nE '"(class-variance-authority|cn)": "[~^]' package.json
 ```
 

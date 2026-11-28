@@ -162,7 +162,7 @@ O modelo de tema já traz todos. O projeto ajusta os valores, não cria escala p
 | `input` / `background` · `card` | 3,95 · 3,95 | 4,08 · 3,69 | 3 |
 | `ring/50` / `background` · `card` | 3,18 · 3,18 | 3,76 · 3,74 | 3 |
 
-O projeto troca **só os blocos "MARCA"**. Ao trocar, refaça a conta dos pares que envolvem `primary`, `highlight` e `ring`. O `--ring` claro fica escuro de propósito: a 50 %, cor de marca média não chega a 3:1.
+O projeto troca **só os blocos "MARCA"**. Ao trocar, refaça a conta dos pares que envolvem `primary`, `highlight` e `ring`. Trocar o `--background` exige atualizar também o `THEME_COLOR` em `lib/theme.ts` (a meta `theme-color`, § 11). O `--ring` claro fica escuro de propósito: a 50 %, cor de marca média não chega a 3:1.
 
 **Adoção em projeto existente:**
 1. Abra o `globals.css` do projeto (o `tailwindCssFile` do `components.json`) ao lado do modelo e compare bloco a bloco. Mantenha os `@import` que o `shadcn init` gerou e a marca atual.
@@ -217,8 +217,11 @@ O anel de cada pacote que o shadcn instala, gera ou documenta (Tailwind, Base UI
 // lib/theme.ts (sem "use client": o layout importa o script, o componente importa as funções)
 export type Theme = "light" | "dark" | "system";
 export const THEME_KEY = "theme";
-/** O --background de cada tema do globals.css, em hex, para a meta theme-color. */
+/** Cópia em hex do --background de :root e .dark no globals.css, para a meta theme-color.
+ *  O --background está no bloco "MARCA": trocou lá, troque aqui. */
 export const THEME_COLOR = { light: "#ffffff", dark: "#0a0a0a" } as const;
+/** Evento que o setTheme dispara, para o useTheme reler o tema. */
+export const THEME_EVENT = "themechange";
 
 // Guia do Next, com a classe .dark, o tema do sistema e a theme-color (extensões nossas).
 export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?${JSON.stringify(THEME_COLOR.dark)}:${JSON.stringify(THEME_COLOR.light)})}catch(e){}})()`;
@@ -244,11 +247,13 @@ export function setTheme(theme: Theme) {
     else localStorage.setItem(THEME_KEY, theme);
   } catch {}
   applyTheme(theme);
+  dispatchEvent(new Event(THEME_EVENT));
 }
 ```
 
 ```tsx
 // app/layout.tsx (server component)
+import { ThemeSync } from "@/components/theme-sync";
 import { THEME_COLOR, themeScript } from "@/lib/theme";
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -258,45 +263,66 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <meta name="theme-color" content={THEME_COLOR.light} suppressHydrationWarning />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ThemeSync />
+        {children}
+      </body>
     </html>
   );
 }
 ```
 
 ```tsx
-// components/theme-toggle.tsx: o componente dono do tema
+// components/theme-sync.tsx: montado uma vez só, no layout raiz; não tem UI
 "use client";
-import { useLayoutEffect, useState } from "react";
-import { applyTheme, readTheme, setTheme, type Theme } from "@/lib/theme";
+import { useLayoutEffect } from "react";
+import { applyTheme, readTheme } from "@/lib/theme";
 
-export function useTheme() {
-  const [theme, setState] = useState<Theme>("system"); // o servidor não sabe o tema: lê depois de hidratar
-
-  // Guia do Next: em dev, o Strict Mode remonta e limpa a classe do <html>; reaplica antes da pintura.
-  // Em produção não muda nada.
+export function ThemeSync() {
   useLayoutEffect(() => {
-    const t = readTheme();
-    setState(t);
-    applyTheme(t);
-  }, []);
-
-  // Extensão nossa: com "sistema", acompanha a troca ao vivo.
-  useLayoutEffect(() => {
-    if (theme !== "system") return;
+    const sync = () => applyTheme(readTheme());
+    // Guia do Next: em dev, o Strict Mode remonta e limpa a classe do <html>; reaplica antes da pintura.
+    // Em produção não muda nada.
+    sync();
+    // Extensões nossas: com "sistema", acompanha a troca ao vivo (com escolha salva, não muda nada),
+    // e reaplica quando outra aba troca o tema.
     const mq = matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyTheme("system");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [theme]);
-
-  return { theme, setTheme: (t: Theme) => { setTheme(t); setState(t); } };
+    mq.addEventListener("change", sync);
+    addEventListener("storage", sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      removeEventListener("storage", sync);
+    };
+  }, []);
+  return null;
 }
 ```
 
-- O toggle usa `useTheme()` e mostra o tema atual só depois de hidratar. Ler o tema no render dá erro de hidratação ([gotchas.md](gotchas.md)).
+```ts
+// hooks/use-theme.ts: para o toggle mostrar e trocar o tema
+import { useSyncExternalStore } from "react";
+import { readTheme, setTheme, THEME_EVENT, type Theme } from "@/lib/theme";
+
+function subscribe(onChange: () => void) {
+  addEventListener(THEME_EVENT, onChange);
+  addEventListener("storage", onChange);
+  return () => {
+    removeEventListener(THEME_EVENT, onChange);
+    removeEventListener("storage", onChange);
+  };
+}
+
+/** No servidor e na hidratação vale "system"; depois, o tema salvo. */
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribe, readTheme, (): Theme => "system");
+  return { theme, setTheme };
+}
+```
+
+- O toggle só chama o `setTheme` (pelo `useTheme()`) e mostra o tema que o hook devolve, que é `"system"` até hidratar. Não leia o `localStorage` no render: dá erro de hidratação ([gotchas.md](gotchas.md)). O Strict Mode e a troca ao vivo ficam no `ThemeSync`, que existe uma vez só.
+- **Não ponha `dark` no `className` do `<html>`** nem deixe esse `className` dinâmico (por estado, cookie ou `next-themes`): quem aplica a classe é o script, e o React reescreveria o atributo na hidratação ou na remontagem.
 - Com cookie no lugar do `localStorage`, o script lê o `document.cookie` (`/(?:^|; )theme=([^;]*)/`), e o `setTheme` grava com `path=/; max-age=31536000; SameSite=Lax`, como no guia.
 - Alternativa do guia para não pôr o script no layout: o `useServerInsertedHTML` num client component, com uma flag `useRef` para inserir uma vez só. Também evita o aviso do React sobre `<script>` renderizado no cliente. Serve para o tema porque a classe no `<html>` sobrevive à navegação.
 - Com CSP estrita (sem `'unsafe-inline'`), o script inline precisa de nonce (guia de CSP do Next).
 
-Não foi medido no navegador. O esboço segue o guia do Next, e o projeto confere claro, escuro e sistema: sem flash no primeiro carregamento, com a troca ao vivo e com a barra do navegador acompanhando o tema.
+Não foi medido no navegador. O esboço segue o guia do Next, e o projeto confere claro, escuro e sistema: sem flash no primeiro carregamento, com a troca ao vivo e com a barra do navegador acompanhando o tema. Trocou o `--background` de `:root` ou `.dark` (bloco "MARCA")? Atualize o `THEME_COLOR` em `lib/theme.ts`.
