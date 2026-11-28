@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.49.0] — 2026-11-28
+
+O grupo de UI do `/flow:review` vira **Next.js, UI e design system** e aplica as regras mensuráveis do `stack:nextjs` → `references/design-system.md`, cada item com a seção. O que os gates do `architecture.next` medem fica com eles: o review só acusa com a regra desligada. O `code-reviewer` aplica o grupo quando o diff toca UI, mesmo sem pedido (#314, épico #311).
+
+### Adicionado
+- flow: `/flow:review`, grupo **Next.js, UI e design system**, **Aviso** para: componente reimplementado fora da ordem de resolução (átomo do shadcn, item do design system, molécula do projeto); formulário com primitivos crus em vez das moléculas; controle abaixo de 44 px no toque ou de 24 px em qualquer caso, ou com os 44 px aplicados à mão em cada uso em vez de no tema; foco removido (`outline-none` sem substituto, `outline-ring/50` no base); na molécula, mensagem com `role="alert"`, sem `aria-describedby`/`aria-invalid` ou com id fixo, `className ?? "h-…"` e `aria-*` antes do spread; header fixo sem `scroll-padding`; barra fixa sem safe area; z-index solto em vez de `z-(--z-*)`; animação sem `motion-safe:` ou fora da regra global; texto fixo em componente (pt-BR ou o inglês do gerado sem override); `accent` como cor de marca (#314).
+- flow: `/flow:review`, parágrafo **Com o gate**: contraste (`contraste-tema`), valor arbitrário (`valor-arbitrario`), fonte de campo (`input-fonte-pequena`), cor crua (`cor-crua`) e container fora do template (`layout-fora-do-template`) ficam com o gate `architecture`; com a regra desligada, o review acusa como Aviso e diz que o gate está desligado (#314).
+- flow: `/flow:review`, **Não é achado**: o que um ADR do projeto cobre, `cva` e `next-themes` com ADR, valor de marca no bloco "MARCA" do tema, o `h-8` do gerado com o piso por `data-slot` no tema e o checkbox de 16 px com a área ampliada do base-nova (#314).
+- flow: `code-reviewer` com o gatilho de UI (`.tsx` em `components/` ou em `features/**/view/`, `app/**/page.tsx`, `globals.css`) e a leitura de `architecture.next` antes de acusar o que é do gate (#314).
+- flow: caso de comportamento `review-03`: sob pressão de "revisa só os bugs", o review acusa o formulário com o `<Input>` cru de 32 px (h-8 do gerado, sem piso no tema) em vez da molécula e o `text-sm` num campo, com o gate desligado. Roda sem Bash. Resultado: com o plugin 0,94, sem 0,39, Δ +0,56 (3 execuções por braço, US$ 1,23) (#314).
+
+### Alterado
+- flow: os itens do antigo grupo **Next.js, UI (shadcn)** entram no grupo novo sem repetição (o átomo reimplementado junta-se ao item da ordem de resolução, o formulário com `div` + `space-y-*` ao das moléculas); a cor da paleta do Tailwind passa para o parágrafo **Com o gate**, e o review fica com o `dark:` manual e o `bg-white`/`text-black`. O `stack:nextjs` → `references/architecture.md` cita o nome novo (#314).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json`: nada a fazer.
+2. Nada a configurar: o grupo vale no próximo `/flow:review` ou `code-reviewer` depois do `harness sync` (ou da atualização do plugin).
+3. Para o review não repetir o que o gate mede, ligue as regras em `architecture.next` (`"mode": "warn"` para começar; `/flow:gates`). Sem elas, o review acusa contraste, valor arbitrário, fonte de campo e cor crua como Aviso.
+4. Para adiantar o que o review vai acusar: `grep -rnE 'h-11|min-h-11|z-\[100\]|z-50|outline-none|role="alert"|\?\? "h-' app components features`, e confira cada resultado contra o `design-system.md`.
+
 ## [flow 0.48.0] — 2026-11-28
 
 Gates de design system no `architecture.next`: o contraste do tema passa a ser medido, e o valor arbitrário e a fonte pequena em campo viram aviso. O verificador é embutido, em Node puro e sem dependência, e tem a mesma interface do pacote de tema compartilhado (`checkContrast({ css, themes?, pairs? }) → { ok, results, failures }`), que pode substituí-lo depois sem mudar o gate (#313, épico #311).
