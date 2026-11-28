@@ -999,11 +999,12 @@ test("conventions: Input e Button de components/ui só por molécula em view e o
     "apps/web/components/organisms/search.tsx": 'import { Button } from "../ui/button";\nimport { InputOTP } from "@/components/ui/input-otp";',
     "apps/web/components/organisms/menu.tsx": 'import { Card } from "@/components/ui/card";',
     "apps/web/components/molecules/text-field.tsx": 'import { Input } from "@/components/ui/input";',
-    "apps/web/features/o/components/organisms/filter.tsx": 'import type { ButtonProps } from "@/components/ui/button";',
+    "apps/web/features/o/components/organisms/filter.tsx": 'import type { ButtonProps } from "@/components/ui/button";\nimport { type InputProps } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/toolbar.tsx": 'import { Button, type ButtonProps } from "@/ui/button";',
   });
   assert.deepEqual(uiPrimitivesInViews(d, [join(d, "apps/web")]), {
-    total: 4,
-    direct: ["apps/web/components/organisms/search.tsx (button)", "apps/web/features/o/list/view/list-view.tsx (button, input)"],
+    total: 5,
+    direct: ["apps/web/components/organisms/search.tsx (button)", "apps/web/features/o/components/organisms/toolbar.tsx (button)", "apps/web/features/o/list/view/list-view.tsx (button, input)"],
   });
   const conv = checkConventions(d, {}).find((c) => c.id === "next-ui-via-molecules");
   assert.equal(conv.adopted, false);

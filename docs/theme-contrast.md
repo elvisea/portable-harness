@@ -14,21 +14,25 @@ As três seguem `architecture.next.mode` e `rules`, como as outras regras do Nex
 
 ### Onde está o CSS
 
-Sem configuração, o gate procura cada `app/globals.css` e `src/app/globals.css` dentro das `roots` do Next. Num monorepo com `roots: ["apps"]`, encontra um arquivo por app e mede cada um separadamente. `node_modules`, `.next` e `dist` ficam de fora. O `@import` relativo (`@import "./brand.css"`) é lido no lugar. O de pacote (`@import "tailwindcss"`) é ignorado.
+Sem configuração, o gate procura cada `app/globals.css` e `src/app/globals.css` dentro das `roots` do Next. Num monorepo com `roots: ["apps"]`, encontra um arquivo por app e mede cada um separadamente. `node_modules`, `.next` e `dist` ficam de fora. O `@import` relativo (`@import "./brand.css"`) é lido no lugar, no gate e na CLI. O de pacote (`@import "tailwindcss"`) não é lido. Se faltar uma variável e houver import não lido, a mensagem do par diz `import não resolvido: <spec>`.
 
 Com outro caminho, declare `ui.contrast.css`, relativo ao `packageDir`. Cada arquivo é um tema medido sozinho. Se um caminho declarado não existir, isso é achado. Se nenhum CSS for encontrado sem configuração, o gate mostra um aviso.
 
 ### Verificador
 
 - **Embutido** (`plugins/flow/scripts/lib/contrast.mjs`): Node puro, sem dependência. A interface é `checkContrast({ css: string[], themes?, pairs? }) → { ok, results, failures }`.
-- **Do pacote de tema:** com `ui.designSystem.theme` apontando para um pacote instalado no projeto que exporta `<pacote>/test` com `checkContrast`, o gate usa o verificador dele. Se o pacote exportar `<pacote>/theme.css`, esse arquivo entra antes do CSS do projeto. Os pares padrão vêm de `defaultPairs` ou de `DEFAULT_PAIRS` do pacote. Se o pacote não estiver instalado ou não tiver o verificador, vale o embutido, sem aviso.
+- **Do pacote de tema:** com `ui.designSystem.theme` (o nome do pacote) apontando para um pacote instalado no projeto que exporta `<pacote>/test` com `checkContrast`, o gate usa o verificador dele. O `exports` é resolvido como no `import()` do Node (condições `import`, `node` e `default`), a partir do `packageDir`. Se o pacote exportar `<pacote>/theme.css`, esse arquivo entra antes do CSS do projeto. Os pares padrão vêm de `defaultPairs` ou de `DEFAULT_PAIRS` do pacote.
+  - Pacote não instalado ou sem `./test`: vale o embutido, sem aviso.
+  - Pacote que existe mas não carrega (erro de sintaxe, dependência faltando, sem `checkContrast`): aviso com a mensagem, e a medição segue com o embutido.
 
 ### Temas
 
-- **Claro:** `:root`, mais `.light` se houver.
-- **Escuro:** `:root` sobrescrito por `.dark`.
+- **Claro:** `:root`, sobrescrito por `.light`, `html.light`, `:root.light` ou `.light:root`, se houver.
+- **Escuro:** `:root` sobrescrito por `.dark`, `html.dark`, `:root.dark` ou `.dark:root`. Outro seletor (`[data-theme="dark"]`) fica para a CLI, com `--theme`.
 
-As variáveis de `@theme` e `@theme inline` (Tailwind v4) entram como base dos dois temas. Os `var()` são resolvidos em cada tema, então `--color-primary: var(--primary)` muda com o `.dark`. Variável dentro de `@media` ou `@supports` não conta como tema base. A de `@layer` conta.
+Se nenhum seletor do escuro aparecer no CSS e o projeto usar `dark:` nas classes ou tiver `next-themes` no `package.json`, o gate avisa que o tema escuro não foi medido. Sem esse aviso, o escuro repetiria o claro e passaria por omissão.
+
+Os seletores são separados por vírgula fora de parênteses, colchetes e aspas (`:is(.a, .b)`, `[data-x="a,b"]`), e `\"` dentro de string não fecha a string. As variáveis de `@theme` e `@theme inline` (Tailwind v4) entram como base dos dois temas. Os `var()` são resolvidos em cada tema, então `--color-primary: var(--primary)` muda com o `.dark`. Variável dentro de `@media` ou `@supports` não conta como tema base. A de `@layer` conta.
 
 ### Cores aceitas
 
@@ -91,6 +95,8 @@ O tema neutro padrão do shadcn reprova estes pares, entre outros:
 }
 ```
 
+O achado aponta a linha da declaração do `fg` no bloco do tema que reprovou (`.dark` no escuro, `:root` no claro). Se a declaração estiver num arquivo importado, aponta a linha 1.
+
 - **`pairs`:** soma pares aos padrão. Campos: `fg`, `bg` e `reason` obrigatórios; `min` (padrão 4,5 para `text` e 3 para `ui`), `kind`, `fgOpacity`, `bgOpacity` e `under` opcionais. Os nomes vão sem o `--`. Se só existir `--color-x` no `@theme`, ele é usado.
 - **`skip`:** dispensa um par padrão, só para exceção real, sempre com `reason`. Sem `theme`, vale nos dois temas. Com `fgOpacity` ou `bgOpacity`, vale só para o par nessa opacidade. Dispensa sem motivo é achado.
 
@@ -102,36 +108,37 @@ theme-contrast --ring-opacity 0.5 --json app/globals.css
 theme-contrast --pairs contraste.json app/globals.css       # { "pairs": [...], "skip": [...] }, o formato de ui.contrast
 ```
 
-`harness install-bin` instala o `theme-contrast`. Ele mede os arquivos dados, na ordem de cascata. A CLI não procura `ring-ring/50` no código: passe a opacidade com `--ring-opacity`.
+`harness install-bin` instala o `theme-contrast`. Ele mede os arquivos dados, na ordem de cascata, com os `@import` relativos lidos no lugar. O `--pairs` segue as regras do `ui.contrast`: `min` padrão 4,5 para `text` e 3 para `ui`, `kind` deduzido do `min`, e `skip` sem `reason` sai com 2. O `--theme` separa no primeiro `=`, então `--theme 'dark=:root,[data-theme="dark"]'` funciona. A CLI não procura `ring-ring/50` no código: passe a opacidade com `--ring-opacity`.
 
 ## `valor-arbitrario`
 
 O gate acusa, em `.tsx` fora de `components/ui`, teste e story:
 
-- **tamanho, fonte e raio com unidade absoluta (`px`, `rem`, `em`, `pt`):** `w-`, `h-`, `size-`, `min-w-`, `min-h-`, `max-h-`, `text-`, `leading-` e `rounded-*`. Exemplos: `h-[44px]`, `text-[13px]`, `rounded-[10px]`;
+- **tamanho, espaço, posição, fonte e raio com unidade absoluta (`px`, `rem`, `em`, `pt`):** `w-`, `h-`, `size-`, `min-w-`, `min-h-`, `max-h-`, `p-*`, `m-*` (inclusive negativo, `-mt-[3px]`), `gap-*`, `space-x-`/`space-y-`, `inset-*`, `top-`, `right-`, `bottom-`, `left-`, `start-`, `end-`, `text-`, `leading-` e `rounded-*`. Exemplos: `h-[44px]`, `p-[13px]`, `text-[13px]`, `rounded-[10px]`;
 - **cor literal (hex, `rgb()`, `hsl()`, `oklch()` e afins)** em `bg-`, `text-`, `border-*`, `ring-`, `outline-`, `fill-`, `stroke-`, `from-`, `via-`, `to-`, `decoration-`, `accent-`, `caret-` e `divide-`. Exemplo: `bg-[#fff]`.
 
 Para não gerar falso positivo, o gate **não acusa**:
 
 - **token e valor do ambiente:** `[var(--x)]`, `[env(safe-area-inset-bottom)]`, `[--spacing(4)]`, `theme()` e `calc()` que contém algum deles (`w-[calc(100%-var(--sidebar-width))]`);
-- **unidade relativa:** `%`, `ch`, `vh`, `dvh`, `vw` e `fr`;
+- **unidade relativa:** `%`, `ch`, `vh`, `dvh`, `vw` e `fr`, também num `calc()` que a mistura com literal (`w-[calc(100vw-2rem)]`, `h-[calc(100%-44px)]`);
+- **texto para gente:** o valor de `placeholder`, `alt`, `title` e `aria-label`;
 - **número sem unidade** (`z-[60]`);
 - **largura de borda e anel** (`border-[3px]`, `ring-[3px]`);
 - **valor que não é cor nem medida:** `bg-[url(…)]` e `shadow-[0_1px_2px_rgba(…)]`;
 - **grid:** `grid-cols-[…]` e `grid-template-*`;
 - **variante com colchete:** `data-[state=open]:`, `[&>svg]:`, `min-[400px]:`.
 
-`max-w-[…]` fica com `layout-fora-do-template`. Um `calc()` só com literais (`h-[calc(100vh-4rem)]`) é acusado.
+`max-w-[…]` fica com `layout-fora-do-template`. Um `calc()` só com literais absolutos (`h-[calc(2rem+4px)]`) é acusado.
 
 ## `input-fonte-pequena`
 
 Com o campo abaixo de 16 px, o Safari do iOS dá zoom no foco.
 
-- **No uso:** `text-sm` ou `text-xs`, com qualquer variante (`md:text-sm`), nos atributos de `<Input`, `<Textarea` ou `<SelectTrigger`, em `.tsx` fora de `components/ui`, teste e story. O achado sai sempre: quem usa o campo não reduz a fonte.
+- **No uso:** `text-sm` ou `text-xs`, com qualquer variante (`md:text-sm`), no `className` de `<Input`, `<Textarea` ou `<SelectTrigger` (também com genérico, `<Input<Form>`), em `.tsx` fora de `components/ui`, teste e story. O texto de `placeholder` não conta. O achado sai sempre: quem usa o campo não reduz a fonte.
 - **No primitivo gerado:** o shadcn gera `components/ui/input.tsx` com `text-base md:text-sm`, e o mesmo vale para `textarea.tsx` e para o `SelectTrigger` de `select.tsx`. A referência manda sobrescrever num wrapper ou no CSS, sem editar o arquivo gerado. Por isso o gate só acusa o gerado quando nenhum destes overrides existe:
-  - **no CSS do tema:** um bloco para `input`, `textarea` ou `select` com `font-size` de 16 px, `1rem` ou `max(16px, …)`, ou com `@apply text-base`;
-  - **num wrapper:** uma molécula em `components/molecules/` que importa o primitivo e aplica `text-base`.
+  - **no CSS do tema do mesmo app:** um bloco cujo seletor mira o elemento `input`, `textarea` ou `select` (inclusive dentro de `:is()`, como no modelo `plugins/stack/templates/next/globals.css`), com `font-size` de 16 px, `1rem` ou `max(16px, …)`, ou com `@apply text-base`. `.input-group`, `.select-none` e `[data-slot="input"]` não contam;
+  - **num wrapper do mesmo app:** uma molécula em `components/molecules/` que importa o primitivo (`@/components/ui/input`, `@/ui/input` ou relativo) e aplica `text-base` no `className` do próprio `<Input>`. Um `text-base` em outro elemento da molécula não conta.
 
 ## Convenção do doctor `next-ui-via-molecules`
 
-O `harness doctor` avisa quando uma view (`features/<f>/…/view/`) ou um organismo (`components/organisms/`, do app ou da feature) importa `Input` ou `Button` direto de `components/ui`, em vez da molécula que traz o rótulo, o erro, o alvo de toque e a fonte do campo. Molécula, átomo e template podem importar o primitivo. Import só de tipo, teste e story não contam. Se a regra não se aplica ao projeto, use `conventions.ignore`.
+O `harness doctor` avisa quando uma view (`features/<f>/…/view/`) ou um organismo (`components/organisms/`, do app ou da feature) importa `Input` ou `Button` direto de `components/ui`, em vez da molécula que traz o rótulo, o erro, o alvo de toque e a fonte do campo. O import pode vir por `@/components/ui/…`, `@/ui/…` ou caminho relativo. Molécula, átomo e template podem importar o primitivo. Import só de tipo (`import type`, `import { type X }`), teste e story não contam. Se a regra não se aplica ao projeto, use `conventions.ignore`.

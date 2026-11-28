@@ -3,7 +3,8 @@
 import { loadContext } from "./lib/config.mjs";
 import { checkDataLayer, formatFinding } from "./lib/layers.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
-import { checkStructure, checkThemeContrast, structureOn } from "./lib/structure.mjs";
+import { checkStructure, structureOn } from "./lib/structure.mjs";
+import { checkTheme } from "./lib/theme.mjs";
 
 const HELP = `layers — regras de arquitetura do .harness/config.json → architecture
 
@@ -36,9 +37,9 @@ if (!on(dataLayer) && !structureOn(arch.nest) && !structureOn(arch.next)) {
 }
 
 const data = on(dataLayer) ? checkDataLayer(ctx.pkgDir, dataLayer) : { findings: [], ok: true };
-const structure = checkStructure(ctx.pkgDir, arch, ctx.config.ui);
-// contraste-tema é assíncrono: o verificador do pacote de tema (ui.designSystem.theme) entra por import().
-const theme = structureOn(arch.next) ? await checkThemeContrast(ctx.pkgDir, arch.next, ctx.config.ui) : [];
+const structure = checkStructure(ctx.pkgDir, arch);
+// Regras do tema (contraste-tema e o input gerado): assíncronas, porque o verificador do pacote entra por import().
+const theme = await checkTheme(ctx.pkgDir, arch.next, ctx.config.ui);
 // Em dataLayer.mode warn, o achado continua marcado "error", mas não falha: quem decide é `data.ok`.
 // Com nest ligado, service-importa-camada-dados cobre o mesmo import.
 const dataFindings = structureOn(arch.nest) ? data.findings.filter((f) => f.rule !== "service-importa-select-builder") : data.findings;

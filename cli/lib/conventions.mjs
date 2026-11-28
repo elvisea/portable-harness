@@ -77,15 +77,22 @@ export function nodeImages(root) {
   return { total, floating };
 }
 
-// `import … from "…"` de valor (import type não conta); o primitivo é `components/ui/input|button`, com alias ou relativo.
-const IMPORT_FROM = /(?:^|\n)\s*import\s+(?!type\s)[^'";]*?\bfrom\s*["']([^"']+)["']/g;
-const UI_PRIMITIVE = /(?:^|\/)components\/ui\/(input|button)$/;
+// `import … from "…"`; o primitivo é `ui/input` ou `ui/button` (`@/components/ui/…`, `@/ui/…` ou relativo).
+const IMPORT_FROM = /(?:^|\n)\s*import\s+([^'";]*?)\s*\bfrom\s*["']([^"']+)["']/g;
+const UI_PRIMITIVE = /(?:^|\/)ui\/(input|button)$/;
+
+/** Import só de tipo: `import type …` ou `import { type A, type B }` sem default. */
+function typeOnlyImport(clause) {
+  if (/^type\s/.test(clause)) return true;
+  const named = clause.match(/^\{([\s\S]*)\}$/);
+  return !!named && named[1].split(",").map((x) => x.trim()).filter(Boolean).every((x) => x.startsWith("type "));
+}
 
 /**
  * `Input` e `Button` de `components/ui` importados direto em view (`features/<f>/…/view/`) ou em organismo
  * (`components/organisms/`, do app ou da feature), em vez da molécula que os envolve com o alvo de toque, a fonte do
  * campo e os estados (stack:nextjs → references/design-system.md). Molécula, átomo e template podem importar.
- * Import só de tipo não conta. Teste e story ficam de fora (o `walk` os exclui). Devolve { total: arquivos de view e organismo, direct: ["apps/web/features/o/list/view/list-view.tsx (input)"] }.
+ * Import só de tipo (`import type`, `import { type X }`) não conta. Teste e story ficam de fora (o `walk` os exclui). Devolve { total: arquivos de view e organismo, direct: ["apps/web/features/o/list/view/list-view.tsx (input)"] }.
  */
 export function uiPrimitivesInViews(root, dirs) {
   let total = 0;
@@ -97,7 +104,8 @@ export function uiPrimitivesInViews(root, dirs) {
       if (!/(?:^|\/)features\/[^/]+\/(?:[^/]+\/)?view\/|(?:^|\/)components\/organisms\//.test(inner)) continue;
       total++;
       const hits = [...(readText(file) ?? "").matchAll(IMPORT_FROM)]
-        .map((m) => (m[1].startsWith(".") ? posix.join(posix.dirname(inner), m[1]) : m[1]).match(UI_PRIMITIVE)?.[1])
+        .filter((m) => !typeOnlyImport(m[1].trim()))
+        .map((m) => (m[2].startsWith(".") ? posix.join(posix.dirname(inner), m[2]) : m[2]).match(UI_PRIMITIVE)?.[1])
         .filter(Boolean);
       if (hits.length) direct.push(`${rel} (${[...new Set(hits)].join(", ")})`);
     }
@@ -261,7 +269,7 @@ export function checkConventions(root, config = {}) {
   const primitives = uiPrimitivesInViews(root, next);
   if (primitives.total) {
     const fix = `${primitives.direct.join(", ")}: use a molécula do design system (campo com rótulo e erro, botão com alvo de toque) em vez do primitivo de components/ui (stack:nextjs → references/design-system.md)`;
-    add("next-ui-via-molecules", "flow 0.x", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
+    add("next-ui-via-molecules", "flow 0.47.0", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
   }
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));

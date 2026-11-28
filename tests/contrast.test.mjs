@@ -6,8 +6,9 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { applySkips, checkContrast, collectVariables, composite, contrastRatio, defaultPairs, formatReport, parseColor, resolveVariable, rgbToOklab } from "../plugins/flow/scripts/lib/contrast.mjs";
-import { checkNextFile, checkThemeContrast, checkUiInputFont, themeCss } from "../plugins/flow/scripts/lib/structure.mjs";
+import { applySkips, checkContrast, collectVariables, composite, contrastRatio, declarationLine, defaultPairs, explainMissing, formatReport, parseColor, readCss, resolveVariable, rgbToOklab } from "../plugins/flow/scripts/lib/contrast.mjs";
+import { checkNextFile } from "../plugins/flow/scripts/lib/structure.mjs";
+import { checkThemeContrast, checkUiInputFont, cssInputOverride, themeCss } from "../plugins/flow/scripts/lib/theme.mjs";
 
 const FIXTURE = join(import.meta.dirname, "fixtures/contrast/shadcn-neutral.css");
 const SHADCN = readFileSync(FIXTURE, "utf8");
@@ -300,4 +301,116 @@ test("layers: contraste-tema em error falha o gate; o resto do Next segue em avi
   writeFileSync(join(d, "app/globals.css"), FIXED);
   const ok = spawnSync(process.execPath, [LAYERS], { cwd: d, encoding: "utf8" });
   assert.equal(ok.status, 0, ok.stdout);
+});
+
+// ---------- ajustes do review (#313) ----------
+
+test("schema: ui.designSystem e ui.contrast juntos, como na doc", async () => {
+  const { validate } = await import("../cli/lib/schema.mjs");
+  const schema = JSON.parse(readFileSync(join(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8"));
+  const ui = {
+    designSystem: { theme: "@acme/ui-theme" },
+    contrast: {
+      css: ["apps/web/app/globals.css"],
+      pairs: [{ fg: "success", bg: "background", reason: "texto de confirmação" }, { fg: "chart-1", bg: "card", min: 3, kind: "ui", reason: "série" }],
+      skip: [{ fg: "ring", bg: "card", theme: "dark", fgOpacity: 0.5, reason: "anel em duas camadas" }],
+    },
+  };
+  assert.deepEqual(validate(schema, { ui }), []);
+  assert.ok(validate(schema, { ui: { contrast: { skip: [{ fg: "ring", bg: "card" }] } } }).length > 0, "skip sem reason");
+  assert.ok(validate(schema, { ui: { outro: 1 } }).length > 0, "additionalProperties false");
+  assert.equal((readFileSync(join(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8").match(/^ {4}"ui": \{/gm) ?? []).length, 1, "uma chave ui só");
+});
+
+test("contraste: escuro em html.dark, :root.dark e .dark:root; aviso sem tema escuro quando o projeto usa dark:", async () => {
+  for (const sel of ["html.dark", ":root.dark", ".dark:root", ":where(.x, .y), .dark"]) {
+    const css = [`:root { --background: #fff; --foreground: #000; } ${sel} { --background: #000; --foreground: #fff; }`];
+    const r = checkContrast({ css, pairs: [{ fg: "foreground", bg: "background", min: 4.5, kind: "text" }] });
+    assert.deepEqual(r.results.map((x) => x.status), ["pass", "pass"], sel);
+    const v = collectVariables(css);
+    assert.equal(v.get("dark").get("--background"), "#000", sel);
+  }
+  const files = { "app/globals.css": ":root { --background: #fff; --foreground: #000; }", "page.tsx": '<p className="dark:text-white" />' };
+  const warn = await checkThemeContrast(tree(files), { mode: "error" });
+  assert.ok(warn.some((f) => f.level === "warn" && /tema escuro não encontrado/.test(f.message)), JSON.stringify(warn));
+  const themes = await checkThemeContrast(tree({ ...files, "page.tsx": "", "package.json": { dependencies: { "next-themes": "1" } } }), { mode: "error" });
+  assert.ok(themes.some((f) => /tema escuro não encontrado/.test(f.message)));
+  assert.ok(!(await checkThemeContrast(tree({ ...files, "page.tsx": "" }), { mode: "error" })).some((f) => /tema escuro/.test(f.message)), "sem dark: nem next-themes, sem aviso");
+});
+
+test("contraste: parser com \\\" na string e vírgula dentro de :is()/[attr]", () => {
+  const css = ':root { --a: #fff; --content: "x\\"}; --b: #000"; } [data-x="a,b"], .dark { --a: #000; } :is(.dark, .night) .card { --a: #f00; }';
+  const v = collectVariables([css]);
+  assert.equal(v.get("light").get("--a"), "#fff");
+  assert.equal(v.get("light").get("--b"), undefined, "o ; dentro da string não fecha a declaração");
+  assert.equal(v.get("dark").get("--a"), "#000");
+});
+
+test("contraste: linha da declaração no bloco do tema certo, com nome escapado", () => {
+  const css = ":root {\n  --input: #eee;\n  --a.b: #000;\n}\n.dark {\n  --input: #333;\n}\n";
+  const [light, dark] = [{ name: "light", selectors: [":root", ".light"] }, { name: "dark", selectors: [":root", ".dark"] }];
+  assert.equal(declarationLine(css, "input", light), 2);
+  assert.equal(declarationLine(css, "input", dark), 6);
+  assert.equal(declarationLine(css, "a.b", light), 3);
+  assert.equal(declarationLine(css, "(", light), 1, "nome com caractere de regex não quebra");
+});
+
+test("contraste: variável ausente com @import não resolvido diz qual import", () => {
+  const d = tree({ "globals.css": '@import "@acme/tema/theme.css";\n@import "./brand.css";\n:root { --background: #fff; }', "brand.css": ":root { --foreground: #000; }" });
+  const { text, unresolved } = readCss(join(d, "globals.css"));
+  assert.match(text, /--foreground: #000/);
+  assert.deepEqual(unresolved, ["@acme/tema/theme.css"]);
+  const r = explainMissing(checkContrast({ css: [text], pairs: [{ fg: "primary", bg: "background", min: 4.5, kind: "text" }] }), unresolved);
+  assert.match(r.failures[0].error, /--primary não definida; import não resolvido: @acme\/tema\/theme\.css/);
+});
+
+test("theme-contrast: --theme com = no seletor, @import relativo, --pairs com padrão de min e skip exigindo reason", () => {
+  const d = tree({
+    "globals.css": '@import "./brand.css";',
+    "brand.css": ':root { --background: #fff; --foreground: #000; --muted: #fff; --muted-foreground: #555; } [data-theme="dark"] { --background: #000; --foreground: #fff; --muted: #000; --muted-foreground: #aaa; }',
+    "p.json": { pairs: [{ fg: "muted-foreground", bg: "background", reason: "dica" }] },
+    "s.json": { skip: [{ fg: "foreground", bg: "background" }] },
+    "u.json": { pairs: [{ fg: "muted-foreground", bg: "background", min: 3 }] },
+  });
+  const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: d, encoding: "utf8" });
+  const r = JSON.parse(cli("--json", "--only-pairs", "--pairs", "p.json", "--theme", "light=:root", "--theme", 'dark=:root,[data-theme="dark"]', "globals.css").stdout);
+  assert.deepEqual(r.results.map((x) => [x.theme, x.min, x.kind, x.status]), [["light", 4.5, "text", "pass"], ["dark", 4.5, "text", "pass"]]);
+  const ui = JSON.parse(cli("--json", "--only-pairs", "--pairs", "u.json", "globals.css").stdout);
+  assert.equal(ui.results[0].kind, "ui", "min abaixo de 4,5 deduz ui");
+  const bad = cli("--pairs", "s.json", "globals.css");
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /sem motivo/);
+});
+
+test("contraste-tema: pacote só com exports ESM; pacote que não carrega vira aviso e cai no embutido", async () => {
+  const mod = 'export function checkContrast({ pairs }) { const r = pairs.map((p) => ({ ...p, theme: "light", ratio: 1, status: "fail" })); return { ok: false, results: r, failures: r }; }\nexport const DEFAULT_PAIRS = [{ fg: "foreground", bg: "background", min: 4.5, kind: "text" }];';
+  const base = { "package.json": { name: "app" }, "app/globals.css": FIXED, "node_modules/esm/package.json": { name: "esm", type: "module", exports: { "./test": { import: "./t.mjs" } } }, "node_modules/esm/t.mjs": mod };
+  const esm = await checkThemeContrast(tree(base), { mode: "error" }, { designSystem: { theme: "esm" } });
+  assert.ok(esm.length && esm.every((f) => /verificador de esm/.test(f.message)), JSON.stringify(esm));
+  const broken = tree({ ...base, "node_modules/esm/t.mjs": "export const = ;" });
+  const found = await checkThemeContrast(broken, { mode: "error" }, { designSystem: { theme: "esm" } });
+  assert.deepEqual(found.map((f) => [f.level, /esm\/test não carregou.*embutido/.test(f.message)]), [["warn", true]]);
+});
+
+test("input-fonte-pequena: override de CSS por seletor exato e por app; molécula só conta no próprio Input", () => {
+  assert.equal(cssInputOverride(".input-group { font-size: 16px; } .select-none { @apply text-base; } [data-slot=\"input\"] { font-size: 1rem; }"), false);
+  assert.equal(cssInputOverride(":is(input, select, textarea):where(:not([type=\"checkbox\"])) { font-size: 1rem; }"), true);
+  assert.equal(cssInputOverride("@layer base { form input { font-size: max(16px, 1em); } }"), true);
+  const generated = 'function Input({ className }) {\n  return <input className={cn("text-base md:text-sm", className)} />\n}';
+  const files = { "apps/web/components/ui/input.tsx": generated, "apps/admin/components/ui/input.tsx": generated };
+  const d = tree(files);
+  const css = [{ rel: "apps/admin/app/globals.css", text: "input { font-size: 16px; }" }];
+  assert.deepEqual(checkUiInputFont(d, Object.keys(files), { mode: "error" }, css).map((f) => f.file), ["apps/web/components/ui/input.tsx"], "override do admin não vale no web");
+  const elsewhere = { "components/ui/input.tsx": generated, "components/molecules/f.tsx": 'import { Input } from "@/components/ui/input";\nexport const F = () => <div className="text-base"><Input /></div>;' };
+  assert.equal(checkUiInputFont(tree(elsewhere), Object.keys(elsewhere), { mode: "error" }).length, 1, "text-base fora do <Input> não é override");
+  const generic = { ...elsewhere, "components/molecules/f.tsx": 'import { Input } from "@/ui/input";\nexport const F = () => <Input<string> className="md:text-base" />;' };
+  assert.equal(checkUiInputFont(tree(generic), Object.keys(generic), { mode: "error" }).length, 0, "genérico e alias @/ui");
+});
+
+test("valor-arbitrario: espaço e posição; calc com unidade relativa e texto de atributo não contam", () => {
+  assert.deepEqual(rules('<div className="p-[13px] -mt-[3px] gap-[10px] top-[44px] inset-x-[2px] px-[1.5rem]" />'), Array(6).fill("valor-arbitrario:warn"));
+  assert.deepEqual(rules('<div className="w-[calc(100vw-2rem)] h-[calc(100%-44px)] top-[calc(var(--header)+8px)]" />'), []);
+  assert.deepEqual(rules('<Input placeholder="h-[44px] ou text-sm" aria-label="p-[2px]" />'), []);
+  assert.deepEqual(rules('<Input<Form> className="text-sm" />'), ["input-fonte-pequena:warn"]);
+  assert.deepEqual(rules('<Input placeholder="use text-sm" className="text-base" />'), []);
 });

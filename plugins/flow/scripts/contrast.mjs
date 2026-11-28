@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 // theme-contrast — mede o contraste WCAG dos pares do tema (globals.css) nos temas claro e escuro.
 import { readFileSync } from "node:fs";
-import { applySkips, checkContrast, DEFAULT_THEMES, defaultPairs, formatReport } from "./lib/contrast.mjs";
+import { applySkips, checkContrast, DEFAULT_THEMES, defaultPairs, explainMissing, formatReport, projectPairs, readCss } from "./lib/contrast.mjs";
 
 const USAGE = `theme-contrast — contraste WCAG dos pares do tema, nos temas claro e escuro
 
   theme-contrast [opções] <arquivo.css>...
 
-Os arquivos entram em ordem de cascata (o primeiro é sobrescrito pelos seguintes).
+Os arquivos entram em ordem de cascata (o primeiro é sobrescrito pelos seguintes); o @import relativo de cada
+um é lido no lugar.
 
-  --theme nome=sel,sel   define um tema (repetível); padrão: light=:root,.light e dark=:root,.dark
+  --theme nome=sel,sel   define um tema (repetível); o primeiro seletor é a base. Padrão:
+                         light=:root,.light,html.light,:root.light e dark=:root,.dark,html.dark,:root.dark
   --ring-opacity 0.5     soma o ring nessa opacidade (ring-ring/50) sobre background e card (repetível)
   --pairs arquivo.json   pares extras ([{ fg, bg, min, kind, fgOpacity?, bgOpacity?, under?, note? }])
-                         ou { "pairs": [...], "skip": [{ fg, bg, theme?, reason }] }, o formato de ui.contrast
+                         ou { "pairs": [...], "skip": [{ fg, bg, theme?, reason }] }, o formato de ui.contrast;
+                         min padrão 4,5 (text) ou 3 (ui), e skip sem reason é erro de uso
   --only-pairs           usa só os pares de --pairs, sem os padrões
   --json                 saída em JSON ({ ok, results, failures })
 
@@ -34,8 +37,11 @@ function parse(argv) {
     else if (a === "--only-pairs") o.only = true;
     else if (a === "--pairs") o.pairs = value();
     else if (a === "--theme") {
-      const [name, sel] = value().split("=");
-      if (!name || !sel) throw new UsageError(`--theme inválido: ${name}`);
+      const raw = value();
+      const eq = raw.indexOf("=");
+      const name = eq < 0 ? "" : raw.slice(0, eq);
+      const sel = eq < 0 ? "" : raw.slice(eq + 1);
+      if (!name || !sel) throw new UsageError(`--theme inválido: ${raw}`);
       o.themes.push({ name, selectors: sel.split(",").map((s) => s.trim()) });
     } else if (a === "--ring-opacity") {
       const n = Number(value());
@@ -54,10 +60,11 @@ function readExtra(file) {
   } catch (e) {
     throw new UsageError(`--pairs: ${e.message}`);
   }
-  const pairs = Array.isArray(data) ? data : (data.pairs ?? []);
-  const skip = Array.isArray(data) ? [] : (data.skip ?? []);
-  if (!Array.isArray(pairs) || !Array.isArray(skip)) throw new UsageError("--pairs: pairs e skip devem ser listas");
-  return { pairs, skip };
+  const raw = Array.isArray(data) ? { pairs: data } : (data ?? {});
+  if (!Array.isArray(raw.pairs ?? []) || !Array.isArray(raw.skip ?? [])) throw new UsageError("--pairs: pairs e skip devem ser listas");
+  const parsed = projectPairs(raw);
+  if (parsed.invalid.length) throw new UsageError(`--pairs: ${parsed.invalid.join("; ")}`);
+  return parsed;
 }
 
 function main(argv) {
@@ -68,9 +75,12 @@ function main(argv) {
   }
   if (!o.files.length) throw new UsageError("informe ao menos um arquivo CSS");
   if (o.only && !o.pairs) throw new UsageError("--only-pairs exige --pairs");
+  const unresolved = [];
   const css = o.files.map((f) => {
     try {
-      return readFileSync(f, "utf8");
+      const r = readCss(f);
+      unresolved.push(...r.unresolved);
+      return r.text;
     } catch (e) {
       throw new UsageError(`não li ${f}: ${e.code ?? e.message}`);
     }
@@ -78,7 +88,7 @@ function main(argv) {
   const themes = o.themes.length ? o.themes : DEFAULT_THEMES;
   const extra = o.pairs ? readExtra(o.pairs) : { pairs: [], skip: [] };
   const pairs = [...(o.only ? [] : defaultPairs(css, { themes, ringOpacity: o.ring })), ...extra.pairs];
-  const result = applySkips(checkContrast({ css, themes, pairs }), extra.skip);
+  const result = explainMissing(applySkips(checkContrast({ css, themes, pairs }), extra.skip), [...new Set(unresolved)]);
   console.log(o.json ? JSON.stringify(result, null, 2) : formatReport(result));
   return result.ok ? 0 : 1;
 }
