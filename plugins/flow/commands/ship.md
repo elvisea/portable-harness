@@ -15,7 +15,7 @@ Orquestra os commands do plugin **em sequência**. Em cada etapa, **abra o comma
    - `git worktree list` (ou `wt ls`)
    - PR aberto da branch: `forge pr view`
 2. Execute só as etapas que faltam (tabela no fim). Ao reportar cada etapa, cite o command e a seção que seguiu.
-3. Peça confirmação onde o command exige: mensagens de commit, criação do PR e **merge** (com `merge.approval: "all"`, o padrão, todo merge; com `"release-only"`, só release e hotfix). "Autorizar o fluxo completo" cobre commits e PR, **não** o merge. Na etapa 10, mostre o resumo e pergunte no chat "posso mesclar o #N?"; mescle só depois do OK (veja `/flow:merge`).
+3. Peça confirmação onde o command exige: mensagens de commit, criação do PR e **merge** (com `merge.approval: "all"`, o padrão, todo merge; com `"release-only"`, só release e hotfix). "Autorizar o fluxo completo" cobre commits e PR, **não** o merge nem a aprovação visual (diff com tela: os prints esperam o OK do dono antes do PR, `/flow:pr` § Aprovação visual). Na etapa 10, mostre o resumo e pergunte no chat "posso mesclar o #N?"; mescle só depois do OK (veja `/flow:merge`).
 
 ## Etapas
 
@@ -28,7 +28,7 @@ Orquestra os commands do plugin **em sequência**. Em cada etapa, **abra o comma
 | 5 | Gates          | `/flow:gates`                             | `GATES OK`                                       |
 | 6 | Review         | `/flow:review` / agente `code-reviewer`   | 0 crítico                                        |
 | 7 | Verificação    | `qa:smoke` (UI) / `sdd:evaluate` (contrato) | relatório sem falha                            |
-| 8 | Pull request   | `/flow:pr`                                | PR #M com `Closes #N`                            |
+| 8 | Pull request   | `/flow:pr` (diff com tela: antes, § Aprovação visual) | PR #M com `Closes #N` e, com tela, a linha `Aprovação visual:` |
 | 9 | CI             | skill `pr-watch`                          | CI verde                                         |
 | 10| Merge          | `/flow:merge`                             | mesclado, issue fechada, worktree removido       |
 

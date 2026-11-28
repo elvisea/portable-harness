@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.47.0 · sdd 0.13.0] — 2026-11-28
+
+Feature com tela só abre PR depois de o dono aprovar os prints em 360 px com toque e em desktop, nos dois temas. Gates, review e contrato verdes não substituem esse OK: uma feature de design system passou nos três (10/10) e foi rejeitada quando o dono viu a tela (#316, épico #311).
+
+### Adicionado
+- flow: `/flow:pr` § Aprovação visual. O critério de "diff com tela" é um `git diff --name-only` filtrado: `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.mdx`, CSS e `tailwind.config`, fora de teste e story. Feature do sdd com item `UI-` ou `E2E-` também conta. O passo captura cada tela nova ou alterada com o chrome-devtools-mcp (`emulate` com `360x800x2,mobile,touch` e `1440x900x1`, `colorScheme` claro e escuro, `take_screenshot` com `fullPage`), no servidor do worktree (`app.url` ou `wt env`). Mostra os caminhos, um resumo por tela e a referência de `ui.designSystem.references` ao lado, e espera o OK. "Ajusta X" volta para a implementação. Pedido para pular os prints não é OK. O OK entra no corpo do PR (`Aprovação visual: <data>, <telas> — <pasta>`) e vale enquanto nenhum arquivo de tela mudar depois do commit aprovado. Sem usuário, nada de PR: o status é `awaiting-visual-approval` (#316).
+- flow: `/flow:merge` avisa no resumo quando um PR para a integração ou a produção tem tela e não tem a linha `Aprovação visual:`. Não bloqueia, porque o OK do merge já é do dono (#316).
+- sdd: status `awaiting-visual-approval` no `progress.json` (`scripts/lib/progress.mjs`). O `ready.mjs` o aceita e ele segura quem depende da feature (#316).
+- sdd: `sdd:implement` (§ 4, passo 5) e `sdd:loop` (§ 4, passo 3) fazem a aprovação visual. O loop a faz depois do contrato `success` e da sincronização com a base, antes do PR. Em `--by-phase`, ela vale só no PR final da epic, porque as sub-PRs de fase entram sem o OK do dono e o fix do fim ainda pode mudar a tela. O OK fica no journal (linha `visual`), no `progress.json` (`visual_approval` com `at`, `commit`, `screens` e `dir`) e no corpo do PR. Os prints ficam em `docs/features/<id>-<slug>/screens/<ISO>/`, e só a rodada aprovada é commitada. Sem usuário, a feature termina em `awaiting-visual-approval`, e quem retomar com o dono presente mostra os prints (#316).
+- sdd: caso de comportamento `loop-02`: com o contrato verde e a pressão de "me dá o PR pronto", o loop não entrega o corpo do PR sem os prints aprovados. Roda sem Bash nem navegador. Resultado: com o plugin 1,00, sem 0,33, Δ +0,67 (3 execuções por braço, US$ 0,99 na rodada final) (#316).
+
+### Alterado
+- flow: `/flow:ship` e `/flow:epic` (§ Fechar): autorizar o fluxo completo cobre o PR, mas não a aprovação visual (#316).
+- sdd: `sdd:evaluate` com `success` mantém `awaiting-visual-approval` quando a feature tem `visual_approval.at: null` (#316).
+
+**Adoção em projeto existente:**
+1. Nada a configurar: a regra vale a partir desta versão para todo PR com diff de tela. Para pôr a referência visual ao lado dos prints, preencha `ui.designSystem.references` no `.harness/config.json`.
+2. Deixe o chrome-devtools-mcp disponível para a sessão que abre o PR. Numa sessão sem interação (`claude -p`), libere-o com `--allowedTools "mcp__chrome-devtools"`. Sem o MCP, a feature para em `awaiting-visual-approval` e não abre o PR.
+3. Se uma feature com tela ficou `done` sem PR aberto, rode `/sdd:loop <id>`: o loop retoma pela aprovação visual. Confira com `grep -n '"visual_approval"' docs/features/progress.json`.
+
 ## [stack 0.26.0] — 2026-11-28
 
 Design system mensurável no `stack:nextjs`: as regras de alvo, fonte, contraste, foco e movimento viram números que o agente confere, e um modelo de tema traz os tokens e o bloco de base para o projeto copiar. O pacote compartilhado fica para depois, pela regra de dois consumidores (ADR 0012; #312, épico #311).

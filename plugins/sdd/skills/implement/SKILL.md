@@ -65,6 +65,10 @@ Depois da última fase:
 2. **Componentes:** todo arquivo da tabela de componentes da `spec.md` existe e cumpre o papel descrito. Faltou: liste.
 3. **Pré-requisitos do contrato:** para **Estado**, **Fixtures** e **Configuração**, confirme que existe o artefato (seed que cria `alice`, arquivo de fixture com a forma declarada, chave no `.env.example` ou config de teste). Feature de IA: o roteiro tem uma regra para cada item com **Roteiro**, e a app sobe com `AI_EVAL_ENV=1` e `AI_FAKE_SCRIPT` e loga `AI fake models active`. Faltou e dá para produzir agora: commit `chore(<F03>): pré-requisito do contrato — <apelido>`. Serviços e dependências externas ficam para quem avalia.
 4. **Prontidão por critério:** para cada linha do Coverage Manifest, marque `~ pronto` (gates verdes, pré-requisitos ok, componentes completos) ou `✗ bloqueado: <motivo>`. Isto **não** é veredito: o veredito é do `/sdd:evaluate`.
+5. **Aprovação visual** (feature com tela: item `UI-` ou `E2E-` no contrato, ou diff com tela pelo critério do `/flow:pr` § Aprovação visual), ao fim da última fase que toca tela, depois dos passos 1 a 4. Chamado pelo `/sdd:loop` (o prompt avisa), pule: o loop aprova antes do PR, com o contrato verde, porque o fix ainda pode mudar a tela. Siga os passos 1 a 6 do `/flow:pr` § Aprovação visual: prints de cada tela nova ou alterada em 360 px com toque e em desktop, nos dois temas se houver, em `<pasta>/screens/<ISO>/`, mostrados ao usuário com a referência de `ui.designSystem.references` ao lado, e espere o OK.
+   - **OK:** commit `docs(<F03>): aprovação visual` com a rodada aprovada e a entrada da feature no `progress.json` com `"visual_approval": {"at": "<ISO>", "commit": "<sha do código aprovado>", "screens": ["/rota"], "dir": "<pasta>/screens/<ISO>/"}`. O `/flow:pr` põe a linha `Aprovação visual:` no corpo a partir dela.
+   - **"Ajusta X":** volte ao § 3 com o ajuste (teste quando muda comportamento, código, gates, commit `fix(<F03>): ajuste visual — <resumo>`) e faça uma rodada nova.
+   - **Sem usuário** (subagente ou sessão `claude -p`, sem ninguém para responder; um orquestrador interativo pergunta, mesmo com `--yes`, que autoriza commits, não desvios): grave os prints, ponha `visual_approval` na entrada com `at: null` (e `dir`, `commit`, `screens`), mantenha `status: "in-progress"` (o contrato ainda não foi avaliado; o `/sdd:evaluate` com `success` passa a entrada para `awaiting-visual-approval`) e termine com o status `awaiting-visual-approval`. Quem retomar com o usuário presente mostra os prints e grava o OK.
 
 Status final:
 - `success`: tudo acima verde.
@@ -72,13 +76,14 @@ Status final:
 - `regressions`: gates vermelhos que não deu para resolver.
 - `parado na fase N`: a execução parou nas fases.
 - `phase-done`: com `--phase N`, a fase N foi commitada com gates verdes e não é a última.
+- `awaiting-visual-approval`: tudo verde, prints gravados, sem ninguém para aprovar (passo 5).
 
 Atualize o `progress.json`: mantenha `status: "in-progress"` (o `done` vem só do evaluate) e `updated_at`.
 
 ## 5. Relatório
 
 ```
-F03 Upload de vídeo — success | incomplete | regressions | parado na fase N
+F03 Upload de vídeo — success | incomplete | regressions | parado na fase N | awaiting-visual-approval
 Branch: feat/42 · Fases: 3/3 commitadas (a1b2c3d, d4e5f6a, 0b1c2d3)
 Gates: OK (ou o gate que falhou)
 
@@ -86,6 +91,7 @@ Critérios (prontidão preliminar; o veredito é do /sdd:evaluate):
 ~ AC-F03-1 [API-UPLOAD-01, UI-UPLOAD-01]
 ✗ AC-F03-3 [JOB-PROCESS-01] — bloqueado: fixture video-30s.mp4 não produzida
 
+Aprovação visual: <data e telas | aguardando: <pasta dos prints> | sem tela | fica com o /sdd:loop>
 Pendências: <componentes, pré-requisitos, verificações que não deu para rodar>
 Desvios: <"spec dizia X, item API-UPLOAD-02 pedia Y, segui Y">
 Próximo passo: /sdd:evaluate F03
@@ -97,5 +103,6 @@ Próximo passo: /sdd:evaluate F03
 - Framework primeiro: infraestrutura própria onde a doc oficial tem solução só com ADR ou decisão na spec § 8 (§ 3, passo 3).
 - Teste antes do código, visto falhando. Teste escrito depois, que nunca foi visto vermelho, não prova que verifica o item.
 - Não verifique os itens do contrato como se fosse o avaliador, nem marque a feature `done`.
+- Feature com tela não segue para o PR sem a aprovação visual do usuário (§ 4, passo 5); contrato verde não a substitui.
 - Não edite `contract.md`, `spec.md` (fora de corrigir erro de digitação com OK) nem relatórios de avaliação.
 - Nada de `.env*` real, segredo ou dado pessoal em commit ou mensagem.

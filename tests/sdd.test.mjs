@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkContract, GENERIC_PLACEHOLDERS, parsePlan, summarizeContract, TEMPLATE_PLACEHOLDERS } from "../plugins/sdd/scripts/lib/contract.mjs";
-import { batchConflicts, blockers, readyFeatures } from "../plugins/sdd/scripts/lib/progress.mjs";
+import { batchConflicts, blockers, readyFeatures, unknownStatuses } from "../plugins/sdd/scripts/lib/progress.mjs";
 
 // Contrato mínimo válido, no formato de skills/spec/references/contract.md.
 const CONTRACT = `# Contrato: F03 Upload
@@ -306,6 +306,19 @@ test("progress: prontas por dependência direta, ignorando ondas e parked de for
   assert.deepEqual(readyFeatures(PROGRESS, { stage: "spec", wave: 9 }).ready.map((f) => f.id), ["F22"]);
   assert.deepEqual(blockers(PROGRESS, "F22"), []);
   assert.throws(() => readyFeatures(PROGRESS, { stage: "x" }), /etapa desconhecida/);
+});
+
+test("progress: awaiting-visual-approval é status válido, não entra no loop e segura quem depende (#316)", () => {
+  const p = {
+    features: [
+      { id: "F30", status: "awaiting-visual-approval", dependencies: [] },
+      { id: "F31", status: "spec", dependencies: ["F30"] },
+    ],
+  };
+  assert.deepEqual(unknownStatuses(p), []);
+  const loop = readyFeatures(p, { stage: "loop" });
+  assert.deepEqual(loop.ready, []);
+  assert.deepEqual(loop.waiting.map((f) => f.blockers.map((b) => `${b.id}:${b.status}`)), [["F30:awaiting-visual-approval"]]);
 });
 
 test("progress: lote recusa só dependência dentro da lista (direta ou indireta)", () => {

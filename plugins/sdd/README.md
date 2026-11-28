@@ -28,7 +28,7 @@ Leva uma ideia até um PR verificado: PRD por entrevista, spec/plano/contrato po
 /flow:pr ──► pr-watch ──► /flow:merge
 ```
 
-`/sdd:loop F03` faz implement → evaluate → fix → evaluate sozinho (orçamento de 3 ciclos, para quando a mesma falha se repete) e abre o PR só com `success`. Uma feature parada de propósito (parecer pendente, decisão de produto) fica `parked` no `progress.json`, à mão: o loop não a pega e ela só segura quem depende dela. `/sdd:loop prontas` roda em paralelo, um worktree por feature, toda feature com spec cujas dependências diretas estão `done`, sem esperar a onda inteira (`/sdd:loop onda 2` restringe a uma onda).
+`/sdd:loop F03` faz implement → evaluate → fix → evaluate sozinho (orçamento de 3 ciclos, para quando a mesma falha se repete) e abre o PR só com `success` e, em feature com tela, com a aprovação visual do dono (prints em 360 px com toque e em desktop; sem ninguém para aprovar, a feature fica `awaiting-visual-approval` e o PR espera). Uma feature parada de propósito (parecer pendente, decisão de produto) fica `parked` no `progress.json`, à mão: o loop não a pega e ela só segura quem depende dela. `/sdd:loop prontas` roda em paralelo, um worktree por feature, toda feature com spec cujas dependências diretas estão `done`, sem esperar a onda inteira (`/sdd:loop onda 2` restringe a uma onda).
 
 `/sdd:adr` registra decisões de arquitetura com evidência verificável, em qualquer ponto do fluxo.
 
@@ -57,11 +57,12 @@ docs/
   PRD.md
   adr/README.md, adr/0001-<slug>.md
   features/
-    progress.json                       # status por feature: todo → spec → in-progress → eval-failed → done; parked = parada de propósito
+    progress.json                       # status por feature: todo → spec → in-progress → eval-failed → awaiting-visual-approval → done; parked = parada de propósito
     F03-<slug>/
       spec.md  plan.md  contract.md     # contract.md é gerado: não edite à mão
       eval-report-<ISO>.md              # um por avaliação
       eval-<run_id>/                    # screenshots
+      screens/<ISO>/                    # prints aprovados pelo dono (feature com tela)
       orchestration-<ISO>.md            # journal do /sdd:loop
 ```
 

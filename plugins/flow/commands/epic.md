@@ -55,7 +55,7 @@ A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara
 ## Fechar
 
 1. Traga a integração para dentro da epic (`git merge origin/<integration>`) e rode `gates`.
-2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso.
+2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso. Diff com tela: antes, a aprovação visual do `/flow:pr` (§ Aprovação visual), que vale para este PR e não para os sub-PRs.
 3. Esse PR roda a CI: use o `pr-watch` normalmente.
 4. Mescle com `/flow:merge`. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
 5. Feche à mão o que ficou de fora (`forge pr refs <N>` lista o que o PR fecha), conferindo o estado antes.
