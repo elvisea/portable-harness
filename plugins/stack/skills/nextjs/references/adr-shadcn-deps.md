@@ -26,7 +26,7 @@ A interface do projeto é 100% shadcn/ui. O CLI do shadcn (`shadcn init` e `shad
 | --- | --- | --- | --- | --- |
 | `class-variance-authority` (cva) | `0.7.1` | Avaliar | 0.x; um mantenedor só; última release em 26/11/2024. Repositório com commits em 2026. | variantes dos componentes gerados em `components/ui` |
 | `cn` | `0.5.2` | Avaliar | 0.x; primeira release do pacote atual em 01/09/2026; um mantenedor só | `lib/utils.ts` gerado (`export { cn } from "cn"`) e os imports dos componentes gerados |
-| `tw-animate-css` | `1.4.0` | Avaliar | um mantenedor só; última release estável em 24/09/2025 (canary em 28/02/2026) | `@import "tw-animate-css"` no `globals.css` |
+| `tw-animate-css` | `1.4.0` | Avaliar | um mantenedor só; última release estável em 24/09/2025 (canary não conta); não abandonado: última resposta do mantenedor a issue em 02/02/2026 | `@import "tw-animate-css"` no `globals.css` |
 | `next-themes` | `0.4.6` | Evitar | sem release desde 11/03/2025, último commit em 31/05/2025, issues sem resposta dos mantenedores | provedor de tema da doc de modo escuro do shadcn |
 | `clsx` (legado) | `2.1.1` | Evitar | sem release nem commit desde 23/04/2024, issues sem resposta; substituído pelo `cn` no shadcn | `lib/utils.ts` antigo (`twMerge(clsx(...))`) |
 | `tailwind-merge` (legado) | `3.7.1` | Avaliar | um mantenedor só | `lib/utils.ts` antigo |
@@ -66,7 +66,7 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
 - advisory alto ou crítico aberto em qualquer dos pacotes;
 - pacote deprecated ou repositório arquivado;
 - troca no próprio shadcn: o `shadcn init` ou o registry do estilo deixam de instalar o pacote ou passam a usar outro (como o `cn` substituiu `clsx` + `tailwind-merge` em setembro de 2026);
-- pacote que sobe de anel na tabela do `stack:nextjs` (a exceção deixa de ser necessária) ou cai para Evitar (o `tw-animate-css` cai se não houver publicação até 28/02/2027);
+- pacote que sobe de anel na tabela do `stack:nextjs` (a exceção deixa de ser necessária) ou cai para Evitar (o `tw-animate-css` cai se seguir sem release estável e sem resposta a issues até 02/02/2027);
 - a doc de modo escuro do shadcn passa a indicar outra solução.
 
 ## Evidência
