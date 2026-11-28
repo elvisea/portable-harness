@@ -98,7 +98,7 @@ O comando `gates` do projeto (format, lint, typecheck, test, build e extras) pas
   - `/upload`, vazia, ação primária "Enviar"
 - **Quando:** abre cada tela na viewport de 360 px com toque
 - **Então:**
-  - todo alvo interativo mede ≥ 24×24 px
+  - todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8
   - a ação primária mede ≥ 44×44 px
   - todo `input`, `select` e `textarea` tem `font-size` ≥ 16 px
   - na largura de 320 px, o documento não rola na horizontal

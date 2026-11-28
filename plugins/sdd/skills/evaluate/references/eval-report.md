@@ -90,7 +90,7 @@ Screenshot: `eval-<run_id>/UI-UPLOAD-01.png`
 
 **Veredito:** FAIL
 
-- ✗ todo alvo interativo ≥ 24×24 px · observado: 2 de 31 alvos abaixo (tabela)
+- ✗ todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8 · observado: 2 de 31 alvos abaixo, também acusados pela regra `target-size` do axe (tabela)
 - ✓ ação primária ≥ 44×44 px · observado: "Enviar" 328×44
 - ✓ `font-size` ≥ 16 px nos campos · observado: 3 campos, todos com 16 px
 - ✓ sem rolagem horizontal a 320 px · observado: `scrollWidth` 320, `clientWidth` 320

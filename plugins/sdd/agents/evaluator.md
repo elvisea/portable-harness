@@ -87,7 +87,7 @@ Faltou `feature_dir`, `report` ou `run_id`, ou não existe `contract.md` na past
 Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Para cada tela do **Dado** e cada tema: prepare o estado da tela como no passo 5 (meios públicos ou seed do projeto; estado inalcançável deixa o item `BLOCKED`, citando a tela), rode as medidas 1 a 7 na ordem e guarde o retorno de cada `evaluate_script`. Os snippets só leem a página. A única mudança que fazem é rolar e mover o foco, e eles desfazem as duas no fim.
 
 1. **360 px com toque:** `emulate` com `viewport: "360x800x2,mobile,touch"` e o `colorScheme` do tema, `navigate_page` e a conferência de **Viewport e tema** do Procedimento (`clientWidth` 360 e `pointer: coarse` verdadeiro). Confira também o tema aplicado: `document.documentElement.classList.contains("dark")` ou `matchMedia('(prefers-color-scheme: dark)').matches`, conforme o projeto. App que guarda o tema em classe ou `localStorage` pode ignorar o `colorScheme`: troque pelo seletor de tema da própria tela e confira de novo. Seguiu no tema errado: `BLOCKED — tema não aplicado (pedido escuro, observado claro)`.
-2. **Alvos** (linhas "todo alvo interativo mede ≥ 24×24 px" e "a ação primária mede ≥ 44×44 px"). Troque `PRIMARY` pelos textos de ação primária do Dado para a tela (`[]` quando "sem ação primária"):
+2. **Alvos** (linhas "todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8" e "a ação primária mede ≥ 44×44 px"). Troque `PRIMARY` pelos textos de ação primária do Dado para a tela (`[]` quando "sem ação primária"):
 
    ```js
    () => {
@@ -126,8 +126,9 @@ Procedimento dos itens `UI-A11Y-` (`contract-rules.md` § Feature com tela). Par
    ```
 
    - O `getBoundingClientRect` não enxerga a área de toque que um `::before`/`::after` posicionado aumenta. Por isso, o alvo menor que o mínimo passa por uma segunda medida: a área que de fato recebe o toque, pelo `elementFromPoint` a partir do centro (o clique num pseudo-elemento cai no elemento dono), até o mínimo de cada lado. Vale o `hit`, não o `box`.
-   - Ficam de fora o link dentro de uma frase (exceção inline da WCAG 2.5.8) e o elemento escondido ou com menos de 2 px (o input visualmente oculto de um checkbox próprio). A exceção de espaçamento da 2.5.8 não vale: o piso de 24 px é do projeto.
-   - `fails` não vazio → linha `✗`. `primaryMissing` não vazio → a linha da ação primária fica `✗` com "ação primária não encontrada: <texto>". `coberto por` aponta o elemento por cima do alvo (banner, barra fixa): é falha, e a evidência cita quem cobre.
+   - Ficam de fora o link dentro de uma frase (exceção inline da WCAG 2.5.8) e o elemento escondido ou com menos de 2 px (o input visualmente oculto de um checkbox próprio). A exceção de espaçamento da 2.5.8 é decidida pelo axe na medida 5, que roda na mesma viewport de 360 px.
+   - Alvo de `fails` com `min` 24: procure o seletor nos nós da regra `target-size` do axe (medida 5), que aplica a exceção de espaçamento. O axe também acusa: `✗`. O axe aceita: `✓`, com a nota "espaçamento da 2.5.8" na evidência. Sem o axe do projeto, use os nós da auditoria `target-size` do `report.json` do Lighthouse (medida 6) e marque a linha com `*`, porque o Lighthouse mede a 412 px. A ação primária (`min` 44) não tem a exceção: `fails` com `min` 44 é `✗` direto.
+   - Sobrou alvo reprovado depois dessa conferência → linha `✗`. `primaryMissing` não vazio → a linha da ação primária fica `✗` com "ação primária não encontrada: <texto>". `coberto por` aponta o elemento por cima do alvo (banner, barra fixa): é falha, e a evidência cita quem cobre.
    - Limitações: área de toque dada pelo `label` de um controle próprio ou por um elemento irmão não entra na conta. Se a tela tem um caso desses, registre com `*` o que foi interpretado.
 3. **Fonte dos campos** (linha "`font-size` ≥ 16 px"):
 

@@ -110,8 +110,8 @@ Toda feature que cria ou altera tela ganha o bloco **Acessibilidade e mobile**, 
 
 | Medida | Mínimo | Origem |
 | ------ | ------ | ------ |
-| alvo interativo, a 360 px com toque | ≥ 24×24 px, sem a exceção de espaçamento (o link dentro de uma frase fica de fora) | WCAG 2.5.8; o piso do projeto é mais duro que o critério |
-| ação primária da tela, a 360 px com toque | ≥ 44×44 px | design system (WCAG 2.5.5 é AAA) |
+| alvo interativo, a 360 px com toque | ≥ 24×24 px, ou espaçamento que dê o círculo de 24 px sem tocar outro alvo; o link dentro de uma frase fica de fora | WCAG 2.5.8 |
+| ação primária da tela, a 360 px com toque | ≥ 44×44 px, sem exceção de espaçamento | design system (WCAG 2.5.5, AAA, adotado) |
 | `input`, `select` e `textarea` | `font-size` ≥ 16 px | evita o zoom do iOS ao focar o campo |
 | axe com `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` e `wcag22aa` | nenhuma violação `serious` ou `critical` | WCAG 1.4.3 (contraste de texto) e as outras regras automáticas |
 | foco pelo Tab | indicador visível em todo focável, que nunca fica inteiro coberto | WCAG 2.4.7 e 2.4.11 |
@@ -138,7 +138,7 @@ Regras:
   - `/biblioteca`, com um vídeo, sem ação primária
 - **Quando:** abre cada tela na viewport de 360 px com toque
 - **Então:**
-  - todo alvo interativo mede ≥ 24×24 px
+  - todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8
   - a ação primária mede ≥ 44×44 px
   - todo `input`, `select` e `textarea` tem `font-size` ≥ 16 px
   - na largura de 320 px, o documento não rola na horizontal
