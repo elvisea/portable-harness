@@ -2,6 +2,26 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.48.0] — 2026-11-28
+
+Gates de design system no `architecture.next`: o contraste do tema passa a ser medido, e o valor arbitrário e a fonte pequena em campo viram aviso. O verificador é embutido, em Node puro e sem dependência, e tem a mesma interface do pacote de tema compartilhado (`checkContrast({ css, themes?, pairs? }) → { ok, results, failures }`), que pode substituí-lo depois sem mudar o gate (#313, épico #311).
+
+### Adicionado
+- flow: regra `contraste-tema` no gate `architecture` (`architecture.next`). Mede os pares do tema pela WCAG 2.2 nos temas claro (`:root`, `.light`) e escuro (`.dark`, `html.dark`, `:root.dark`, `.dark:root`): texto a 4,5:1 (`foreground`, cada `X-foreground` sobre `X`, `foreground` e `muted-foreground` sobre `background`, `card`, `muted` e `popover`, e `destructive`, `success`, `warning` e `info` como texto), e `--input` e `--ring` a 3:1 sobre `background` e `card`, com o `ring` na opacidade usada no projeto (`ring-ring/50`, `outline-ring/50`). A cor com alpha é composta sobre a superfície. Lê cada `app/globals.css` ou `src/app/globals.css` das `roots` (um por app no monorepo) seguindo `@import` relativo, ou `ui.contrast.css`. Com `ui.designSystem.theme` instalado e exportando `<pacote>/test`, usa o verificador do pacote. Sem tema escuro no CSS num projeto com `dark:` ou `next-themes`, avisa. Reprova de verdade em `mode: "error"` (#313).
+- flow: `lib/contrast.mjs` e `lib/color.mjs`. Conferidos na especificação: a luminância relativa e a razão da WCAG 2.x (limiar 0,04045, sem arredondar); OKLCH → OKLab → LMS → XYZ → sRGB pelas matrizes do `conversions.js` da CSS Color 4; `color-mix(in oklab|srgb|srgb-linear)` pela CSS Color 5. Lê hex, `rgb()`, `hsl()`, `oklch()` e `oklab()`. O tema neutro do shadcn dá `--input` 1,26:1 e `ring/50` 1,54:1 (#313).
+- flow: CLI `theme-contrast` (`plugins/flow/bin`, instalada pelo `harness install-bin`), com `--theme`, `--ring-opacity`, `--pairs` (o formato de `ui.contrast`) e `--json`. Sai com 0 quando passa, 1 quando algum par reprova e 2 em erro de uso (#313).
+- flow: regra `valor-arbitrario` (aviso): tamanho, espaço, posição, fonte, raio ou cor em `[]` fora de `components/ui` (`h-[44px]`, `p-[13px]`, `text-[13px]`, `rounded-[10px]`, `bg-[#fff]`). Não acusa `var()`, `env()`, `--spacing()`, `calc()` com token ou unidade relativa, grid, variante nem texto de `placeholder` (#313).
+- flow: regra `input-fonte-pequena` (aviso): `text-sm` ou `text-xs` no `className` de `<Input`, `<Textarea` ou `<SelectTrigger` fora de `components/ui`. No primitivo gerado, que traz `md:text-sm`, só acusa quando o app não sobrescreve no CSS do tema nem numa molécula (#313).
+- harness: `ui.contrast` no `config.schema.json`, com `css`, `pairs` e `skip`, cada par e cada dispensa com `reason`; as três regras em `architecture.next.rules` (#313).
+- harness: convenção `next-ui-via-molecules` no `harness doctor`: view ou organismo que importa `Input` ou `Button` direto de `components/ui` é aviso (#313).
+- docs: `docs/theme-contrast.md`, com as regras, os pares padrão, as fórmulas e a config (#313).
+
+**Adoção em projeto existente:**
+1. Rode `gates`. **Projeto com `architecture.next.mode: "error"` e o tema padrão do shadcn fica vermelho:** o `contraste-tema` reprova `--input` e `--ring` (e o `ring/50`) nos dois temas. Com `mode: "warn"`, aparece como aviso.
+2. Corrija os pares que falharem no `globals.css`. Use o modelo `plugins/stack/templates/next/globals.css` (stack 0.26.0): `--input` e `--ring` com 3:1 sobre `background` e `card`, e `outline-ring` no lugar de `outline-ring/50` no `@layer base`. Meça à mão com `theme-contrast app/globals.css`.
+3. Declare `ui.contrast.skip` só para exceção real, sempre com o motivo (ex.: anel em duas camadas). Pares do projeto, como `success` ou um tint `bg-destructive/10`, vão em `ui.contrast.pairs`.
+4. Trate os avisos de `valor-arbitrario` e `input-fonte-pequena` como migração: troque o valor pelo token do tema e mova a fonte do campo para a molécula ou para o bloco de base do tema (`stack:nextjs` → `references/design-system.md`).
+
 ## [flow 0.47.0 · sdd 0.13.0] — 2026-11-28
 
 Feature com tela só abre PR depois de o dono aprovar os prints em 360 px com toque e em desktop, nos dois temas. Gates, review e contrato verdes não substituem esse OK: uma feature de design system passou nos três (10/10) e foi rejeitada quando o dono viu a tela (#316, épico #311).

@@ -36,7 +36,7 @@ Uma vez por máquina:
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
-~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, contract-check, harness em ~/.local/bin
+~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, theme-contrast, contract-check, harness em ~/.local/bin
 ```
 
 No projeto (já com `git init` e um remote):
