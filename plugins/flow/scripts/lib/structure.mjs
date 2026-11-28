@@ -1,23 +1,66 @@
 // Checagem determinística da estrutura do Nest e do Next (stack:nestjs e stack:nextjs → references/architecture.md §10).
 // Cada regra vale off | warn | error: architecture.<stack>.rules.<regra> vence architecture.<stack>.mode.
-import { readFileSync } from "node:fs";
-import { join, posix, relative, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { applySkips, checkContrast, defaultPairs, describeMeasure, describePair } from "./contrast.mjs";
 import { globToRegExp, ORM_BUILDER, walk } from "./layers.mjs";
 
 export const NEST_DEFAULTS = { mode: "off", roots: ["src"], rules: {}, allow: [], supportServices: [] };
 export const NEXT_DEFAULTS = { mode: "off", roots: ["."], rules: {}, allow: [] };
 
 // Sinal, não violação certa: mesmo com mode "error" ficam em aviso, salvo regra explícita em `rules`.
-const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view", "cor-crua"]);
+const WARN_ONLY = new Set(["service-metodo-publico", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view", "cor-crua", "valor-arbitrario", "input-fonte-pequena"]);
 
 export const NEST_RULES = ["controller-um-handler", "controller-sem-docs", "service-metodo-publico", "service-importa-camada-dados", "repository-sem-builder"];
-export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "cor-crua", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view"];
+export const NEXT_RULES = ["view-importa-repository", "feature-importa-interno", "elemento-nativo", "layout-fora-do-template", "cor-crua", "componentes-sem-niveis", "componente-importa-view-model", "arquivo-solto-em-view", "contraste-tema", "valor-arbitrario", "input-fonte-pequena"];
 
 const LEVELS = new Set(["atoms", "molecules", "organisms", "templates", "ui"]);
 const LIFECYCLE = /^(on(Module|Application)|before(Application|Module))/;
 const TS_OR_TSX = /\.[cm]?tsx?$/;
 // Cor da paleta do Tailwind (`bg-blue-500`, `dark:text-emerald-400`, `bg-red-500/10`) em vez de token semântico do tema.
 const RAW_COLOR = /(?<![\w-])(?:bg|text|border(?:-[tblrxyse])?|ring(?:-offset)?|inset-ring|fill|stroke|from|via|to|outline|divide|decoration|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)(?![\w-])/g;
+
+// Valor arbitrário de tamanho, fonte, raio ou cor (`h-[44px]`, `text-[13px]`, `rounded-[10px]`, `bg-[#fff]`).
+// Grupo 1: utilitário; grupo 2: valor entre colchetes (Tailwind não aceita espaço nele; `_` é o espaço).
+const ARBITRARY = /(?<![\w-])(w|h|size|min-w|min-h|max-h|text|leading|rounded(?:-(?:[tblrse]|tl|tr|bl|br|ss|se|es|ee))?|bg|border(?:-[tblrxyse])?|ring|outline|fill|stroke|from|via|to|decoration|accent|caret|divide)-\[([^\]\s]+)\]/g;
+const SIZE_UTILITY = /^(w|h|size|min-w|min-h|max-h|text|leading|rounded.*)$/;
+// Token ou valor do ambiente: `[var(--x)]`, `[env(safe-area-inset-bottom)]`, `[--spacing(4)]`, `calc` com algum desses.
+const TOKEN_VALUE = /var\(|env\(|--spacing\(|theme\(|^--/;
+const COLOR_VALUE = /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color|color-mix)\()/i;
+// Só unidade absoluta conta: `%`, `ch`, `vh`, `dvh`, `fr` são relativos e ficam fora.
+const ABSOLUTE_LENGTH = /\d(?:px|rem|em|pt)(?![a-z])/;
+// Fonte pequena em campo: `text-sm`, `text-xs`, com qualquer variante (`md:text-sm`).
+const SMALL_FONT = /(?<![\w-])(?:[\w-]+:)*text-(?:xs|sm)(?![\w-])/;
+const BIG_FONT = /(?<![\w-])(?:[\w-]+:)*text-(?:base|lg|xl)(?![\w-])/;
+const INPUT_TAG = /<(Input|Textarea|SelectTrigger)(?=[\s/>])/g;
+// Primitivo gerado pelo shadcn → componente que o renderiza (no select.tsx, só a função SelectTrigger conta).
+const UI_INPUTS = { input: "Input", textarea: "Textarea", select: "SelectTrigger" };
+
+/** Valor arbitrário que deveria ser token: tamanho, fonte e raio com unidade absoluta; cor em qualquer utilitário. */
+function arbitraryToken(utility, raw) {
+  const value = raw.replace(/^(length|color|size|number|percentage):/, "");
+  if (TOKEN_VALUE.test(value)) return false;
+  if (COLOR_VALUE.test(value)) return !SIZE_UTILITY.test(utility) || utility === "text";
+  return SIZE_UTILITY.test(utility) && ABSOLUTE_LENGTH.test(value);
+}
+
+/** Atributos de uma tag JSX a partir de `start` (logo depois do nome), até o `>` fora de chaves e aspas. */
+function tagAttributes(text, start) {
+  let depth = 0;
+  let quote = null;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return text.slice(start, i);
+  }
+  return text.slice(start);
+}
 
 /** Stack ligada: `mode` diferente de off, ou alguma regra ligada em `rules`. */
 export const structureOn = (cfg) => !!cfg && ((cfg.mode ?? "off") !== "off" || Object.values(cfg.rules ?? {}).some((v) => v !== "off"));
@@ -184,6 +227,13 @@ export function checkNextFile(rel, raw, config = {}) {
     for (const m of isTestOrStory ? [] : text.matchAll(RAW_COLOR)) {
       at("cor-crua", lineOf(text, m.index), `${m[0]} fora de components/ui; use o token do tema (bg-primary, text-muted-foreground) ou crie um (--success)`);
     }
+    for (const m of isTestOrStory ? [] : text.matchAll(ARBITRARY)) {
+      if (arbitraryToken(m[1], m[2])) at("valor-arbitrario", lineOf(text, m.index), `${m[0]} é valor arbitrário fora de components/ui; use o token do tema (h-control, size-target, text-sm, rounded-md, bg-primary) ou crie um (stack:nextjs → references/design-system.md)`);
+    }
+    for (const m of isTestOrStory ? [] : text.matchAll(INPUT_TAG)) {
+      const small = tagAttributes(text, m.index + m[0].length).match(SMALL_FONT);
+      if (small) at("input-fonte-pequena", lineOf(text, m.index), `<${m[1]}> com ${small[0]}: campo abaixo de 16 px faz o iOS dar zoom no foco; deixe o tamanho do componente (stack:nextjs → references/design-system.md)`);
+    }
     if (!/(^|\/)components\/templates\//.test(rel)) {
       // Limite de elemento interno em unidade relativa a ele (max-w-[85%], max-w-[60ch]) é permitido; largura fixa vira token.
       for (const m of text.matchAll(/<main[\s>]|max-w-(?:screen|xs|sm|md|lg|[0-9]?xl|\[(?![\d.]+(?:%|ch)\]))/g)) {
@@ -229,6 +279,166 @@ export function checkViewFiles(rels, config = {}) {
     .map((rel) => ({ file: rel, line: 1, level, rule: "arquivo-solto-em-view", message: "em view/ fica só a view (*-view.tsx direto na pasta); peça de uma tela só vai para features/<f>/components/<nível>/ (§5)" }));
 }
 
+// ---------- tema: CSS, fonte do campo gerado e contraste ----------
+
+/** Lê o CSS trocando cada `@import` relativo pelo conteúdo do arquivo (pacote e `url()` remoto ficam como estão). */
+function readCss(file, seen = new Set()) {
+  if (seen.has(file)) return "";
+  seen.add(file);
+  const text = readFileSync(file, "utf8");
+  return text.replace(/@import\s+(?:url\(\s*)?["'](\.{1,2}\/[^"']+)["']\s*\)?[^;]*;/g, (whole, spec) => {
+    const target = resolve(dirname(file), spec);
+    return existsSync(target) ? readCss(target, seen) : whole;
+  });
+}
+
+/**
+ * CSS do tema: `ui.contrast.css` (caminhos relativos ao packageDir) ou, sem ele, cada `app/globals.css` e
+ * `src/app/globals.css` dentro das `roots` do Next (em monorepo, um por app). Devolve [{ rel, text }] e os
+ * caminhos configurados que não existem.
+ */
+export function themeCss(dir, next = {}, ui = {}) {
+  const cfg = { ...NEXT_DEFAULTS, ...next };
+  const configured = [ui?.contrast?.css ?? []].flat().filter(Boolean);
+  if (configured.length) {
+    const missing = configured.filter((rel) => !existsSync(join(dir, rel)));
+    return { files: configured.filter((rel) => !missing.includes(rel)).map((rel) => ({ rel, text: readCss(join(dir, rel)) })), missing };
+  }
+  const rels = new Set();
+  for (const root of cfg.roots) {
+    for (const file of walk(join(dir, root), /^globals\.css$/)) {
+      const rel = relative(dir, file).split(sep).join("/");
+      if (/(^|\/)(src\/)?app\/globals\.css$/.test(rel)) rels.add(rel);
+    }
+  }
+  return { files: [...rels].sort().map((rel) => ({ rel, text: readCss(join(dir, rel)) })), missing: [] };
+}
+
+// Bloco de base do tema que leva campo a 16 px (`font-size: 16px | 1rem | max(16px, …)` ou `@apply text-base`).
+const CSS_INPUT_OVERRIDE = /[^{}]*\b(?:input|textarea|select)\b[^{}]*\{[^{}]*(?:font-size\s*:\s*(?:max\(\s*)?(?:1[6-9]px|1rem|var\(--text-base\))|@apply[^;{}]*\btext-(?:base|lg)\b)/i;
+
+/**
+ * `md:text-sm`/`text-sm` no primitivo gerado (`components/ui/input.tsx`, `textarea.tsx`, `SelectTrigger` em
+ * `select.tsx`). O shadcn gera assim e a referência manda sobrescrever, não editar o gerado: só é achado quando não
+ * há override, nem no CSS do tema (bloco de base com 16 px para input, textarea e select) nem num wrapper em
+ * `components/molecules/` que importa o primitivo e põe `text-base`.
+ */
+export function checkUiInputFont(dir, rels, config = {}, css = []) {
+  const cfg = { ...NEXT_DEFAULTS, ...config };
+  const level = levelOf("input-fonte-pequena", cfg);
+  if (level === "off" || css.some((c) => CSS_INPUT_OVERRIDE.test(c.text))) return [];
+  const read = (rel) => stripComments(readFileSync(join(dir, rel), "utf8"));
+  const molecules = rels.filter((rel) => /(^|\/)molecules\/.*\.tsx$/.test(rel) && !allowed(rel, cfg));
+  const out = [];
+  for (const rel of rels) {
+    const m = rel.match(/(^|\/)components\/ui\/(input|textarea|select)\.tsx$/);
+    if (!m || allowed(rel, cfg)) continue;
+    const text = read(rel);
+    const fn = UI_INPUTS[m[2]];
+    const start = m[2] === "select" ? text.search(/function\s+SelectTrigger\b|SelectTrigger\s*=/) : 0;
+    if (start < 0) continue;
+    const end = m[2] === "select" ? text.slice(start + 1).search(/\nfunction\s|\nconst\s+\w+\s*=/) : -1;
+    const body = end < 0 ? text.slice(start) : text.slice(start, start + 1 + end);
+    const small = body.match(SMALL_FONT);
+    if (!small) continue;
+    const wrapped = molecules.some((mol) => {
+      const t = read(mol);
+      return new RegExp(`from\\s*["'][^"']*components/ui/${m[2]}["']`).test(t) && BIG_FONT.test(t);
+    });
+    if (wrapped) continue;
+    out.push({ file: rel, line: lineOf(text, start + body.indexOf(small[0])), level, rule: "input-fonte-pequena", message: `${fn} gerado com ${small[0]} e sem override: campo abaixo de 16 px faz o iOS dar zoom no foco; sobrescreva num wrapper em components/molecules (text-base) ou no bloco de base do tema, sem editar o gerado (stack:nextjs → references/design-system.md)` });
+  }
+  return out;
+}
+
+const RING_OPACITY = /(?<![\w-])(?:[\w-]+:)*(?:ring|outline)-ring\/(\d{1,3})(?![\w-])/g;
+
+/** Opacidades do ring usadas no projeto (`ring-ring/50`, `outline-ring/50` no CSS do shadcn) → [0.5]. */
+function ringOpacities(texts) {
+  const set = new Set();
+  for (const t of texts) for (const m of t.matchAll(RING_OPACITY)) if (Number(m[1]) > 0 && Number(m[1]) < 100) set.add(Number(m[1]) / 100);
+  return [...set].sort();
+}
+
+/**
+ * Verificador do pacote de tema (`ui.designSystem.theme`), se instalado no projeto e com a mesma interface
+ * (`<pacote>/test` exportando `checkContrast`). Sem pacote, ou sem o verificador, devolve null (vale o embutido).
+ */
+async function packageVerifier(dir, ui) {
+  const name = typeof ui?.designSystem?.theme === "string" ? ui.designSystem.theme : ui?.designSystem?.theme?.package;
+  if (!name) return null;
+  const req = createRequire(join(dir, "package.json"));
+  let mod;
+  try {
+    mod = await import(pathToFileURL(req.resolve(`${name}/test`)).href);
+  } catch {
+    return null;
+  }
+  if (typeof mod.checkContrast !== "function") return null;
+  let theme = null;
+  try {
+    theme = readFileSync(req.resolve(`${name}/theme.css`), "utf8");
+  } catch {
+    // pacote sem theme.css exportado: mede só o CSS do projeto
+  }
+  return { name, mod, theme };
+}
+
+const pairFromConfig = (p) => {
+  const kind = p.kind ?? (p.min !== undefined && p.min < 4.5 ? "ui" : "text");
+  const { reason, ...rest } = p;
+  return { ...rest, kind, min: p.min ?? (kind === "ui" ? 3 : 4.5), note: p.note ?? reason };
+};
+
+/**
+ * Regra `contraste-tema`: mede os pares do tema (padrão + `ui.contrast.pairs`, menos `ui.contrast.skip`) nos temas
+ * claro e escuro, com o verificador do pacote de `ui.designSystem.theme` ou o embutido (lib/contrast.mjs).
+ */
+export async function checkThemeContrast(dir, next = {}, ui = {}) {
+  const cfg = { ...NEXT_DEFAULTS, ...next };
+  const level = levelOf("contraste-tema", cfg);
+  if (level === "off") return [];
+  const out = [];
+  const add = (file, line, message, lvl = level) => out.push({ file, line, level: lvl, rule: "contraste-tema", message });
+  const { files, missing } = themeCss(dir, cfg, ui);
+  for (const rel of missing) add(rel, 1, `${rel} de ui.contrast.css não existe`);
+  if (!files.length && !missing.length) {
+    add(".", 1, "CSS do tema não encontrado (app/globals.css ou src/app/globals.css nas roots do Next); declare ui.contrast.css", "warn");
+    return out;
+  }
+  const skip = [];
+  for (const s of ui?.contrast?.skip ?? []) {
+    if (typeof s?.reason === "string" && s.reason.trim()) skip.push(s);
+    else add(".harness/config.json", 1, `ui.contrast.skip de ${s?.fg} sobre ${s?.bg} sem motivo: dispensa pede reason`);
+  }
+  const extra = (ui?.contrast?.pairs ?? []).map(pairFromConfig);
+  const sources = scan(dir, cfg.roots).filter((rel) => rel.endsWith(".tsx")).map((rel) => readFileSync(join(dir, rel), "utf8"));
+  const pkg = await packageVerifier(dir, ui);
+  for (const { rel, text } of files) {
+    const ringOpacity = ringOpacities([...sources, text]);
+    const css = pkg?.theme ? [pkg.theme, text] : [text];
+    let result;
+    try {
+      const base = pkg
+        ? typeof pkg.mod.defaultPairs === "function"
+          ? pkg.mod.defaultPairs(css, { ringOpacity })
+          : [...(pkg.mod.DEFAULT_PAIRS ?? []), ...ringOpacity.flatMap((o) => ["background", "card"].map((bg) => ({ fg: "ring", bg, min: 3, kind: "ui", fgOpacity: o, note: `foco (ring-ring/${Math.round(o * 100)})` })))]
+        : defaultPairs(css, { ringOpacity });
+      result = applySkips((pkg ? pkg.mod.checkContrast : checkContrast)({ css, pairs: [...base, ...extra] }), skip);
+    } catch (e) {
+      add(rel, 1, `verificador ${pkg ? `de ${pkg.name}` : "embutido"} falhou: ${e.message}`);
+      continue;
+    }
+    const by = pkg ? ` (verificador de ${pkg.name})` : "";
+    for (const r of result.failures) {
+      const raw = readFileSync(join(dir, rel), "utf8");
+      const decl = raw.search(new RegExp(`--${String(r.fg).replace(/^--/, "")}\\s*:`));
+      add(rel, decl < 0 ? 1 : lineOf(raw, decl), `[${r.theme}] ${describePair(r)}: ${describeMeasure(r)}${by}; corrija a paleta ou, se for exceção real, ui.contrast.skip com o motivo`);
+    }
+  }
+  return out;
+}
+
 /** Varre as `roots` de uma stack. */
 function scan(dir, roots) {
   const rels = [];
@@ -238,7 +448,7 @@ function scan(dir, roots) {
   return rels;
 }
 
-export function checkStructure(dir, { nest, next } = {}) {
+export function checkStructure(dir, { nest, next } = {}, ui = {}) {
   const findings = [];
   if (structureOn(nest)) {
     const cfg = { ...NEST_DEFAULTS, ...nest };
@@ -249,6 +459,7 @@ export function checkStructure(dir, { nest, next } = {}) {
     const rels = scan(dir, cfg.roots);
     for (const rel of rels) findings.push(...checkNextFile(rel, readFileSync(join(dir, rel), "utf8"), cfg));
     findings.push(...checkComponentLevels(rels, cfg), ...checkViewFiles(rels, cfg));
+    if (levelOf("input-fonte-pequena", cfg) !== "off") findings.push(...checkUiInputFont(dir, rels, cfg, themeCss(dir, cfg, ui).files));
   }
   return { findings, ok: !findings.some((f) => f.level === "error") };
 }

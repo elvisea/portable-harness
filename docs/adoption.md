@@ -4,7 +4,7 @@
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
-~/projects/agent-harness/bin/harness install-bin      # forge, pm, gates, wt, contract-check, harness em ~/.local/bin
+~/projects/agent-harness/bin/harness install-bin      # forge, pm, gates, wt, theme-contrast, contract-check, harness em ~/.local/bin
 ```
 
 - O `install-bin` é opcional para o Claude Code: o hook de início de sessão já coloca os comandos no `PATH` do agente. Ele serve para o terminal, o Cursor e o Codex.
