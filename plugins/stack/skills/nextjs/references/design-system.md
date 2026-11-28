@@ -201,16 +201,61 @@ O anel de cada pacote que o shadcn instala, gera ou documenta (Tailwind, Base UI
 - `cva` só em `components/ui`; `cn` só em `components/ui` e no `lib/utils.ts` (o código do projeto importa do alias `utils`); `tw-animate-css` só no `@import` do `globals.css`.
 - `lib/utils.ts` antigo (`twMerge(clsx(...))`): `clsx` está em Evitar. Issue de migração e `shadcn migrate cn`.
 
-**Modo escuro sem pacote.** O `next-themes`, que a doc do shadcn indica, está em Evitar (abandonado). Pela ordem de decisão, vale a doc oficial do Next (guia "Preventing flash before hydration", `docs/01-app/02-guides/preventing-flash-before-hydration.mdx`, conferido em 28/11/2026): um script inline no `<head>` do layout raiz aplica o tema salvo antes da pintura, e o `<html>` leva `suppressHydrationWarning`. Adaptado à classe `.dark` do modelo de tema (`@custom-variant dark (&:is(.dark *))`) e à preferência do sistema:
+**Modo escuro sem pacote.** O `next-themes`, que a doc do shadcn indica, está em Evitar (abandonado). Pela ordem de decisão, vale a doc oficial do Next: o guia "How to prevent flash before hydration" (`nextjs.org/docs/app/guides/preventing-flash-before-hydration`, lastUpdated 06/11/2026, conferido em 28/11/2026).
+
+**Técnica do guia:** um `<script>` inline e síncrono no `<head>` do layout raiz, por `dangerouslySetInnerHTML`. Ele roda enquanto o navegador lê o HTML, antes da primeira pintura e antes do React. Não use o `next/script`, nem com `beforeInteractive`: o guia usa o `<script>` inline, e o `next/script` serve para outros casos (script externo ou de terceiros). O `<html>` sai do servidor com um valor padrão (o claro) e leva `suppressHydrationWarning`, para o React aceitar o que o script mudou. Nem `useEffect` nem `useLayoutEffect` substituem o script: os dois rodam depois que o HTML já foi pintado.
+
+**Classe `.dark`, não `data-theme`.** O guia aplica `data-theme` no `<html>`. O padrão do harness é a classe `.dark` do shadcn, a mesma do `@custom-variant dark (&:is(.dark *))` e do bloco `.dark` do [modelo de tema](../../../templates/next/globals.css), e a mesma que o gate `contraste-tema` lê. O script do guia muda só no que aplica: `classList.toggle("dark", …)` no lugar do `setAttribute("data-theme", …)`. Trocar para `data-theme` exige trocar junto o variant (`@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *))`), os seletores `.dark` do tema e o script.
+
+**Origem do tema:** o `localStorage` é o caminho principal, como no guia. A variante do guia com cookie também mantém o prerender estático, porque o cookie é lido **dentro do script** (`document.cookie`). Ler `cookies()` no layout raiz tira o app inteiro do prerender estático.
+
+**Tema do sistema** (extensão nossa, o guia não cobre): sem preferência salva, vale o `matchMedia("(prefers-color-scheme: dark)")`. Com a escolha "sistema", o componente de tema escuta a troca ao vivo.
+
+**`theme-color`:** a barra do navegador no celular segue a meta `theme-color`. O `viewport.themeColor` do Next com `media` acompanha só o tema do sistema, e não a escolha do usuário. Por isso o layout renderiza uma meta só, com a cor do claro, e o script e o `applyTheme` trocam o `content` junto com a classe. As cores são o `--background` de cada tema, em hex. Não exporte `themeColor` no `viewport`: as duas metas brigariam.
+
+```ts
+// lib/theme.ts (sem "use client": o layout importa o script, o componente importa as funções)
+export type Theme = "light" | "dark" | "system";
+export const THEME_KEY = "theme";
+/** O --background de cada tema do globals.css, em hex, para a meta theme-color. */
+export const THEME_COLOR = { light: "#ffffff", dark: "#0a0a0a" } as const;
+
+// Guia do Next, com a classe .dark, o tema do sistema e a theme-color (extensões nossas).
+export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?${JSON.stringify(THEME_COLOR.dark)}:${JSON.stringify(THEME_COLOR.light)})}catch(e){}})()`;
+
+export function readTheme(): Theme {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "light" || t === "dark" ? t : "system";
+  } catch {
+    return "system";
+  }
+}
+
+export function applyTheme(theme: Theme) {
+  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? THEME_COLOR.dark : THEME_COLOR.light);
+}
+
+export function setTheme(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, theme);
+  } catch {}
+  applyTheme(theme);
+}
+```
 
 ```tsx
 // app/layout.tsx (server component)
-const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+import { THEME_COLOR, themeScript } from "@/lib/theme";
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <meta name="theme-color" content={THEME_COLOR.light} suppressHydrationWarning />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>{children}</body>
@@ -219,24 +264,39 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 }
 ```
 
-```ts
-// lib/theme.ts: chamado pelo toggle (client component)
-export type Theme = "light" | "dark" | "system";
+```tsx
+// components/theme-toggle.tsx: o componente dono do tema
+"use client";
+import { useLayoutEffect, useState } from "react";
+import { applyTheme, readTheme, setTheme, type Theme } from "@/lib/theme";
 
-export function setTheme(theme: Theme) {
-  try {
-    if (theme === "system") localStorage.removeItem("theme");
-    else localStorage.setItem("theme", theme);
-  } catch {}
-  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.classList.toggle("dark", dark);
-  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+export function useTheme() {
+  const [theme, setState] = useState<Theme>("system"); // o servidor não sabe o tema: lê depois de hidratar
+
+  // Guia do Next: em dev, o Strict Mode remonta e limpa a classe do <html>; reaplica antes da pintura.
+  // Em produção não muda nada.
+  useLayoutEffect(() => {
+    const t = readTheme();
+    setState(t);
+    applyTheme(t);
+  }, []);
+
+  // Extensão nossa: com "sistema", acompanha a troca ao vivo.
+  useLayoutEffect(() => {
+    if (theme !== "system") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [theme]);
+
+  return { theme, setTheme: (t: Theme) => { setTheme(t); setState(t); } };
 }
 ```
 
-- O script fica no layout raiz, que é server component: não renderize `<script>` dentro de client component (é o aviso do React 19 que o `next-themes` dispara).
-- O toggle lê o tema atual num efeito (`localStorage` e a classe do `<html>`), nunca no render: o servidor não sabe o tema, e ler no render dá erro de hidratação ([gotchas.md](gotchas.md)).
-- Com o tema em `"system"`, a troca do sistema com a página aberta só vale no próximo carregamento. Se o projeto precisar, o toggle escuta `matchMedia("(prefers-color-scheme: dark)")` com `addEventListener("change", ...)`.
-- Com cookie no lugar do `localStorage` (o guia do Next mostra as duas), o script lê o cookie; ler `cookies()` no layout raiz tira a página do pré-render estático.
+- O toggle usa `useTheme()` e mostra o tema atual só depois de hidratar. Ler o tema no render dá erro de hidratação ([gotchas.md](gotchas.md)).
+- Com cookie no lugar do `localStorage`, o script lê o `document.cookie` (`/(?:^|; )theme=([^;]*)/`), e o `setTheme` grava com `path=/; max-age=31536000; SameSite=Lax`, como no guia.
+- Alternativa do guia para não pôr o script no layout: o `useServerInsertedHTML` num client component, com uma flag `useRef` para inserir uma vez só. Também evita o aviso do React sobre `<script>` renderizado no cliente. Serve para o tema porque a classe no `<html>` sobrevive à navegação.
+- Com CSP estrita (sem `'unsafe-inline'`), o script inline precisa de nonce (guia de CSP do Next).
 
-Não foi medido no navegador: o esboço segue o guia do Next e precisa da conferência do projeto (claro, escuro e sistema, sem flash no primeiro carregamento).
+Não foi medido no navegador. O esboço segue o guia do Next, e o projeto confere claro, escuro e sistema: sem flash no primeiro carregamento, com a troca ao vivo e com a barra do navegador acompanhando o tema.

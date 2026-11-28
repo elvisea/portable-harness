@@ -37,7 +37,7 @@ Nenhum deles tinha advisory aberto nem estava deprecated. A herança de anel da 
 
 1. **Exceção do dono para cva, cn e tw-animate-css, com uso isolado no código gerado.** Mantém o shadcn como o CLI gera, sem fork. Contra: três pacotes de um mantenedor só no caminho de toda tela.
 2. **Fork dos componentes sem cva e sem cn** (variantes por mapa de classes próprio). Sai da régua, mas edita `components/ui` à mão, perde o `shadcn add --overwrite` e reimplementa o que bibliotecas pequenas e estáveis já resolvem.
-3. **`next-themes` com exceção do dono.** Descartada: Evitar não admite exceção na régua, e a doc oficial do Next (guia "Preventing flash before hydration") resolve o modo escuro sem pacote.
+3. **`next-themes` com exceção do dono.** Descartada: Evitar não admite exceção na régua, e a doc oficial do Next (guia "How to prevent flash before hydration", `nextjs.org/docs/app/guides/preventing-flash-before-hydration`) resolve o modo escuro sem pacote.
 4. **Outro pacote de tema** (forks recentes do `next-themes`). Pacotes novos de um mantenedor só: cairiam em Avaliar sem ganho sobre a doc do Next.
 
 ## Decisão
@@ -50,7 +50,13 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
 - `class-variance-authority`: só em `components/ui/**`. Variante do projeto é wrapper em `components/atoms` que compõe o primitivo, nunca `cva` novo fora de `components/ui`.
 - `cn`: só em `components/ui/**` (o gerado importa de `cn`) e em `lib/utils.ts` (o reexport). O código do projeto importa `cn` do alias `utils` do `components.json` (`@/lib/utils`), nunca do pacote.
 - `tw-animate-css`: só o `@import` do `globals.css`.
-- `next-themes`: não instalado. O tema vem do script do guia do Next no `<head>` do layout raiz e de uma função `setTheme` em `lib/theme.ts` (`stack:nextjs` → `references/design-system.md` § 11). O provedor e o toggle ficam num lugar só.
+- `next-themes`: não instalado. O tema segue o guia do Next (`stack:nextjs` → `references/design-system.md` § 11), com o script e as funções em `lib/theme.ts` e o componente de tema num lugar só:
+  - script inline e síncrono no `<head>` do layout raiz, por `dangerouslySetInnerHTML` (não o `next/script`), com `suppressHydrationWarning` e o claro como padrão no `<html>`;
+  - a classe `.dark` do shadcn no `<html>`, no lugar do `data-theme` do guia, a mesma do `@custom-variant dark` e do `globals.css`;
+  - tema salvo no `localStorage`; com cookie, lido dentro do script, nunca por `cookies()` no layout, que tira o prerender estático;
+  - sem preferência salva, o tema do sistema (`prefers-color-scheme`), e a troca ao vivo com a escolha "sistema" (extensão do projeto, o guia não cobre);
+  - `useLayoutEffect` no componente de tema que reaplica a classe depois da remontagem do Strict Mode em dev (ressalva do guia);
+  - a meta `theme-color` acompanhando o tema escolhido: uma meta só no layout, trocada pelo script e pelo `applyTheme`, sem `viewport.themeColor`.
 
 **Versão exata** dos 0.x no `package.json` (`"class-variance-authority": "0.7.1"`, `"cn": "0.5.2"`), sem `^` nem `~`, e a minor fora do grupo do bot (`.harness/config.json` → `deps.ignoreMajors` com `updateTypes: ["major", "minor"]` para os dois, depois `harness deps --yes`): em 0.x a minor pode quebrar a API do código gerado. A atualização é à mão, com `shadcn add --diff`.
 
@@ -59,7 +65,7 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
 ## Consequências
 
 - **Melhora:** o shadcn fica como o CLI gera, sem fork; o modo escuro sai do pacote abandonado; a exceção fica datada e com números.
-- **Piora:** três pacotes de um mantenedor só no caminho de toda tela; o modo escuro passa a ser código do projeto (o script e o `setTheme`), sem a sincronização entre abas que o `next-themes` fazia.
+- **Piora:** três pacotes de um mantenedor só no caminho de toda tela; o modo escuro passa a ser código do projeto (o script, o `applyTheme` e o componente de tema), sem a sincronização entre abas que o `next-themes` fazia; o script inline exige nonce se o projeto tiver CSP estrita.
 - **Passa a exigir:** reavaliar este ADR em cada gatilho abaixo; atualizar cva e cn à mão.
 
 **Gatilhos de reavaliação** (qualquer um reabre o ADR):
@@ -67,7 +73,7 @@ Opção **1** para cva, cn e tw-animate-css, e o guia oficial do Next para o mod
 - pacote deprecated ou repositório arquivado;
 - troca no próprio shadcn: o `shadcn init` ou o registry do estilo deixam de instalar o pacote ou passam a usar outro (como o `cn` substituiu `clsx` + `tailwind-merge` em setembro de 2026);
 - pacote que sobe de anel na tabela do `stack:nextjs` (a exceção deixa de ser necessária) ou cai para Evitar (o `tw-animate-css` cai se seguir sem release estável e sem resposta a issues até 02/02/2027);
-- a doc de modo escuro do shadcn passa a indicar outra solução.
+- a doc de modo escuro do shadcn passa a indicar outra solução, ou o guia do Next muda a técnica.
 
 ## Evidência
 
@@ -82,12 +88,13 @@ pm view next-themes version time.modified maintainers
 
 `time.modified` muda com qualquer metadado: a data da última release é a da versão mais recente em `time`. Advisory sem instalar: `https://github.com/advisories?query=<pacote>`; com os pacotes instalados, `pm audit --all`.
 
-Uso isolado (cada comando sai vazio):
+Uso isolado e modo escuro (cada comando sai vazio):
 
 ```bash
 grep -rln "class-variance-authority" --include=*.ts --include=*.tsx . | grep -v node_modules | grep -v "components/ui/"
 grep -rlnE "from ['\"]cn['\"]" --include=*.ts --include=*.tsx . | grep -v node_modules | grep -vE "components/ui/|lib/utils\.ts"
 grep -n '"next-themes"' package.json
+grep -rn "next/script" app/layout.tsx
 grep -nE '"(class-variance-authority|cn)": "[~^]' package.json
 ```
 
