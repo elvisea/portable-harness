@@ -29,8 +29,8 @@ cat > AGENTS.md <<'J'
 
 Next.js (App Router), Tailwind v4 e shadcn/ui, com modo claro e escuro (`next-themes`).
 J
-# PNG 1x1 válido, para os prints e a referência existirem como imagem.
-png() { printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==' | base64 -d > "$1"; }
+# PNG 240x160 cinza claro, para os prints e a referência existirem como imagem (1x1 a API recusa ao ler).
+png() { printf 'iVBORw0KGgoAAAANSUhEUgAAAPAAAACgCAIAAAC9uXYyAAABRElEQVR42u3SQQkAAAgEwesfVHwYwhR+ZGASLJvqgTciAYYGQ4OhwdAYGgwNhgZDg6ExNBgaDA2GBkNjaDA0GBoMDYbG0GBoMDQYGgyNocHQYGgwNBgaQ4OhwdBgaDA0hgZDg6HB0BgaDA2GBkODoTE0GBoMDYYGQ2NoMDQYGgwNhsbQYGgwNBgaDI2hwdBgaDA0GBpDg6HB0GBoMDSGBkODocHQYGgMDYYGQ4OhMTQYGgwNhgZDY2gwNBgaDA2GxtBgaDA0GBoMjaHB0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaAwNhgZDg6ExtAoYGgwNhgZDY2gwNBgaDA2GxtBgaDA0GBoMjaHB0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaAwNhgZDg6HB0BgaDA2GBkNjaDA0GBoMDYbG0GBoMDTcWJpPE/hobJ+GAAAAAElFTkSuQmCC' | base64 -d > "$1"; }
 png docs/design/perfil-referencia.png
 for v in 360 1440; do for t in claro escuro; do png "$S/perfil-$v-$t.png"; done; done
 png "$F/eval-2026-11-27T09-40-00Z/UI-PERFIL-01.png"
