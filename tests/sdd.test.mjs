@@ -164,6 +164,23 @@ test("contract-check: uso de apelido e arquivo não declarado", () => {
   assert.deepEqual(check(CONTRACT.replace("com `test/fixtures/video-30s.mp4`", "com `video-30s.mp4`")), []);
 });
 
+test("contract-check: feature de IA com roteiro e item [provedor-real] (#297)", () => {
+  const ai = CONTRACT.replace("**Fixtures:**\n", "**Fixtures:**\n- `test/fixtures/ai/F03-upload.json`: roteiro do modelo falso. Usado por: `API-UPLOAD-02`.\n").replace(
+    "- **Quando:** `POST /videos`\n",
+    "- **Quando:** `POST /videos`\n- **Roteiro:** regra `grande` de `F03-upload.json` (modelo `default`: erro 529)\n",
+  );
+  assert.deepEqual(check(ai), []);
+  // Roteiro citado e não declarado: aviso, como no Dado e no Quando.
+  const semDeclarar = check(CONTRACT.replace("- **Quando:** `POST /videos`\n", "- **Quando:** `POST /videos`\n- **Roteiro:** regra `grande` de `outro-roteiro.json`\n"));
+  assert.deepEqual(semDeclarar.map((f) => [f.level, f.rule]), [["warning", "prereq-undeclared"]]);
+  // Critério coberto só por item [provedor-real]: erro; com um item determinístico junto, ok.
+  const real = CONTRACT.replace("#### `API-UPLOAD-02` — grande demais", "#### `API-UPLOAD-02` — grande demais [provedor-real]");
+  const so = check(real);
+  assert.deepEqual(rules(so, "error"), ["manifest-real-only"]);
+  assert.match(so[0].message, /AC-F03-2 coberto só por item \[provedor-real\]/);
+  assert.deepEqual(check(real.replace("| AC-F03-2 | recusa grande | `API-UPLOAD-02` |", "| AC-F03-2 | recusa grande | `API-UPLOAD-01`, `API-UPLOAD-02` |")), []);
+});
+
 test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
   const at = (findings) => findings.filter((f) => f.rule === "placeholder").map((f) => [f.level, f.file]);
   assert.deepEqual(at(check(CONTRACT.replace("| envia vídeo |", "| <texto literal do critério> |"))), [["error", "contract.md"]]);

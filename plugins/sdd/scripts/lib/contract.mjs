@@ -17,9 +17,10 @@ export const RULES = {
   "manifest-row": "toda linha do manifest tem AC único e ao menos um item em Coberto por (portão de cobertura)",
   "manifest-unknown": "todo item citado no manifest existe",
   "manifest-orphan": "todo item aparece no manifest",
+  "manifest-real-only": "nenhum critério coberto só por itens [provedor-real] (opcionais, não bloqueiam a avaliação)",
   "prereq-used-by": "todo Usado por cita itens que existem",
   "prereq-orphan": "toda declaração de Estado ou Fixtures é usada por algum item",
-  "prereq-undeclared": "aviso: arquivo citado no Dado ou no Quando e ausente dos Pré-requisitos (apelido de conta: confira à mão)",
+  "prereq-undeclared": "aviso: arquivo citado no Dado, no Quando ou no Roteiro e ausente dos Pré-requisitos (apelido de conta: confira à mão)",
   "plan-unknown": "todo item citado no plan.md existe",
   "plan-missing": "existe plan.md com fases e todo item aparece em alguma delas",
   "plan-budget": `fase com até ~${PHASE_FILE_BUDGET} arquivos (conta o número declarado em "Arquivos (~N)" ou os caminhos da linha)`,
@@ -144,7 +145,8 @@ function parseItems(section) {
   for (const { n, text, fenced } of section.lines) {
     const h = !fenced && /^#### `([^`]+)`/.exec(text);
     if (h) {
-      it = { id: h[1], line: n, fields: new Set(), then: 0, thenLines: [], body: [] };
+      // [provedor-real] no título: item opcional com o provedor de IA real (contract-rules.md § Feature de IA)
+      it = { id: h[1], line: n, fields: new Set(), then: 0, thenLines: [], body: [], realProvider: /\[provedor-real\]/.test(text) };
       items.push(it);
       inThen = false;
       continue;
@@ -293,6 +295,10 @@ export function checkContract({ contract, plan, spec }) {
       }
     }
     for (const [id, line] of ids) if (!cited.has(id)) add("warning", "contract.md", line, "manifest-orphan", `${id} não aparece no Coverage Manifest`);
+    const real = new Set(items.filter((it) => it.realProvider).map((it) => it.id));
+    for (const r of rows) {
+      if (r.ac && r.covered.length && r.covered.every((id) => real.has(id))) err(r.line, "manifest-real-only", `${r.ac} coberto só por item [provedor-real], que é opcional: acrescente um item com o modelo falso e o roteiro`);
+    }
     // Critério subjetivo coberto por item-marcador ("Nota: subjetivo") já está tratado como revisão manual.
     const subjective = new Set(items.filter((it) => it.subjective).map((it) => it.id));
     for (const r of rows) {
@@ -322,10 +328,10 @@ export function checkContract({ contract, plan, spec }) {
       const used = (d.usedBy ?? []).some((id) => ids.has(id)) || texts.some((b) => mentions(b, d.alias));
       if (!used) err(d.line, "prereq-orphan", `\`${d.alias}\` está declarado mas nenhum item o usa`);
     }
-    // Arquivo citado num item (Dado ou Quando) precisa estar declarado em algum lugar dos Pré-requisitos.
+    // Arquivo citado num item (Dado, Quando ou Roteiro) precisa estar declarado em algum lugar dos Pré-requisitos.
     const declared = new Set(ticks(prereqs.lines.map((l) => l.text).join("\n")).flatMap((t) => [t, t.split("/").pop()]));
     for (const it of items) {
-      for (const line of it.body.filter((l) => /^- \*\*(Dado|Quando):\*\*/.test(l))) {
+      for (const line of it.body.filter((l) => /^- \*\*(Dado|Quando|Roteiro):\*\*/.test(l))) {
         for (const t of ticks(line)) {
           if (FILE.test(t) && !declared.has(t) && !declared.has(t.split("/").pop())) add("warning", "contract.md", it.line, "prereq-undeclared", `${it.id} cita o arquivo \`${t}\`, que não está nos Pré-requisitos: se é fixture, declare (pode ser só um nome, como o de um envio)`);
         }
