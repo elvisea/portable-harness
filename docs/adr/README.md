@@ -15,3 +15,4 @@ Decisões do próprio agent-harness que valem além de uma mudança. Registre no
 | [0009](0009-transacao-nest-em-base-de-repository.md) | Transação do NestJS aberta por uma base única de repository | aceita |
 | [0010](0010-regua-de-maturidade-de-dependencias.md) | Régua de maturidade em quatro anéis para adotar dependência nova | aceita |
 | [0011](0011-modelo-falso-no-ambiente-de-avaliacao.md) | Avaliar feature de IA com o modelo falso do AI SDK trocado por configuração, travado fora do ambiente de avaliação | aceita |
+| [0012](0012-design-system-mensuravel-no-fluxo.md) | Design system mensurável no fluxo de agentes, com o pacote compartilhado depois (regra de dois consumidores) | aceita |
