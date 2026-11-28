@@ -28,8 +28,7 @@ Orquestra os commands do plugin **em sequência**. Em cada etapa, **abra o comma
 | 5 | Gates          | `/flow:gates`                             | `GATES OK`                                       |
 | 6 | Review         | `/flow:review` / agente `code-reviewer`   | 0 crítico                                        |
 | 7 | Verificação    | `qa:smoke` (UI) / `sdd:evaluate` (contrato) | relatório sem falha                            |
-| 7b| Aprovação visual | `/flow:pr` § Aprovação visual (diff com tela) | OK do dono aos prints (sem usuário: `awaiting-visual-approval`, sem PR) |
-| 8 | Pull request   | `/flow:pr`                                | PR #M com `Closes #N`                            |
+| 8 | Pull request   | `/flow:pr` (diff com tela: antes, § Aprovação visual) | PR #M com `Closes #N` e, com tela, a linha `Aprovação visual:` |
 | 9 | CI             | skill `pr-watch`                          | CI verde                                         |
 | 10| Merge          | `/flow:merge`                             | mesclado, issue fechada, worktree removido       |
 

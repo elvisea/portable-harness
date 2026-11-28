@@ -22,11 +22,11 @@ Feature com tela só abre PR depois de o dono aprovar os prints. Gates, review e
 
 ```bash
 git diff --name-only --diff-filter=ACMR origin/<base>...HEAD \
-  | grep -E '(\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)|tailwind\.config\.[cm]?[jt]s)$' \
+  | grep -E '(\.(tsx|jsx|vue|svelte|astro|html|mdx|css|scss|sass|less)|tailwind\.config\.[cm]?[jt]s)$' \
   | grep -vE '(\.(test|spec|stories)\.|__tests__/|(^|/)(e2e|tests?)/)'
 ```
 
-Isso pega página e componente de UI (no Next.js, `app/**/page.tsx`, `components/`, `features/**/view`) e estilo ou tema (`globals.css`), e deixa de fora teste, story e código sem marcação (`route.ts`, service, hook em `.ts`). Feature do sdd com item `UI-` ou `E2E-` no contrato também conta. Sub-PR para a epic não passa por aqui: a aprovação é do PR final `epic/<nº> → <integração>`.
+Isso pega página e componente de UI (no Next.js, `app/**/page.tsx`, `components/`, `features/**/view`) e estilo ou tema (`globals.css`), e deixa de fora teste, story e código sem marcação (`route.ts`, service, hook em `.ts`). Feature do sdd com item `UI-` ou `E2E-` no contrato também conta. O critério cobre web com componentes e CSS. Arquivo listado que não é tela de navegador (template de e-mail em `.tsx`, app React Native): diga isso e pergunte se pula. Tela em extensão fora da lista (template de servidor, tema em `.ts`): conte como diff com tela. Sub-PR para a epic não passa por aqui: a aprovação é do PR final `epic/<nº> → <integração>`.
 
 1. **Telas:** cada rota nova ou alterada, ou seja, as páginas do diff e as rotas que importam os componentes do diff. Estilo global ou tema: as rotas principais (lista do `qa:smoke` → `references/target.md` § 4). Rota dinâmica usa um valor real do seed; rota autenticada, a sessão confirmada no Chrome do MCP ou o login com o usuário do seed.
 2. **Servidor do worktree:** `app.url` do `.harness/config.json` ou a porta do `wt env`. Fora do ar: `pm run dev` na raiz do worktree, com log e PID com o nome do worktree. No fim, encerre só o que você subiu (o PID ou `wt stop`, nunca `pkill`).
