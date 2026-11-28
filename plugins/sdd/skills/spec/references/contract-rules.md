@@ -121,6 +121,7 @@ Toda feature que cria ou altera tela ganha o bloco **Acessibilidade e mobile**, 
 Regras:
 
 - **Dois itens por feature, não um por item `UI-`:** `UI-A11Y-01` (toque, fonte e reflow) e `UI-A11Y-02` (teclado e auditoria), na capacidade `### Acessibilidade e mobile`, no fim da superfície `UI`. Os outros itens `UI-` não repetem as medidas: herdam o bloco por esses dois. Mais de 4 telas: um par para cada grupo de até 4 (`UI-A11Y-03` e `UI-A11Y-04`, e assim por diante).
+- **Conferência:** o `contract-check` avisa (regra `ui-a11y`) quando o contrato tem itens `UI-` e nenhum `UI-A11Y-`.
 - **Plano:** os itens `UI-A11Y-` entram na fase do `plan.md` que entrega a última tela da lista.
 - **Dado:** as telas avaliadas, uma por linha, com a rota, o estado e o texto visível da ação primária (os mesmos da `spec.md` § 5), e os temas.
 - **Ação primária** é a que conclui a tarefa da tela ("Enviar", "Salvar", "Entrar"): uma por tela. Tela sem ação que conclui algo (só leitura): "sem ação primária".
