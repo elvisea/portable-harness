@@ -30,7 +30,7 @@ Com outro caminho, declare `ui.contrast.css`, relativo ao `packageDir`. Cada arq
 - **Claro:** `:root`, sobrescrito por `.light`, `html.light`, `:root.light` ou `.light:root`, se houver.
 - **Escuro:** `:root` sobrescrito por `.dark`, `html.dark`, `:root.dark` ou `.dark:root`. Outro seletor (`[data-theme="dark"]`) fica para a CLI, com `--theme`.
 
-Se nenhum seletor do escuro aparecer no CSS e o projeto usar `dark:` nas classes ou tiver `next-themes` no `package.json`, o gate avisa que o tema escuro não foi medido. Sem esse aviso, o escuro repetiria o claro e passaria por omissão.
+Se nenhum seletor do escuro aparecer no CSS e o projeto usar `dark:` nas classes, tiver o script de tema do `stack:nextjs` (`themeScript` ou `classList.toggle("dark"` num `.ts`/`.tsx`) ou tiver `next-themes` no `package.json` (projeto que ainda não migrou), o gate avisa que o tema escuro não foi medido. Sem esse aviso, o escuro repetiria o claro e passaria por omissão.
 
 Os seletores são separados por vírgula fora de parênteses, colchetes e aspas (`:is(.a, .b)`, `[data-x="a,b"]`), e `\"` dentro de string não fecha a string. As variáveis de `@theme` e `@theme inline` (Tailwind v4) entram como base dos dois temas. Os `var()` são resolvidos em cada tema, então `--color-primary: var(--primary)` muda com o `.dark`. Variável dentro de `@media` ou `@supports` não conta como tema base. A de `@layer` conta.
 

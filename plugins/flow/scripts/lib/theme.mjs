@@ -167,9 +167,12 @@ async function packageVerifier(dir, ui) {
   return { name, mod, theme };
 }
 
-/** Projeto com tema escuro em uso: `dark:` nas classes ou `next-themes` no package.json. */
+/**
+ * Projeto com tema escuro em uso: `dark:` nas classes, o script de tema do `stack:nextjs` (`themeScript` ou
+ * `classList.toggle("dark"` nos fontes) ou `next-themes` no package.json (projetos que ainda não migraram).
+ */
 function usesDark(dir, sources) {
-  if (sources.some((t) => /(?<![\w-])dark:/.test(t))) return true;
+  if (sources.some((t) => /(?<![\w-])dark:/.test(t) || /\bthemeScript\b|classList\.toggle\(\s*["'`]dark["'`]/.test(t))) return true;
   try {
     const p = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
     return Boolean(p.dependencies?.["next-themes"] ?? p.devDependencies?.["next-themes"]);
@@ -196,18 +199,19 @@ export async function checkThemeContrast(dir, next = {}, ui = {}) {
   }
   const project = projectPairs(ui?.contrast ?? {});
   for (const msg of project.invalid) add(".harness/config.json", 1, `ui.contrast: ${msg}`);
-  const sources = scan(dir, cfg.roots).filter((rel) => rel.endsWith(".tsx")).map((rel) => readFileSync(join(dir, rel), "utf8"));
+  const code = scan(dir, cfg.roots).map((rel) => ({ rel, text: readFileSync(join(dir, rel), "utf8") }));
+  const sources = code.filter((f) => f.rel.endsWith(".tsx")).map((f) => f.text);
   let pkg = await packageVerifier(dir, ui);
   if (pkg?.error) {
     add(".harness/config.json", 1, `ui.designSystem.theme: ${pkg.error}; medido com o verificador embutido`, "warn");
     pkg = null;
   }
-  const dark = usesDark(dir, sources);
+  const dark = usesDark(dir, code.map((f) => f.text));
   for (const { rel, text, raw, unresolved } of files) {
     const ringOpacity = ringOpacities([...sources, text]);
     const css = pkg?.theme ? [pkg.theme, text] : [text];
     if (dark && !themesFound(css).includes("dark")) {
-      add(rel, 1, `tema escuro não encontrado (nenhum de ${DEFAULT_THEMES[1].selectors.slice(1).join(", ")}) e o projeto usa dark: ou next-themes; o escuro não foi medido`, "warn");
+      add(rel, 1, `tema escuro não encontrado (nenhum de ${DEFAULT_THEMES[1].selectors.slice(1).join(", ")}) e o projeto usa dark:, o script de tema ou next-themes; o escuro não foi medido`, "warn");
     }
     let result;
     try {
