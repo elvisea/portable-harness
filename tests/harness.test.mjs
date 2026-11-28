@@ -878,6 +878,16 @@ test("schema: o config.schema.json só usa palavras-chave do validador e aceita 
   assert.deepEqual(errs(schema, JSON.parse(readFileSync(resolve(import.meta.dirname, "../.harness/config.json"), "utf8"))), []);
 });
 
+test("schema: ui.designSystem é opcional e só aceita theme, registry, version e references", () => {
+  const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8"));
+  const ds = { theme: "@acme/ui-theme", registry: "@acme", version: "1.2.0", references: ["docs/design/home-360.png", "https://example.com/desktop.png"] };
+  assert.deepEqual(errs(schema, { ui: {} }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: ds } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { registry: "owner/repo" } } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { tema: "x" } } }), ['$.ui.designSystem.tema: chave não prevista no schema: "tema"']);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { references: "print.png" } } }), ["$.ui.designSystem.references: esperado array, veio string"]);
+});
+
 test("doctor: valida o .harness/config.json contra o schema", () => {
   const d = repo();
   assert.equal(harness(d, "init", "--yes").status, 0);
@@ -948,7 +958,7 @@ test("conventions: monorepo Next + Nest sem nada adotado", async () => {
     "package.json": {},
     "apps/web/package.json": { dependencies: { next: "16" } },
     "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } },
-    "apps/web/features/auth/view/v.tsx": "",
+    "apps/web/features/auth/view/v.tsx": 'import { Input } from "@/components/ui/input";',
     "biome.json": { linter: { rules: { preset: "recommended" } } },
   });
   assert.deepEqual(byId(checkConventions(d, { stack: { reference: { "next-feature": "apps/web/features/auth" } } })), {
@@ -956,6 +966,7 @@ test("conventions: monorepo Next + Nest sem nada adotado", async () => {
     "biome-complexity": false,
     "next-templates": false,
     "architecture-next": false,
+    "next-ui-via-molecules": false,
     "next-reference-levels": false,
     "architecture-nest": false,
   });
@@ -976,6 +987,31 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   writeFileSync(join(d, "biome.json"), JSON.stringify(biome("off")));
   assert.equal(byId(checkConventions(d, cfg))["biome-complexity"], false);
   assert.ok(!("biome-complexity" in byId(checkConventions(d, { ...cfg, conventions: { ignore: ["biome-complexity"] } }))));
+});
+
+test("conventions: Input e Button de components/ui só por molécula em view e organismo (#313)", async () => {
+  const { checkConventions, uiPrimitivesInViews } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/web/package.json": { dependencies: { next: "16" } },
+    "apps/web/features/o/list/view/list-view.tsx": 'import { Button } from "@/components/ui/button";\nimport { Input } from "@/components/ui/input";',
+    "apps/web/features/o/list/view/list-view.test.tsx": 'import { Input } from "@/components/ui/input";',
+    "apps/web/components/organisms/search.tsx": 'import { Button } from "../ui/button";\nimport { InputOTP } from "@/components/ui/input-otp";',
+    "apps/web/components/organisms/menu.tsx": 'import { Card } from "@/components/ui/card";',
+    "apps/web/components/molecules/text-field.tsx": 'import { Input } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/filter.tsx": 'import type { ButtonProps } from "@/components/ui/button";\nimport { type InputProps } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/toolbar.tsx": 'import { Button, type ButtonProps } from "@/ui/button";',
+  });
+  assert.deepEqual(uiPrimitivesInViews(d, [join(d, "apps/web")]), {
+    total: 5,
+    direct: ["apps/web/components/organisms/search.tsx (button)", "apps/web/features/o/components/organisms/toolbar.tsx (button)", "apps/web/features/o/list/view/list-view.tsx (button, input)"],
+  });
+  const conv = checkConventions(d, {}).find((c) => c.id === "next-ui-via-molecules");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /list-view\.tsx \(button, input\).*molécula/);
+  const clean = conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } }, "apps/web/components/organisms/menu.tsx": 'import { TextField } from "../molecules/text-field";' });
+  assert.equal(byId(checkConventions(clean, {}))["next-ui-via-molecules"], true);
+  assert.ok(!("next-ui-via-molecules" in byId(checkConventions(conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } } }), {}))), "sem view nem organismo, sem a convenção");
 });
 
 test("conventions: autonomy.roots só com repo que usa o harness (#265)", async () => {
@@ -1313,6 +1349,7 @@ test("install-bin: links na pasta pedida; arquivo comum fica", () => {
   const r = harness(d, "install-bin", "--dir", d);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /forge → .*plugins\/flow\/bin\/forge/);
+  assert.match(r.stdout, /theme-contrast → .*plugins\/flow\/bin\/theme-contrast/);
   assert.match(r.stderr, /pulado .*\/pm: já existe e não é symlink/);
   assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
   assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links

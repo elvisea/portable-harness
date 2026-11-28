@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkContract, GENERIC_PLACEHOLDERS, parsePlan, summarizeContract, TEMPLATE_PLACEHOLDERS } from "../plugins/sdd/scripts/lib/contract.mjs";
-import { batchConflicts, blockers, readyFeatures } from "../plugins/sdd/scripts/lib/progress.mjs";
+import { batchConflicts, blockers, readyFeatures, unknownStatuses } from "../plugins/sdd/scripts/lib/progress.mjs";
 
 // Contrato mínimo válido, no formato de skills/spec/references/contract.md.
 const CONTRACT = `# Contrato: F03 Upload
@@ -207,6 +207,26 @@ test("contract-check: sobra de modelo nos três arquivos (#202)", () => {
   assert.ok(at(checkContract({ contract: modelo })).length > 3);
 });
 
+test("contract-check: bloco Acessibilidade e mobile do contract-rules.md passa limpo (#315)", () => {
+  const rulesDoc = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract-rules.md"), "utf8");
+  const section = rulesDoc.split("## Feature com tela: acessibilidade e mobile")[1]?.split("\n## ")[0] ?? "";
+  const block = section.match(/```markdown\n([\s\S]*?)```/)?.[1];
+  assert.ok(block?.includes("`UI-A11Y-01`") && block.includes("`UI-A11Y-02`"), "exemplo do bloco ausente do contract-rules.md");
+  const contract = CONTRACT.replace("Usado por: `API-UPLOAD-01`.\n\n**Fixtures", "Usado por: `API-UPLOAD-01`, `UI-A11Y-01`.\n\n**Fixtures")
+    .replace("| AC-F03-2 | recusa grande | `API-UPLOAD-02` |", "| AC-F03-2 | recusa grande | `API-UPLOAD-02` |\n| AC-F03-A11Y | Acessibilidade e mobile das telas (bloco herdado de contract-rules.md) | `UI-A11Y-01`, `UI-A11Y-02` |")
+    + "\n## UI\n\n**Verificação:** navegador real.\n\n" + block;
+  const plan = PLAN.replace("**Itens do contrato atendidos:** `API-UPLOAD-02`", "**Itens do contrato atendidos:** `API-UPLOAD-02`, `UI-A11Y-01`, `UI-A11Y-02`");
+  assert.deepEqual(check(contract, plan).map((f) => `${f.rule}: ${f.message}`), []);
+  assert.equal(summarizeContract(contract).criteria, 3);
+  // Sem o bloco, a tela vira aviso.
+  const semBloco = CONTRACT + "\n## UI\n\n**Verificação:** navegador real.\n\n### Tela\n\n#### `UI-UPLOAD-01` — abre\n- **Dado:** `alice` autenticada\n- **Quando:** abre `/upload`\n- **Então:**\n  - aparece o botão \"Enviar\"\n- **Verificar:** browser\n";
+  assert.deepEqual(check(semBloco).filter((f) => f.rule === "ui-a11y").map((f) => f.level), ["warning"]);
+  assert.deepEqual(check(contract, plan).filter((f) => f.rule === "ui-a11y"), []);
+  // O modelo do contrato traz o mesmo bloco.
+  const modelo = readFileSync(join(import.meta.dirname, "../plugins/sdd/skills/spec/references/contract.md"), "utf8");
+  for (const id of ["UI-A11Y-01", "UI-A11Y-02", "AC-F03-A11Y"]) assert.ok(modelo.includes(id), `modelo do contrato sem ${id}`);
+});
+
 test("contract-check: lista de sobras em dia com os modelos da spec (#209)", () => {
   const root = join(import.meta.dirname, "..");
   const models = ["plugins/sdd/skills/spec/references", "templates/sdd"].flatMap((d) => ["spec.md", "plan.md", "contract.md"].map((f) => readFileSync(join(root, d, f), "utf8")));
@@ -306,6 +326,19 @@ test("progress: prontas por dependência direta, ignorando ondas e parked de for
   assert.deepEqual(readyFeatures(PROGRESS, { stage: "spec", wave: 9 }).ready.map((f) => f.id), ["F22"]);
   assert.deepEqual(blockers(PROGRESS, "F22"), []);
   assert.throws(() => readyFeatures(PROGRESS, { stage: "x" }), /etapa desconhecida/);
+});
+
+test("progress: awaiting-visual-approval é status válido, não entra no loop e segura quem depende (#316)", () => {
+  const p = {
+    features: [
+      { id: "F30", status: "awaiting-visual-approval", dependencies: [] },
+      { id: "F31", status: "spec", dependencies: ["F30"] },
+    ],
+  };
+  assert.deepEqual(unknownStatuses(p), []);
+  const loop = readyFeatures(p, { stage: "loop" });
+  assert.deepEqual(loop.ready, []);
+  assert.deepEqual(loop.waiting.map((f) => f.blockers.map((b) => `${b.id}:${b.status}`)), [["F30:awaiting-visual-approval"]]);
 });
 
 test("progress: lote recusa só dependência dentro da lista (direta ou indireta)", () => {

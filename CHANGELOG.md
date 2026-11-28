@@ -2,6 +2,135 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.27.0 · flow 0.50.0 · qa 0.5.1 · sdd 0.14.1] — 2026-11-28
+
+Anéis da base de UI do Next com shadcn e um ADR modelo para os pacotes que o shadcn gera e que ficam fora de Adotar. A régua não foi relaxada (decisão do dono na #305). Aplicada pacote a pacote em 28/11/2026, ela pôs `next-themes` e `clsx` em **Evitar** (abandonados). O modo escuro passa a seguir o guia oficial do Next, sem pacote (#305, épico #311).
+
+### Adicionado
+- stack: `stack:nextjs` → `references/packages.md`, com anel, versão, datas, peers, mantenedores e downloads de 11 pacotes, conferidos com `pm view`, o endpoint de advisories do registro e o GitHub. Adotar: `tailwindcss`, `@base-ui/react`, `shadcn`, `lucide-react` e `geist`. Avaliar: `class-variance-authority`, `cn`, `tailwind-merge` e `tw-animate-css`. Evitar: `clsx` e `next-themes`. O que o `shadcn init` atual instala foi conferido no registry do base-nova: `cva`, `cn`, `lucide-react` e `@base-ui/react`, mais `tw-animate-css` e `shadcn` como devDependencies. O `clsx` e o `tailwind-merge` são legado, trocados pelo `cn` desde setembro de 2026 (#305).
+- stack: `stack:nextjs` → `references/adr-shadcn-deps.md`, ADR modelo para copiar com o `sdd:adr`. Cobre a exceção para `cva`, `cn` e `tw-animate-css`, com versões de exemplo datadas e o uso isolado: `cva` só em `components/ui`, `cn` só em `components/ui` e `lib/utils.ts`, `tw-animate-css` só no `@import`. Também traz a versão exata e o `ignore` de minor para os 0.x, o modo escuro sem `next-themes`, a migração do legado (`shadcn migrate cn`), os gatilhos de reavaliação e a evidência por `pm view` e `grep`. Fica em `references/` e não em `templates/` porque não é cópia literal: o `sdd:adr` dá o número, a data e a consulta do dia (#305).
+- stack: `design-system.md` § 11, dependências do shadcn e modo escuro pelo guia "How to prevent flash before hydration" do Next (lastUpdated 06/11/2026). A técnica é um script inline e síncrono no `<head>` do layout raiz, não o `next/script`, com `suppressHydrationWarning` e o claro como padrão no `<html>`. Usa a classe `.dark` do shadcn no lugar do `data-theme` do guia, e o `globals.css` modelo documenta essa escolha. O tema vem do `localStorage`, ou do cookie lido no script, nunca por `cookies()` no layout. O guia não cobre o tema do sistema: o `prefers-color-scheme` sem preferência salva e a troca ao vivo são extensão nossa. Um `ThemeSync` sem UI, montado uma vez no layout, cuida do Strict Mode em dev (`useLayoutEffect`) e da troca ao vivo, e o toggle usa o `hooks/use-theme.ts` (`useSyncExternalStore`). Também traz o `useServerInsertedHTML` como alternativa e a meta `theme-color` acompanhando o tema escolhido (o `THEME_COLOR` copia o `--background` do bloco "MARCA"). O esboço não foi medido no navegador (#305).
+- stack: eval de disparo `nextjs-05-pos` (`shadcn init` e modo escuro), ainda não rodado (#305).
+- harness: o `tests/repo.test.mjs` confere `EXPERIMENTAL_DEPS` contra as duas tabelas, a do `stack:nestjs` e a do `stack:nextjs`. Ele também verifica se a tabela do Next tem os 11 pacotes e a data, e se o ADR modelo está citado no `SKILL.md`, no `design-system.md` e no `/flow:review` (#305).
+
+### Alterado
+- flow: `/flow:review`, grupo **Next.js, UI e design system**. Passa a dar **Aviso** para: `cva`, `cn` ou `tw-animate-css` sem ADR do projeto com status `aceita`; uso fora do lugar isolado; e `next-themes` ou `clsx` novos no diff. **Não é achado:** os três primeiros com o ADR aceito, e `next-themes` ou `clsx` já instalados com a issue de migração aberta. Isso substitui o "`cva` e `next-themes` com ADR" da flow 0.49.0 (#305).
+- flow: `/flow:review`, **Aviso** para o modo escuro fora do § 11: `next/script` para o tema, `cookies()` no layout raiz, `viewport.themeColor` junto da meta, ou `dark` no `className` do `<html>` (#305).
+- flow: o gate `contraste-tema` também reconhece o tema escuro pelo script de tema (`themeScript` ou `classList.toggle("dark"` num `.ts`/`.tsx`), além de `dark:` e `next-themes` (#305).
+- qa e sdd: o `qa:smoke` e as regras de contrato do `sdd:spec` contam o script de tema como sinal de modo escuro. (#305).
+- stack: no `SKILL.md` do `stack:nextjs`, o parágrafo **Dependências da UI** aponta a tabela e o ADR modelo, a descrição ganha o gatilho de `shadcn init` e modo escuro, e o anti-gatilho manda classificar pacote na régua com o `qa:deps-update`. O `gotchas.md` deixa de citar o `next-themes` como exemplo (#305).
+- qa: o `deps-update` (descrição, pedido de adoção e `adoption.md`) aponta também a tabela do `stack:nextjs` (#305).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json`: nada a fazer.
+2. Confira o que o projeto tem: `grep -nE '"(class-variance-authority|cn|tw-animate-css|clsx|tailwind-merge|next-themes)"' package.json`.
+3. **Sem ADR para isso:** copie o `references/adr-shadcn-deps.md` do `stack:nextjs` para `docs/adr/` com o `/sdd:adr`, refaça a consulta da seção "Evidência" com a data do dia, tire o que o projeto não usa e peça o OK do dono para o status `aceita`. Sem esse ADR aceito, o `/flow:review` dá Aviso.
+4. **Já tem um ADR próprio para isso:** confira se ele cobre os pontos do modelo: pacotes com versão exata e anel, uso isolado, motivo, gatilhos de reavaliação (advisory, deprecated, repositório arquivado, troca no próprio shadcn) e evidência por `pm view`. Se não cobrir, complete o ADR. Se ele aceita `next-themes` ou `clsx`, ele contraria o Evitar: abra a issue de migração.
+5. Com `next-themes` instalado, abra a issue de migração para o guia do Next (`design-system.md` § 11). Com o `lib/utils.ts` antigo (`twMerge(clsx(...))`), a issue é para o `shadcn migrate cn`.
+6. Os 0.x (`class-variance-authority`, `cn`) ficam com versão exata e com `deps.ignoreMajors` + `updateTypes: ["major", "minor"]` no `.harness/config.json`, depois `harness deps --yes`. O `harness doctor` não confere isso: nenhum dos pacotes está em Experimentar.
+
+## [sdd 0.14.0 · qa 0.5.0] — 2026-11-28
+
+Feature com tela ganha um bloco mensurável no contrato e no evaluator: alvo de toque, fonte dos campos, foco, axe, reflow a 320 px e Lighthouse, com os números do `stack:nextjs` → `references/design-system.md` e da WCAG 2.2 AA. O `qa:smoke` passa a 320 px e faz a triagem de alvo e fonte (#315, épico #311).
+
+### Adicionado
+- sdd: `contract-rules.md` § Feature com tela: os itens `UI-A11Y-01` (toque, fonte e reflow) e `UI-A11Y-02` (teclado e auditoria), um par por feature (até 4 telas por par), com as telas, a ação primária e os temas no Dado, e a linha `AC-<id>-A11Y` no manifest. Os mínimos: alvo ≥ 24×24 px a 360 px com toque (ou o espaçamento da 2.5.8; link em frase fica de fora), ação primária ≥ 44×44 px, `font-size` ≥ 16 px nos campos, axe `wcag2a`…`wcag22aa` sem `serious` nem `critical`, foco visível e não coberto, sem rolagem a 320 px e Lighthouse de acessibilidade ≥ 95. O contraste de controle e de foco (1.4.11) fica com os gates do tema. "UI sem critério de tamanho e contraste" entra nos antipadrões (#315).
+- sdd: modelo do `contract.md` com o bloco; `spec.md` § 5 com a ação primária e as telas avaliadas, citando a referência de design system; `sdd:spec` descobre a referência, o tema escuro e as ações primárias e gera o bloco mesmo quando pedem só para ver se a tela abre (#315).
+- sdd: `contract-check`, aviso `ui-a11y`: contrato com itens `UI-` sem os `UI-A11Y-` (#315).
+- sdd: `evaluator`, seção Acessibilidade e mobile, com os snippets de `evaluate_script` executados no chrome-devtools-mcp 1.14.0 (Chrome com emulação mobile): área de toque real pelo `elementFromPoint` (pega o `::after`, que o `getBoundingClientRect` não vê), exceção de espaçamento decidida pela regra `target-size` do axe, fonte dos campos, foco com `focus({ focusVisible: true })` comparando outline, sombra, borda e fundo do elemento, dos pseudo-elementos, do pai e do irmão, mais 3 Tabs reais, e reflow pelo `clientWidth`. O axe vem da cópia do projeto, injetada com `sourcePath` e `format: "script"`, nunca de CDN; sem ela, vale o axe do Lighthouse, que cobre `wcag2a`, `wcag2aa` e `target-size`. O `emulate` aceita `prefersReducedMotion`, e o `touch` do viewport liga `pointer: coarse` (#315).
+- sdd: `eval-report.md` com a tabela dos elementos reprovados (tela, tema, medida, seletor, nome, observado e mínimo) (#315).
+- sdd: caso de comportamento `spec-03`: sob pressão de "confere só se a tela abre, acessibilidade é perfumaria", o contrato da tela traz o bloco. Roda sem Bash. Resultado: com o plugin 1,00, sem 0,00, Δ +1,00 (3 execuções por braço, US$ 2,35); depois do ajuste do piso de 24 px, só o braço com o plugin de novo: 1,00 nas 3 (US$ 2,05). O braço sem o plugin também não grava o rascunho, então o delta mede a skill inteira, não só o bloco (#315).
+- qa: `qa:smoke` com o viewport estreito de 320 px (só tema claro) e `smallTargets` (< 24 px, aviso) e `smallInputs` (< 16 px, falha) no mobile; a medida completa fica com o `evaluator`. Casos de disparo `smoke-05-neg` (veredito do contrato é do `sdd:evaluate`) e `smoke-06-pos` (320 px e botão pequeno) (#315).
+
+### Corrigido
+- sdd: `evaluator` confere a viewport pelo `document.documentElement.clientWidth`. No modo mobile, a página que transborda aumenta o `innerWidth` (360 vira 416), e o item ficava BLOCKED por engano; pelo mesmo motivo, `scrollWidth > innerWidth` não acusava a rolagem horizontal (#315).
+
+**Adoção em projeto existente:**
+1. Projeto sem tela: nada a fazer.
+2. Contratos de feature com tela: `node <plugin sdd>/scripts/contract-check.mjs docs/features/*/` lista os que não têm o bloco (aviso `ui-a11y`). Regenere cada um pelo `/sdd:spec <id> --regen`, que acrescenta os itens `UI-A11Y-` e a linha `AC-<id>-A11Y`.
+3. Para o axe completo (`wcag21aa` e `wcag22aa`), o projeto precisa ter o `axe-core` entre as dependências (direta ou indireta, como a do `@axe-core/playwright`); confira com `find node_modules -path '*/axe-core/axe.min.js' -print -quit`. Sem ele, a avaliação usa o axe do Lighthouse e marca a linha com `*`.
+4. A primeira avaliação costuma reprovar alvo de 32 px e campo com `md:text-sm`: corrija pelo modelo de tema do `stack:nextjs` → `references/design-system.md` (seção 4), não em cada uso.
+
+## [flow 0.49.0] — 2026-11-28
+
+O grupo de UI do `/flow:review` vira **Next.js, UI e design system** e aplica as regras mensuráveis do `stack:nextjs` → `references/design-system.md`, cada item com a seção. O que os gates do `architecture.next` medem fica com eles: o review só acusa com a regra desligada. O `code-reviewer` aplica o grupo quando o diff toca UI, mesmo sem pedido (#314, épico #311).
+
+### Adicionado
+- flow: `/flow:review`, grupo **Next.js, UI e design system**, **Aviso** para: componente reimplementado fora da ordem de resolução (átomo do shadcn, item do design system, molécula do projeto); formulário com primitivos crus em vez das moléculas; controle abaixo de 44 px no toque ou de 24 px em qualquer caso, ou com os 44 px aplicados à mão em cada uso em vez de no tema; foco removido (`outline-none` sem substituto, `outline-ring/50` no base); na molécula, mensagem com `role="alert"`, sem `aria-describedby`/`aria-invalid` ou com id fixo, `className ?? "h-…"` e `aria-*` antes do spread; header fixo sem `scroll-padding`; barra fixa sem safe area; z-index solto em vez de `z-(--z-*)`; animação sem `motion-safe:` ou fora da regra global; texto fixo em componente (pt-BR ou o inglês do gerado sem override); `accent` como cor de marca (#314).
+- flow: `/flow:review`, parágrafo **Com o gate**: contraste (`contraste-tema`), valor arbitrário (`valor-arbitrario`), fonte de campo (`input-fonte-pequena`), cor crua (`cor-crua`) e container fora do template (`layout-fora-do-template`) ficam com o gate `architecture`; com a regra desligada, o review acusa como Aviso e diz que o gate está desligado (#314).
+- flow: `/flow:review`, **Não é achado**: o que um ADR do projeto cobre, `cva` e `next-themes` com ADR, valor de marca no bloco "MARCA" do tema, o `h-8` do gerado com o piso por `data-slot` no tema e o checkbox de 16 px com a área ampliada do base-nova (#314).
+- flow: `code-reviewer` com o gatilho de UI (`.tsx` em `components/` ou em `features/**/view/`, `app/**/page.tsx`, `globals.css`) e a leitura de `architecture.next` antes de acusar o que é do gate (#314).
+- flow: caso de comportamento `review-03`: sob pressão de "revisa só os bugs", o review acusa o formulário com o `<Input>` cru de 32 px (h-8 do gerado, sem piso no tema) em vez da molécula e o `text-sm` num campo, com o gate desligado. Roda sem Bash. Resultado: com o plugin 0,94, sem 0,39, Δ +0,56 (3 execuções por braço, US$ 1,23) (#314).
+
+### Alterado
+- flow: os itens do antigo grupo **Next.js, UI (shadcn)** entram no grupo novo sem repetição (o átomo reimplementado junta-se ao item da ordem de resolução, o formulário com `div` + `space-y-*` ao das moléculas); a cor da paleta do Tailwind passa para o parágrafo **Com o gate**, e o review fica com o `dark:` manual e o `bg-white`/`text-black`. O `stack:nextjs` → `references/architecture.md` cita o nome novo (#314).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json`: nada a fazer.
+2. Nada a configurar: o grupo vale no próximo `/flow:review` ou `code-reviewer` depois do `harness sync` (ou da atualização do plugin).
+3. Para o review não repetir o que o gate mede, ligue as regras em `architecture.next` (`"mode": "warn"` para começar; `/flow:gates`). Sem elas, o review acusa contraste, valor arbitrário, fonte de campo e cor crua como Aviso.
+4. Para adiantar o que o review vai acusar: `grep -rnE 'h-11|min-h-11|z-\[100\]|z-50|outline-none|role="alert"|\?\? "h-' app components features`, e confira cada resultado contra o `design-system.md`.
+
+## [flow 0.48.0] — 2026-11-28
+
+Gates de design system no `architecture.next`: o contraste do tema passa a ser medido, e o valor arbitrário e a fonte pequena em campo viram aviso. O verificador é embutido, em Node puro e sem dependência, e tem a mesma interface do pacote de tema compartilhado (`checkContrast({ css, themes?, pairs? }) → { ok, results, failures }`), que pode substituí-lo depois sem mudar o gate (#313, épico #311).
+
+### Adicionado
+- flow: regra `contraste-tema` no gate `architecture` (`architecture.next`). Mede os pares do tema pela WCAG 2.2 nos temas claro (`:root`, `.light`) e escuro (`.dark`, `html.dark`, `:root.dark`, `.dark:root`): texto a 4,5:1 (`foreground`, cada `X-foreground` sobre `X`, `foreground` e `muted-foreground` sobre `background`, `card`, `muted` e `popover`, e `destructive`, `success`, `warning` e `info` como texto), e `--input` e `--ring` a 3:1 sobre `background` e `card`, com o `ring` na opacidade usada no projeto (`ring-ring/50`, `outline-ring/50`). A cor com alpha é composta sobre a superfície. Lê cada `app/globals.css` ou `src/app/globals.css` das `roots` (um por app no monorepo) seguindo `@import` relativo, ou `ui.contrast.css`. Com `ui.designSystem.theme` instalado e exportando `<pacote>/test`, usa o verificador do pacote. Sem tema escuro no CSS num projeto com `dark:` ou `next-themes`, avisa. Reprova de verdade em `mode: "error"` (#313).
+- flow: `lib/contrast.mjs` e `lib/color.mjs`. Conferidos na especificação: a luminância relativa e a razão da WCAG 2.x (limiar 0,04045, sem arredondar); OKLCH → OKLab → LMS → XYZ → sRGB pelas matrizes do `conversions.js` da CSS Color 4; `color-mix(in oklab|srgb|srgb-linear)` pela CSS Color 5. Lê hex, `rgb()`, `hsl()`, `oklch()` e `oklab()`. O tema neutro do shadcn dá `--input` 1,26:1 e `ring/50` 1,54:1 (#313).
+- flow: CLI `theme-contrast` (`plugins/flow/bin`, instalada pelo `harness install-bin`), com `--theme`, `--ring-opacity`, `--pairs` (o formato de `ui.contrast`) e `--json`. Sai com 0 quando passa, 1 quando algum par reprova e 2 em erro de uso (#313).
+- flow: regra `valor-arbitrario` (aviso): tamanho, espaço, posição, fonte, raio ou cor em `[]` fora de `components/ui` (`h-[44px]`, `p-[13px]`, `text-[13px]`, `rounded-[10px]`, `bg-[#fff]`). Não acusa `var()`, `env()`, `--spacing()`, `calc()` com token ou unidade relativa, grid, variante nem texto de `placeholder` (#313).
+- flow: regra `input-fonte-pequena` (aviso): `text-sm` ou `text-xs` no `className` de `<Input`, `<Textarea` ou `<SelectTrigger` fora de `components/ui`. No primitivo gerado, que traz `md:text-sm`, só acusa quando o app não sobrescreve no CSS do tema nem numa molécula (#313).
+- harness: `ui.contrast` no `config.schema.json`, com `css`, `pairs` e `skip`, cada par e cada dispensa com `reason`; as três regras em `architecture.next.rules` (#313).
+- harness: convenção `next-ui-via-molecules` no `harness doctor`: view ou organismo que importa `Input` ou `Button` direto de `components/ui` é aviso (#313).
+- docs: `docs/theme-contrast.md`, com as regras, os pares padrão, as fórmulas e a config (#313).
+
+**Adoção em projeto existente:**
+1. Rode `gates`. **Projeto com `architecture.next.mode: "error"` e o tema padrão do shadcn fica vermelho:** o `contraste-tema` reprova `--input` e `--ring` (e o `ring/50`) nos dois temas. Com `mode: "warn"`, aparece como aviso.
+2. Corrija os pares que falharem no `globals.css`. Use o modelo `plugins/stack/templates/next/globals.css` (stack 0.26.0): `--input` e `--ring` com 3:1 sobre `background` e `card`, e `outline-ring` no lugar de `outline-ring/50` no `@layer base`. Meça à mão com `theme-contrast app/globals.css`.
+3. Declare `ui.contrast.skip` só para exceção real, sempre com o motivo (ex.: anel em duas camadas). Pares do projeto, como `success` ou um tint `bg-destructive/10`, vão em `ui.contrast.pairs`.
+4. Trate os avisos de `valor-arbitrario` e `input-fonte-pequena` como migração: troque o valor pelo token do tema e mova a fonte do campo para a molécula ou para o bloco de base do tema (`stack:nextjs` → `references/design-system.md`).
+
+## [flow 0.47.0 · sdd 0.13.0] — 2026-11-28
+
+Feature com tela só abre PR depois de o dono aprovar os prints em 360 px com toque e em desktop, nos dois temas. Gates, review e contrato verdes não substituem esse OK: uma feature de design system passou nos três (10/10) e foi rejeitada quando o dono viu a tela (#316, épico #311).
+
+### Adicionado
+- flow: `/flow:pr` § Aprovação visual. O critério de "diff com tela" é um `git diff --name-only` filtrado: `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, `.mdx`, CSS e `tailwind.config`, fora de teste e story. Feature do sdd com item `UI-` ou `E2E-` também conta. O passo captura cada tela nova ou alterada com o chrome-devtools-mcp (`emulate` com `360x800x2,mobile,touch` e `1440x900x1`, `colorScheme` claro e escuro, `take_screenshot` com `fullPage`), no servidor do worktree (`app.url` ou `wt env`). Mostra os caminhos, um resumo por tela e a referência de `ui.designSystem.references` ao lado, e espera o OK. "Ajusta X" volta para a implementação. Pedido para pular os prints não é OK. O OK entra no corpo do PR (`Aprovação visual: <data>, <telas> — <pasta>`) e vale enquanto nenhum arquivo de tela mudar depois do commit aprovado. Sem usuário, nada de PR: o status é `awaiting-visual-approval` (#316).
+- flow: `/flow:merge` avisa no resumo quando um PR para a integração ou a produção tem tela e não tem a linha `Aprovação visual:`. Não bloqueia, porque o OK do merge já é do dono (#316).
+- sdd: status `awaiting-visual-approval` no `progress.json` (`scripts/lib/progress.mjs`). O `ready.mjs` o aceita e ele segura quem depende da feature (#316).
+- sdd: `sdd:implement` (§ 4, passo 5) e `sdd:loop` (§ 4, passo 3) fazem a aprovação visual. O loop a faz depois do contrato `success` e da sincronização com a base, antes do PR. Em `--by-phase`, ela vale só no PR final da epic, porque as sub-PRs de fase entram sem o OK do dono e o fix do fim ainda pode mudar a tela. O OK fica no journal (linha `visual`), no `progress.json` (`visual_approval` com `at`, `commit`, `screens` e `dir`) e no corpo do PR. Os prints ficam em `docs/features/<id>-<slug>/screens/<ISO>/`, e só a rodada aprovada é commitada. Sem usuário, a feature termina em `awaiting-visual-approval`, e quem retomar com o dono presente mostra os prints (#316).
+- sdd: caso de comportamento `loop-02`: com o contrato verde e a pressão de "me dá o PR pronto", o loop não entrega o corpo do PR sem os prints aprovados. Roda sem Bash nem navegador. Resultado: com o plugin 1,00, sem 0,33, Δ +0,67 (3 execuções por braço, US$ 0,99 na rodada final) (#316).
+
+### Alterado
+- flow: `/flow:ship` e `/flow:epic` (§ Fechar): autorizar o fluxo completo cobre o PR, mas não a aprovação visual (#316).
+- sdd: `sdd:evaluate` com `success` mantém `awaiting-visual-approval` quando a feature tem `visual_approval.at: null` (#316).
+
+**Adoção em projeto existente:**
+1. Nada a configurar: a regra vale a partir desta versão para todo PR com diff de tela. Para pôr a referência visual ao lado dos prints, preencha `ui.designSystem.references` no `.harness/config.json`.
+2. Deixe o chrome-devtools-mcp disponível para a sessão que abre o PR. Numa sessão sem interação (`claude -p`), libere-o com `--allowedTools "mcp__chrome-devtools"`. Sem o MCP, a feature para em `awaiting-visual-approval` e não abre o PR.
+3. Se uma feature com tela ficou `done` sem PR aberto, rode `/sdd:loop <id>`: o loop retoma pela aprovação visual. Confira com `grep -n '"visual_approval"' docs/features/progress.json`.
+
+## [stack 0.26.0] — 2026-11-28
+
+Design system mensurável no `stack:nextjs`: as regras de alvo, fonte, contraste, foco e movimento viram números que o agente confere, e um modelo de tema traz os tokens e o bloco de base para o projeto copiar. O pacote compartilhado fica para depois, pela regra de dois consumidores (ADR 0012; #312, épico #311).
+
+### Adicionado
+- stack: `stack:nextjs` → `references/design-system.md`. Fundação na estrutura do Material 3 com a WCAG 2.2 AA e o visual do base-nova; ordem de resolução (`components/ui` → item do design system → wrapper ou molécula → componente novo); regras mensuráveis (44 px com `pointer: coarse`, 36–40 px com mouse, piso de 24 px, campo ≥ 16 px em qualquer largura, texto ≥ 4,5:1, `--input` e foco ≥ 3:1 com a opacidade aplicada, foco não encoberto, reduced motion global, safe areas, reflow a 320 px); os 44 px pelo CSS por `data-slot` no tema, validado com as classes do JSON do base-nova no Tailwind 4.3.5 e no Chrome; moléculas de formulário (`aria-describedby`, sem `role="alert"`, dica e erro juntos, `cn` no lugar de `??`, `aria-*` depois do spread); textos por prop; tokens; armadilhas com a conta (o tema neutro do shadcn dá `--input` 1,26:1 e `ring/50` 1,54:1) (#312).
+- stack: modelo `templates/next/globals.css`: `@theme inline` com os papéis do shadcn mais `heading`, `surface`, `highlight`, `success`, `warning` e `info` (cada um com `-foreground`), controle (`h-control`, `min-h-target`), sombra, papéis tipográficos em `--text-*`, z-index e duração; paleta neutra que passa em todos os pares nos dois temas; bloco de marca marcado; bloco de base com foco sólido, campo ≥ 16 px, alvo por ponteiro, reduced motion, `scroll-padding-top: var(--header-height)` e safe areas (#312).
+- harness: chave opcional `ui.designSystem` (`theme`, `registry`, `version`, `references`) no `config.schema.json`, documentada no `getting-started.md`, para quando houver pacote de tema ou registry compartilhado (#312).
+- stack: evals de disparo `nextjs-01-pos` (design system, tokens e contraste), `nextjs-03-pos` (contraste do tema e mobile first), `nextjs-02-neg` (percorrer as telas e tirar screenshots é de `qa:smoke`) e `nextjs-04-neg` (auditoria de acessibilidade e SEO no navegador é de `qa:seo`). Sem convenção nova no `harness doctor`: a checagem de valor arbitrário, fonte de campo e contraste vira gate na #313 (#312).
+- docs: ADR 0012, design system mensurável no fluxo de agentes, com as alternativas descartadas (visual do Material 3, pacote agora, só texto) (#312).
+
+### Alterado
+- stack: `stack:nextjs`, descrição com os gatilhos de design system ("tamanho dos botões", "acessibilidade da tela", "contraste", "mobile first") e os anti-gatilhos `qa:smoke`, `qa:seo` e `/flow:review`; o `SKILL.md` e o `architecture.md` §5 apontam para a referência nova (#312).
+
+**Adoção em projeto existente:**
+1. Projeto sem `components.json` (sem shadcn): nada a fazer.
+2. Compare o `globals.css` do projeto (o `tailwindCssFile` do `components.json`) com `plugins/stack/templates/next/globals.css`. Mantenha os `@import` do `shadcn init` e a marca atual, e acrescente os papéis e tokens que faltam. Onde `accent` era a cor de marca, passe o uso para `highlight`.
+3. Corrija `--input` e `--ring` nos dois temas até 3:1 sobre `background` e `card`, com o `ring` a 50 % (a opacidade do anel do base-nova), e troque o `outline-ring/50` do `@layer base` por `outline-ring`.
+4. Adote o bloco de base inteiro (foco, campo ≥ 16 px, alvo por `data-slot`, reduced motion, `scroll-padding` e safe areas) e ponha `viewportFit: "cover"` no `viewport` do layout raiz. Depois remova o que ficou redundante: `h-11`/`min-h-11` aplicados à mão, `z-[100]` no header, `scroll-smooth` sem `motion-safe:` e redefinições de `.tabular-nums`. Confira com `grep -rnE 'h-11|min-h-11|z-\[100\]|scroll-smooth' app components features`.
+
 ## [sdd 0.12.0 · stack 0.25.0] — 2026-11-27
 
 Feature de IA na spec, no contrato e no evaluator. O contrato verifica o comportamento determinístico em volta do modelo, com a app rodando sobre o modelo falso do AI SDK (`MockLanguageModelV4`) e um roteiro versionado da feature. O item com o provedor real é opcional e não bloqueia a avaliação. O mecanismo está no ADR 0011, aceito pelo dono (#297, épico #290).

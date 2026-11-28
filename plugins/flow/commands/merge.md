@@ -39,8 +39,9 @@ Com `release-only`, PR para a integração com CI verde não precisa de OK; rele
    forge ci status N            # precisa estar "success" (ou "none" quando paths-ignore)
    ```
    Aborte se o PR não estiver `open`, se `mergeable` for `false` ou se a CI não estiver verde.
+   **Aprovação visual** (PR para a integração ou a produção; sub-PR da epic não): `git fetch origin <base> <head>` e o comando de "Diff com tela" do `/flow:pr` (§ Aprovação visual) com `origin/<base>...origin/<head>`. Listou arquivo e o corpo do PR (`body` no `forge pr view N --json`) não tem a linha `Aprovação visual:`: ponha um **aviso** no resumo do passo 3 ("PR com tela sem aprovação visual registrada"). Não bloqueia: quem dá o OK do merge é o dono, e ele decide se vê os prints antes.
 
-3. **Resumo e OK no chat:** número, título, base, URL, CI e o que o merge dispara; pergunte "posso mesclar o #N?" e espere a resposta (com `release-only`, só quando a tabela exigir).
+3. **Resumo e OK no chat:** número, título, base, URL, CI, o que o merge dispara e o aviso de aprovação visual, se houver; pergunte "posso mesclar o #N?" e espere a resposta (com `release-only`, só quando a tabela exigir).
 
 4. **Mescle** com merge commit. `--squash` ou `--rebase` só se o usuário pedir:
    ```bash

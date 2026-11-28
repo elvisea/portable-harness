@@ -26,6 +26,7 @@ export const RULES = {
   "plan-missing": "existe plan.md com fases e todo item aparece em alguma delas",
   "plan-budget": `fase com até ~${PHASE_FILE_BUDGET} arquivos (conta o número declarado em "Arquivos (~N)" ou os caminhos da linha)`,
   placeholder: "spec.md, plan.md e contract.md sem sobra literal dos modelos (<texto literal do critério>, <Nome da feature>, <F03>…) nem TODO:, TBD, FIXME, TKTK, ???",
+  "ui-a11y": "aviso: contrato com itens UI- sem os itens UI-A11Y- do bloco Acessibilidade e mobile (contract-rules.md § Feature com tela)",
   "vague-term": "aviso: linha do Então ou critério do manifest com adjetivo sem medida (rápido, seguro, intuitivo…) e sem número nem literal",
 };
 
@@ -270,6 +271,9 @@ export function checkContract({ contract, plan, spec }) {
       else if (it.then > 5) add("warning", "contract.md", it.line, "item-then-size", `${it.id} tem ${it.then} linhas no Então (recomendado até ~5)`);
     }
   }
+
+  const ui = items.filter((it) => it.id.startsWith("UI-"));
+  if (ui.length && !ui.some((it) => it.id.startsWith("UI-A11Y-"))) add("warning", "contract.md", ui[0].line, "ui-a11y", "feature com tela sem os itens UI-A11Y- (alvo, fonte, reflow, foco, axe e Lighthouse): regenere com o bloco Acessibilidade e mobile");
 
   const ids = new Map();
   for (const it of items) {

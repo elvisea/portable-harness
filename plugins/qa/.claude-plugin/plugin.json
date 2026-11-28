@@ -1,6 +1,6 @@
 {
   "name": "qa",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "description": "Verificação de aplicação web via chrome-devtools-mcp (smoke, performance, erros, SEO), checagem de release, segurança e atualização de dependências.",
   "author": {
     "name": "Elvis Amancio",

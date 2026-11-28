@@ -1,6 +1,6 @@
 # qa
 
-Verificação de aplicação web e higiene de release. As skills de browser usam o MCP `chrome-devtools` (`mcp__chrome-devtools__*`), testam mobile (400 px) e desktop (1280 px), temas claro e escuro quando o app tiver, e reportam com evidência (screenshot, mensagem, requisição, número medido).
+Verificação de aplicação web e higiene de release. As skills de browser usam o MCP `chrome-devtools` (`mcp__chrome-devtools__*`), testam mobile (400 px) e desktop (1280 px), e o `smoke` também a largura de 320 px, temas claro e escuro quando o app tiver, e reportam com evidência (screenshot, mensagem, requisição, número medido).
 
 | Skill               | Quando usar                                                                 |
 | ------------------- | --------------------------------------------------------------------------- |

@@ -86,6 +86,32 @@ HTTP/1.1 201 Created
 
 Screenshot: `eval-<run_id>/UI-UPLOAD-01.png`
 
+### `UI-A11Y-01` — toque, fonte e reflow
+
+**Veredito:** FAIL
+
+- ✗ todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8 · observado: 2 de 31 alvos abaixo, também acusados pela regra `target-size` do axe (tabela)
+- ✓ ação primária ≥ 44×44 px · observado: "Enviar" 328×44
+- ✓ `font-size` ≥ 16 px nos campos · observado: 3 campos, todos com 16 px
+- ✓ sem rolagem horizontal a 320 px · observado: `scrollWidth` 320, `clientWidth` 320
+
+| Tela | Tema | Medida | Seletor | Nome | Observado | Mínimo |
+| ---- | ---- | ------ | ------- | ---- | --------- | ------ |
+| `/upload` | claro | alvo | `button[data-slot="button"].size-5` | Remover | 20×20 (toque 20×20) | 24×24 |
+| `/upload` | escuro | alvo | `a.text-xs` | Ajuda | 40×16 (toque 40×16) | 24×24 |
+
+Screenshots: `eval-<run_id>/UI-A11Y-01-upload-claro.png`, `eval-<run_id>/UI-A11Y-01-upload-escuro.png`
+
+<details>
+<summary>Evidência</summary>
+
+```
+viewport 360 (clientWidth), pointer: coarse true, tema claro
+alvos: {"total":31,"primaryMissing":[],"fails":[…]}
+```
+
+</details>
+
 ## Observações
 
 - <pré-requisito declarado e não usado por nenhum item; processo iniciado e encerrado; limitações do ambiente>

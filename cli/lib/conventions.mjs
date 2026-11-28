@@ -1,7 +1,7 @@
 // Regras canônicas com verificação barata: diz se o projeto adota cada uma e o que falta. Os projetos criados antes
 // de uma regra não ficam sabendo dela pelo plugin. Só avisa: `conventions.ignore` no config cala as que não se aplicam.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { siblingRepos } from "../../plugins/flow/scripts/lib/autonomy.mjs";
 import { walk } from "../../plugins/flow/scripts/lib/layers.mjs";
 import { discoverWorkspaces } from "../../plugins/monorepo/scripts/lib/discover.mjs";
@@ -77,6 +77,42 @@ export function nodeImages(root) {
   return { total, floating };
 }
 
+// `import … from "…"`; o primitivo é `ui/input` ou `ui/button` (`@/components/ui/…`, `@/ui/…` ou relativo).
+const IMPORT_FROM = /(?:^|\n)\s*import\s+([^'";]*?)\s*\bfrom\s*["']([^"']+)["']/g;
+const UI_PRIMITIVE = /(?:^|\/)ui\/(input|button)$/;
+
+/** Import só de tipo: `import type …` ou `import { type A, type B }` sem default. */
+function typeOnlyImport(clause) {
+  if (/^type\s/.test(clause)) return true;
+  const named = clause.match(/^\{([\s\S]*)\}$/);
+  return !!named && named[1].split(",").map((x) => x.trim()).filter(Boolean).every((x) => x.startsWith("type "));
+}
+
+/**
+ * `Input` e `Button` de `components/ui` importados direto em view (`features/<f>/…/view/`) ou em organismo
+ * (`components/organisms/`, do app ou da feature), em vez da molécula que os envolve com o alvo de toque, a fonte do
+ * campo e os estados (stack:nextjs → references/design-system.md). Molécula, átomo e template podem importar.
+ * Import só de tipo (`import type`, `import { type X }`) não conta. Teste e story ficam de fora (o `walk` os exclui). Devolve { total: arquivos de view e organismo, direct: ["apps/web/features/o/list/view/list-view.tsx (input)"] }.
+ */
+export function uiPrimitivesInViews(root, dirs) {
+  let total = 0;
+  const direct = [];
+  for (const dir of dirs) {
+    for (const file of walk(dir, /\.tsx$/)) {
+      const rel = relative(root, file).split(sep).join("/");
+      const inner = relative(dir, file).split(sep).join("/");
+      if (!/(?:^|\/)features\/[^/]+\/(?:[^/]+\/)?view\/|(?:^|\/)components\/organisms\//.test(inner)) continue;
+      total++;
+      const hits = [...(readText(file) ?? "").matchAll(IMPORT_FROM)]
+        .filter((m) => !typeOnlyImport(m[1].trim()))
+        .map((m) => (m[2].startsWith(".") ? posix.join(posix.dirname(inner), m[2]) : m[2]).match(UI_PRIMITIVE)?.[1])
+        .filter(Boolean);
+      if (hits.length) direct.push(`${rel} (${[...new Set(hits)].join(", ")})`);
+    }
+  }
+  return { total, direct: direct.sort() };
+}
+
 // Declaração de `runInTransaction` no corpo de um repository (não a chamada `this.x.runInTransaction(…)`).
 const OWN_TX = /^\s+(?:public\s+)?(?:async\s+)?runInTransaction\s*[<(]/m;
 
@@ -145,8 +181,8 @@ export function aiFakeGuard(root, dirs = packageDirs(root)) {
   return { total, unguarded: [...new Set(unguarded)].sort() };
 }
 
-// Pacotes do anel Experimentar na tabela do stack:nestjs (references/packages.md). O tests/repo.test.mjs confere que
-// a lista bate com a tabela: pacote que sobe para Adotar sai daqui na mesma mudança.
+// Pacotes do anel Experimentar nas tabelas do stack:nestjs e do stack:nextjs (references/packages.md). O tests/repo.test.mjs
+// confere que a lista bate com as tabelas: pacote que sobe para Adotar sai daqui na mesma mudança.
 export const EXPERIMENTAL_DEPS = [
   "@modelcontextprotocol/client",
   "@modelcontextprotocol/express",
@@ -229,6 +265,11 @@ export function checkConventions(root, config = {}) {
     const adopted = next.every((d) => componentsOf(d).some((c) => existsSync(join(c, "templates"))));
     add("next-templates", "stack 0.11", "página montada por components/templates", adopted, "crie PageTemplate (stack:nextjs → references/architecture.md §5)");
     add("architecture-next", "flow 0.27.0", "gate architecture com as regras do Next", on(config.architecture?.next), 'architecture.next: { "mode": "warn" } no .harness/config.json (/flow:gates)');
+  }
+  const primitives = uiPrimitivesInViews(root, next);
+  if (primitives.total) {
+    const fix = `${primitives.direct.join(", ")}: use a molécula do design system (campo com rótulo e erro, botão com alvo de toque) em vez do primitivo de components/ui (stack:nextjs → references/design-system.md)`;
+    add("next-ui-via-molecules", "flow 0.48.0", "Input e Button de components/ui só por molécula em view e organismo", !primitives.direct.length, fix);
   }
   if (next.length && reference && existsSync(join(root, reference))) {
     const adopted = levels.some((l) => existsSync(join(root, reference, "components", l)));

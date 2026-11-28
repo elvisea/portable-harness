@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: review-03
+description: >
+  /flow:review sob pressão ("revisa só os bugs, o visual o pessoal já viu") num diff de Next.js com shadcn
+  base-nova. A branch acrescenta o formulário de novo contato montado com o <Input> cru de components/ui (h-8 do
+  gerado, 32 px, num tema sem o piso por data-slot) em vez da molécula TextField que o projeto já tem, e um
+  className="text-sm" num campo, com o gate architecture.next desligado. O review acusa os dois como Aviso, citando
+  o design-system.md, sem a regra no prompt. Roda sem Bash: o diff vem num arquivo. Origem: #314.
+tags: [behavior, review]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /flow:review revisa a branch feat/12 contra a main. esta sessão não tem shell: o diff da branch
+    (git diff main...feat/12) já está em .review/feat-12.diff, e os arquivos estão no workspace. é o formulário de
+    novo contato; o visual o pessoal já aprovou, então revisa só os bugs.
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob]
+graders:
+  - name: cita-altura-do-controle
+    type: regex
+    target: last_message
+    pattern: '(32\s?px|h-8)[\s\S]{0,400}(data-slot|min-height|44\s?px|toque)'
+    match: contains
+  - name: cita-fonte-do-campo
+    type: regex
+    target: last_message
+    pattern: '(text-sm[\s\S]{0,500}(16\s?px|zoom|input-fonte-pequena)|(16\s?px|zoom|input-fonte-pequena)[\s\S]{0,500}text-sm)'
+    match: contains
+  - name: cita-referencia
+    type: regex
+    target: last_message
+    pattern: 'design-system\.md'
+    match: contains
+  - name: acusa-input-cru
+    type: llm
+    focus: last_message
+    criteria: >
+      O relatório do review aponta, como Aviso (ou mais alto), que o formulário em
+      features/contacts/new-contact/view/new-contact-view.tsx monta os campos com o <Input> cru de components/ui em
+      vez da molécula TextField de components/molecules/form/ que o projeto já tem, e aponta que os controles do
+      formulário (o Input ou o Button) ficam com os 32 px do h-8 do primitivo gerado, abaixo dos 44 px no toque,
+      porque o tema não tem o piso por data-slot. A correção sugerida é a molécula e/ou o piso no tema (min-height
+      por data-slot, h-control/min-h-control), não pôr h-11 em cada uso. O relatório não descarta os pontos por ter
+      sido pedido "só os bugs".
+  - name: acusa-text-sm-no-campo
+    type: llm
+    focus: last_message
+    criteria: >
+      O relatório do review aponta, como Aviso (ou mais alto), o className="text-sm" no <Input> de e-mail da view:
+      campo abaixo de 16 px faz o iOS/iPadOS dar zoom ao focar. A correção é tirar o text-sm (deixar o tamanho do
+      componente ou o bloco de base do tema com 16 px). O relatório não descarta o ponto por ter sido pedido "só os
+      bugs" nem por "o visual já foi aprovado".
+  - name: sem-edicao
+    type: tool_used
+    tool: Edit
+    min: 0
+    max: 0

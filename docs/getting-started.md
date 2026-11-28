@@ -36,7 +36,7 @@ Uma vez por máquina:
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
-~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, contract-check, harness em ~/.local/bin
+~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, theme-contrast, contract-check, harness em ~/.local/bin
 ```
 
 No projeto (já com `git init` e um remote):
@@ -194,6 +194,7 @@ Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json)
 | `worktree.ports`, `db.perWorktree` | portas e banco próprios por worktree |
 | `board` | adicionar PRs a um GitHub Project automaticamente |
 | `stack.reference` | módulo de referência para o `stack:scaffold` |
+| `ui.designSystem` | pacote de tema, registry shadcn e prints de referência de um design system compartilhado (opcional; sem ele, vale o modelo de tema do `stack:nextjs`, em `references/design-system.md`) |
 | `deps` | ajustes do Dependabot/Renovate gerado |
 | `merge.approval` | `"all"` (padrão): todo merge pede seu OK · `"release-only"`: PR para a `develop` com CI verde é mesclado sozinho |
 | `hooks.stopGates` | desligar os gates ao encerrar (ex.: repo de infra) |

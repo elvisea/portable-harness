@@ -1,7 +1,8 @@
 // Leitura do docs/features/progress.json: que features estão prontas para começar e se um lote pode sair junto.
 // Prontidão é por dependência direta, não por onda: onda(f) = max(onda(deps)) + 1 só ordena o PRD.
 
-export const STATUSES = ["todo", "spec", "in-progress", "eval-failed", "done", "parked"];
+// `awaiting-visual-approval`: contrato verde e prints capturados, sem o OK do dono; o PR espera esse OK.
+export const STATUSES = ["todo", "spec", "in-progress", "eval-failed", "awaiting-visual-approval", "done", "parked"];
 
 /** Status que cada etapa pega: o spec gera de quem está `todo`; o loop implementa quem já tem spec. */
 export const STAGE_STATUS = { spec: ["todo"], loop: ["spec"] };
