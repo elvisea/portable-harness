@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 export const ALLOWED = [
   {
     prefix: "claude.ai refuses a plugin with files in its bin/ folder",
-    reason: "o bin/ do flow põe forge, pm, gates, wt e theme-contrast no PATH; o harness não é publicado no claude.ai (#328)",
+    reason: "o bin/ dos plugins (flow, sdd, monorepo) põe os CLIs do harness no PATH; o harness não é publicado no claude.ai (#328)",
   },
 ];
 
