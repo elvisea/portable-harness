@@ -63,7 +63,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 
 ```bash
 npm test                                   # node --test (sem dependências)
-npm run validate                           # claude plugin validate --strict em todos os plugins
+npm run validate                           # claude plugin validate --strict em todos os plugins (cli/validate-plugins.mjs)
 ```
 
 Releases: suba a `version` do plugin (e do `marketplace.json`), atualize o `CHANGELOG.md` e rode `claude plugin tag plugins/<p>`.
