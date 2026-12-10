@@ -14,4 +14,4 @@ jobs:
           node-version: 22
       - run: npm test
       - name: Validar plugins
-        run: npx -y @anthropic-ai/claude-code plugin validate --strict . && for p in plugins/*; do npx -y @anthropic-ai/claude-code plugin validate --strict "$p" || exit 1; done
+        run: node cli/validate-plugins.mjs -- npx -y @anthropic-ai/claude-code

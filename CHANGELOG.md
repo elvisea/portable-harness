@@ -7,6 +7,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Corrigido
 - flow: a regra `contraste-tema` não reprova mais o projeto que ainda não tem tema. Quando o CSS medido (o do projeto e o tema do pacote de `ui.designSystem.theme`, se houver) não define `--background` nem `--foreground` (nem `--color-background`/`--color-foreground` no `@theme`), sai um aviso, como no "CSS do tema não encontrado", e o contraste não é medido. Antes, cada par virava erro "--background não definida" nos temas claro e escuro, e o gate ficava vermelho num `globals.css` só com `color-scheme`. Continua erro quando o tema existe e falta um token dele, quando um `@import` relativo do tema não existe ou quando o contraste fica abaixo do mínimo (#327).
 
+## [harness] — 2026-12-10
+
+### Corrigido
+- harness: o `npm run validate` (e a CI) voltam a passar depois da mudança do `claude plugin validate --strict`, que passou a aplicar regras do catálogo público do claude.ai. Cada plugin ganhou um ícone (`.claude-plugin/icon.png`). A validação agora roda por `cli/validate-plugins.mjs`, que lê o relatório `--json` e reprova em qualquer erro ou aviso, salvo o aviso de arquivos em `bin/`: o `bin/` dos plugins (`flow`, `sdd`, `monorepo`) põe os CLIs do harness no PATH, e o harness não é publicado no claude.ai. Relatório que falha sem achado reconhecível também reprova (#328).
+
 ## [flow 0.51.0 · stack 0.28.0] — 2026-11-28
 
 Ajustes da primeira adoção do épico #311 num projeto Next: a convenção `next-ui-via-molecules` deixa de acusar o `Button`, o `harness doctor` confere o `theme-contrast` e o `stack` ganha a regra por caminho de UI (#324).
