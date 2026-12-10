@@ -16,7 +16,7 @@ As três seguem `architecture.next.mode` e `rules`, como as outras regras do Nex
 
 Sem configuração, o gate procura cada `app/globals.css` e `src/app/globals.css` dentro das `roots` do Next. Num monorepo com `roots: ["apps"]`, encontra um arquivo por app e mede cada um separadamente. `node_modules`, `.next` e `dist` ficam de fora. O `@import` relativo (`@import "./brand.css"`) é lido no lugar, no gate e na CLI. O de pacote (`@import "tailwindcss"`) não é lido. Se faltar uma variável e houver import não lido, a mensagem do par diz `import não resolvido: <spec>`.
 
-Com outro caminho, declare `ui.contrast.css`, relativo ao `packageDir`. Cada arquivo é um tema medido sozinho. Se um caminho declarado não existir, isso é achado. Se nenhum CSS for encontrado sem configuração, o gate mostra um aviso. O mesmo vale para o CSS que existe mas não define `--background` nem `--foreground` (nem o `--color-*` do `@theme`): o projeto ainda não tem tema, o contraste não é medido e o gate avisa. Se o tema existe e falta um token dele, ou se um `@import` relativo do tema não existe, isso é achado.
+Com outro caminho, declare `ui.contrast.css`, relativo ao `packageDir`. Cada arquivo é um tema medido sozinho. Se um caminho declarado não existir, isso é achado. Se nenhum CSS for encontrado sem configuração, o gate mostra um aviso. O mesmo vale para o CSS que existe mas não define `--background` nem `--foreground` (nem `--color-background`/`--color-foreground` no `@theme`): o projeto ainda não tem tema, o contraste não é medido e o gate avisa. Só esse par conta: um CSS com `--primary` ou `--card` e sem ele também cai no aviso. Se o tema existe e falta um token dele, ou se um `@import` relativo do tema não existe, isso é achado.
 
 ### Verificador
 

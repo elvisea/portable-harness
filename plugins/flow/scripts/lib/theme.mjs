@@ -218,7 +218,7 @@ export async function checkThemeContrast(dir, next = {}, ui = {}) {
     const css = pkg?.theme ? [pkg.theme, text] : [text];
     // import relativo que não existe: o tema pode estar nele, e o explainMissing aponta o import no erro
     if (!unresolved.some((u) => /^\.{1,2}\//.test(u)) && !hasBaseTokens(css)) {
-      add(rel, 1, "tema sem tokens de cor (nenhum de --background, --foreground nem --color-*); o contraste não foi medido. Defina a paleta (ex.: shadcn init) ou declare ui.contrast.css", "warn");
+      add(rel, 1, "tema sem tokens de cor (nenhum de --background, --foreground, --color-background nem --color-foreground); o contraste não foi medido. Defina a paleta (ex.: shadcn init) ou declare ui.contrast.css", "warn");
       continue;
     }
     if (dark && !themesFound(css).includes("dark")) {
