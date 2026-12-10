@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { applySkips, checkContrast, DEFAULT_THEMES, declarationLine, defaultPairs, describeMeasure, describePair, explainMissing, parseRules, projectPairs, readCss, themesFound, topLevelSplit } from "./contrast.mjs";
+import { applySkips, checkContrast, collectVariables, DEFAULT_THEMES, declarationLine, defaultPairs, describeMeasure, describePair, explainMissing, parseRules, projectPairs, readCss, themesFound, topLevelSplit } from "./contrast.mjs";
 import { walk } from "./layers.mjs";
 import { allowed, BIG_FONT, classNames, INPUT_TAG, levelOf, lineOf, NEXT_DEFAULTS, scan, SMALL_FONT, stripComments, structureOn, tagAttributes } from "./structure.mjs";
 
@@ -181,6 +181,12 @@ function usesDark(dir, sources) {
   }
 }
 
+/** Algum tema define `--background` ou `--foreground` (ou o `--color-*` do `@theme`)? Sem nenhum, o projeto ainda não tem tema. */
+function hasBaseTokens(css) {
+  const names = ["--background", "--foreground", "--color-background", "--color-foreground"];
+  return [...collectVariables(css).values()].some((vars) => names.some((n) => vars.has(n)));
+}
+
 /**
  * Regra `contraste-tema`: mede os pares do tema (padrão + `ui.contrast.pairs`, menos `ui.contrast.skip`) nos temas
  * claro e escuro, com o verificador do pacote de `ui.designSystem.theme` ou o embutido (lib/contrast.mjs).
@@ -210,6 +216,11 @@ export async function checkThemeContrast(dir, next = {}, ui = {}) {
   for (const { rel, text, raw, unresolved } of files) {
     const ringOpacity = ringOpacities([...sources, text]);
     const css = pkg?.theme ? [pkg.theme, text] : [text];
+    // import relativo que não existe: o tema pode estar nele, e o explainMissing aponta o import no erro
+    if (!unresolved.some((u) => /^\.{1,2}\//.test(u)) && !hasBaseTokens(css)) {
+      add(rel, 1, "tema sem tokens de cor (nenhum de --background, --foreground, --color-background nem --color-foreground); o contraste não foi medido. Defina a paleta (ex.: shadcn init) ou declare ui.contrast.css", "warn");
+      continue;
+    }
     if (dark && !themesFound(css).includes("dark")) {
       add(rel, 1, `tema escuro não encontrado (nenhum de ${DEFAULT_THEMES[1].selectors.slice(1).join(", ")}) e o projeto usa dark:, o script de tema ou next-themes; o escuro não foi medido`, "warn");
     }

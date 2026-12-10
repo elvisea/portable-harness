@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.51.1] — 2026-12-10
+
+### Corrigido
+- flow: a regra `contraste-tema` não reprova mais o projeto que ainda não tem tema. Quando o CSS medido (o do projeto e o tema do pacote de `ui.designSystem.theme`, se houver) não define `--background` nem `--foreground` (nem `--color-background`/`--color-foreground` no `@theme`), sai um aviso, como no "CSS do tema não encontrado", e o contraste não é medido. Antes, cada par virava erro "--background não definida" nos temas claro e escuro, e o gate ficava vermelho num `globals.css` só com `color-scheme`. Continua erro quando o tema existe e falta um token dele, quando um `@import` relativo do tema não existe ou quando o contraste fica abaixo do mínimo (#327).
+
 ## [harness] — 2026-12-10
 
 ### Corrigido

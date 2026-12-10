@@ -272,6 +272,30 @@ test("contraste-tema: ring-ring/50 no projeto, pares e skip da config, CSS ausen
   assert.deepEqual(configured.map((f) => f.message), ["styles/falta.css de ui.contrast.css não existe"]);
 });
 
+test("contraste-tema: projeto sem tema avisa; tema incompleto continua erro (#327)", async () => {
+  const bare = await checkThemeContrast(tree({ "app/globals.css": '@import "tailwindcss";\n:root { color-scheme: light dark; }\n' }), { mode: "error" });
+  assert.deepEqual(bare.map((f) => [f.level, /tema sem tokens de cor/.test(f.message)]), [["warn", true]]);
+  const half = await checkThemeContrast(tree({ "app/globals.css": ":root { --background: #fff; }\n" }), { mode: "error" });
+  assert.ok(half.length && half.every((f) => f.level === "error"), JSON.stringify(half));
+  assert.ok(half.some((f) => /--foreground não definida/.test(f.message)));
+  const viaTheme = await checkThemeContrast(tree({ "app/globals.css": "@theme { --color-background: #fff; --color-foreground: #000; }\n" }), { mode: "error" });
+  assert.ok(!viaTheme.some((f) => /tema sem tokens/.test(f.message)), JSON.stringify(viaTheme));
+  const viaPkg = await checkThemeContrast(
+    tree({
+      "package.json": { name: "app" },
+      "app/globals.css": ":root { color-scheme: light dark; }\n",
+      "node_modules/tema/package.json": { name: "tema", type: "module", exports: { "./test": "./test.js", "./theme.css": "./theme.css" } },
+      "node_modules/tema/theme.css": ":root { --background: #fff; --foreground: #000; }",
+      "node_modules/tema/test.js": "export const DEFAULT_PAIRS = [];\nexport function checkContrast() { return { ok: true, results: [], failures: [] }; }",
+    }),
+    { mode: "error" },
+    { designSystem: { theme: "tema" } },
+  );
+  assert.deepEqual(viaPkg, []);
+  const broken = await checkThemeContrast(tree({ "app/globals.css": '@import "./brand.css";\n' }), { mode: "error" });
+  assert.ok(broken.length && broken.every((f) => f.level === "error" && /import não resolvido: \.\/brand\.css/.test(f.message)), JSON.stringify(broken));
+});
+
 test("contraste-tema: usa o verificador do pacote de ui.designSystem.theme quando instalado", async () => {
   const d = tree({
     "package.json": { name: "app" },
