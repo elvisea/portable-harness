@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // gates — a definição de "pronto": format → lint → typecheck → test → build (+ extras do .harness/config.json).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { failureExcerpt, resolveGates, selectGates } from "./lib/gates.mjs";
 import { INFRA_FAST, isInfraRepo } from "./lib/infra-gates.mjs";
 import { cmdLine, resolveCmd } from "./lib/pm.mjs";
-import { fail, parseArgs, print } from "./lib/sh.mjs";
+import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `gates — checagens determinísticas antes de declarar trabalho pronto
 
@@ -70,25 +69,28 @@ for (const g of gates) {
   const notices = code === 0 && g.countWarnings ? g.countWarnings(output) : 0;
   const excerpt = code === 0 && !notices ? null : failureExcerpt(output);
   const tail = excerpt?.text;
-  // Saída cortada: a completa vai para um arquivo, para chegar ao erro do meio (#234). Um por checkout e gate.
+  // Falha com saída cortada: a completa vai para o git-dir do checkout (do usuário, um por worktree, fora do /tmp
+  // compartilhado e do status do git), com 0600, para chegar ao erro do meio (#234).
   let log;
-  if (excerpt?.omitted) {
+  if (code !== 0 && excerpt?.omitted) {
     try {
-      const dir = join(tmpdir(), "agent-harness-gates");
-      mkdirSync(dir, { recursive: true });
-      log = join(dir, `${basename(ctx.root)}-${g.name.replace(/[^\w.-]+/g, "_")}.log`);
-      writeFileSync(log, output);
+      const gitDir = run("git", ["rev-parse", "--absolute-git-dir"], { cwd: ctx.root }).stdout.trim();
+      const dir = join(gitDir, "agent-harness", "gates");
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      log = join(dir, `${g.name.replace(/[^\w.-]+/g, "_")}.log`);
+      rmSync(log, { force: true });
+      writeFileSync(log, output, { mode: 0o600, flag: "wx" });
     } catch {
       log = undefined;
     }
   }
-  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail, ...(log && { log }) });
+  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail, ...(excerpt?.failures?.length && { failures: excerpt.failures }), ...(log && { log }) });
   if (!a.json) {
     const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
     const note = notices ? ` — ${notices} aviso(s) em modo warn; lista completa: ${g.cmd.join(" ")}` : "";
     process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}${note}\n`);
     if (tail && !notices) process.stderr.write(tail + "\n");
-    if (log && !notices) process.stderr.write(`saída completa: ${log}\n`);
+    if (log) process.stderr.write(`saída completa: ${log}\n`);
   }
   if (!ok) {
     failed = true;
