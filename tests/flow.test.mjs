@@ -1461,8 +1461,8 @@ test("gates: falha com saída longa mostra as linhas de falha do meio e grava o 
 test("guard: SQL destrutivo só pede confirmação com cliente de banco na linha (#264)", () => {
   const C = { root: "/repo", cwd: "/repo", branch: "feat/1", protectedBranches: ["main"] };
   const sql = (command) => evaluate("Bash", { command }, C)?.reason === "comando SQL destrutivo";
-  for (const c of ['psql -c "drop table x"', "echo 'TRUNCATE TABLE pedidos' | psql app", 'docker exec db psql -U app -c "drop schema s cascade"', 'mysql -e "DROP DATABASE app"', "sqlite3 app.db 'drop table t'", 'npx prisma db execute --stdin <<< "drop table x"']) assert.ok(sql(c), c);
-  for (const c of ["rg 'truncate table' docs", "grep -ri 'drop table' src", "git commit -m 'docs: explica drop table'"]) assert.equal(sql(c), false, c);
+  for (const c of ['psql -c "drop table x"', "echo 'TRUNCATE TABLE pedidos' | psql app", 'docker exec db psql -U app -c "drop schema s cascade"', 'mysql -e "DROP DATABASE app"', "sqlite3 app.db 'drop table t'", 'npx prisma db execute --stdin <<< "drop table x"', 'docker compose exec db psql -c "drop table x"', 'kubectl exec pod -- psql -c "drop table x"', "cat x.sql | psql app && echo 'drop table x'", `sh -c "psql -c 'drop table x'"`, 'PGPASSWORD=x psql -c "drop table x"', `node -e "db.query('DROP TABLE x')"`, `python -c "c.execute('truncate table x')"`, 'pgcli -e "drop table x"']) assert.ok(sql(c), c);
+  for (const c of ["rg 'truncate table' docs", "grep -ri 'drop table' src", "git commit -m 'docs: explica drop table'", "forge pr create --title t --body 'evita drop table'", "gh pr comment 1 --body 'drop table'"]) assert.equal(sql(c), false, c);
 });
 
 test("forge: referências que o PR fecha", () => {
