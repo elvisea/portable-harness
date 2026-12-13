@@ -44,6 +44,7 @@ wt clean --yes --volumes       # apaga esses volumes (o guard pede confirmação
 | --- | --- |
 | Branch local atrasada | `git fetch` e criação a partir de `origin/<base>` |
 | `.env` não versionado | copia o que está listado no `.worktreeinclude`, a mesma lista que o Claude Code usa |
+| Spec do `sdd:spec` sem commit | copia a pasta `docs/features/<id>-*/` da feature ligada à issue no `progress.json` (só o que mudou) e a entrada dela; não sobrescreve nem apaga a origem |
 | `node_modules` | `pm install` (frozen) no worktree. O symlink só com `worktree.deps: "symlink"`, porque o Turbopack quebra com `node_modules` fora da raiz (`Symlink [project]/node_modules is invalid, it points out of the filesystem root`) |
 | Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
 | Env file do wt indo para o commit | o env file que o `wt` cria, quando o projeto não o ignora, vai para o `info/exclude` do git (local, comum a todos os checkouts): não aparece no `git status` nem entra num `git add -A`. A linha fica no `info/exclude` depois do `wt rm`, e um env não versionado na raiz do checkout principal também passa a ser ignorado; para desfazer, apague a linha marcada com `# agent-harness`. O `wt rm` continua bloqueando se ele tiver uma linha além das chaves do `wt` |

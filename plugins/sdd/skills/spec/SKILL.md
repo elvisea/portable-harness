@@ -117,7 +117,7 @@ Próximo passo: /flow:start 42 (ou wt new 42) e depois /sdd:implement F03 (ou /s
                fatiada: /sdd:loop F03 --by-phase
 ```
 
-A spec entra no PR da implementação, na branch da issue da feature. Se a pessoa quiser revisá-la e mesclá-la antes, num PR só de documentação, esse PR ganha issue própria (`docs(F03): spec de <título>`, com `Parte de #42`) e a branch leva o número dela: o merge de uma branch com o número da feature fecha a issue da feature (`/flow:start`, passo 1).
+A spec entra no PR da implementação, na branch da issue da feature. O `wt new <issue>` leva ao worktree os arquivos da feature ainda sem commit e a entrada dela no `progress.json`, sem tocar no checkout principal; não copie nem apague à mão. Se a pessoa quiser revisá-la e mesclá-la antes, num PR só de documentação, esse PR ganha issue própria (`docs(F03): spec de <título>`, com `Parte de #42`) e a branch leva o número dela: o merge de uma branch com o número da feature fecha a issue da feature (`/flow:start`, passo 1).
 
 ## Modo batch (onda ou lista)
 
