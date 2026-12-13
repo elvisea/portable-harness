@@ -340,10 +340,12 @@ export function githubDriver(ctx) {
           ...(conclusion === "STARTUP_FAILURE" ? { cause: "startup_failure" } : {}),
         };
       });
-      // Run disparado e ainda sem job (fila longa, Actions instável): conta como CI pendente, para o
-      // `ci wait` não concluir "nenhuma CI" com só os checks externos prontos (#218).
-      for (const [id, r] of runCache) {
-        if (checks.some((c) => c.runId === id) || String(r.status ?? "").toLowerCase() === "completed") continue;
+      // Nenhum job do Actions ainda, mas run disparado (fila longa, Actions instável): conta como CI
+      // pendente, para o `ci wait` não concluir "nenhuma CI" com só os checks externos prontos (#218).
+      // Só nesse caso: com algum job, os checks dele já dizem o estado, e o cache (relido toda volta
+      // aqui, pelo noJobs) não fica com run velho segurando o wait.
+      for (const [id, r] of noJobs ? runCache : []) {
+        if (String(r.status ?? "").toLowerCase() === "completed") continue;
         checks.push({ name: `${r.name ?? "workflow"} (${String(r.status ?? "queued").toLowerCase()})`, status: "pending", url: r.html_url ?? null, runId: id, ...(r.path ? { workflow: r.path.split("/").pop() } : {}) });
       }
       // Status externos (API de status antiga): o combinado já traz só o último de cada contexto.

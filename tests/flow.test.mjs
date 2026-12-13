@@ -2269,6 +2269,9 @@ test("forge ci: run na fila, ainda sem job, conta como CI pendente (#218)", () =
   ciRoutes(g, { runs: [{ ...queued[0], status: "completed", conclusion: "success" }], checks: [checkRun("verify", 21, "completed", "success")], statuses });
   const done = JSON.parse(g.forge("ci", "status", "5", "--json").stdout);
   assert.deepEqual(done.checks.map((c) => [c.name, c.status]), [["API / verify", "success"], ["GitGuardian Security Checks", "success"]]);
+  // Com algum job, run sem job não segura o wait (run cancelado sem job não fica "queued" no cache).
+  ciRoutes(g, { runs: [{ ...queued[0], status: "completed", conclusion: "success" }, queued[1]], checks: [checkRun("verify", 21, "completed", "success")], statuses });
+  assert.equal(JSON.parse(g.forge("ci", "status", "5", "--json").stdout).state, "success");
   // Só checks externos e nenhum run: continua "nenhuma CI" depois do prazo.
   ciRoutes(g, { runs: [], checks: [], statuses });
   const none = g.forge("ci", "wait", "5", "--interval", "0", "--appear", "0");
