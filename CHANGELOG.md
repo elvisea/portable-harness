@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.52.2] — 2026-12-13
+
+### Corrigido
+- flow: quando um gate falha com saída longa, o `gates` não esconde mais o erro do meio. Antes das últimas 60 linhas, ele mostra as linhas de falha do trecho cortado (`FAIL`, `✖`, `Error`, `not ok`, `AssertionError`, `error TS…`), até 20, com o número da linha. A saída completa vai para `$TMPDIR/agent-harness-gates/<checkout>-<gate>.log`, e o caminho aparece como `saída completa: …` e no campo `log` do `--json`. O hook Stop repassa o caminho. Antes, num `test:e2e` com pull de imagens e resumo do turbo, o teste que quebrou ficava fora das 60 linhas e a causa se perdia (#234).
+
 ## [harness] — 2026-12-13
 
 ### Corrigido

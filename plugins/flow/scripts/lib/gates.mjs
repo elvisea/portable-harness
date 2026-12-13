@@ -147,3 +147,21 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
   if (skip) out = out.filter((g) => !skip.includes(g.name));
   return out;
 }
+
+// Linhas que os runners usam para marcar a falha (vitest, jest, node:test, turbo, tsc, eslint, pytest).
+const FAILURE_LINE = /(\bFAIL\b|✖|✗|×|\bnot ok\b|AssertionError|\bError\b|\bERROR\b|error TS\d|\berror\b.*:\d+|\bfailed\b|Traceback)/;
+
+/**
+ * Corte da saída de um gate para mostrar: as últimas `tail` linhas e, antes delas, até `hits` linhas
+ * de falha do trecho omitido (o teste que quebrou costuma ficar no meio, antes do resumo do turbo) (#234).
+ */
+export function failureExcerpt(output, { tail = 60, hits = 20 } = {}) {
+  const lines = output.trim().split("\n");
+  if (lines.length <= tail) return { text: lines.join("\n"), omitted: 0 };
+  const head = lines.slice(0, -tail);
+  const found = head.map((l, i) => [i + 1, l]).filter(([, l]) => FAILURE_LINE.test(l));
+  const shown = found.slice(0, hits).map(([n, l]) => `  ${n}: ${l}`);
+  const more = found.length > hits ? [`  … mais ${found.length - hits} linha(s) de falha no log`] : [];
+  const middle = shown.length ? [`[linhas de falha no trecho omitido]`, ...shown, ...more, `[últimas ${tail} linhas]`] : [`[… ${head.length} linha(s) omitida(s); últimas ${tail}]`];
+  return { text: [...middle, ...lines.slice(-tail)].join("\n"), omitted: head.length };
+}

@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // gates — a definição de "pronto": format → lint → typecheck → test → build (+ extras do .harness/config.json).
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { loadContext } from "./lib/config.mjs";
-import { resolveGates, selectGates } from "./lib/gates.mjs";
+import { failureExcerpt, resolveGates, selectGates } from "./lib/gates.mjs";
 import { INFRA_FAST, isInfraRepo } from "./lib/infra-gates.mjs";
 import { cmdLine, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print } from "./lib/sh.mjs";
@@ -65,13 +68,27 @@ for (const g of gates) {
   const ok = code === 0 || warned;
   // Gate que passa com achados em modo warn (architecture): a contagem aparece na linha e no --json.
   const notices = code === 0 && g.countWarnings ? g.countWarnings(output) : 0;
-  const tail = code === 0 && !notices ? undefined : output.trim().split("\n").slice(-60).join("\n");
-  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
+  const excerpt = code === 0 && !notices ? null : failureExcerpt(output);
+  const tail = excerpt?.text;
+  // Saída cortada: a completa vai para um arquivo, para chegar ao erro do meio (#234). Um por checkout e gate.
+  let log;
+  if (excerpt?.omitted) {
+    try {
+      const dir = join(tmpdir(), "agent-harness-gates");
+      mkdirSync(dir, { recursive: true });
+      log = join(dir, `${basename(ctx.root)}-${g.name.replace(/[^\w.-]+/g, "_")}.log`);
+      writeFileSync(log, output);
+    } catch {
+      log = undefined;
+    }
+  }
+  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail, ...(log && { log }) });
   if (!a.json) {
     const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
     const note = notices ? ` — ${notices} aviso(s) em modo warn; lista completa: ${g.cmd.join(" ")}` : "";
     process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}${note}\n`);
     if (tail && !notices) process.stderr.write(tail + "\n");
+    if (log && !notices) process.stderr.write(`saída completa: ${log}\n`);
   }
   if (!ok) {
     failed = true;

@@ -15,7 +15,7 @@ import { findMarkers, readState, sessionNotice, versionChanges } from "../plugin
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
-import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { failureExcerpt, layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
 import { carryFeatureSpec } from "../plugins/flow/scripts/lib/feature-carry.mjs";
@@ -1399,6 +1399,24 @@ test("wt: nomes, portas e env", () => {
 });
 
 import { closingRefs } from "../plugins/flow/scripts/lib/forge.mjs";
+test("gates: falha com saída longa mostra as linhas de falha do meio e grava o log completo (#234)", () => {
+  const out = ["Pulling postgres", ...Array.from({ length: 40 }, (_, i) => `pull ${i}`), " FAIL  src/a.e2e.test.ts > cria pedido", "AssertionError: expected 201 to be 200", ...Array.from({ length: 80 }, (_, i) => `turbo ${i}`), "ERROR  run failed: command  exited (1)"].join("\n");
+  const ex = failureExcerpt(out);
+  assert.equal(ex.omitted, 124 - 60);
+  assert.match(ex.text, /\[linhas de falha no trecho omitido\]\n {2}42: {2}FAIL {2}src\/a\.e2e\.test\.ts > cria pedido\n {2}43: AssertionError/);
+  assert.equal(ex.text.split("\n").at(-1), "ERROR  run failed: command  exited (1)");
+  assert.deepEqual(failureExcerpt("a\nb"), { text: "a\nb", omitted: 0 });
+  assert.match(failureExcerpt(Array.from({ length: 70 }, (_, i) => `l${i}`).join("\n")).text, /^\[… 10 linha\(s\) omitida\(s\); últimas 60\]/);
+
+  const d = dir({ "package.json": pkg({ scripts: { test: `node -e "for(let i=0;i<100;i++)console.log('linha '+i);console.error('FAIL x.test');for(let i=0;i<100;i++)console.log('fim '+i);process.exit(1)"` } }) });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--json"], { cwd: d, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stderr);
+  const t = JSON.parse(r.stdout).results.find((x) => x.name === "test");
+  assert.match(t.tail, /FAIL x\.test/);
+  assert.ok(t.log && readFileSync(t.log, "utf8").includes("linha 0"), "log completo com o começo da saída");
+});
+
 test("forge: referências que o PR fecha", () => {
   const body = "Resumo\nIsso closes #9 no meio da frase\n\nCloses #12\n- Fixes #13.\n```\nCloses #99\n```\n";
   assert.deepEqual(closingRefs({ head: "fix/39", body }).map((r) => [r.number, r.source]), [[39, "branch"], [12, "body"], [13, "body"]]);

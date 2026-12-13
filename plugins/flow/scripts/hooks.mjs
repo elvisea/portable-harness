@@ -147,7 +147,7 @@ if (event === "stop") {
     process.stdout.write(JSON.stringify({
       decision: "block",
       reason: `agent-harness: gates --fast falharam com as mudanças desta sessão (${changed.slice(0, 5).join(", ")}). Corrija antes de encerrar:\n` +
-        real.map((x) => `✗ ${x.name} (exit ${x.code})\n${(x.tail ?? "").split("\n").slice(-30).join("\n")}`).join("\n"),
+        real.map((x) => `✗ ${x.name} (exit ${x.code})\n${(x.tail ?? "").split("\n").slice(-30).join("\n")}${x.log ? `\nsaída completa: ${x.log}` : ""}`).join("\n"),
     }));
   } else if (failures.length) {
     process.stdout.write(JSON.stringify({ systemMessage: `agent-harness: gates --fast não rodaram (${failures.map((x) => x.name).join(", ")}: comando não encontrado). Rode pm install.` }));

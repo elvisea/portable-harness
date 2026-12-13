@@ -66,7 +66,7 @@ Ordem: `security` → `format` → `lint` → `architecture` → `duplication` �
 
 ## Quando falhar
 
-1. Leia a saída. O `gates` mostra as últimas 60 linhas.
+1. Leia a saída. O `gates` mostra as últimas 60 linhas e, antes delas, as linhas de falha (`FAIL`, `✖`, `Error`, `not ok`…) do trecho cortado, com o número da linha. Saída cortada: a completa fica no arquivo de `saída completa: <caminho>` (no `--json`, campo `log`); leia o trecho em volta da linha indicada.
 2. Corrija a causa no código.
 3. Rode `gates --only <gate>` até passar, depois `gates` completo.
 
