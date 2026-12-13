@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.53.0] — 2026-12-13
+
+### Adicionado
+- flow: `forge issue edit N [--title T] [--body B | --body-file F|-]` troca o título e/ou o corpo de uma issue pela REST (`PATCH`). Sem nenhum dos dois, sai com 2. Aceita `--repo`, com a mesma confirmação do guard que `issue create|comment|link` em repo fora da sessão. Antes, atualizar uma issue de índice ou de sincronização exigia `gh` direto, contra a regra do harness (#219).
+
 ## [harness] — 2026-12-13
 
 ### Corrigido

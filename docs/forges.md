@@ -13,6 +13,7 @@ O harness só suporta **GitHub** (`github.com` e GitHub Enterprise em `*.ghe.com
 | Issue em outro repo | `forge issue create\|view\|list\|comment\|link … --repo owner/repo [--label L1,L2]` | as rotas acima em `repos/{owner/repo}`; sem o board nem o assignee do projeto (só `--assignee` explícito). O guard pede confirmação para `create`, `comment` e `link` em repo diferente do atual |
 | Repo do harness | `forge harness-repo [--plugin flow]` | sem `gh`: lê `enabledPlugins` (`flow@<marketplace>`) e `extraKnownMarketplaces` do `.claude/settings.json` (o `settings.local.json` sobrepõe). Overlay ou fork que publica o plugin muda o destino; sem marketplace declarado, erro |
 | Comentar issue | `forge issue comment N (--body … \| --body-file -)` | `gh api POST repos/{r}/issues/N/comments` |
+| Editar issue (título e/ou corpo) | `forge issue edit N [--title …] [--body … \| --body-file -]` | `gh api PATCH repos/{r}/issues/N` |
 | Fechar issue | `forge issue close N [--comment] [--reason completed\|not-planned]` | `gh api PATCH repos/{r}/issues/N` com `state_reason` (padrão `completed`); o comentário vai antes |
 | Reabrir issue | `forge issue reopen N [--comment]` | `gh api PATCH repos/{r}/issues/N` com `state: open`; o comentário vai depois |
 | Ligar branch à issue | `forge branch-link N branch base` | `gh issue develop` (aparece em "Development"; GraphQL: sem ele, ignora com aviso) |

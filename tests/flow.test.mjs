@@ -504,6 +504,27 @@ test("forge issue comment: --body e --body-file -", () => {
   assert.equal(g.forge("issue", "comment", "7").status, 2);
 });
 
+test("forge issue edit: título e/ou corpo, --repo e uso incorreto (#219)", () => {
+  const g = fakeGh();
+  g.route(`PATCH ${R}/issues/7`, {});
+  const both = g.forge("issue", "edit", "7", "--title", "Novo título", "--body", "corpo novo");
+  assert.equal(both.status, 0, both.stderr);
+  assert.match(both.stdout, /#7 editada \(título e corpo\)/);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "Novo título", body: "corpo novo" });
+  const onlyBody = spawnSync(process.execPath, [g.forgeBin, "issue", "edit", "7", "--body-file", "-"], { cwd: g.dir, input: "da entrada", encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}` } });
+  assert.equal(onlyBody.status, 0, onlyBody.stderr);
+  assert.deepEqual(g.inputs().at(-1).input, { body: "da entrada" });
+  assert.equal(g.forge("issue", "edit", "7", "--title", "Só título").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "Só título" });
+  g.route(`PATCH repos/org/harness/issues/3`, {});
+  const other = g.forge("issue", "edit", "3", "--repo", "org/harness", "--body", "x");
+  assert.equal(other.status, 0, other.stderr);
+  assert.match(other.stdout, /org\/harness#3 editada/);
+  assert.equal(g.forge("issue", "edit", "7").status, 2);
+  assert.equal(g.forge("issue", "edit", "--title", "x").status, 2);
+  assert.equal(g.forge("issue", "edit", "7", "--title").status, 2);
+});
+
 test("forge issue list e issue close --reason", () => {
   const g = fakeGh();
   const item = { number: 3, title: "Bug", state: "open", labels: [{ name: "bug" }], user: { login: "ana" }, html_url: "u3" };
@@ -1984,7 +2005,7 @@ import { approvedIn, approves, exchanges, prNumberFromMerge, revokes } from "../
 import { autonomyRoots, hasInfraGuard, repoSlug, siblingRepos } from "../plugins/flow/scripts/lib/autonomy.mjs";
 test("guard: issue em outro repo pede confirmação (#144)", () => {
   const C = { ...G, repo: "acme/app" };
-  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T", "forge issue link 9 --parent 7 --repo org/harness"]) {
+  for (const cmd of ["forge issue create --repo org/harness --title T", "forge issue comment 3 --repo=org/harness --body +1", "forge issue edit 3 --repo org/harness --body x", 'forge issue create --repo "$(forge harness-repo)" --title T', "node /x/plugins/flow/scripts/forge.mjs issue create --repo org/harness --title T", "forge issue link 9 --parent 7 --repo org/harness"]) {
     const v = bash(cmd, C);
     assert.equal(v?.decision, "ask", cmd);
     assert.ok(v.remote, cmd);
