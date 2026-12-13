@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // gates — a definição de "pronto": format → lint → typecheck → test → build (+ extras do .harness/config.json).
 import { spawnSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadContext } from "./lib/config.mjs";
-import { resolveGates, selectGates } from "./lib/gates.mjs";
+import { failureExcerpt, resolveGates, selectGates } from "./lib/gates.mjs";
 import { INFRA_FAST, isInfraRepo } from "./lib/infra-gates.mjs";
 import { cmdLine, resolveCmd } from "./lib/pm.mjs";
-import { fail, parseArgs, print } from "./lib/sh.mjs";
+import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `gates — checagens determinísticas antes de declarar trabalho pronto
 
@@ -65,13 +67,30 @@ for (const g of gates) {
   const ok = code === 0 || warned;
   // Gate que passa com achados em modo warn (architecture): a contagem aparece na linha e no --json.
   const notices = code === 0 && g.countWarnings ? g.countWarnings(output) : 0;
-  const tail = code === 0 && !notices ? undefined : output.trim().split("\n").slice(-60).join("\n");
-  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail });
+  const excerpt = code === 0 && !notices ? null : failureExcerpt(output);
+  const tail = excerpt?.text;
+  // Falha com saída cortada: a completa vai para o git-dir do checkout (do usuário, um por worktree, fora do /tmp
+  // compartilhado e do status do git), com 0600, para chegar ao erro do meio (#234).
+  let log;
+  if (code !== 0 && excerpt?.omitted) {
+    try {
+      const gitDir = run("git", ["rev-parse", "--absolute-git-dir"], { cwd: ctx.root }).stdout.trim();
+      const dir = join(gitDir, "agent-harness", "gates");
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      log = join(dir, `${g.name.replace(/[^\w.-]+/g, "_")}.log`);
+      rmSync(log, { force: true });
+      writeFileSync(log, output, { mode: 0o600, flag: "wx" });
+    } catch {
+      log = undefined;
+    }
+  }
+  results.push({ name: g.name, ok, ...(warned && { warned }), ...(notices && { notices }), code, ...(r.signal && { signal: r.signal }), secs: Number(secs), tail, ...(excerpt?.failures?.length && { failures: excerpt.failures }), ...(log && { log }) });
   if (!a.json) {
     const outcome = r.signal ? `morto por ${r.signal}` : `exit ${code}${warned ? " (só aviso)" : ""}`;
     const note = notices ? ` — ${notices} aviso(s) em modo warn; lista completa: ${g.cmd.join(" ")}` : "";
     process.stderr.write(`${mark(results.at(-1))} ${g.name} (${secs}s)${code === 0 ? "" : ` ${outcome}`}${note}\n`);
     if (tail && !notices) process.stderr.write(tail + "\n");
+    if (log) process.stderr.write(`saída completa: ${log}\n`);
   }
   if (!ok) {
     failed = true;
