@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [harness] — 2026-12-13
+
+### Corrigido
+- harness: com `branches.integration: null` (branch única), o `harness deps` não grava mais `target-branch` no `dependabot.yml` nem `baseBranches` no `renovate.json`, e o bot usa a branch padrão do repo. Antes, gravava a `production` (`main`) fixa. Um projeto criado de um template de branch única, que depois troca a padrão para a `develop`, seguia recebendo PRs de dependência na `main` até regenerar e mesclar o arquivo. Com `integration` definido, nada muda (#331).
+
+**Adoção em projeto existente:** projeto de branch única: rode `harness deps --yes` para tirar o `target-branch`. Com `develop`, nada a fazer.
+
 ## [flow 0.52.1] — 2026-12-13
 
 ### Corrigido
