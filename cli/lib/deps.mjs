@@ -104,6 +104,9 @@ export function resolveDeps(cfg = {}) {
 
 /** .github/dependabot.yml */
 export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = [] }) {
+  // Sem target (repo de branch única): sem target-branch, o Dependabot segue a branch padrão do repo,
+  // e um projeto que depois troca a padrão para a develop não abre PR na main (#331).
+  const branchLine = target ? [`    target-branch: ${q(target)}`] : [];
   const d = resolveDeps(deps);
   const eco = ECOSYSTEM[pm] ?? "npm";
   const lines = [
@@ -115,7 +118,7 @@ export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = []
     "updates:",
     `  - package-ecosystem: ${q(eco)}`,
     `    directory: ${q(d.directory)}`,
-    `    target-branch: ${q(target)}`,
+    ...branchLine,
     "    schedule:",
     '      interval: "weekly"',
     `      day: ${q(d.day)}`,
@@ -151,7 +154,7 @@ export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = []
       "  # Actions dos workflows. Major de action é atualizado à mão (política, regra 5).",
       '  - package-ecosystem: "github-actions"',
       '    directory: "/"',
-      `    target-branch: ${q(target)}`,
+      ...branchLine,
       "    schedule:",
       '      interval: "weekly"',
       `      day: ${q(d.day)}`,
@@ -176,7 +179,7 @@ export function renderDependabot({ deps, pm, target, hasActions, dockerDirs = []
       "  # Imagens base dos Dockerfiles: patch do Node chega por aqui (política, \"Runtime e imagem base\").",
       '  - package-ecosystem: "docker"',
       ...(dockerDirs.length === 1 ? [`    directory: ${q(dockerDirs[0])}`] : ["    directories:", ...dockerDirs.map((dir) => `      - ${q(dir)}`)]),
-      `    target-branch: ${q(target)}`,
+      ...branchLine,
       "    schedule:",
       '      interval: "weekly"',
       `      day: ${q(d.day)}`,
@@ -240,7 +243,7 @@ export function renderRenovate({ deps, target, style = 80 }) {
     $schema: "https://docs.renovatebot.com/renovate-schema.json",
     description: "Gerado por `harness deps` (agent-harness). Ajuste em .harness/config.json → deps; não edite à mão.",
     extends: ["config:recommended", ":dependencyDashboard"],
-    baseBranches: [target],
+    ...(target ? { baseBranches: [target] } : {}),
     schedule: [`* 0-6 * * ${{ sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 }[d.day] ?? 1}`],
     timezone: "America/Sao_Paulo",
     minimumReleaseAge: `${d.cooldownDays} days`,

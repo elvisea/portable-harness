@@ -300,6 +300,12 @@ test("deps: dependabot com a política central e overrides", () => {
   const y = renderDependabot({ deps: { ignoreMajors: [{ name: "next", reason: "migração 16", issue: "#9" }] }, pm: "pnpm", target: "develop", hasActions: true });
   assert.match(y, /package-ecosystem: "npm"/);
   assert.match(y, /target-branch: "develop"/);
+  // Branch única (integration null): sem target-branch em nenhum ecossistema, nem baseBranches no Renovate (#331).
+  const single = renderDependabot({ deps: {}, pm: "pnpm", target: null, hasActions: true, dockerDirs: ["/"] });
+  assert.doesNotMatch(single, /target-branch/);
+  assert.equal((single.match(/package-ecosystem:/g) ?? []).length, 3);
+  assert.equal("baseBranches" in JSON.parse(renderRenovate({ deps: {}, target: null })), false);
+  assert.equal((y.match(/target-branch: "develop"/g) ?? []).length, (y.match(/package-ecosystem:/g) ?? []).length);
   assert.match(y, /default-days: 7/);
   assert.match(y, /exclude-patterns:\n {10}- "prettier"/);
   assert.match(y, /# next: migração 16 #9/);

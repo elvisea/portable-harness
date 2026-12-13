@@ -322,7 +322,7 @@ function cmdDeps() {
   const deps = warnDeps(ctx.config.deps ?? {});
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const bot = a.bot ?? deps.bot ?? "dependabot";
-  const target = ctx.config.branches.integration ?? ctx.config.branches.production;
+  const target = ctx.config.branches.integration ?? null; // null (branch única): o bot usa a padrão do repo (#331)
   const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
   const content = bot === "renovate"
     ? renderRenovate({ deps, target, style: jsonStyle(ctx.root) })
