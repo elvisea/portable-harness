@@ -1,5 +1,6 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
 // autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
+import { destructiveSql, destructiveSqlLine } from "./sql-risk.mjs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { RISKY_ENV, SHELLS, SKILL_FILE, isControl, isInside, segmentContained, skillGrants, workspaceMatcher } from "./autonomy.mjs";
 import { homedir, tmpdir } from "node:os";
@@ -8,11 +9,6 @@ import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
 export { autonomyRoots, workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
-
-/** Clientes de banco conhecidos: com um deles na linha, texto SQL em qualquer segmento (pipe, echo) executa. */
-const SQL_CLIENT = /(^|[\s;&|(/"'])(psql|pgcli|mysql|mycli|mariadb|sqlite3|litecli|duckdb|sqlcmd|sqlplus|usql|pg_restore|clickhouse-client|cockroach)(\s|$|["'])|\bdb\s+execute\b/;
-/** Comandos que só leem ou carregam o texto (busca, commit, corpo de PR, eco): SQL neles não executa sozinho. */
-const SQL_TEXT_ONLY = new Set(["rg", "grep", "egrep", "fgrep", "ag", "ack", "git", "gh", "forge", "echo", "printf", "cat", "less", "head", "tail", "wc", "sed", "awk"]);
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -316,6 +312,7 @@ function evaluateCore(toolName, input, ctx) {
     !/(^|[\s;&|(])["']?(sudo|su|doas|pkexec|runuser)["']?(\s|$)/.test(line) &&
     !RISKY_ENV.test(line) &&
     !/`|<<</.test(line);
+  let sqlAsk = false;
   for (const t of segments) {
     const bin = t[0].split("/").pop();
 
@@ -431,11 +428,7 @@ function evaluateCore(toolName, input, ctx) {
     if (auditFix) return { decision: "deny", reason: auditFix };
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
-    // SQL destrutivo pede confirmação em qualquer comando (fail-closed), salvo nos que só leem ou carregam o texto
-    // (`rg 'truncate table' docs`, mensagem de commit, corpo de PR) quando nenhum cliente de banco está na linha (#264).
-    if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined) && !(SQL_TEXT_ONLY.has(bin) && !SQL_CLIENT.test(line))) {
-      return { decision: "ask", reason: "comando SQL destrutivo" };
-    }
+    if (destructiveSql(bin, joined, line)) sqlAsk = true;
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
@@ -499,5 +492,7 @@ function evaluateCore(toolName, input, ctx) {
     if (["gh", "tea"].includes(bin) && /\brepo\s+delete\b/.test(joined)) return { decision: "deny", reason: "apagar repositório" };
     if (bin === "gh" && /\bpr\s+merge\b/.test(joined) && /--admin/.test(joined)) return { decision: "deny", reason: "gh pr merge --admin pula a proteção de branch" };
   }
+  // Depois do laço, para um deny de outro segmento valer; a linha cobre o que o laço não vê (sh -c com pipe, segmento pulado).
+  if (sqlAsk || destructiveSqlLine(line)) return { decision: "ask", reason: "comando SQL destrutivo" };
   return contained ? ALLOW : null;
 }
