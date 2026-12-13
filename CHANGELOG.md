@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.53.1 · harness] — 2026-12-13
+
+### Corrigido
+Ajustes de repo de infra sem `package.json`, achados na migração dos repos de infra (#264):
+- flow: o gate `compose` cai para o `.env.example` da raiz quando a pasta do compose não tem `.env` nem `.env.example`. Antes, a validação falhava por variável obrigatória, e o projeto trocava o gate por um passo próprio.
+- flow: repo de infra que define `gates.steps` continua sendo tratado como infra. O `gates --fast` usa os gates de infra (`shell`, `compose`, `ansible`) que estiverem nos passos, e o hook Stop roda sobre scripts, YAML e templates alterados. Antes, o Stop saía cedo e o `--fast` ficava com `typecheck`.
+- flow: o guard não pede mais confirmação por SQL destrutivo (`drop table`, `truncate table`…) em comandos que só leem ou carregam o texto: `rg`, `grep`, `git`, `gh`, `forge`, `echo`, `cat` e afins, desde que nenhum cliente de banco esteja na linha. Antes, `rg 'truncate table' docs` ou um corpo de PR com o texto pediam confirmação. A regra continua fail-closed: qualquer outro comando com o texto (`psql`, `pgcli`, `docker exec`, `node -e`, `python -c`…) ainda pede.
+- harness: no bloco do `AGENTS.md` de repo sem `package.json`, a linha "Pacotes" não manda mais usar `pm install`, e "Pronto = gates verde" lista os gates de infra ou os do `gates.steps`, não mais "format, lint, typecheck…". Projetos com `package.json` recebem o mesmo texto de antes.
+- O item 5 da issue (`git push -f` sem refspec) já era negado: o guard compara a branch atual com as protegidas.
+
+**Adoção em projeto existente:** repo de infra: rode `harness sync` para atualizar o bloco do `AGENTS.md`. Se o gate `compose` foi trocado por um passo próprio só por causa do `.env`, ele pode voltar para `gates.steps`.
+
 ## [flow 0.53.0] — 2026-12-13
 
 ### Adicionado

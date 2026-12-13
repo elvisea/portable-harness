@@ -232,3 +232,21 @@ test("infra-check: roda a ferramenta nos arquivos versionados e devolve o exit d
   assert.match(calls, /shellcheck -x --source-path=SCRIPTDIR --severity=warning scripts\/a\.sh/);
   assert.match(calls, /docker compose -f docker-compose\.yml --env-file \.env\.example config --quiet @ x/);
 });
+
+test("infra (#264): compose sem .env.example ao lado usa o da raiz; --fast com gates.steps usa os gates de infra", () => {
+  const d = infraRepo({ "stack/compose.yaml": "services: {}\n", ".env.example": "TOKEN=x\n", "scripts/a.sh": "#!/bin/sh\n", ".harness/config.json": JSON.stringify({ gates: { steps: ["shell", "compose", { name: "check", run: ["true"] }] } }) });
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  const bin = mkdtempSync(join(tmpdir(), "infra-bin-"));
+  const log = join(bin, "calls.log");
+  for (const tool of ["shellcheck", "docker"]) {
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $* @ $(basename "$PWD")" >> "${log}"\nexit 0\n`);
+    chmodSync(join(bin, tool), 0o755);
+  }
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  const r = spawnSync(process.execPath, [new URL("../plugins/flow/scripts/infra-check.mjs", import.meta.url).pathname, "compose"], { cwd: d, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(log, "utf8"), /docker compose -f compose\.yaml --env-file \.\.\/\.env\.example config --quiet @ stack/);
+  const list = spawnSync(process.execPath, [new URL("../plugins/flow/scripts/gates.mjs", import.meta.url).pathname, "--fast", "--list"], { cwd: d, encoding: "utf8", env });
+  assert.equal(list.status, 0, list.stderr);
+  assert.deepEqual(JSON.parse(list.stdout).gates.map((g) => g.name), ["shell", "compose"]);
+});

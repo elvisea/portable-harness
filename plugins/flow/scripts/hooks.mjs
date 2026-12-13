@@ -114,8 +114,8 @@ if (event === "stop") {
   if (input.stop_hook_active) process.exit(0);
   const ctx = ctxOrNull();
   if (!ctx || ctx.config.hooks.stopGates === false) process.exit(0);
-  // Repo de infra sem package.json: gates de infra (shell, compose, ansible) sobre scripts, YAML e templates.
-  const infra = !ctx.pm.name && !ctx.config.gates.steps && isInfraRepo(ctx.pkgDir);
+  // Repo de infra sem package.json (com ou sem gates.steps): gates de infra sobre scripts, YAML e templates (#264).
+  const infra = !ctx.pm.name && isInfraRepo(ctx.pkgDir);
   if (!ctx.pm.name && !infra) process.exit(0);
   const CODE = infra ? /(\.(sh|bash|ya?ml|j2|cfg|ini)|(^|\/)Dockerfile[\w.-]*)$/ : /\.(m?[jt]sx?|cts|mts|vue|svelte)$/;
   let startedAt = 0;

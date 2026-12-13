@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { composeFiles, hasBin, inventories, playbooks, shellFiles, trackedFiles, workflows } from "./lib/infra-gates.mjs";
 
 const name = process.argv[2];
@@ -61,8 +61,9 @@ switch (name) {
     for (const f of composeFiles(files)) {
       const d = dirname(f);
       const args = ["compose", "-f", f.split("/").pop()];
-      // Sem .env (que nunca vai para o repo), valida com o .env.example ao lado.
-      if (!existsSync(join(dir, d, ".env")) && existsSync(join(dir, d, ".env.example"))) args.push("--env-file", ".env.example");
+      // Sem .env (que nunca vai para o repo), valida com o .env.example ao lado; sem ele, com o da raiz (#264).
+      const example = [join(dir, d, ".env.example"), join(dir, ".env.example")].find(existsSync);
+      if (!existsSync(join(dir, d, ".env")) && example) args.push("--env-file", relative(join(dir, d), example));
       run("docker", [...args, "config", "--quiet"], { cwd: join(dir, d) });
     }
     break;

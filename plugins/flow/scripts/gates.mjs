@@ -31,12 +31,13 @@ try {
 } catch (e) {
   fail(e.message);
 }
-const infraOnly = !ctx.pm.name && !ctx.config.gates.steps && isInfraRepo(ctx.pkgDir);
-if (!ctx.pm.name && !ctx.config.gates.steps && !infraOnly) fail(`nenhum package.json em ${ctx.pkgDir}, nenhum gates.steps no .harness/config.json e nada de infra (ansible.cfg, playbooks, Compose, scripts de shell)`, 2);
+// Repo de infra (sem package.json), com ou sem gates.steps: o --fast usa os gates de infra (#264).
+const infra = !ctx.pm.name && isInfraRepo(ctx.pkgDir);
+if (!ctx.pm.name && !ctx.config.gates.steps && !infra) fail(`nenhum package.json em ${ctx.pkgDir}, nenhum gates.steps no .harness/config.json e nada de infra (ansible.cfg, playbooks, Compose, scripts de shell)`, 2);
 
 const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : undefined);
 const { gates: all, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture, { auditIgnore: ctx.config.deps?.auditIgnore });
-const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: infraOnly && String(ctx.config.gates.fast) === "typecheck" ? INFRA_FAST : ctx.config.gates.fast });
+const gates = selectGates(all, { fast: a.fast, only: list(a.only), skip: list(a.skip), fastList: infra && String(ctx.config.gates.fast) === "typecheck" && all.some((g) => INFRA_FAST.includes(g.name)) ? INFRA_FAST : ctx.config.gates.fast });
 
 if (a.list) {
   print({ pm: ctx.pm.name, dir: ctx.pkgDir, gates: gates.map((g) => ({ name: g.name, cmd: g.display ?? g.cmd.join(" "), source: g.source, ...(g.warnOnly && { warnOnly: true }) })), skipped, warnings }, true);

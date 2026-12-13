@@ -8,7 +8,7 @@ import { resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { auditIgnoreChecks } from "../plugins/flow/scripts/lib/audit.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
-import { END, agentsChecks, agentsMd, claudeIsAgents } from "./lib/agents-md.mjs";
+import { END, agentsChecks, agentsMd, claudeIsAgents, pmVars } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
 import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
@@ -147,7 +147,7 @@ function vars(ctx, profile, cfg) {
     releaseLine: cfg.release
       ? `\n- **Release:** push na \`${production}\` (merge do PR) publica a versão pelo semantic-release, a imagem no GHCR e o deploy. Nunca crie tag ou release à mão.`
       : "",
-    pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json",
+    pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json", ...pmVars(ctx.pm, cfg.gates?.steps),
   };
 }
 
