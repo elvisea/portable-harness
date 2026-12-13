@@ -150,7 +150,7 @@ Para `prontas`, `onda N` ou uma lista (`F04 F05`). A onda só ordena o PRD; o qu
    ```bash
    wt new <issue> --type feat      # ../<repo>-<issue>, com deps, portas, compose e banco próprios
    ```
-   Cada worktree tem a própria porta e, com `db.perWorktree`, o próprio banco: as avaliações não colidem. A spec sem commit da feature (pasta e entrada no `progress.json`) vai junto: confira no stderr do `wt new` a linha `spec de <id>: copiei …`. Sem ela, ou com aviso de conflito, pare essa feature e resolva antes de disparar a sessão. O checkout principal continua com as specs; apague-as só depois que os worktrees estiverem conferidos.
+   Cada worktree tem a própria porta e, com `db.perWorktree`, o próprio banco: as avaliações não colidem. A spec sem commit da feature (pasta e entrada no `progress.json`) vai junto, e o campo `spec` do JSON do `wt new` diz o que foi copiado. Antes de disparar a sessão, confira no worktree os três arquivos em `docs/features/<id>-*/` e o status da feature no `progress.json` (`spec` vem `null` quando a spec já estava commitada na base). Falta algum, ou `spec.conflicts` não está vazio (o `aviso:` do stderr): pare essa feature e resolva antes. O checkout principal continua com as specs; apague-as só depois que os worktrees estiverem conferidos.
 5. **Um agente por worktree.** Como um subagente não abre os subagentes de que o loop precisa, cada worktree roda **a sua própria sessão do Claude Code** executando `/sdd:loop <id>`:
    - **Interativo (padrão)**: a pessoa abre um terminal por worktree:
      ```bash

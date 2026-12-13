@@ -133,9 +133,10 @@ async function cmdNew() {
   try {
     spec = carryFeatureSpec(ctx.mainRoot, path, id);
   } catch (e) {
+    spec = { error: e.message };
     process.stderr.write(`aviso: não consegui levar a spec da issue ${id} ao worktree (${e.message}); copie à mão sem apagar a origem\n`);
   }
-  if (spec) {
+  if (spec && !spec.error) {
     const what = [spec.files.length ? `${spec.files.length} arquivo(s) de docs/features/` : null, spec.progress === "entry" ? `a entrada ${spec.feature} do progress.json` : spec.progress === "file" ? "o progress.json" : null].filter(Boolean);
     if (what.length) process.stderr.write(`spec de ${spec.feature}: copiei ${what.join(" e ")} do checkout principal; lá ficou tudo como estava (apague só depois de conferir o worktree)\n`);
     if (spec.conflicts.length) process.stderr.write(`aviso: ${spec.conflicts.join(", ")} já existe diferente no worktree; não sobrescrevi. Compare com o checkout principal\n`);

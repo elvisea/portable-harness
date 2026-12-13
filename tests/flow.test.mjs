@@ -1712,9 +1712,22 @@ test("wt new: leva a spec sem commit da feature ligada à issue e deixa o checko
   assert.deepEqual(c.files, ["docs/features/F19-f19/contract.md"]);
   assert.deepEqual(c.conflicts.sort(), ["docs/features/F19-f19/plan.md", "docs/features/progress.json"]);
   assert.equal(readFileSync(join(dest, "docs/features/F19-f19/plan.md"), "utf8"), "editado no worktree\n");
-  // Sem progress.json no destino (o projeto ainda não tinha), vai o arquivo do checkout principal.
+  // Branch existente mais adiantada que o HEAD do checkout principal: a entrada não volta atrás.
+  const ahead = mkdtempSync(join(tmpdir(), "wt-spec-ahead-"));
+  mkdirSync(join(ahead, "docs/features"), { recursive: true });
+  const advanced = structuredClone(progress);
+  advanced.features[0].status = "in-progress";
+  advanced.features[0].phases = [{ n: 1, issue: 300 }];
+  const advancedText = JSON.stringify(advanced, null, 2) + "\n";
+  writeFileSync(join(ahead, "docs/features/progress.json"), advancedText);
+  assert.deepEqual(carryFeatureSpec(main, ahead, "251").conflicts.includes("docs/features/progress.json"), true);
+  assert.equal(readFileSync(join(ahead, "docs/features/progress.json"), "utf8"), advancedText);
+  // Sem progress.json no destino (o projeto ainda não tinha): arquivo novo só com esta feature.
   const empty = mkdtempSync(join(tmpdir(), "wt-spec-empty-"));
   assert.equal(carryFeatureSpec(main, empty, "251").progress, "file");
+  const fresh = JSON.parse(readFileSync(join(empty, "docs/features/progress.json"), "utf8"));
+  assert.equal(fresh.schema_version, 1);
+  assert.deepEqual(fresh.features.map((f) => f.id), ["F19"]);
   assert.equal(carryFeatureSpec(main, empty, "abc"), null);
 
   // Issue sem feature no progress.json: nada a levar.
