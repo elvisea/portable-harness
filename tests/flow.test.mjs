@@ -1,7 +1,7 @@
 // Testes das bibliotecas do plugin flow. Rodar: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { findMarkers, readState, sessionNotice, versionChanges } from "../plugin
 import { getForge, summarize, waitOutcome } from "../plugins/flow/scripts/lib/forge.mjs";
 import { evaluate, forgeMergeBase, repoAt, splitCommands, workspaceRoots } from "../plugins/flow/scripts/lib/guard.mjs";
 import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
-import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
+import { failureExcerpt, layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
 import { carryFeatureSpec } from "../plugins/flow/scripts/lib/feature-carry.mjs";
@@ -1399,6 +1399,34 @@ test("wt: nomes, portas e env", () => {
 });
 
 import { closingRefs } from "../plugins/flow/scripts/lib/forge.mjs";
+test("gates: falha com saída longa mostra as linhas de falha do meio e grava o log completo (#234)", () => {
+  const noise = ["Pulling postgres", "Tests: 12 passed, 0 failed", "console.error: esperado no teste", ...Array.from({ length: 40 }, (_, i) => `pull ${i}`)];
+  const out = [...noise, " FAIL  src/a.e2e.test.ts > cria pedido", "AssertionError: expected 201 to be 200", ...Array.from({ length: 80 }, (_, i) => `turbo ${i}`), "ERROR  run failed: command  exited (1)"].join("\n");
+  const ex = failureExcerpt(out);
+  assert.equal(ex.omitted, noise.length + 2 + 80 + 1 - 60);
+  assert.deepEqual(ex.failures, ["44:  FAIL  src/a.e2e.test.ts > cria pedido", "45: AssertionError: expected 201 to be 200"], "sem falso positivo do ruído");
+  assert.match(ex.text, /\[linhas de falha no trecho omitido\]\n {2}44: {2}FAIL/);
+  assert.equal(ex.text.split("\n").at(-1), "ERROR  run failed: command  exited (1)");
+  // Muitas falhas: ficam as últimas, mais perto do resumo.
+  const many = failureExcerpt([...Array.from({ length: 30 }, (_, i) => `not ok ${i}`), ...Array.from({ length: 60 }, () => "x")].join("\n"));
+  assert.equal(many.failures.length, 20);
+  assert.match(many.failures.at(-1), /not ok 29$/);
+  assert.match(many.text, /mais 10 antes, no log/);
+  assert.deepEqual(failureExcerpt("a\nb"), { text: "a\nb", omitted: 0, failures: [] });
+  assert.match(failureExcerpt(Array.from({ length: 70 }, (_, i) => `l${i}`).join("\n")).text, /^\[… 10 linha\(s\) omitida\(s\); últimas 60\]/);
+
+  const d = dir({ "package.json": pkg({ scripts: { test: `node -e "for(let i=0;i<100;i++)console.log('linha '+i);console.error('FAIL x.test');for(let i=0;i<100;i++)console.log('fim '+i);process.exit(1)"` } }) });
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/gates.mjs"), "--json"], { cwd: d, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stderr);
+  const t = JSON.parse(r.stdout).results.find((x) => x.name === "test");
+  assert.match(t.tail, /FAIL x\.test/);
+  assert.equal(t.log, join(realpathSync(d), ".git/agent-harness/gates/test.log"));
+  assert.ok(readFileSync(t.log, "utf8").includes("linha 0"), "log completo com o começo da saída");
+  assert.equal(statSync(t.log).mode & 0o777, 0o600);
+  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: d, encoding: "utf8" }).includes("agent-harness"), false);
+});
+
 test("forge: referências que o PR fecha", () => {
   const body = "Resumo\nIsso closes #9 no meio da frase\n\nCloses #12\n- Fixes #13.\n```\nCloses #99\n```\n";
   assert.deepEqual(closingRefs({ head: "fix/39", body }).map((r) => [r.number, r.source]), [[39, "branch"], [12, "body"], [13, "body"]]);
