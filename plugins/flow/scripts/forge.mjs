@@ -20,9 +20,10 @@ const HELP = `forge — operações de forge (GitHub, via gh api REST) com uma i
   forge issue close N [--comment C] [--reason completed|not-planned]
   forge issue reopen N [--comment C]           reabre (ex.: fechada por engano no merge); o comentário vai depois
   forge issue comment N (--body B | --body-file F|-)
+  forge issue edit N [--title T] [--body B | --body-file F|-]   troca título e/ou corpo (sem nenhum: exit 2)
   forge issue link N --parent P                liga a issue N como sub-issue de P (já ligada: ok)
 
-  issue create|view|list|comment|link aceitam --repo owner/repo (outro repo, ex.: o do harness). Em outro repo,
+  issue create|view|list|comment|edit|link aceitam --repo owner/repo (outro repo, ex.: o do harness). Em outro repo,
   o board e o assignee do projeto não se aplicam (só --assignee explícito) e --parent é um épico de lá.
   forge pr create --title T --base B [--head H] [--body B | --body-file F|-] [--draft]
   forge pr view [N|branch]                     padrão: PR aberto da branch atual
@@ -73,8 +74,8 @@ async function main() {
   }
   const f = getForge(ctx);
   // --repo só nos verbos que o respeitam: em qualquer outro, agir no repo da sessão seria agir no repo errado.
-  if (a.repo !== undefined && !(area === "issue" && ["create", "view", "list", "comment", "link"].includes(verb))) {
-    fail(`--repo não vale em \`forge ${[area, verb].filter(Boolean).join(" ")}\`: só em issue create|view|list|comment|link`, 2);
+  if (a.repo !== undefined && !(area === "issue" && ["create", "view", "list", "comment", "edit", "link"].includes(verb))) {
+    fail(`--repo não vale em \`forge ${[area, verb].filter(Boolean).join(" ")}\`: só em issue create|view|list|comment|edit|link`, 2);
   }
   // --repo: issue em outro repo (o do harness, para achados). O mesmo repo da sessão segue o fluxo normal.
   const target = () => {
@@ -170,6 +171,19 @@ async function main() {
       const t = target();
       t.f.issueComment(rest[0] ?? fail("número da issue", 2), (await body(a)) ?? fail("--body ou --body-file", 2));
       return print(`comentário em ${t.other ? t.repo : ""}#${rest[0]}`);
+    case "issue edit": {
+      const n = rest[0];
+      if (!n || !/^[1-9]\d*$/.test(n)) fail("número da issue", 2);
+      if (a.title === true || (a.title !== undefined && !String(a.title).trim())) fail("--title pede um texto", 2);
+      if (a.body === true || a["body-file"] === true) fail("--body e --body-file pedem um valor", 2);
+      const text = await body(a);
+      // Edit sobrescreve: corpo vazio (pipe que falhou, arquivo vazio) apagaria a issue sem aviso.
+      if (text !== undefined && !text.trim()) fail("corpo vazio: nada foi alterado (edit troca o corpo inteiro)", 2);
+      if (a.title === undefined && text === undefined) fail("nada para editar: use --title, --body ou --body-file", 2);
+      const t = target();
+      t.f.issueEdit(n, { ...(a.title !== undefined && { title: String(a.title).trim() }), ...(text !== undefined && { body: text }) });
+      return print(`${t.other ? t.repo : ""}#${n} editada (${[a.title !== undefined && "título", text !== undefined && "corpo"].filter(Boolean).join(" e ")})`);
+    }
     case "issue close":
       if (a.comment === true) fail("--comment pede um texto", 2);
       f.issueClose(rest[0] ?? fail("número da issue", 2), { comment: a.comment, reason: a.reason });

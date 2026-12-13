@@ -460,7 +460,7 @@ function evaluateCore(toolName, input, ctx) {
     }
     // Issue, comentário ou vínculo de sub-issue em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
     // --repo dinâmico ($(forge harness-repo)) ou repo fora da sessão e de autonomy.roots também pedem.
-    if (isForge && /\bissue\s+(create|comment|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
+    if (isForge && /\bissue\s+(create|comment|edit|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
       const target = forgeFlag(t, "repo", vars);
       // Repo da sessão ou de uma raiz de autonomy.roots: segue. Fora deles, pede.
       const known = target ? [ctx.repo, ...(ctx.trustedRepos?.() ?? [])].filter(Boolean).map((x) => String(x).toLowerCase()) : [];

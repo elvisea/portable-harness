@@ -13,7 +13,7 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.52.2",
+      "version": "0.53.0",
       "category": "development"
     },
     {

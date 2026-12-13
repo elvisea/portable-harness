@@ -197,6 +197,11 @@ export function githubDriver(ctx) {
       }));
     },
 
+    /** Troca título e/ou corpo (o que vier). */
+    issueEdit(n, fields) {
+      api("PATCH", `repos/${ctx.repo}/issues/${n}`, fields);
+    },
+
     /** reason: completed (padrão) | not-planned. */
     issueClose(n, { comment: text, reason = "completed" } = {}) {
       const REASONS = { completed: "completed", "not-planned": "not_planned" };
