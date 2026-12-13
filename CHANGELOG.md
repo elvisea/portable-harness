@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.52.0 · sdd 0.14.2] — 2026-12-12
+
+### Adicionado
+- flow: o `wt new <issue>` leva ao worktree a spec que o `sdd:spec` deixou sem commit no checkout principal. Ele acha no `docs/features/progress.json` a feature com `issue` igual ao número e copia os arquivos alterados ou novos de `docs/features/<id>-*/`. No `progress.json` do worktree, aplica só a entrada dessa feature, com o recuo do arquivo, para as outras features de um lote não gerarem conflito entre os PRs. Isso só acontece quando o worktree ainda tem a entrada commitada. Se a base não tem `progress.json`, o arquivo novo leva só essa feature. Arquivo ou entrada que já divergiu no destino (uma branch existente mais adiantada, por exemplo) não é sobrescrito: entra em `spec.conflicts`, com um aviso. A sub-issue de fase não leva a spec, porque parte da epic branch. A origem fica intacta, e a saída JSON ganha o campo `spec`. Projeto sem `progress.json`, ou issue sem feature, não muda nada. Antes, o caminho documentado (`/sdd:spec` em lote e depois `wt new` ou `/sdd:loop` em paralelo) deixava o worktree sem a spec e levava o agente a copiar e apagar à mão. Num projeto, um script desses apagou as specs antes de copiá-las (#332).
+- flow: o `/flow:worktree` diz o que o `wt new` leva e ganha a pegadinha "arquivo sem commit não vai para o worktree": copie, confira o destino e só depois, num comando separado, apague a origem (#332).
+
+### Alterado
+- sdd: o `sdd:spec` (§ Relatório) avisa que o `wt new` leva a spec ao worktree. No modo paralelo, o `sdd:loop` (passo 4) confere a linha `spec de <id>: copiei …` antes de disparar a sessão de cada feature e mantém as specs no checkout principal até os worktrees estarem conferidos (#332).
+
+**Adoção em projeto existente:** atualize os plugins. Worktree criado antes, sem a spec: copie a pasta da feature e a entrada dela no `progress.json` do checkout principal, confira o destino e só então limpe a origem.
+
 ## [flow 0.51.1] — 2026-12-10
 
 ### Corrigido

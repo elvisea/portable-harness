@@ -3,6 +3,7 @@
 import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
+import { carryFeatureSpec } from "./lib/feature-carry.mjs";
 import { getForge } from "./lib/forge.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
@@ -15,6 +16,7 @@ const HELP = `wt — git worktrees para trabalho em paralelo
 
   wt new <issue|tipo/issue> [--type feat] [--slug texto] [--from origin/<base>] [--hotfix] [--no-install]
                                 cria ../<repo>-<issue> a partir de origin/*, copia .worktreeinclude,
+                                copia a spec sem commit da feature ligada à issue (docs/features/progress.json),
                                 sem --type, usa o tipo do título da issue (fix(x): … → fix/<issue>); sem título, feat
                                 instala deps, aloca portas, COMPOSE_PROJECT_NAME e banco (se configurado)
   wt ls                         worktrees com branch, portas, banco e estado
@@ -126,6 +128,20 @@ async function cmdNew() {
     }
   }
 
+  // Spec do sdd:spec ainda sem commit no checkout principal: vai junto, e a origem fica como está (#332).
+  let spec = null;
+  try {
+    spec = carryFeatureSpec(ctx.mainRoot, path, id);
+  } catch (e) {
+    spec = { error: e.message };
+    process.stderr.write(`aviso: não consegui levar a spec da issue ${id} ao worktree (${e.message}); copie à mão sem apagar a origem\n`);
+  }
+  if (spec && !spec.error) {
+    const what = [spec.files.length ? `${spec.files.length} arquivo(s) de docs/features/` : null, spec.progress === "entry" ? `a entrada ${spec.feature} do progress.json` : spec.progress === "file" ? "o progress.json" : null].filter(Boolean);
+    if (what.length) process.stderr.write(`spec de ${spec.feature}: copiei ${what.join(" e ")} do checkout principal; lá ficou tudo como estava (apague só depois de conferir o worktree)\n`);
+    if (spec.conflicts.length) process.stderr.write(`aviso: ${spec.conflicts.join(", ")} já existe diferente no worktree; não sobrescrevi. Compare com o checkout principal\n`);
+  }
+
   const pkgDir = join(path, relative(ctx.mainRoot, ctx.pkgDir));
   const envFile = join(pkgDir, cfg.worktree.envFile);
   const values = {};
@@ -179,7 +195,7 @@ async function cmdNew() {
     sh(cmdLine(resolveCmd(execCmd(ctx.pm, "prisma", ["migrate", "deploy"]))), pkgDir, env);
   }
 
-  print({ path, branch, from, copied, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);
+  print({ path, branch, from, copied, spec, envFile: state.envFile, ports: state.ports, composeProject: state.composeProject, db: state.db?.name ?? null, next: `cd ${path} && claude` }, true);
 }
 
 /** Portas novas para `keys`, sem repetir as de nenhum worktree. */

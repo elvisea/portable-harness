@@ -18,6 +18,7 @@ import { isHarnessScript } from "../plugins/flow/scripts/lib/autonomy.mjs";
 import { layersFindings, resolveGates, selectGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
+import { carryFeatureSpec } from "../plugins/flow/scripts/lib/feature-carry.mjs";
 import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, orphanVolumes, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
@@ -1644,6 +1645,96 @@ exit 0
   const offYes = wt({ DOCKER_FAIL: "1" }, "clean", "--yes", "--volumes");
   assert.equal(offYes.status, 0);
   assert.match(offYes.stderr, /aviso: não listei os volumes do Docker: Cannot connect to the Docker daemon/);
+});
+
+test("wt new: leva a spec sem commit da feature ligada à issue e deixa o checkout principal intacto (#332)", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-spec-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main, encoding: "utf8" });
+  const feat = (id, issue) => ({ id, slug: id.toLowerCase(), status: "todo", dependencies: [], issue });
+  const progress = { schema_version: 1, features: [feat("F19", 251), feat("F22", 257), feat("F30", null)] };
+  mkdirSync(join(main, "docs/features"), { recursive: true });
+  writeFileSync(join(main, "docs/features/progress.json"), JSON.stringify(progress, null, 2) + "\n");
+  // F22 já tinha uma nota versionada: só o que mudou vai junto.
+  mkdirSync(join(main, "docs/features/F22-f22"));
+  writeFileSync(join(main, "docs/features/F22-f22/notes.md"), "nota\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+
+  // Saída do sdd:spec em lote, sem commit: duas features e o progress.json com as duas entradas mudadas.
+  for (const [id, dir] of [["F19", "F19-f19"], ["F22", "F22-f22"]]) {
+    mkdirSync(join(main, "docs/features", dir), { recursive: true });
+    for (const f of ["spec.md", "plan.md", "contract.md"]) writeFileSync(join(main, "docs/features", dir, f), `${id} ${f}\n`);
+  }
+  const changed = structuredClone(progress);
+  changed.features[0].status = "spec";
+  changed.features[1].status = "spec";
+  changed.features[1].phases = [{ n: 1, issue: 260 }];
+  writeFileSync(join(main, "docs/features/progress.json"), JSON.stringify(changed, null, 2) + "\n");
+  const statusBefore = git("status", "--porcelain", "--untracked-files=all");
+  const progressBefore = readFileSync(join(main, "docs/features/progress.json"), "utf8");
+
+  const wt = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8" });
+  const r = wt("new", "251", "--type", "feat", "--no-install");
+  assert.equal(r.status, 0, r.stderr);
+  const w = join(base, "app-251");
+  for (const f of ["spec.md", "plan.md", "contract.md"]) assert.equal(readFileSync(join(w, "docs/features/F19-f19", f), "utf8"), `F19 ${f}\n`);
+  assert.equal(existsSync(join(w, "docs/features/F22-f22/spec.md")), false, "a spec de outra feature fica fora");
+  // Só a entrada da F19 muda no worktree, com o formato do arquivo preservado.
+  const expected = structuredClone(progress);
+  expected.features[0].status = "spec";
+  assert.equal(readFileSync(join(w, "docs/features/progress.json"), "utf8"), JSON.stringify(expected, null, 2) + "\n");
+  assert.match(r.stderr, /spec de F19: copiei 3 arquivo\(s\) de docs\/features\/ e a entrada F19 do progress\.json/);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.spec.feature, "F19");
+  assert.deepEqual(out.spec.files.sort(), ["docs/features/F19-f19/contract.md", "docs/features/F19-f19/plan.md", "docs/features/F19-f19/spec.md"]);
+  // A origem não perde nada.
+  assert.equal(git("status", "--porcelain", "--untracked-files=all"), statusBefore);
+  assert.equal(readFileSync(join(main, "docs/features/progress.json"), "utf8"), progressBefore);
+
+  // Arquivo versionado sem mudança não é copiado à parte: já vem no checkout do worktree.
+  const r2 = wt("new", "257", "--type", "feat", "--no-install");
+  assert.equal(r2.status, 0, r2.stderr);
+  const w2 = join(base, "app-257");
+  assert.equal(readFileSync(join(w2, "docs/features/F22-f22/spec.md"), "utf8"), "F22 spec.md\n");
+  assert.deepEqual(JSON.parse(readFileSync(join(w2, "docs/features/progress.json"), "utf8")).features[1], changed.features[1]);
+  assert.equal(JSON.parse(r2.stdout).spec.files.includes("docs/features/F22-f22/notes.md"), false);
+
+  // Destino com arquivo diferente: não sobrescreve e avisa; igual: segue quieto.
+  const dest = mkdtempSync(join(tmpdir(), "wt-spec-dest-"));
+  mkdirSync(join(dest, "docs/features/F19-f19"), { recursive: true });
+  writeFileSync(join(dest, "docs/features/F19-f19/plan.md"), "editado no worktree\n");
+  writeFileSync(join(dest, "docs/features/F19-f19/spec.md"), "F19 spec.md\n");
+  writeFileSync(join(dest, "docs/features/progress.json"), "{}");
+  const c = carryFeatureSpec(main, dest, "251");
+  assert.deepEqual(c.files, ["docs/features/F19-f19/contract.md"]);
+  assert.deepEqual(c.conflicts.sort(), ["docs/features/F19-f19/plan.md", "docs/features/progress.json"]);
+  assert.equal(readFileSync(join(dest, "docs/features/F19-f19/plan.md"), "utf8"), "editado no worktree\n");
+  // Branch existente mais adiantada que o HEAD do checkout principal: a entrada não volta atrás.
+  const ahead = mkdtempSync(join(tmpdir(), "wt-spec-ahead-"));
+  mkdirSync(join(ahead, "docs/features"), { recursive: true });
+  const advanced = structuredClone(progress);
+  advanced.features[0].status = "in-progress";
+  advanced.features[0].phases = [{ n: 1, issue: 300 }];
+  const advancedText = JSON.stringify(advanced, null, 2) + "\n";
+  writeFileSync(join(ahead, "docs/features/progress.json"), advancedText);
+  assert.deepEqual(carryFeatureSpec(main, ahead, "251").conflicts.includes("docs/features/progress.json"), true);
+  assert.equal(readFileSync(join(ahead, "docs/features/progress.json"), "utf8"), advancedText);
+  // Sem progress.json no destino (o projeto ainda não tinha): arquivo novo só com esta feature.
+  const empty = mkdtempSync(join(tmpdir(), "wt-spec-empty-"));
+  assert.equal(carryFeatureSpec(main, empty, "251").progress, "file");
+  const fresh = JSON.parse(readFileSync(join(empty, "docs/features/progress.json"), "utf8"));
+  assert.equal(fresh.schema_version, 1);
+  assert.deepEqual(fresh.features.map((f) => f.id), ["F19"]);
+  assert.equal(carryFeatureSpec(main, empty, "abc"), null);
+
+  // Issue sem feature no progress.json: nada a levar.
+  const r3 = wt("new", "999", "--type", "feat", "--no-install");
+  assert.equal(r3.status, 0, r3.stderr);
+  assert.equal(JSON.parse(r3.stdout).spec, null);
+  assert.doesNotMatch(r3.stderr, /spec de/);
 });
 
 test("wt new: env file já ignorado pelo projeto deixa o info/exclude intacto (#216)", () => {
