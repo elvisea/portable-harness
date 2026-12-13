@@ -10,6 +10,9 @@ import { prNumberFromMerge } from "./approval.mjs";
 export { autonomyRoots, workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
+/** Clientes de banco (e o `prisma db execute`) que executam SQL vindo da linha, de -c, de pipe ou de heredoc. */
+const SQL_CLIENT = /(^|[\s;&|(/"'])(psql|mysql|mariadb|sqlite3|sqlcmd|pg_restore|clickhouse-client|cockroach)(\s|$|["'])|\bdb\s+execute\b/;
+
 export function splitCommands(line) {
   const cmds = [];
   let tokens = [];
@@ -311,6 +314,9 @@ function evaluateCore(toolName, input, ctx) {
     !/(^|[\s;&|(])["']?(sudo|su|doas|pkexec|runuser)["']?(\s|$)/.test(line) &&
     !RISKY_ENV.test(line) &&
     !/`|<<</.test(line);
+  // SQL destrutivo só quando a linha chama um cliente de banco (direto, por docker exec ou pipe): o texto
+  // solto em `rg 'truncate table' docs` ou no corpo de um PR não apaga nada (#264).
+  if (SQL_CLIENT.test(line) && /\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(line)) return { decision: "ask", reason: "comando SQL destrutivo" };
   for (const t of segments) {
     const bin = t[0].split("/").pop();
 
@@ -426,7 +432,6 @@ function evaluateCore(toolName, input, ctx) {
     if (auditFix) return { decision: "deny", reason: auditFix };
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
-    if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.

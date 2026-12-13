@@ -1521,3 +1521,14 @@ test("agent: harness agent --yes gera o workflow num repo com o harness", () => 
   assert.match(yml, /Install|pnpm install --frozen-lockfile/);
   assert.equal(harness(d, "agent", "--yes").status, 0, "idempotente");
 });
+
+import { pmVars } from "../cli/lib/agents-md.mjs";
+test("AGENTS.md: sem package.json, sem pm e com os gates de infra ou do gates.steps (#264)", () => {
+  const npm = pmVars({ name: "npm", version: null, source: "lockfile" });
+  assert.match(npm.pmRule, /^\*\*npm\*\* \(detectado por lockfile\)\. Use `pm install`/);
+  assert.match(npm.gatesList, /^security, format, lint, typecheck, test, build/);
+  const infra = pmVars({ name: null });
+  assert.doesNotMatch(infra.pmRule, /pm install/);
+  assert.equal(infra.gatesList, "secrets, shell, compose, ansible, actions — os que o repo tiver");
+  assert.equal(pmVars({ name: null }, ["shell", "script:lint", { name: "check", run: ["make check"] }]).gatesList, "shell, lint, check — os que o repo tiver");
+});

@@ -10,11 +10,11 @@ Este repositório usa o [agent-harness](https://github.com/{{harnessRepo}}). Os 
 
 ### Regras que valem para qualquer agente (Claude, Cursor, Codex)
 
-- **Pronto = `gates` verde** (security, format, lint, typecheck, test, build — os que o projeto tiver). Rode antes de declarar uma tarefa concluída. Não crie gate substituto, não desligue regra de lint e não pule teste para ficar verde.
+- **Pronto = `gates` verde** ({{gatesList}}). Rode antes de declarar uma tarefa concluída. Não crie gate substituto, não desligue regra de lint e não pule teste para ficar verde.
 - **Toda mudança parte de uma issue** e de uma branch {{branchPattern}} a partir de `origin/{{integration}}`. Nada de commit ou push direto em {{protected}}.{{releaseLine}}
 - **Commits** em Conventional Commits (`tipo(escopo): descrição`), com escopos em `.harness/scopes.md`.
 - **Forge:** {{forge}}. Use `forge` (issue, pr, ci), nunca `gh`/curl direto: ele aplica o assignee, o board e a normalização de status.
-- **Pacotes:** {{pm}}. Use `pm install`, `pm run <script>`, `pm exec <bin>`. Nunca gere lockfile de outro gerenciador.
+- **Pacotes:** {{pmRule}}
 - **Paralelo:** um agente por pasta. Trabalho simultâneo vai num worktree irmão (`wt new <issue>` → `../{{repoDir}}-<issue>`), com porta própria{{dbNote}}. Porta nova na config: `wt sync` (não edite o env). Para parar o dev: `wt stop` ou o PID que você subiu, nunca `pkill`/`killall` por nome.
 - **Segredos:** não leia nem imprima `.env*`. Use `.env.example`. Nada de segredo em código, log, commit ou PR.
 - **Review:** checklist do projeto em `.harness/review.md`, além deste arquivo.
