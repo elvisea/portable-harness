@@ -310,7 +310,9 @@ export function githubDriver(ctx) {
       ciPolls++;
       const unseen = raw.some((c) => runIdOf(c) && !runCache.has(runIdOf(c)));
       const pending = raw.some((c) => runIdOf(c) && String(c.status).toLowerCase() !== "completed");
-      if (runCache.sha !== sha || unseen || (pending && ciPolls % 4 === 1)) {
+      // Sem job do Actions ainda: relê os runs, que existem (queued) antes de o job aparecer (#218).
+      const noJobs = !raw.some((c) => runIdOf(c));
+      if (runCache.sha !== sha || unseen || noJobs || (pending && ciPolls % 4 === 1)) {
         try {
           if (runCache.sha !== sha) runCache.clear();
           runCache.sha = sha;
@@ -338,6 +340,12 @@ export function githubDriver(ctx) {
           ...(conclusion === "STARTUP_FAILURE" ? { cause: "startup_failure" } : {}),
         };
       });
+      // Run disparado e ainda sem job (fila longa, Actions instável): conta como CI pendente, para o
+      // `ci wait` não concluir "nenhuma CI" com só os checks externos prontos (#218).
+      for (const [id, r] of runCache) {
+        if (checks.some((c) => c.runId === id) || String(r.status ?? "").toLowerCase() === "completed") continue;
+        checks.push({ name: `${r.name ?? "workflow"} (${String(r.status ?? "queued").toLowerCase()})`, status: "pending", url: r.html_url ?? null, runId: id, ...(r.path ? { workflow: r.path.split("/").pop() } : {}) });
+      }
       // Status externos (API de status antiga): o combinado já traz só o último de cada contexto.
       const combined = ghRead(["api", `repos/${ctx.repo}/commits/${sha}/status?per_page=100`]);
       for (const st of combined?.statuses ?? []) {

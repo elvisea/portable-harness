@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.52.1] — 2026-12-13
+
+### Corrigido
+- flow: o `forge ci wait` não conclui mais "nenhuma CI disparada" enquanto os workflows do commit estão na fila. Um run do Actions sem job ainda (`queued`, `waiting`, `in_progress`) entra nos checks como pendente, com o nome `<workflow> (<status>)`, e o `wait` segue esperando. Antes, com o Actions instável, só os checks externos (GitGuardian) apareciam no prazo de `--appear`, e o agente podia seguir para o merge sem CI. Um run que nunca ganha job, como o que espera aprovação de environment, agora segura o `wait` até o `--timeout` (#218).
+
 ## [flow 0.52.0 · sdd 0.14.2] — 2026-12-12
 
 ### Adicionado

@@ -2253,6 +2253,28 @@ test("hook guard: OK antigo no transcript libera o merge; raiz de autonomy.roots
   rmSync(base, { recursive: true, force: true });
 });
 
+test("forge ci: run na fila, ainda sem job, conta como CI pendente (#218)", () => {
+  const g = fakeGh();
+  const statuses = [{ context: "GitGuardian Security Checks", state: "success", target_url: "https://dashboard.gitguardian.com/x" }];
+  const queued = [{ id: 21, name: "API", status: "queued", conclusion: null, path: ".github/workflows/api.yml" }, { id: 22, name: "Web", status: "waiting", conclusion: null }];
+  ciRoutes(g, { runs: queued, checks: [], statuses });
+  const out = JSON.parse(g.forge("ci", "status", "5", "--json").stdout);
+  assert.equal(out.state, "pending");
+  assert.deepEqual(out.checks.map((c) => [c.name, c.status, c.runId]), [
+    ["API (queued)", "pending", "21"],
+    ["Web (waiting)", "pending", "22"],
+    ["GitGuardian Security Checks", "success", null],
+  ]);
+  // O job apareceu e o run concluiu: sai a linha do job, sem a do run.
+  ciRoutes(g, { runs: [{ ...queued[0], status: "completed", conclusion: "success" }], checks: [checkRun("verify", 21, "completed", "success")], statuses });
+  const done = JSON.parse(g.forge("ci", "status", "5", "--json").stdout);
+  assert.deepEqual(done.checks.map((c) => [c.name, c.status]), [["API / verify", "success"], ["GitGuardian Security Checks", "success"]]);
+  // Só checks externos e nenhum run: continua "nenhuma CI" depois do prazo.
+  ciRoutes(g, { runs: [], checks: [], statuses });
+  const none = g.forge("ci", "wait", "5", "--interval", "0", "--appear", "0");
+  assert.equal(none.status, 3, none.stdout + none.stderr);
+});
+
 test("forge: ci wait não fecha só com check externo (GitGuardian)", () => {
   const ext = { name: "GitGuardian Security Checks", status: "success", runId: null };
   const job = (status) => ({ name: "CI / Build", status, runId: "1" });
