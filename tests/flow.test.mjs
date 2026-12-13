@@ -523,6 +523,16 @@ test("forge issue edit: título e/ou corpo, --repo e uso incorreto (#219)", () =
   assert.equal(g.forge("issue", "edit", "7").status, 2);
   assert.equal(g.forge("issue", "edit", "--title", "x").status, 2);
   assert.equal(g.forge("issue", "edit", "7", "--title").status, 2);
+  assert.equal(g.forge("issue", "edit", "7", "--title", "  ").status, 2);
+  assert.equal(g.forge("issue", "edit", "abc", "--title", "x").status, 2);
+  assert.equal(g.forge("issue", "edit", "7", "--title", "x", "--body").status, 2);
+  assert.equal(g.forge("issue", "edit", "7", "--body", " ").status, 2);
+  const calls = g.inputs().length;
+  const empty = spawnSync(process.execPath, [g.forgeBin, "issue", "edit", "7", "--body-file", "-"], { cwd: g.dir, input: "", encoding: "utf8", env: { ...process.env, PATH: `${g.bin}:${process.env.PATH}` } });
+  assert.equal(empty.status, 2, "stdin vazio não apaga o corpo");
+  assert.equal(g.inputs().length, calls);
+  assert.equal(g.forge("issue", "edit", "7", "--title", "  Aparado ").status, 0);
+  assert.deepEqual(g.inputs().at(-1).input, { title: "Aparado" });
 });
 
 test("forge issue list e issue close --reason", () => {

@@ -175,10 +175,13 @@ async function main() {
       const n = rest[0];
       if (!n || !/^[1-9]\d*$/.test(n)) fail("número da issue", 2);
       if (a.title === true || (a.title !== undefined && !String(a.title).trim())) fail("--title pede um texto", 2);
+      if (a.body === true || a["body-file"] === true) fail("--body e --body-file pedem um valor", 2);
       const text = await body(a);
+      // Edit sobrescreve: corpo vazio (pipe que falhou, arquivo vazio) apagaria a issue sem aviso.
+      if (text !== undefined && !text.trim()) fail("corpo vazio: nada foi alterado (edit troca o corpo inteiro)", 2);
       if (a.title === undefined && text === undefined) fail("nada para editar: use --title, --body ou --body-file", 2);
       const t = target();
-      t.f.issueEdit(n, { ...(a.title !== undefined && { title: String(a.title) }), ...(text !== undefined && { body: text }) });
+      t.f.issueEdit(n, { ...(a.title !== undefined && { title: String(a.title).trim() }), ...(text !== undefined && { body: text }) });
       return print(`${t.other ? t.repo : ""}#${n} editada (${[a.title !== undefined && "título", text !== undefined && "corpo"].filter(Boolean).join(" e ")})`);
     }
     case "issue close":
