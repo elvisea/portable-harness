@@ -63,6 +63,7 @@ const DUP_FIX = {
 /**
  * Estado do gate de duplicação: "on" (roda), "off" (gates.duplication.mode off, recusa explícita), "missing" (sem o
  * script dup:check na raiz) ou "not-in-steps" (com gates.steps, o gate só roda se a lista o tiver).
+ * Não repete a regra MUTATING do gates.mjs: dup:check com --fix/--write vira pulado lá e conta como adotado aqui.
  */
 export function dupCheck(root, gates = {}) {
   if (gates?.duplication?.mode === "off") return "off";
