@@ -1011,19 +1011,21 @@ test("pm add: dependência pelo gerenciador do projeto; -w do pnpm e -W do Yarn 
   const y1 = ws(["apps/*"], { "yarn.lock": "" });
   execFileSync("git", ["init", "-q"], { cwd: y1 });
   const y1Out = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "add", "-D", "x"], { cwd: y1, encoding: "utf8" });
-  assert.equal(y1Out.stdout.trim(), "yarn add -D -W x");
+  // Sem yarn no PATH, o resolveCmd prefixa o corepack.
+  assert.equal(y1Out.stdout.trim().replace(/^corepack /, ""), "yarn add -D -W x");
 
   const d = dir({ "package.json": pkg({ private: true, packageManager: "pnpm@10.0.0" }), "pnpm-workspace.yaml": 'packages: ["apps/*"]' });
   mkdirSync(join(d, "apps/web"), { recursive: true });
   writeFileSync(join(d, "apps/web/package.json"), JSON.stringify({ name: "web" }));
   execFileSync("git", ["init", "-q"], { cwd: d });
   const pmCli = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd, encoding: "utf8" });
-  assert.equal(pmCli(d, "cmd", "add", "-D", "jscpd").stdout.trim(), "pnpm add -D -w jscpd");
+  const printed = (cwd, ...args) => pmCli(cwd, ...args).stdout.trim().replace(/^corepack /, "");
+  assert.equal(printed(d, "cmd", "add", "-D", "jscpd"), "pnpm add -D -w jscpd");
   // --dev antes do pacote não engole o nome (argumentos crus, não o parseArgs).
-  assert.equal(pmCli(d, "cmd", "add", "--dev", "--exact", "jscpd@4.0.5", "zod").stdout.trim(), "pnpm add -D --save-exact -w jscpd@4.0.5 zod");
+  assert.equal(printed(d, "cmd", "add", "--dev", "--exact", "jscpd@4.0.5", "zod"), "pnpm add -D --save-exact -w jscpd@4.0.5 zod");
   const web = join(d, "apps/web");
-  assert.equal(pmCli(web, "cmd", "add", "zod").stdout.trim(), "pnpm add zod", "no pacote do workspace, sem -w");
-  assert.equal(pmCli(web, "--root", "cmd", "add", "-D", "x").stdout.trim(), "pnpm add -D -w x");
+  assert.equal(printed(web, "cmd", "add", "zod"), "pnpm add zod", "no pacote do workspace, sem -w");
+  assert.equal(printed(web, "--root", "cmd", "add", "-D", "x"), "pnpm add -D -w x");
   for (const [args, msg] of [[["add"], /falta o pacote/], [["add", "-D"], /falta o pacote/], [["add", "--global", "x"], /opção desconhecida --global/], [["add", "x;rm"], /nome de pacote inválido/], [["--filter", "web", "add", "x"], /--filter vale só/]]) {
     const r = pmCli(d, ...args);
     assert.equal(r.status, 2, args.join(" "));
