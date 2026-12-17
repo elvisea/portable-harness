@@ -54,6 +54,25 @@ function biomeRuleOn(biome, rule) {
   });
 }
 
+const DUP_GUIDE = 'monorepo:biome → references/config.md, "Duplicação"';
+const DUP_FIX = {
+  missing: `jscpd como devDependency, scripts dup:check e dup:baseline, baseline versionada e o gate no modo warn (${DUP_GUIDE}); duplicação medida de outro jeito: gates.duplication.mode "off"`,
+  "not-in-steps": `o script dup:check existe, mas gates.steps não lista "duplication": o gate não roda (/flow:gates)`,
+};
+
+/**
+ * Estado do gate de duplicação: "on" (roda), "off" (gates.duplication.mode off, recusa explícita), "missing" (sem o
+ * script dup:check na raiz) ou "not-in-steps" (com gates.steps, o gate só roda se a lista o tiver).
+ */
+export function dupCheck(root, gates = {}) {
+  if (gates?.duplication?.mode === "off") return "off";
+  const pkg = parse(readText(join(root, "package.json")) ?? "{}");
+  if (!pkg?.scripts?.["dup:check"]) return "missing";
+  const steps = gates?.steps;
+  if (!Array.isArray(steps)) return "on";
+  return steps.some((s) => ["duplication", "script:dup:check"].includes(typeof s === "string" ? s : s?.name)) ? "on" : "not-in-steps";
+}
+
 const eslintOf = (dir) => ["eslint.config.mjs", "eslint.config.js", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts"].map((f) => readText(join(dir, f))).find(Boolean) ?? null;
 
 // `FROM [--platform=…] [docker.io/][library/]node[:tag][@sha256:…]`. Tag com `$` vem de ARG: não dá para julgar.
@@ -262,6 +281,10 @@ export function checkConventions(root, config = {}) {
   if (biomeOk) {
     const adopted = ["noExcessiveCognitiveComplexity", "noExcessiveLinesPerFunction"].every((r) => biomes.some((b) => biomeRuleOn(b, r)));
     add("biome-complexity", "monorepo 0.3.0", "limites de complexidade por função no Biome", adopted, "entre com warn e suba para error (monorepo:biome → references/config.md)");
+  }
+  if (next.length || nest.length || biomeOk) {
+    const dup = dupCheck(root, config.gates);
+    if (dup !== "off") add("dup-check", "flow 0.28.0", "gate de duplicação (dup:check com jscpd e baseline)", dup === "on", DUP_FIX[dup]);
   }
   if (eslints.length && !biomes.length) add("eslint-limits", "stack 0.14.0", "limites por função no ESLint", eslints.every((t) => /nextLimits|max-lines-per-function/.test(t)), "nextLimits({ level: \"warn\" }) do template next-layers.mjs");
   if (next.length) {
