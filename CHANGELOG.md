@@ -2,6 +2,17 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.54.0 · monorepo 0.6.4] — 2026-12-16
+
+### Adicionado
+- flow: `pm add [-D|--dev] [-E|--exact] <pacote>...` adiciona dependências pelo gerenciador do projeto: `npm install [--save-dev] [--save-exact]`, `pnpm add [-D] [--save-exact]`, `yarn add [-D] [-E]` e `bun add [-d] [--exact]`. Age no `package.json` mais próximo, como o `pm run`, e `--root` força a raiz. Na raiz de um workspace, acrescenta sozinho o `-w` do pnpm e o `-W` do Yarn 1, que recusam o add ali sem a flag (`ERR_PNPM_ADDING_TO_ROOT`). `pm cmd add …` só imprime o comando. Antes, nada no `pm` adicionava uma dependência: o agente tinha de quebrar a regra "use o `pm`" ou editar o `package.json` à mão e rodar `pm install --no-frozen` (#342).
+
+### Corrigido
+- A linha de adoção do monorepo 0.6.3 mandava rodar `pm add -D jscpd`, que não existia. Com o `pm add` desta versão, ela passa a funcionar (#342).
+- monorepo: `monorepo:biome` (`references/config.md`, "Duplicação") cita o `pm add -D jscpd` e explica como conferir o `[NEW]`: copie uma função inteira, porque o `jscpd` 5 ignora trecho com chaves desbalanceadas (#342).
+
+**Adoção em projeto existente:** nada a fazer além de atualizar os plugins. Para adicionar dependência, use `pm add` (`pm add -D x` para devDependency) em vez de editar o `package.json` à mão.
+
 ## [monorepo 0.6.3 · harness] — 2026-12-16
 
 ### Adicionado
