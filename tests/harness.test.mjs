@@ -983,6 +983,7 @@ test("conventions: monorepo Next + Nest sem nada adotado", async () => {
   assert.deepEqual(byId(checkConventions(d, { stack: { reference: { "next-feature": "apps/web/features/auth" } } })), {
     "biome-levels": false,
     "biome-complexity": false,
+    "dup-check": false,
     "next-templates": false,
     "architecture-next": false,
     "next-ui-via-molecules": false,
@@ -995,7 +996,7 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   const { checkConventions } = await import("../cli/lib/conventions.mjs");
   const biome = (level) => ({ linter: { rules: { complexity: { noExcessiveCognitiveComplexity: { level }, noExcessiveLinesPerFunction: level } } }, overrides: [{ includes: ["apps/web/components/organisms/**"] }] });
   const d = conventionsProject({
-    "package.json": {},
+    "package.json": { scripts: { "dup:check": "jscpd . --baseline .jscpd-baseline.json --fail-on-new-clones" } },
     "apps/web/package.json": { dependencies: { next: "16" } },
     "apps/web/components/templates/page.tsx": "",
     "apps/web/features/auth/components/atoms/a.tsx": "",
@@ -1006,6 +1007,36 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   writeFileSync(join(d, "biome.json"), JSON.stringify(biome("off")));
   assert.equal(byId(checkConventions(d, cfg))["biome-complexity"], false);
   assert.ok(!("biome-complexity" in byId(checkConventions(d, { ...cfg, conventions: { ignore: ["biome-complexity"] } }))));
+});
+
+test("conventions: gate de duplicação pelo script dup:check, que roda pelos gates.steps; mode off cala (#340)", async () => {
+  const { checkConventions, conventionsChecks, dupCheck } = await import("../cli/lib/conventions.mjs");
+  const nest = { "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } } };
+  const sem = conventionsProject({ "package.json": {}, ...nest });
+  const com = conventionsProject({ "package.json": { scripts: { "dup:check": "jscpd ." } }, ...nest });
+  const dup = (d, cfg) => byId(checkConventions(d, cfg))["dup-check"];
+
+  assert.equal(dupCheck(sem), "missing");
+  assert.equal(dup(sem, {}), false);
+  assert.match(conventionsChecks(checkConventions(sem, {})).find((c) => c.name === "aviso: convenção dup-check").detail, /flow 0\.28\.0.*jscpd.*Duplicação/);
+  assert.equal(dup(com, {}), true, "sem gates.steps, o gates acha o script sozinho");
+
+  // Com gates.steps, o script só roda se a lista tiver o gate.
+  assert.equal(dupCheck(com, { steps: ["lint", "test"] }), "not-in-steps");
+  assert.equal(dup(com, { gates: { steps: ["lint", "test"] } }), false);
+  assert.match(checkConventions(com, { gates: { steps: ["lint"] } }).find((c) => c.id === "dup-check").fix, /gates\.steps não lista "duplication"/);
+  for (const step of ["duplication", "script:dup:check", { name: "duplication", run: ["jscpd", "."] }]) {
+    assert.equal(dup(com, { gates: { steps: ["lint", step] } }), true, JSON.stringify(step));
+  }
+
+  // mode off é recusa explícita: some da lista; warn e error não mudam nada.
+  assert.ok(!("dup-check" in byId(checkConventions(sem, { gates: { duplication: { mode: "off" } } }))));
+  assert.equal(dup(sem, { gates: { duplication: { mode: "warn" } } }), false);
+  assert.ok(!("dup-check" in byId(checkConventions(sem, { conventions: { ignore: ["dup-check"] } }))));
+
+  // Fora de Next, Nest e Biome não há modelo de dup:check: a convenção não aparece.
+  assert.ok(!("dup-check" in byId(checkConventions(conventionsProject({ "package.json": {} }), {}))));
+  assert.equal(dup(conventionsProject({ "package.json": {}, "biome.json": {} }), {}), false, "Biome sozinho conta");
 });
 
 test("conventions: campos de formulário de components/ui só por molécula em view e organismo; Button direto não acusa (#313, #324)", async () => {
@@ -1069,7 +1100,7 @@ test("conventions: projeto sem Next, Nest nem Biome não recebe nada; ESLint no 
   assert.deepEqual(conventionsNotice([]), []);
   const d = conventionsProject({ "package.json": { dependencies: { next: "16" } }, "eslint.config.mjs": "export default []", "src/components/templates/p.tsx": "" });
   const list = checkConventions(d);
-  assert.deepEqual(byId(list), { "eslint-limits": false, "next-templates": true, "architecture-next": false });
+  assert.deepEqual(byId(list), { "dup-check": false, "eslint-limits": false, "next-templates": true, "architecture-next": false });
   assert.match(conventionsNotice(list).join("\n"), /limites por função no ESLint \(stack 0\.14\.0, eslint-limits\)/);
 });
 
@@ -1267,7 +1298,7 @@ test("conventions: biome.json inválido não vira aviso de Biome nem de ESLint; 
   const { checkConventions } = await import("../cli/lib/conventions.mjs");
   const next = { "package.json": { dependencies: { next: "16" } }, "src/components/templates/p.tsx": "", "eslint.config.mjs": "export default []" };
   const invalid = byId(checkConventions(conventionsProject({ ...next, "biome.json": "{ quebrado" })));
-  assert.deepEqual(invalid, { "next-templates": true, "architecture-next": false });
+  assert.deepEqual(invalid, { "dup-check": false, "next-templates": true, "architecture-next": false });
   const jsonc = conventionsProject({ ...next, "biome.jsonc": '// components/organisms só no comentário\n{ "linter": {} }' });
   assert.equal(byId(checkConventions(jsonc))["biome-levels"], false);
 });
@@ -1299,11 +1330,11 @@ test("doctor e sync avisam sobre convenção sem reprovar", () => {
   execFileSync("git", ["init", "-q"], { cwd: d });
   const doctor = harness(d, "doctor", "--offline");
   assert.match(doctor.stdout, /✗ aviso: convenção next-templates — página montada por components\/templates/);
-  assert.match(doctor.stdout, /✓ convenções adotadas — 0 de 2/);
+  assert.match(doctor.stdout, /✓ convenções adotadas — 0 de 3/);
   const sync = harness(d, "sync");
   assert.equal(sync.status, 0, sync.stderr);
   assert.match(sync.stdout, /Regras canônicas que o projeto ainda não adota/);
-  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next"] } }));
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next", "dup-check"] } }));
   assert.doesNotMatch(harness(d, "sync").stdout, /Regras canônicas/);
 });
 

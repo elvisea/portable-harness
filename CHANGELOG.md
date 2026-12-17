@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [monorepo 0.6.3 · harness] — 2026-12-16
+
+### Adicionado
+- harness: o `harness doctor` e o `harness sync` avisam (`dup-check`) quando um projeto com Next, Nest ou Biome não adota o gate de duplicação. O aviso aparece quando falta o script `dup:check` no `package.json` da raiz, ou quando o script existe e o `gates.steps` do `.harness/config.json` não lista `"duplication"` (nem `script:dup:check`), caso em que o gate nunca roda. `gates.duplication.mode: "off"` vale como recusa explícita e cala o aviso, como `conventions.ignore`. Antes, um projeto podia nunca adotar o gate sem que nada avisasse: num consumidor, a medição deu 79 clones sem nenhum gate contra clones novos (#340).
+- monorepo: `monorepo:biome` (`references/config.md`, "Duplicação") explica que, com `gates.steps`, o gate só roda se a lista o tiver, cita o aviso do doctor e lembra do `--ignore` próprio para seed fora de uma pasta `seeds/` (#340).
+
+**Adoção em projeto existente:** se o `harness doctor` mostrar `dup-check`, instale o `jscpd` como devDependency (`pm add -D jscpd`), crie os scripts `dup:check` e `dup:baseline` de `monorepo:biome` (`references/config.md`, "Duplicação"), rode `pm run dup:baseline`, versione o `.jscpd-baseline.json` e, se o projeto define `gates.steps`, acrescente `"duplication"` depois de `architecture`. Projeto que mede duplicação de outro jeito: `"gates": { "duplication": { "mode": "off" } }`.
+
 ## [flow 0.53.1 · harness] — 2026-12-13
 
 ### Corrigido
