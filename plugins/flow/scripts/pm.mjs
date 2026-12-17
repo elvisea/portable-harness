@@ -2,7 +2,7 @@
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
 import { auditIgnoreStatus, auditVerdict, todayUtc } from "./lib/audit.mjs";
-import { auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, packageDirFor, resolveCmd, runCmd, viewCmd, viewFallback } from "./lib/pm.mjs";
+import { addCmd, auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, isWorkspaceRoot, packageDirFor, resolveCmd, runCmd, viewCmd, viewFallback } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `pm — gerenciador de pacotes agnóstico
@@ -12,6 +12,9 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm run <script> [-- args]
   pm exec <bin> [args]     npx | pnpm exec | yarn exec | bunx
   pm dlx <pacote> [args]   baixa e roda sem instalar: npx --yes | pnpm dlx | yarn dlx | bunx (Yarn 1: npx --yes)
+  pm add [-D] [-E] <pacote>...   adiciona ao package.json e ao lockfile: npm install | pnpm add | yarn add | bun add.
+                           -D (--dev): devDependency; -E (--exact): versão exata. Na raiz de um workspace, o -w
+                           do pnpm (e o -W do Yarn 1) entra sozinho
   pm --filter <pkg> run|exec …   no pacote <pkg> do workspace (repita para mais de um; yarn: um só)
   pm --root run|exec …           na raiz do projeto, de qualquer pasta (ex.: turbo prune)
   pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev.
@@ -21,9 +24,9 @@ const HELP = `pm — gerenciador de pacotes agnóstico
                            yarn npm info --fields (yarn ≥ 2) | yarn info (yarn 1) | bun pm view.
                            Ex.: pm view @nestjs/ai version time peerDependencies --json (--json por último)
   pm has <script>          exit 0 se o script existe no package.json
-  pm cmd <install|run|exec|dlx|audit|view> [...]   só imprime o comando, sem executar
+  pm cmd <install|run|exec|dlx|add|audit|view> [...]   só imprime o comando, sem executar
 
-run, exec e has agem no package.json mais próximo da pasta atual (dentro do projeto), como o
+run, exec, add e has agem no package.json mais próximo da pasta atual (dentro do projeto), como o
 npm e o pnpm fazem num workspace; com --filter ou --root, a partir da raiz do projeto.`;
 
 // --filter/-F, --root e --help só antes do script ou binário: o que vem depois é repassado cru.
@@ -83,6 +86,17 @@ function command(v, args) {
       return execCmd(pm, args[0] ?? fail("binário", 2), args.slice(1), { filter });
     case "dlx":
       return dlxCmd(pm, args[0] ?? fail("pacote", 2), args.slice(1));
+    case "add": {
+      // Argumentos crus (argsOf): o parseArgs leria `--dev jscpd` como valor da flag.
+      const dev = args.some((x) => x === "-D" || x === "--dev");
+      const exact = args.some((x) => x === "-E" || x === "--exact");
+      const flags = args.filter((x) => x.startsWith("-") && !["-D", "--dev", "-E", "--exact"].includes(x));
+      if (flags.length) fail(`pm add: opção desconhecida ${flags.join(", ")} (só -D/--dev e -E/--exact)`, 2);
+      const pkgs = args.filter((x) => !x.startsWith("-"));
+      const bad = pkgs.filter((x) => !/^[@\w][\w@./^~<>=*-]*$/.test(x));
+      if (bad.length) fail(`pm add: nome de pacote inválido: ${bad.join(", ")}`, 2);
+      return addCmd(pm, pkgs, { dev, exact, workspaceRoot: isWorkspaceRoot(cwd) });
+    }
     case "audit":
       return auditCmd(pm, { prod: !a.all });
     case "view": {
@@ -106,7 +120,7 @@ function command(v, args) {
 
 // Em run, exec e dlx, repassa os argumentos crus depois do script/binário (inclusive flags) sem reinterpretar.
 function argsOf(v, from, parsed) {
-  if (v !== "run" && v !== "exec" && v !== "dlx" && v !== "view") return parsed;
+  if (!["run", "exec", "dlx", "view", "add"].includes(v)) return parsed;
   const raw = argv.slice(argv.indexOf(v, from) + 1).filter((x) => x !== "--no-frozen");
   return raw.filter((x, i) => !(x === "--" && i === 1));
 }
@@ -141,8 +155,8 @@ switch (verb) {
   }
   default: {
     const cmd = resolveCmd(build(verb, argsOf(verb, 0, rest)));
-    // install age no projeto inteiro; run, exec e dlx, no pacote.
-    const r = run(cmd[0], cmd.slice(1), { cwd: ["run", "exec", "dlx"].includes(verb) ? cwd : ctx.pkgDir, inherit: true });
+    // install age no projeto inteiro; run, exec, dlx e add, no pacote.
+    const r = run(cmd[0], cmd.slice(1), { cwd: ["run", "exec", "dlx", "add"].includes(verb) ? cwd : ctx.pkgDir, inherit: true });
     process.exit(r.code);
   }
 }

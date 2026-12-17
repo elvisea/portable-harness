@@ -7,7 +7,7 @@ import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { auditFindings, auditIgnoreStatus, auditScript, auditVerdict } from "../plugins/flow/scripts/lib/audit.mjs";
-import { auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd, viewCmd, viewFallback } from "../plugins/flow/scripts/lib/pm.mjs";
+import { addCmd, auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd, viewCmd, viewFallback } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
@@ -982,6 +982,34 @@ test("pm view: metadados do registro por gerenciador; yarn 1 com vários campos 
     [["ai", "a;b"], /campo inválido: a;b/],
   ]) {
     const r = pmCli("cmd", "view", ...args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.stderr, msg);
+  }
+});
+
+test("pm add: dependência pelo gerenciador do projeto; -w do pnpm e -W do Yarn 1 na raiz do workspace (#342)", () => {
+  assert.deepEqual(addCmd({ name: "npm" }, ["jscpd"], { dev: true, exact: true }), ["npm", "install", "--save-dev", "--save-exact", "jscpd"]);
+  assert.deepEqual(addCmd({ name: "npm" }, ["zod"], { workspaceRoot: true }), ["npm", "install", "zod"]);
+  assert.deepEqual(addCmd({ name: "pnpm" }, ["jscpd"], { dev: true, workspaceRoot: true }), ["pnpm", "add", "-D", "-w", "jscpd"]);
+  assert.deepEqual(addCmd({ name: "pnpm" }, ["a", "b"], { exact: true }), ["pnpm", "add", "--save-exact", "a", "b"]);
+  assert.deepEqual(addCmd({ name: "yarn", version: "1.22.22" }, ["x"], { dev: true, exact: true, workspaceRoot: true }), ["yarn", "add", "-D", "-E", "-W", "x"]);
+  assert.deepEqual(addCmd({ name: "yarn", version: "4.5.0" }, ["x"], { workspaceRoot: true }), ["yarn", "add", "x"]);
+  assert.deepEqual(addCmd({ name: "bun" }, ["x"], { dev: true, exact: true }), ["bun", "add", "-d", "--exact", "x"]);
+  assert.throws(() => addCmd({ name: "npm" }, []), /falta o pacote/);
+
+  const d = dir({ "package.json": pkg({ private: true, packageManager: "pnpm@10.0.0" }), "pnpm-workspace.yaml": 'packages: ["apps/*"]' });
+  mkdirSync(join(d, "apps/web"), { recursive: true });
+  writeFileSync(join(d, "apps/web/package.json"), JSON.stringify({ name: "web" }));
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  const pmCli = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), ...args], { cwd, encoding: "utf8" });
+  assert.equal(pmCli(d, "cmd", "add", "-D", "jscpd").stdout.trim(), "pnpm add -D -w jscpd");
+  // --dev antes do pacote não engole o nome (argumentos crus, não o parseArgs).
+  assert.equal(pmCli(d, "cmd", "add", "--dev", "--exact", "jscpd@4.0.5", "zod").stdout.trim(), "pnpm add -D --save-exact -w jscpd@4.0.5 zod");
+  const web = join(d, "apps/web");
+  assert.equal(pmCli(web, "cmd", "add", "zod").stdout.trim(), "pnpm add zod", "no pacote do workspace, sem -w");
+  assert.equal(pmCli(web, "--root", "cmd", "add", "-D", "x").stdout.trim(), "pnpm add -D -w x");
+  for (const [args, msg] of [[["add"], /falta o pacote/], [["add", "-D"], /falta o pacote/], [["add", "--global", "x"], /opção desconhecida --global/], [["add", "x;rm"], /nome de pacote inválido/], [["--filter", "web", "add", "x"], /--filter vale só/]]) {
+    const r = pmCli(d, ...args);
     assert.equal(r.status, 2, args.join(" "));
     assert.match(r.stderr, msg);
   }
