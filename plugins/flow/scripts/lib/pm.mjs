@@ -166,7 +166,7 @@ export function dlxCmd(pm, bin, args = []) {
  * `workspaceRoot`: a pasta é a raiz de um workspace. O pnpm recusa o add ali sem `-w` (ERR_PNPM_ADDING_TO_ROOT),
  * e o Yarn 1 sem `-W`; npm, bun e Yarn ≥ 2 aceitam sem flag.
  */
-export function addCmd(pm, pkgs, { dev = false, exact = false, workspaceRoot = false } = {}) {
+export function addCmd(pm, pkgs, { dev = false, exact = false, workspaceRoot = false, yarnClassic = !yarnBerry(pm.version) } = {}) {
   if (!pkgs.length) throw new Error("pm add: falta o pacote");
   switch (pm.name) {
     case "npm":
@@ -174,17 +174,27 @@ export function addCmd(pm, pkgs, { dev = false, exact = false, workspaceRoot = f
     case "pnpm":
       return ["pnpm", "add", ...(dev ? ["-D"] : []), ...(exact ? ["--save-exact"] : []), ...(workspaceRoot ? ["-w"] : []), ...pkgs];
     case "yarn":
-      return ["yarn", "add", ...(dev ? ["-D"] : []), ...(exact ? ["-E"] : []), ...(workspaceRoot && !yarnBerry(pm.version) ? ["-W"] : []), ...pkgs];
+      return ["yarn", "add", ...(dev ? ["-D"] : []), ...(exact ? ["-E"] : []), ...(workspaceRoot && yarnClassic ? ["-W"] : []), ...pkgs];
     case "bun":
       return ["bun", "add", ...(dev ? ["-d"] : []), ...(exact ? ["--exact"] : []), ...pkgs];
   }
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
-/** A pasta é a raiz de um workspace: pnpm-workspace.yaml ao lado, ou `workspaces` no package.json. */
+/** A pasta é a raiz de um workspace: pnpm-workspace.yaml ao lado, ou `workspaces` não vazio no package.json. */
 export function isWorkspaceRoot(dir) {
   if (existsSync(join(dir, "pnpm-workspace.yaml"))) return true;
-  return Boolean(readPackageJson(dir)?.workspaces);
+  const ws = readPackageJson(dir)?.workspaces;
+  return Boolean((Array.isArray(ws) ? ws : ws?.packages)?.length);
+}
+
+/**
+ * O yarn do projeto é o 1.x? Sem versão (yarn.lock sem `packageManager`), o `.yarnrc.yml` na raiz indica o berry,
+ * que não conhece o `-W` do add na raiz do workspace.
+ */
+export function yarnClassicAt(pm, root) {
+  if (pm.version) return !yarnBerry(pm.version);
+  return !existsSync(join(root, ".yarnrc.yml"));
 }
 
 // Sem --fail-if-no-match, filtro com erro de digitação sai com exit 0 sem rodar nada.

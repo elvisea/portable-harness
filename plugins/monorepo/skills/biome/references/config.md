@@ -52,7 +52,7 @@ O Biome não mede código duplicado. Esse sinal vem do `jscpd`, devDependency do
 }
 ```
 
-- **Clones novos:** rode `dup:baseline` uma vez e versione `.jscpd-baseline.json`. O `dup:check` passa a acusar só o que não está nela, marcado com `[NEW]`. Para conferir, copie uma função inteira (60 tokens ou mais) entre dois arquivos de produção e desfaça depois: o `jscpd` 5 ignora trecho com chaves desbalanceadas. As duas linhas usam as mesmas opções: baseline gerada com outras opções acusa clone que já existia.
+- **Clones novos:** rode `dup:baseline` uma vez e versione `.jscpd-baseline.json`. O `dup:check` passa a acusar só o que não está nela, marcado com `[NEW]`. Para conferir, depois do `dup:baseline`, copie uma função inteira (do tamanho do `--min-tokens` ou maior) entre dois arquivos que o `--ignore` não exclui: o `dup:check` deve listar o clone com `[NEW]`. Desfaça a cópia depois. O `jscpd` 5 ignora trecho com chaves desbalanceadas, por isso a função inteira. As duas linhas usam as mesmas opções: baseline gerada com outras opções acusa clone que já existia.
 - **Limiar:** para limitar o total, troque `--baseline` e `--fail-on-new-clones` por `--threshold <n>`, a porcentagem máxima de linhas duplicadas. Comece pelo valor atual do projeto.
 - **Modo:** comece em `warn`, o padrão, que lista os clones sem reprovar: só exit 1 vira aviso. Quando a lista zerar, use `"gates": { "duplication": { "mode": "error" } }` e regenere o CI com `harness ci`.
 - **Pegadinha:** o caminho vem antes das flags. Em `jscpd --fail-on-new-clones .`, o `.` é lido como valor da flag e o comando sai com exit 2, que reprova o gate mesmo em `warn`.

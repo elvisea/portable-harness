@@ -7,7 +7,7 @@ import { homedir as homedirPath, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { auditFindings, auditIgnoreStatus, auditScript, auditVerdict } from "../plugins/flow/scripts/lib/audit.mjs";
-import { addCmd, auditCmd, cmdLine, detectPm, dlxCmd, execCmd, installCmd, packageDirFor, runCmd, viewCmd, viewFallback } from "../plugins/flow/scripts/lib/pm.mjs";
+import { addCmd, auditCmd, cmdLine, detectPm, dlxCmd, isWorkspaceRoot, yarnClassicAt, execCmd, installCmd, packageDirFor, runCmd, viewCmd, viewFallback } from "../plugins/flow/scripts/lib/pm.mjs";
 import { detectForge, parseRemoteUrl } from "../plugins/flow/scripts/lib/config.mjs";
 import { checkRunStatus } from "../plugins/flow/scripts/lib/forge-github.mjs";
 import { cmpSemver, pluginVersions } from "../plugins/flow/scripts/lib/findings.mjs";
@@ -996,6 +996,22 @@ test("pm add: dependência pelo gerenciador do projeto; -w do pnpm e -W do Yarn 
   assert.deepEqual(addCmd({ name: "yarn", version: "4.5.0" }, ["x"], { workspaceRoot: true }), ["yarn", "add", "x"]);
   assert.deepEqual(addCmd({ name: "bun" }, ["x"], { dev: true, exact: true }), ["bun", "add", "-d", "--exact", "x"]);
   assert.throws(() => addCmd({ name: "npm" }, []), /falta o pacote/);
+  assert.deepEqual(addCmd({ name: "yarn", version: null }, ["x"], { workspaceRoot: true, yarnClassic: false }), ["yarn", "add", "x"]);
+
+  // Raiz de workspace por `workspaces` (lista ou { packages }); lista vazia não conta.
+  const ws = (workspaces, extra = {}) => dir({ "package.json": pkg({ workspaces }), ...extra });
+  assert.equal(isWorkspaceRoot(ws(["apps/*"])), true);
+  assert.equal(isWorkspaceRoot(ws({ packages: ["apps/*"] })), true);
+  assert.equal(isWorkspaceRoot(ws([])), false);
+  assert.equal(isWorkspaceRoot(dir({ "package.json": pkg() })), false);
+  // Yarn sem versão (yarn.lock sem packageManager): .yarnrc.yml indica o berry, que não tem -W.
+  assert.equal(yarnClassicAt({ name: "yarn", version: null }, ws(["a"], { ".yarnrc.yml": "nodeLinker: node-modules" })), false);
+  assert.equal(yarnClassicAt({ name: "yarn", version: null }, ws(["a"])), true);
+  assert.equal(yarnClassicAt({ name: "yarn", version: "4.5.0" }, ws(["a"])), false);
+  const y1 = ws(["apps/*"], { "yarn.lock": "" });
+  execFileSync("git", ["init", "-q"], { cwd: y1 });
+  const y1Out = spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/pm.mjs"), "cmd", "add", "-D", "x"], { cwd: y1, encoding: "utf8" });
+  assert.equal(y1Out.stdout.trim(), "yarn add -D -W x");
 
   const d = dir({ "package.json": pkg({ private: true, packageManager: "pnpm@10.0.0" }), "pnpm-workspace.yaml": 'packages: ["apps/*"]' });
   mkdirSync(join(d, "apps/web"), { recursive: true });

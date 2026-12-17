@@ -2,7 +2,7 @@
 // pm — mesmo comando para npm, pnpm, yarn e bun. Detecta pelo packageManager/lockfile.
 import { loadContext } from "./lib/config.mjs";
 import { auditIgnoreStatus, auditVerdict, todayUtc } from "./lib/audit.mjs";
-import { addCmd, auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, isWorkspaceRoot, packageDirFor, resolveCmd, runCmd, viewCmd, viewFallback } from "./lib/pm.mjs";
+import { addCmd, auditCmd, cmdLine, dlxCmd, execCmd, hasScript, installCmd, isWorkspaceRoot, packageDirFor, yarnClassicAt, resolveCmd, runCmd, viewCmd, viewFallback } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 
 const HELP = `pm — gerenciador de pacotes agnóstico
@@ -14,7 +14,7 @@ const HELP = `pm — gerenciador de pacotes agnóstico
   pm dlx <pacote> [args]   baixa e roda sem instalar: npx --yes | pnpm dlx | yarn dlx | bunx (Yarn 1: npx --yes)
   pm add [-D] [-E] <pacote>...   adiciona ao package.json e ao lockfile: npm install | pnpm add | yarn add | bun add.
                            -D (--dev): devDependency; -E (--exact): versão exata. Na raiz de um workspace, o -w
-                           do pnpm (e o -W do Yarn 1) entra sozinho
+                           do pnpm (e o -W do Yarn 1) entra sozinho. Só nome e versão do registro (sem git:, file:)
   pm --filter <pkg> run|exec …   no pacote <pkg> do workspace (repita para mais de um; yarn: um só)
   pm --root run|exec …           na raiz do projeto, de qualquer pasta (ex.: turbo prune)
   pm audit [--all]         auditoria das dependências de produção (alta ou crítica); --all inclui as de dev.
@@ -95,7 +95,7 @@ function command(v, args) {
       const pkgs = args.filter((x) => !x.startsWith("-"));
       const bad = pkgs.filter((x) => !/^[@\w][\w@./^~<>=*-]*$/.test(x));
       if (bad.length) fail(`pm add: nome de pacote inválido: ${bad.join(", ")}`, 2);
-      return addCmd(pm, pkgs, { dev, exact, workspaceRoot: isWorkspaceRoot(cwd) });
+      return addCmd(pm, pkgs, { dev, exact, workspaceRoot: isWorkspaceRoot(cwd), yarnClassic: yarnClassicAt(pm, ctx.pkgDir) });
     }
     case "audit":
       return auditCmd(pm, { prod: !a.all });

@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ## [flow 0.54.0 · monorepo 0.6.4] — 2026-12-16
 
 ### Adicionado
-- flow: `pm add [-D|--dev] [-E|--exact] <pacote>...` adiciona dependências pelo gerenciador do projeto: `npm install [--save-dev] [--save-exact]`, `pnpm add [-D] [--save-exact]`, `yarn add [-D] [-E]` e `bun add [-d] [--exact]`. Age no `package.json` mais próximo, como o `pm run`, e `--root` força a raiz. Na raiz de um workspace, acrescenta sozinho o `-w` do pnpm e o `-W` do Yarn 1, que recusam o add ali sem a flag (`ERR_PNPM_ADDING_TO_ROOT`). `pm cmd add …` só imprime o comando. Antes, nada no `pm` adicionava uma dependência: o agente tinha de quebrar a regra "use o `pm`" ou editar o `package.json` à mão e rodar `pm install --no-frozen` (#342).
+- flow: `pm add [-D|--dev] [-E|--exact] <pacote>...` adiciona dependências pelo gerenciador do projeto: `npm install [--save-dev] [--save-exact]`, `pnpm add [-D] [--save-exact]`, `yarn add [-D] [-E]` e `bun add [-d] [--exact]`. Age no `package.json` mais próximo, como o `pm run`, e `--root` força a raiz. Na raiz de um workspace, acrescenta sozinho o `-w` do pnpm e o `-W` do Yarn 1, que recusam o add ali sem a flag (`ERR_PNPM_ADDING_TO_ROOT`). Com `yarn.lock` e sem `packageManager`, o `.yarnrc.yml` na raiz indica o Yarn ≥ 2, que não leva o `-W`. `pm cmd add …` só imprime o comando. Antes, nada no `pm` adicionava uma dependência: o agente tinha de quebrar a regra "use o `pm`" ou editar o `package.json` à mão e rodar `pm install --no-frozen` (#342).
 
 ### Corrigido
 - A linha de adoção do monorepo 0.6.3 mandava rodar `pm add -D jscpd`, que não existia. Com o `pm add` desta versão, ela passa a funcionar (#342).
