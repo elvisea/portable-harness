@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
-import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { carryFeatureSpec } from "./lib/feature-carry.mjs";
@@ -245,16 +245,15 @@ async function cmdSync() {
   Object.assign(s.ports, adopted);
   const missing = missingPorts(cfg.worktree.ports, s.ports);
   // Worktree que nasceu sem o `wt new` (git worktree add): sem COMPOSE_PROJECT_NAME, o compose usaria o nome da
-  // pasta e o `wt rm` não o reconheceria pelo estado (#345). O valor que o env já tiver é adotado.
+  // pasta e o `wt rm` não o reconheceria pelo estado (#345). Um valor que o env já tenha não é adotado: costuma vir
+  // do env copiado do checkout principal, e o `wt rm` derrubaria o stack dele. O nome do wt o substitui.
   const values = {};
   if (!s.composeProject && cfg.worktree.composeProject && (hasCompose(ctx.root) || hasCompose(dirname(envFile)))) {
-    if (current.COMPOSE_PROJECT_NAME) {
-      s.composeProject = current.COMPOSE_PROJECT_NAME;
-      adopted.COMPOSE_PROJECT_NAME = current.COMPOSE_PROJECT_NAME;
-    } else {
-      const dir = basename(ctx.root);
-      const id = dir.startsWith(`${ctx.repoDirName}-`) ? dir.slice(ctx.repoDirName.length + 1) : dir;
-      s.composeProject = values.COMPOSE_PROJECT_NAME = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
+    const dir = basename(ctx.root);
+    const id = dir.startsWith(`${ctx.repoDirName}-`) ? dir.slice(ctx.repoDirName.length + 1) : dir;
+    s.composeProject = values.COMPOSE_PROJECT_NAME = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
+    if (current.COMPOSE_PROJECT_NAME && current.COMPOSE_PROJECT_NAME !== s.composeProject) {
+      process.stderr.write(`aviso: troquei o COMPOSE_PROJECT_NAME do env (${current.COMPOSE_PROJECT_NAME}) por ${s.composeProject}, próprio deste worktree\n`);
     }
   }
   if (!missing.length && !Object.keys(values).length) {
@@ -360,9 +359,10 @@ function cmdRm() {
   // Sem Docker, nada a fazer; só avisa quando o worktree tem compose e o estado não dizia o projeto.
   const ps = run("docker", ["ps", "-a", "--format", COMPOSE_PS_FORMAT], { timeout: 15000 });
   if (ps.code !== 0) {
-    if (!s?.composeProject && hasCompose(w.path)) left.push("não listei os contêineres do Docker: confira com docker ps se o compose do worktree ficou no ar");
+    // 127: sem Docker na máquina, não há compose de pé.
+    if (ps.code !== 127 && !s?.composeProject && hasCompose(w.path)) left.push("não listei os contêineres do Docker: confira com docker ps se o compose do worktree ficou no ar");
   } else {
-    for (const project of composeProjectsIn(parseComposePs(ps.stdout), resolve(w.path)).filter((p) => p !== s?.composeProject)) {
+    for (const project of composeProjectsIn(parseComposePs(ps.stdout), realDir(w.path)).filter((p) => p !== s?.composeProject)) {
       const keep = Boolean(a["keep-db"]);
       const down = run("docker", ["compose", "-p", project, "down", "--remove-orphans", ...(keep ? [] : ["--volumes"])], { cwd: w.path });
       if (down.code !== 0) {
@@ -427,7 +427,7 @@ function cmdClean() {
     else composeFailed.push({ name: c.project, error: r.stderr.trim().split("\n").pop() });
   }
   if (!a.volumes) {
-    print({ applied: true, ...plan, compose: composeDown, volumes: [], ...(composeFailed.length && { composeFailed }), ...((volumes.length || composeDown.length) && { volumesKept: plan.volumes, hint: volumesHint }) }, true);
+    print({ applied: true, ...plan, compose: composeDown, volumes: [], ...(composeFailed.length && { composeFailed }), ...(volumes.length && { volumesKept: plan.volumes }), ...(volumesHint && { hint: volumesHint }) }, true);
     if (composeFailed.length) process.exit(1);
     return;
   }
@@ -478,8 +478,17 @@ const composeDirName = (dir) => dir.toLowerCase().replace(/[^a-z0-9_-]/g, "");
 function findOrphanCompose() {
   const ps = run("docker", ["ps", "-a", "--format", COMPOSE_PS_FORMAT], { timeout: 15000 });
   if (ps.code !== 0) return [];
-  const liveDirs = listWorktrees(ctx.mainRoot).map((w) => resolve(w.path));
-  return orphanComposeProjects(parseComposePs(ps.stdout), resolve(ctx.mainRoot), liveDirs, existsSync);
+  const liveDirs = listWorktrees(ctx.mainRoot).map((w) => realDir(w.path));
+  return orphanComposeProjects(parseComposePs(ps.stdout), realDir(ctx.mainRoot), liveDirs, existsSync);
+}
+
+/** Caminho real (o Docker grava o working_dir pelo caminho real; o git pode devolver um com symlink). */
+function realDir(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
 }
 
 const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, sync: cmdSync, stop: cmdStop, rm: cmdRm, remove: cmdRm, clean: cmdClean };

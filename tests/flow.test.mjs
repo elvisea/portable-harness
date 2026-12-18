@@ -1763,14 +1763,18 @@ exit 0
 });
 
 test("compose por pasta: projetos de dentro do worktree e de pastas irmãs apagadas (#345)", () => {
-  const ps = ["app-17\t/w/app-17", "app-17\t/w/app-17", "app_18\t/w/app-18/apps/api", "app\t/w/app", "app-1\t/w/app-10", "outro-17\t/w/outro-17", "sem-pasta\t", "\t/w/x", ""].join("\n");
+  const ps = ["app-17\t/w/app-17", "app-17\t/w/app-17", "app_18\t/w/app-18/apps/api", "app\t/w/app", "app-1\t/w/app-10", "outro-17\t/w/outro-17", "app-gateway\t/w/app-gateway", "app\t/w/app-19", "sem-pasta\t", "\t/w/x", ""].join("\n");
   const projects = parseComposePs(ps);
-  assert.deepEqual(projects.map((p) => p.project), ["app-17", "app_18", "app", "app-1", "outro-17"]);
+  assert.deepEqual(projects.map((p) => p.project), ["app-17", "app_18", "app", "app-1", "outro-17", "app-gateway"]);
+  assert.deepEqual(projects.find((p) => p.project === "app").dirs, ["/w/app", "/w/app-19"]);
   assert.deepEqual(composeProjectsIn(projects, "/w/app-17"), ["app-17"]);
   assert.deepEqual(composeProjectsIn(projects, "/w/app-18"), ["app_18"]);
   assert.deepEqual(composeProjectsIn(projects, "/w/app-1"), [], "app-10 não está dentro de app-1");
-  // Órfão: pasta irmã <repo>-* apagada e fora dos worktrees registrados. O checkout principal e outro repo, não.
-  const gone = new Set(["/w/app-17", "/w/app-18", "/w/app-10"]);
+  // O projeto `app` subiu também do checkout principal (env copiado): o rm do 19 não o derruba.
+  assert.deepEqual(composeProjectsIn(projects, "/w/app-19"), []);
+  // Órfão: pasta irmã <repo>-<nº> apagada e fora dos worktrees registrados. O checkout principal, outro repo e uma
+  // irmã sem número (app-gateway, que pode ser outro repositório) não.
+  const gone = new Set(["/w/app-17", "/w/app-18", "/w/app-10", "/w/app-gateway", "/w/app-19"]);
   const orphans = orphanComposeProjects(projects, "/w/app", ["/w/app", "/w/app-10"], (d) => !gone.has(d));
   assert.deepEqual(orphans.map((p) => p.project), ["app-17", "app_18"]);
   // Volume do projeto com o nome da pasta (<pasta>-<nº>) também é órfão; <pasta>-api não.
@@ -1806,8 +1810,12 @@ exit 0
   // O fechamento do épico fez `git worktree add` + `wt sync`: o sync grava o COMPOSE_PROJECT_NAME do wt.
   git("worktree", "add", "-q", "-b", "epic/16", join(base, "app-16"), "origin/main");
   const w16 = join(base, "app-16");
+  // O env veio copiado do checkout principal, com o nome do compose dele: o sync não o adota (o rm derrubaria o
+  // stack do principal) e grava o do worktree.
+  writeFileSync(join(w16, ".env"), "COMPOSE_PROJECT_NAME=app\n");
   const sync = wt(w16, "sync");
   assert.equal(sync.status, 0, sync.stderr);
+  assert.match(sync.stderr, /troquei o COMPOSE_PROJECT_NAME do env \(app\) por app_16/);
   assert.equal(JSON.parse(sync.stdout).composeProject, "app_16");
   assert.equal(readEnv(join(w16, ".env")).COMPOSE_PROJECT_NAME, "app_16");
   assert.deepEqual(JSON.parse(wt(w16, "sync").stdout).synced, [], "o segundo sync não muda nada");

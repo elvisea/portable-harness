@@ -133,12 +133,17 @@ export function orphanVolumes(lsOutput, repoSlug, liveProjects, dirProject = nul
 /** Formato do `docker ps -a` lido por `parseComposePs`: projeto compose, tab, pasta de onde ele subiu. */
 export const COMPOSE_PS_FORMAT = '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}';
 
-/** Projetos compose dos contêineres (`docker ps -a` no COMPOSE_PS_FORMAT), um por projeto: [{ project, dir }]. */
+/**
+ * Projetos compose dos contêineres (`docker ps -a` no COMPOSE_PS_FORMAT), um por projeto: [{ project, dirs }].
+ * Guarda todas as pastas: o mesmo nome pode ter subido de dois lugares (env copiado de outro checkout).
+ */
 export function parseComposePs(psOutput) {
   const seen = new Map();
   for (const line of String(psOutput).split("\n")) {
     const [project, dir] = line.split("\t");
-    if (project && dir && !seen.has(project)) seen.set(project, { project, dir });
+    if (!project || !dir) continue;
+    if (!seen.has(project)) seen.set(project, { project, dirs: [] });
+    if (!seen.get(project).dirs.includes(dir)) seen.get(project).dirs.push(dir);
   }
   return [...seen.values()];
 }
@@ -150,21 +155,25 @@ const inside = (dir, root) => dir === root || dir.startsWith(`${root}/`);
  * o do `wt new` (`<repo>_<nº>`) ou o da pasta, quando o worktree nasceu sem o wt (#345).
  */
 export function composeProjectsIn(projects, dir) {
-  return projects.filter((p) => inside(p.dir, dir)).map((p) => p.project);
+  // Projeto com contêiner também fora do worktree (o do checkout principal, por exemplo) não é dele: fica.
+  return projects.filter((p) => p.dirs.every((d) => inside(d, dir))).map((p) => p.project);
 }
 
 /**
- * Projetos compose de worktrees removidos: subiram de uma pasta irmã `<repo>-*` do checkout principal que não
- * existe mais e não é um worktree registrado (o prunable pode ser um disco desmontado e voltar).
+ * Projetos compose de worktrees removidos: todas as pastas de onde subiram estão numa irmã `<repo>-<nº>` do
+ * checkout principal que não existe mais e não é um worktree registrado (o prunable pode ser um disco desmontado
+ * e voltar). Só número de issue, como em `orphanVolumes`: `<repo>-gateway` pode ser outro repositório.
  */
 export function orphanComposeProjects(projects, mainRoot, liveDirs, exists) {
   const parent = mainRoot.slice(0, mainRoot.lastIndexOf("/"));
   const prefix = `${parent}/${mainRoot.slice(parent.length + 1)}-`;
-  return projects.filter((p) => {
-    if (!p.dir.startsWith(prefix)) return false;
-    const top = prefix + p.dir.slice(prefix.length).split("/")[0];
-    return !exists(top) && !liveDirs.some((d) => inside(top, d) || inside(d, top));
-  });
+  const orphanDir = (dir) => {
+    if (!dir.startsWith(prefix)) return false;
+    const id = dir.slice(prefix.length).split("/")[0];
+    const top = prefix + id;
+    return /^\d+$/.test(id) && !exists(top) && !liveDirs.some((d) => inside(top, d) || inside(d, top));
+  };
+  return projects.filter((p) => p.dirs.every(orphanDir));
 }
 
 /** Troca o nome do banco numa URL postgres://.../<db>?... */
