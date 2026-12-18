@@ -19,7 +19,7 @@ import { failureExcerpt, layersFindings, resolveGates, selectGates } from "../pl
 import { checkDataLayer, checkFile, globToRegExp, isDataLayer } from "../plugins/flow/scripts/lib/layers.mjs";
 import { checkComponentLevels, checkNestFile, checkNextFile, checkStructure, checkViewFiles } from "../plugins/flow/scripts/lib/structure.mjs";
 import { carryFeatureSpec } from "../plugins/flow/scripts/lib/feature-carry.mjs";
-import { DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, orphanVolumes, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
+import { composeProjectsIn, DEV_COMMAND, devTrees, isDevCommand, isWtOnlyEnv, listeningInodes, memAvailableGiB, missingPorts, onBasePorts, orphanComposeProjects, orphanVolumes, parseComposePs, portOffset, processTable, readEnv, slugify, terminate, typeFromTitle, upsertEnv, withDbName } from "../plugins/flow/scripts/lib/wt.mjs";
 
 const dir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-"));
@@ -1669,7 +1669,8 @@ test("wt new/rm: o .env criado pelo wt não bloqueia o rm; mudança de verdade b
   const wtEnv = (env, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd: main, encoding: "utf8", env });
   const rm10 = wtEnv(fakeEnv(), "rm", "10");
   assert.equal(rm10.status, 0, rm10.stderr);
-  assert.equal(readFileSync(calls, "utf8"), "compose -p app_10 down --remove-orphans --volumes\n");
+  // Além do projeto do estado, o rm lista os contêineres que subiram de dentro da pasta (#345); aqui, nenhum.
+  assert.deepEqual(readFileSync(calls, "utf8").split("\n").filter((l) => l.startsWith("compose")), ["compose -p app_10 down --remove-orphans --volumes"]);
   assert.equal(wt("new", "13", "--no-install").status, 0);
   assert.equal(wtEnv(fakeEnv(), "rm", "13", "--keep-db").status, 0);
   assert.match(readFileSync(calls, "utf8"), /^compose -p app_13 down --remove-orphans$/m);
@@ -1759,6 +1760,89 @@ exit 0
   const offYes = wt({ DOCKER_FAIL: "1" }, "clean", "--yes", "--volumes");
   assert.equal(offYes.status, 0);
   assert.match(offYes.stderr, /aviso: não listei os volumes do Docker: Cannot connect to the Docker daemon/);
+});
+
+test("compose por pasta: projetos de dentro do worktree e de pastas irmãs apagadas (#345)", () => {
+  const ps = ["app-17\t/w/app-17", "app-17\t/w/app-17", "app_18\t/w/app-18/apps/api", "app\t/w/app", "app-1\t/w/app-10", "outro-17\t/w/outro-17", "sem-pasta\t", "\t/w/x", ""].join("\n");
+  const projects = parseComposePs(ps);
+  assert.deepEqual(projects.map((p) => p.project), ["app-17", "app_18", "app", "app-1", "outro-17"]);
+  assert.deepEqual(composeProjectsIn(projects, "/w/app-17"), ["app-17"]);
+  assert.deepEqual(composeProjectsIn(projects, "/w/app-18"), ["app_18"]);
+  assert.deepEqual(composeProjectsIn(projects, "/w/app-1"), [], "app-10 não está dentro de app-1");
+  // Órfão: pasta irmã <repo>-* apagada e fora dos worktrees registrados. O checkout principal e outro repo, não.
+  const gone = new Set(["/w/app-17", "/w/app-18", "/w/app-10"]);
+  const orphans = orphanComposeProjects(projects, "/w/app", ["/w/app", "/w/app-10"], (d) => !gone.has(d));
+  assert.deepEqual(orphans.map((p) => p.project), ["app-17", "app_18"]);
+  // Volume do projeto com o nome da pasta (<pasta>-<nº>) também é órfão; <pasta>-api não.
+  const ls = ["app-17_pg\tapp-17", "app-api_pg\tapp-api", "app_19_pg\tapp_19", ""].join("\n");
+  assert.deepEqual(orphanVolumes(ls, "app", [], "app").map((v) => v.name), ["app-17_pg", "app_19_pg"]);
+  assert.deepEqual(orphanVolumes(ls, "app", []).map((v) => v.name), ["app_19_pg"]);
+});
+
+test("wt sync, rm e clean: worktree criado com git worktree add não deixa compose no ar (#345)", () => {
+  const base = mkdtempSync(join(tmpdir(), "wt-orphan-"));
+  const origin = join(base, "origin.git");
+  const main = join(base, "app");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  execFileSync("git", ["clone", "-q", origin, main]);
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: main });
+  writeFileSync(join(main, "compose.yaml"), "services: {}\n");
+  writeFileSync(join(main, ".gitignore"), ".env\n");
+  git("add", "."); git("commit", "-q", "-m", "init"); git("push", "-q", "origin", "main");
+  // docker falso: `ps -a` devolve a lista do arquivo; o resto só registra.
+  const bin = join(base, "bin");
+  mkdirSync(bin);
+  const calls = join(base, "docker.log");
+  const list = join(base, "ps.tsv");
+  writeFileSync(join(bin, "docker"), `#!/bin/sh
+echo "$*" >> ${JSON.stringify(calls)}
+[ "$1 $2" = "ps -a" ] && cat ${JSON.stringify(list)}
+exit 0
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  const wt = (cwd, ...args) => spawnSync(process.execPath, [join(import.meta.dirname, "../plugins/flow/scripts/wt.mjs"), ...args], { cwd, encoding: "utf8", env });
+  const composeCalls = () => (existsSync(calls) ? readFileSync(calls, "utf8") : "").split("\n").filter((l) => l.startsWith("compose"));
+
+  // O fechamento do épico fez `git worktree add` + `wt sync`: o sync grava o COMPOSE_PROJECT_NAME do wt.
+  git("worktree", "add", "-q", "-b", "epic/16", join(base, "app-16"), "origin/main");
+  const w16 = join(base, "app-16");
+  const sync = wt(w16, "sync");
+  assert.equal(sync.status, 0, sync.stderr);
+  assert.equal(JSON.parse(sync.stdout).composeProject, "app_16");
+  assert.equal(readEnv(join(w16, ".env")).COMPOSE_PROJECT_NAME, "app_16");
+  assert.deepEqual(JSON.parse(wt(w16, "sync").stdout).synced, [], "o segundo sync não muda nada");
+
+  // Mas o compose já tinha subido antes com o nome da pasta (app-16): o rm derruba os dois.
+  writeFileSync(list, [`app-16\t${w16}`, `app_16\t${w16}`, `app\t${main}`].join("\n") + "\n");
+  const rm = wt(main, "rm", "16");
+  assert.equal(rm.status, 0, rm.stderr);
+  assert.deepEqual(composeCalls(), ["compose -p app_16 down --remove-orphans --volumes", "compose -p app-16 down --remove-orphans --volumes"]);
+  assert.doesNotMatch(rm.stdout, /AVISO/);
+
+  // Worktree sem estado nenhum do wt (sem sync): o rm ainda acha o compose pela pasta; --keep-db mantém os volumes.
+  git("worktree", "add", "-q", "-b", "epic/17", join(base, "app-17"), "origin/main");
+  writeFileSync(list, `app-17\t${join(base, "app-17")}\n`);
+  rmSync(calls);
+  assert.equal(wt(main, "rm", "17", "--keep-db").status, 0);
+  assert.deepEqual(composeCalls(), ["compose -p app-17 down --remove-orphans"]);
+
+  // Pasta apagada por fora do wt: o clean lista o compose dela; o do principal, o de um worktree vivo e o de outro
+  // repo ficam fora. --yes derruba sem volumes; --yes --volumes, com.
+  assert.equal(wt(main, "new", "21", "--no-install").status, 0);
+  mkdirSync(join(base, "outro-5"));
+  writeFileSync(list, [`app-30\t${join(base, "app-30")}`, `app_31\t${join(base, "app-31", "apps/api")}`, `app_21\t${join(base, "app-21")}`, `app\t${main}`, `outro-5\t${join(base, "outro-5")}`].join("\n") + "\n");
+  rmSync(calls);
+  const dry = wt(main, "clean");
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.deepEqual(JSON.parse(dry.stdout).compose, ["app-30", "app_31"]);
+  assert.deepEqual(composeCalls(), [], "dry-run não derruba nada");
+  const yes = JSON.parse(wt(main, "clean", "--yes").stdout);
+  assert.deepEqual(yes.compose, ["app-30", "app_31"]);
+  assert.match(yes.hint, /wt clean --yes --volumes/);
+  assert.deepEqual(composeCalls(), ["compose -p app-30 down --remove-orphans", "compose -p app_31 down --remove-orphans"]);
+  rmSync(calls);
+  assert.equal(wt(main, "clean", "--yes", "--volumes").status, 0);
+  assert.deepEqual(composeCalls(), ["compose -p app-30 down --remove-orphans --volumes", "compose -p app_31 down --remove-orphans --volumes"]);
 });
 
 test("wt new: leva a spec sem commit da feature ligada à issue e deixa o checkout principal intacto (#332)", () => {
