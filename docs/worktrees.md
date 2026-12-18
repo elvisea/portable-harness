@@ -34,8 +34,8 @@ cd ../<repo>-42 && claude      # um agente por worktree
 wt ls                          # todos, com mudanças, portas e banco
 wt rm 42                       # depois do merge
 wt clean --yes                 # prune e branches worktree-agent-* já mescladas
-wt clean                       # dry-run: lista também os volumes do Docker de worktrees já removidos
-wt clean --yes --volumes       # apaga esses volumes (o guard pede confirmação); --yes sozinho não apaga volume
+wt clean                       # dry-run: lista também o compose de pé e os volumes de worktrees já removidos
+wt clean --yes --volumes       # apaga esses volumes (o guard pede confirmação); --yes sozinho derruba o compose, sem os volumes
 ```
 
 ### O que o `wt new` resolve
@@ -51,6 +51,7 @@ wt clean --yes --volumes       # apaga esses volumes (o guard pede confirmação
 | Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>`, só quando o projeto tem `compose.yaml`/`docker-compose.yml` |
 | Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
 | Volumes órfãos | o `wt rm` derruba o compose do worktree com `down --volumes --remove-orphans`. O compose só apaga volume com o label do projeto do worktree, então volume `external` ou com `name:` fixo do checkout principal fica intacto. `--keep-db` preserva o banco e os volumes. O que escapar (Docker fora do ar no `wt rm`, worktree removido por `git worktree remove` ou por um `wt` anterior à 0.35.2) aparece no `wt clean`: volume sem contêiner, com projeto compose `<repo>_<nº>` e sem worktree com esse projeto. `wt clean --yes --volumes` apaga; a lista inclui os preservados com `--keep-db`, então confira antes. Ficam fora da lista o worktree criado com identificador que não é número (`wt new fix/login`), o worktree `prunable` (a pasta pode voltar) e o projeto que bate com o nome de uma pasta irmã do repo, que pode ser de outro repositório |
+| Compose de worktree criado sem o `wt new` | com `git worktree add`, o compose sobe com o nome da pasta (`<repo>-<nº>`), fora do estado do `wt`. O `wt sync` grava o `COMPOSE_PROJECT_NAME` (`<repo>_<nº>`) quando falta; o `wt rm` derruba todo projeto cujo contêiner subiu de dentro da pasta (rótulo `com.docker.compose.project.working_dir`), qualquer que seja o nome; o `wt clean` lista o compose de pé de pastas `../<repo>-*` que não existem mais e não são worktree registrado, derruba com `--yes` e apaga os volumes com `--yes --volumes`. Os volumes desses projetos (`<repo>-<nº>_*`) também entram na lista de órfãos (#345) |
 | Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou, inclusive o `.env` que ele gerou num projeto sem `.env`, enquanto o arquivo tiver só as chaves dele (uma linha a mais, como um segredo colado, bloqueia o `rm`) |
 
 ### Configuração (`.harness/config.json`)

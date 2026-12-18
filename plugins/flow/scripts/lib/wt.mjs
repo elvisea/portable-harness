@@ -114,18 +114,66 @@ export const VOLUME_LS_FORMAT = '{{.Name}}\t{{.Label "com.docker.compose.project
 
 /**
  * Volumes que sobraram de worktrees removidos. Recebe a saída de `docker volume ls --filter dangling=true`
- * (só volume sem contêiner) no VOLUME_LS_FORMAT. Órfão é o volume cujo projeto compose é `<repo>_<nº>` e
- * não pertence a um worktree existente. Só número de issue: `<repo>_api` pode ser outro repositório.
+ * (só volume sem contêiner) no VOLUME_LS_FORMAT. Órfão é o volume cujo projeto compose é `<repo>_<nº>` (o do
+ * `wt new`) ou `<pasta>-<nº>` (o nome da pasta, worktree que nasceu sem o wt, #345) e não pertence a um worktree
+ * existente. Só número de issue: `<repo>_api` pode ser outro repositório.
  */
-export function orphanVolumes(lsOutput, repoSlug, liveProjects) {
+export function orphanVolumes(lsOutput, repoSlug, liveProjects, dirProject = null) {
   const live = new Set(liveProjects);
+  const prefixes = [`${repoSlug}_`, ...(dirProject ? [`${dirProject}-`] : [])];
   const out = [];
   for (const line of String(lsOutput).split("\n")) {
     const [name, project] = line.split("\t");
     if (!name || !project || live.has(project)) continue;
-    if (project.startsWith(`${repoSlug}_`) && /^\d+$/.test(project.slice(repoSlug.length + 1))) out.push({ name, project });
+    if (prefixes.some((x) => project.startsWith(x) && /^\d+$/.test(project.slice(x.length)))) out.push({ name, project });
   }
   return out;
+}
+
+/** Formato do `docker ps -a` lido por `parseComposePs`: projeto compose, tab, pasta de onde ele subiu. */
+export const COMPOSE_PS_FORMAT = '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}';
+
+/**
+ * Projetos compose dos contêineres (`docker ps -a` no COMPOSE_PS_FORMAT), um por projeto: [{ project, dirs }].
+ * Guarda todas as pastas: o mesmo nome pode ter subido de dois lugares (env copiado de outro checkout).
+ */
+export function parseComposePs(psOutput) {
+  const seen = new Map();
+  for (const line of String(psOutput).split("\n")) {
+    const [project, dir] = line.split("\t");
+    if (!project || !dir) continue;
+    if (!seen.has(project)) seen.set(project, { project, dirs: [] });
+    if (!seen.get(project).dirs.includes(dir)) seen.get(project).dirs.push(dir);
+  }
+  return [...seen.values()];
+}
+
+const inside = (dir, root) => dir === root || dir.startsWith(`${root}/`);
+
+/**
+ * Projetos compose que subiram de dentro de `dir` (a raiz ou um pacote dela), qualquer que seja o nome:
+ * o do `wt new` (`<repo>_<nº>`) ou o da pasta, quando o worktree nasceu sem o wt (#345).
+ */
+export function composeProjectsIn(projects, dir) {
+  // Projeto com contêiner também fora do worktree (o do checkout principal, por exemplo) não é dele: fica.
+  return projects.filter((p) => p.dirs.every((d) => inside(d, dir))).map((p) => p.project);
+}
+
+/**
+ * Projetos compose de worktrees removidos: todas as pastas de onde subiram estão numa irmã `<repo>-<nº>` do
+ * checkout principal que não existe mais e não é um worktree registrado (o prunable pode ser um disco desmontado
+ * e voltar). Só número de issue, como em `orphanVolumes`: `<repo>-gateway` pode ser outro repositório.
+ */
+export function orphanComposeProjects(projects, mainRoot, liveDirs, exists) {
+  const parent = mainRoot.slice(0, mainRoot.lastIndexOf("/"));
+  const prefix = `${parent}/${mainRoot.slice(parent.length + 1)}-`;
+  const orphanDir = (dir) => {
+    if (!dir.startsWith(prefix)) return false;
+    const id = dir.slice(prefix.length).split("/")[0];
+    const top = prefix + id;
+    return /^\d+$/.test(id) && !exists(top) && !liveDirs.some((d) => inside(top, d) || inside(d, top));
+  };
+  return projects.filter((p) => p.dirs.every(orphanDir));
 }
 
 /** Troca o nome do banco numa URL postgres://.../<db>?... */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // wt — worktrees irmãos (../<repo>-<issue>) com dependências, portas, compose e banco próprios.
-import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { cpSync, existsSync, globSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { loadContext } from "./lib/config.mjs";
 import { carryFeatureSpec } from "./lib/feature-carry.mjs";
@@ -8,7 +8,7 @@ import { getForge } from "./lib/forge.mjs";
 import { cmdLine, execCmd, installCmd, resolveCmd } from "./lib/pm.mjs";
 import { fail, parseArgs, print, run } from "./lib/sh.mjs";
 import {
-  allocatePort, devTrees, excludeEnvFile, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, orphanVolumes, processesIn, processTable, readEnv, readState,
+  allocatePort, COMPOSE_PS_FORMAT, composeProjectsIn, devTrees, excludeEnvFile, hasCompose, isWtOnlyEnv, listeningInodes, listWorktrees, memAvailableGiB, missingPorts, onBasePorts, orphanComposeProjects, orphanVolumes, parseComposePs, processesIn, processTable, readEnv, readState,
   readWorktreeInclude, selfAndAncestors, slugify, terminate, typeFromTitle, upsertEnv, VOLUME_LS_FORMAT, withDbName, writeState,
 } from "./lib/wt.mjs";
 
@@ -21,17 +21,20 @@ const HELP = `wt — git worktrees para trabalho em paralelo
                                 instala deps, aloca portas, COMPOSE_PROJECT_NAME e banco (se configurado)
   wt ls                         worktrees com branch, portas, banco e estado
   wt env                        recursos do worktree atual (para hooks e agentes); avisa porta da config que falta
-  wt sync                       aloca no worktree atual as portas de worktree.ports que faltam e grava no env dele
+  wt sync                       aloca no worktree atual as portas de worktree.ports que faltam e grava no env dele;
+                                worktree sem o wt new (git worktree add): grava também o COMPOSE_PROJECT_NAME
   wt stop [<issue|caminho>] [--dry-run]
                                 encerra o dev do worktree (o atual, ou outro a partir do checkout principal): processos
                                 nas portas dele ou com comando de dev (turbo run dev, next dev, nest start, vite,
                                 <pm> run dev) e os filhos; SIGTERM e, quem não sair em 5 s, SIGKILL
   wt rm <issue|caminho> [--keep-db] [--kill] [--force]
-                                para (com --kill), derruba o compose do worktree com os volumes, remove o banco criado
-                                pelo wt, a pasta e a branch local mesclada; --keep-db preserva o banco e os volumes
-  wt clean [--yes] [--volumes]  prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes); lista os volumes
-                                do Docker que sobraram de worktrees removidos (<repo>_<nº>_*, sem contêiner) e, com
-                                --yes --volumes, apaga`;
+                                para (com --kill), derruba o compose do worktree com os volumes (o do estado e qualquer
+                                outro que subiu de dentro da pasta), remove o banco criado pelo wt, a pasta e a branch
+                                local mesclada; --keep-db preserva o banco e os volumes
+  wt clean [--yes] [--volumes]  prune + apaga branches worktree-agent-* já mescladas (dry-run sem --yes); lista o compose
+                                que ficou de pé de pastas ../<repo>-* apagadas (com --yes, derruba) e os volumes do Docker
+                                que sobraram de worktrees removidos (<repo>_<nº>_* ou <repo>-<nº>_*, sem contêiner); com
+                                --yes --volumes, apaga os volumes`;
 
 const a = parseArgs(process.argv.slice(2));
 const [verb, arg] = a._;
@@ -241,19 +244,33 @@ async function cmdSync() {
   for (const k of missingPorts(cfg.worktree.ports, s.ports)) if (current[k]) adopted[k] = Number(current[k]);
   Object.assign(s.ports, adopted);
   const missing = missingPorts(cfg.worktree.ports, s.ports);
-  if (!missing.length) {
-    if (Object.keys(adopted).length) writeState(ctx.root, s);
-    return print({ synced: [], adopted: Object.keys(adopted), ports: s.ports }, true);
+  // Worktree que nasceu sem o `wt new` (git worktree add): sem COMPOSE_PROJECT_NAME, o compose usaria o nome da
+  // pasta e o `wt rm` não o reconheceria pelo estado (#345). Um valor que o env já tenha não é adotado: costuma vir
+  // do env copiado do checkout principal, e o `wt rm` derrubaria o stack dele. O nome do wt o substitui.
+  const values = {};
+  if (!s.composeProject && cfg.worktree.composeProject && (hasCompose(ctx.root) || hasCompose(dirname(envFile)))) {
+    const dir = basename(ctx.root);
+    const id = dir.startsWith(`${ctx.repoDirName}-`) ? dir.slice(ctx.repoDirName.length + 1) : dir;
+    s.composeProject = values.COMPOSE_PROJECT_NAME = `${slugify(ctx.repoDirName, 30)}_${slugify(id, 20)}`;
+    if (current.COMPOSE_PROJECT_NAME && current.COMPOSE_PROJECT_NAME !== s.composeProject) {
+      process.stderr.write(`aviso: troquei o COMPOSE_PROJECT_NAME do env (${current.COMPOSE_PROJECT_NAME}) por ${s.composeProject}, próprio deste worktree\n`);
+    }
   }
-  const values = await allocatePorts(s.branch ?? basename(ctx.root), missing);
+  if (!missing.length && !Object.keys(values).length) {
+    if (Object.keys(adopted).length) writeState(ctx.root, s);
+    return print({ synced: [], adopted: Object.keys(adopted), ports: s.ports, ...(s.composeProject && { composeProject: s.composeProject }) }, true);
+  }
+  Object.assign(values, await allocatePorts(s.branch ?? basename(ctx.root), missing));
   s.envFile ??= relative(ctx.root, envFile);
   s.envCreatedByWt ??= !existsSync(envFile);
   s.envKeys = [...new Set([...(s.envKeys ?? []), ...Object.keys(values)])];
   upsertEnv(envFile, values);
   if (s.envCreatedByWt) excludeEnvFile(ctx.root, s.envFile);
-  Object.assign(s.ports, values);
+  const { COMPOSE_PROJECT_NAME: _, ...ports } = values;
+  Object.assign(s.ports, ports);
   writeState(ctx.root, s);
-  print({ synced: Object.keys(values), adopted: Object.keys(adopted), ports: s.ports, envFile: s.envFile, next: "reinicie o dev para ler as portas novas" }, true);
+  const next = values.COMPOSE_PROJECT_NAME ? "reinicie o dev e o compose (o que já subiu com o nome da pasta o wt rm também derruba)" : "reinicie o dev para ler as portas novas";
+  print({ synced: Object.keys(values), adopted: Object.keys(adopted), ports: s.ports, envFile: s.envFile, ...(s.composeProject && { composeProject: s.composeProject }), next }, true);
 }
 
 /** Porta base (do checkout principal) usada por um dev dentro do worktree `dir`: aviso, ou null. */
@@ -338,6 +355,22 @@ function cmdRm() {
       left.push(`compose ${s.composeProject} não derrubado${keep ? "" : " (os volumes ficaram: veja wt clean)"}`);
     }
   }
+  // Compose que subiu de dentro do worktree com outro nome (worktree sem o `wt new`: o nome da pasta) (#345).
+  // Sem Docker, nada a fazer; só avisa quando o worktree tem compose e o estado não dizia o projeto.
+  const ps = run("docker", ["ps", "-a", "--format", COMPOSE_PS_FORMAT], { timeout: 15000 });
+  if (ps.code !== 0) {
+    // 127: sem Docker na máquina, não há compose de pé.
+    if (ps.code !== 127 && !s?.composeProject && hasCompose(w.path)) left.push("não listei os contêineres do Docker: confira com docker ps se o compose do worktree ficou no ar");
+  } else {
+    for (const project of composeProjectsIn(parseComposePs(ps.stdout), realDir(w.path)).filter((p) => p !== s?.composeProject)) {
+      const keep = Boolean(a["keep-db"]);
+      const down = run("docker", ["compose", "-p", project, "down", "--remove-orphans", ...(keep ? [] : ["--volumes"])], { cwd: w.path });
+      if (down.code !== 0) {
+        process.stderr.write(`aviso: não derrubei o compose ${project}: ${down.stderr.trim().split("\n").pop()}\n`);
+        left.push(`compose ${project} não derrubado`);
+      }
+    }
+  }
   if (s?.db?.createdByWt && !a["keep-db"]) {
     const env = { ...readEnv(join(w.path, s.envFile)) };
     const url = env[s.db.urlKey];
@@ -376,15 +409,28 @@ function cmdClean() {
   // Só a flag pura: `--volumes=false` não pode apagar (o parseArgs guarda a string, que é truthy).
   if (a.volumes !== undefined && a.volumes !== true) fail("--volumes não recebe valor (use: wt clean --yes --volumes)", 2);
   const volumes = findOrphanVolumes();
-  const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches, volumes: volumes.map((v) => v.name) };
-  const volumesHint = volumes.length ? "volumes de worktrees já removidos: confira a lista e apague com wt clean --yes --volumes" : null;
+  const compose = findOrphanCompose();
+  const plan = { prunable: prunable.map((w) => w.path), branches: agentBranches, compose: compose.map((c) => c.project), volumes: volumes.map((v) => v.name) };
+  const volumesHint = volumes.length || compose.length ? "volumes de worktrees já removidos: confira a lista e apague com wt clean --yes --volumes" : null;
   if (!a.yes) {
     print({ dryRun: true, ...plan, hint: `rode com --yes para aplicar${volumesHint ? `; ${volumesHint}` : ""}` }, true);
     return;
   }
   git(["worktree", "prune", "-v"]);
   for (const b of agentBranches) git(["branch", "-d", b]);
-  if (!a.volumes) return print({ applied: true, ...plan, volumes: [], ...(volumes.length && { volumesKept: plan.volumes, hint: volumesHint }) }, true);
+  // Compose de worktree removido: contêineres e rede saem com --yes; os volumes, só com --volumes (#345).
+  const composeDown = [];
+  const composeFailed = [];
+  for (const c of compose) {
+    const r = run("docker", ["compose", "-p", c.project, "down", "--remove-orphans", ...(a.volumes ? ["--volumes"] : [])]);
+    if (r.code === 0) composeDown.push(c.project);
+    else composeFailed.push({ name: c.project, error: r.stderr.trim().split("\n").pop() });
+  }
+  if (!a.volumes) {
+    print({ applied: true, ...plan, compose: composeDown, volumes: [], ...(composeFailed.length && { composeFailed }), ...(volumes.length && { volumesKept: plan.volumes }), ...(volumesHint && { hint: volumesHint }) }, true);
+    if (composeFailed.length) process.exit(1);
+    return;
+  }
   // Um por vez: o Docker recusa volume que voltou a ter contêiner, e o resto segue.
   const removed = [];
   const failed = [];
@@ -393,8 +439,8 @@ function cmdClean() {
     if (r.code === 0) removed.push(v.name);
     else failed.push({ name: v.name, error: r.stderr.trim().split("\n").pop() });
   }
-  print({ applied: true, ...plan, volumes: removed, ...(failed.length && { volumesFailed: failed }) }, true);
-  if (failed.length) process.exit(1);
+  print({ applied: true, ...plan, compose: composeDown, volumes: removed, ...(composeFailed.length && { composeFailed }), ...(failed.length && { volumesFailed: failed }) }, true);
+  if (failed.length || composeFailed.length) process.exit(1);
 }
 
 /** Volumes órfãos deste repo (lib/wt.mjs → orphanVolumes). Sem Docker, lista vazia; com --volumes, avisa. */
@@ -413,15 +459,36 @@ function findOrphanVolumes() {
     if (project) live.push(project);
     const dir = basename(w.path);
     if (dir.startsWith(`${ctx.repoDirName}-`)) live.push(`${repoSlug}_${slugify(dir.slice(ctx.repoDirName.length + 1), 20)}`);
+    live.push(composeDirName(dir));
   }
   // O slug perde informação (`my-app` e `my_app`; pasta `site_2024` ao lado do repo `site`): projeto que bate com
   // uma pasta irmã existente pode ser de outro repositório, ou de um worktree dele, e não é tratado como órfão.
   try {
-    for (const d of readdirSync(dirname(ctx.mainRoot), { withFileTypes: true })) if (d.isDirectory()) live.push(slugify(d.name, 51));
+    for (const d of readdirSync(dirname(ctx.mainRoot), { withFileTypes: true })) if (d.isDirectory()) live.push(slugify(d.name, 51), composeDirName(d.name));
   } catch {
     // pasta pai ilegível: segue só com os worktrees registrados
   }
-  return orphanVolumes(ls.stdout, repoSlug, live);
+  return orphanVolumes(ls.stdout, repoSlug, live, composeDirName(ctx.repoDirName));
+}
+
+/** Nome que o compose dá ao projeto pela pasta (minúsculas, só [a-z0-9_-]). */
+const composeDirName = (dir) => dir.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+
+/** Projetos compose (com contêiner) de pastas irmãs `<repo>-*` já apagadas (lib/wt.mjs → orphanComposeProjects). */
+function findOrphanCompose() {
+  const ps = run("docker", ["ps", "-a", "--format", COMPOSE_PS_FORMAT], { timeout: 15000 });
+  if (ps.code !== 0) return [];
+  const liveDirs = listWorktrees(ctx.mainRoot).map((w) => realDir(w.path));
+  return orphanComposeProjects(parseComposePs(ps.stdout), realDir(ctx.mainRoot), liveDirs, existsSync);
+}
+
+/** Caminho real (o Docker grava o working_dir pelo caminho real; o git pode devolver um com symlink). */
+function realDir(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
 }
 
 const cmds = { new: cmdNew, ls: cmdLs, list: cmdLs, env: cmdEnv, sync: cmdSync, stop: cmdStop, rm: cmdRm, remove: cmdRm, clean: cmdClean };
