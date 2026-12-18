@@ -70,8 +70,8 @@ O que o `wt new` faz:
 ## Pegadinhas
 
 - **Arquivo sem commit não vai para o worktree** (só o `.worktreeinclude` e a spec da feature, acima). Para levar outro, copie e confira o destino (`diff -r`) antes de apagar a origem, num comando separado: nunca copie e apague no mesmo script.
-- Uma branch só pode estar em um worktree por vez. Para inspecionar a integração: `git worktree add --detach ../<repo>-check origin/develop`, sem subir compose nem rodar `gates` nele.
-- Worktree de trabalho (inclusive o da epic branch, `wt new epic/<nº>`) sempre pelo `wt new`. Com `git worktree add`, o compose sobe com o nome da pasta: o `wt sync` grava o `COMPOSE_PROJECT_NAME` dali em diante, e o `wt rm` derruba o que subiu de dentro da pasta, mas um `git worktree remove` deixa tudo de pé (o `wt clean` lista).
+- Uma branch só pode estar em um worktree por vez. Para inspecionar a integração: `git worktree add --detach ../<repo>-check origin/develop`, sem subir compose nem rodar `gates` nele: sem o `wt`, o compose sobe com o nome da pasta e fica de pé depois do `git worktree remove`.
+- Worktree de trabalho (inclusive o da epic branch, `wt new epic/<nº>`) sempre pelo `wt new`. Se um já nasceu com `git worktree add`, rode `wt sync` nele (grava o `COMPOSE_PROJECT_NAME`) e remova com `wt rm`, que derruba todo compose que subiu de dentro da pasta. O que um `git worktree remove` deixou de pé aparece no `wt clean`.
 - `container_name` fixo no compose impede dois stacks ao mesmo tempo. Prefira não fixar o nome, ou suba só o app no worktree.
 - O `wt rm` avisa na última linha (`AVISO: compose … não derrubado`) quando não conseguiu derrubar o compose ou o banco: não descarte a saída.
 - Volume que ficou para trás aparece no `wt clean`. Confira a lista antes do `--yes --volumes`: ela inclui os volumes preservados com `--keep-db`. Worktree criado com identificador que não é número (`wt new fix/login`) fica fora dela.

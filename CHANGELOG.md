@@ -6,9 +6,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 
 ### Corrigido
 - flow: worktree criado sem o `wt new` não deixa mais compose no ar. Num projeto consumidor, o fechamento de três épicos fez `git worktree add ../<repo>-<nº>` + `wt sync`, o `gates` subiu o compose com o nome da pasta (`<repo>-<nº>`), e o `wt rm`, que só derrubava o projeto gravado no estado, deixou 15 contêineres e 3 volumes de pé por horas. Agora (#345):
-  - o `wt sync` grava o `COMPOSE_PROJECT_NAME` (`<repo>_<nº>`) e o projeto no estado quando o worktree tem compose e não tem esse dado; um valor que o env já tenha é adotado;
-  - o `wt rm` derruba também todo projeto compose cujo contêiner subiu de dentro da pasta do worktree (rótulo `com.docker.compose.project.working_dir`), qualquer que seja o nome; `--keep-db` continua preservando os volumes;
-  - o `wt clean` lista (`compose`) os projetos com contêiner de pastas irmãs `../<repo>-*` que não existem mais e não são worktree registrado; `--yes` os derruba sem os volumes e `--yes --volumes` com eles. Volumes de projeto `<repo>-<nº>` entram na lista de órfãos.
+  - o `wt sync` grava o `COMPOSE_PROJECT_NAME` (`<repo>_<nº>`) e o projeto no estado quando o worktree tem compose e o estado não tem esse dado. Um valor que o env já tenha (em geral copiado do checkout principal) é substituído, com aviso: adotá-lo faria o `wt rm` derrubar o stack do principal;
+  - o `wt rm` derruba também todo projeto compose cujos contêineres subiram de dentro da pasta do worktree (rótulo `com.docker.compose.project.working_dir`), qualquer que seja o nome. Projeto com contêiner também fora da pasta fica. `--keep-db` continua preservando os volumes;
+  - o `wt clean` lista (`compose`) os projetos com contêiner de pastas irmãs `../<repo>-<nº>` que não existem mais e não são worktree registrado; `--yes` os derruba sem os volumes e `--yes --volumes` com eles. Volumes de projeto `<repo>-<nº>` entram na lista de órfãos. Com `--yes`, o JSON ganha `compose` (os derrubados) e `composeFailed`, e o `wt clean --yes` sai com 1 se algum `down` falhar (antes, esse caminho nunca saía com 1).
 - flow: `/flow:epic` (Fechar) manda fazer o fechamento num worktree criado por `wt new epic/<nº>`, nunca `git worktree add` à mão, e lembra que o `/flow:merge` o remove com o compose (#345).
 
 **Adoção em projeto existente:** atualize os plugins e rode `wt clean` no checkout principal: o dry-run lista em `compose` o que ficou de pé de worktrees já apagados. Confira e derrube com `wt clean --yes --volumes` (o guard pede confirmação).
