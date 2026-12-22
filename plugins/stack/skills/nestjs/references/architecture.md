@@ -223,15 +223,15 @@ SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela)
 
 | Arquivo                                  | Pode importar                                                                                | Não importa                                         |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `*.select.ts`                            | `@prisma/client`                                                                             | nada do módulo                                      |
+| `*.select.ts`                            | `@prisma/client`, constantes de `<domínio>-rules.ts`                                         | o resto do módulo                                   |
 | `*.interface.ts`                         | select (tipos), tipos de domínio do módulo, `transactional-repository.interface.ts`          | repository (inclusive a base), builder, `services/` |
 | `transactional-repository.interface.ts`  | `@prisma/client` (tipo da transação)                                                         | repository, `PrismaService`, nada de módulo         |
-| `*-prisma.builder.ts`                    | tipos da interface, utils de `src/common`                                                    | `services/`, `PrismaService`                        |
+| `*-prisma.builder.ts`                    | tipos da interface, `<domínio>-rules.ts`, utils de `src/common`                              | `services/`, `PrismaService`                        |
 | `*.sql.ts`                               | `@prisma/client` (`Prisma.sql`)                                                              | nada do módulo                                      |
 | `*.repository.ts`                        | select, interface, builder, `*.sql.ts`, `PrismaService`, base `PrismaRepository`             | `services/`, `dtos/`, `mappers/`                    |
 | `services/`, `mappers/`                  | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient`             | `PrismaService`, `*.select.ts`, builder, `*.sql.ts` |
 
-Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`.
+Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado, limite) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`. Esse arquivo não importa nada do módulo.
 
 ## 4. Registro e injeção
 

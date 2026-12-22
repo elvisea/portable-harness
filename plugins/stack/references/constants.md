@@ -17,7 +17,13 @@ export const ORDER_NOTE_MAX_LENGTH = 1000;
 
 **Vai para a config, não para constante:** valor que muda por ambiente (TTL ou limite ajustado por deploy) e segredo. Eles ficam na config validada na inicialização (na API, `stack:nestjs` §5).
 
-**Fica literal:** 0, 1, índice, status HTTP e valor de uso único que o nome do campo ou da opção já explica (`{ maxRetries: 3 }`).
+**Fica literal:**
+
+- 0, 1, índice e status HTTP;
+- valor de uso único que o nome do campo ou da opção já explica (`{ maxRetries: 3 }`, `name: z.string().max(120)`). Repetido em outro lugar ou citado numa mensagem, vira constante;
+- fator de conversão dentro da própria definição (`5 * 1024 * 1024`);
+- configuração de segmento do Next (`export const revalidate = 3600`, `maxDuration`): o Next lê o valor de forma estática e não aceita expressão nem import;
+- valor de teste, fixture, seed, migration e SQL, e default dentro do schema de config.
 
 ## 2. Onde mora
 
@@ -26,13 +32,13 @@ O lugar é o menor alcance que cobre os usos:
 | Quem usa | Onde fica |
 | --- | --- |
 | um arquivo | `const` no próprio arquivo |
-| vários arquivos de um app | no módulo ou na feature dona: `utils/` do módulo na API, `domain/` da feature no web |
+| vários arquivos de um app | no módulo ou na feature dona: `<domínio>-rules.ts` na raiz do módulo na API, `domain/` da feature no web |
 | um app inteiro, sem dono claro | por assunto: `src/common/<assunto>/` na API, `lib/<assunto>/` no web |
 | API e web | `packages/shared/src/<domínio>/` (`monorepo:workspace` §1) |
 
 - **Sobe no segundo uso.** É exceção à regra de três, que continua valendo para código: um limite escrito em dois lugares diverge na primeira mudança, e isso é bug.
 - **Só quando os usos são a mesma regra**, isto é, quando mudar um obriga a mudar o outro. Números iguais por coincidência (30 dias de retenção, 30 itens por página) são constantes separadas.
-- **Nada de `constants.ts` nem pasta `constants/` global.** Agrupam por tipo, não por assunto, e viram depósito. O arquivo leva o nome do assunto.
+- **Nada de `constants.ts` nem pasta `constants/`**, global ou de módulo. Agrupam por tipo, não por assunto, e viram depósito. O arquivo leva o nome do assunto.
 
 ## 3. Unidades de tempo
 

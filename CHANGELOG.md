@@ -13,7 +13,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 - stack: constante com significado é exceção à regra de três e sobe no segundo uso, quando os usos são a mesma regra (#347).
 - monorepo: o exemplo de subpasta `limits/` saiu do `monorepo:workspace`, porque agrupa por tipo e não por assunto (#347).
 
-**Adoção em projeto existente:** nada quebra, e o review só cobra o que o diff toca. Para limpar o que existe, numa issue própria: procure as unidades de tempo redeclaradas (`git grep -nE "(DAY_MS|MS_PER_DAY|HOUR_MS|MS_PER_HOUR)\s*="`), deixe uma definição no lugar indicado em `constants.md` §3 e troque os imports. Os limites de domínio sobem quando o arquivo for alterado.
+**Adoção em projeto existente:** nada quebra, e o review só cobra o que o diff toca. Para limpar o que existe, numa issue própria: procure as unidades de tempo redeclaradas (`git grep -nE "(MS_PER_(SECOND|MINUTE|HOUR|DAY)|(SECOND|MINUTE|HOUR|DAY)(_IN)?_MS)(\s*:\s*number)?\s*=([^=]|$)"`), deixe uma definição no lugar indicado em `constants.md` §3 e troque os imports. Os limites de domínio sobem quando o arquivo for alterado.
 
 ## [flow 0.54.1] — 2026-12-18
 

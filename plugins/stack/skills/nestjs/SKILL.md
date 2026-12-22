@@ -12,7 +12,7 @@ Regras do projeto (`AGENTS.md`, `.harness/review.md`) e o módulo de referência
 
 **Arquitetura de acesso a dados:** o padrão do harness está em [references/architecture.md](references/architecture.md), para qualquer ORM (Prisma detalhado, equivalentes no Drizzle): só o repository injeta o client do banco; `select` e builder ficam em `repositories/`; mapper em `mappers/`, no service. Leia antes de criar ou alterar repository, select, builder, mapper ou service que toca banco. Divergência só com ADR do projeto.
 
-**Constantes:** limite, prazo, TTL ou tamanho vira constante nomeada com a unidade, no menor alcance que cobre os usos, nunca num `constants.ts` global: [references/constants.md](../../references/constants.md), comum à API e ao front.
+**Constantes:** limite, prazo, TTL ou tamanho vira constante nomeada com a unidade, no menor alcance que cobre os usos, nunca num `constants.ts`: [references/constants.md](../../references/constants.md), comum à API e ao front.
 
 A skill comunitária `nestjs-best-practices` (repositório `kadajett/agent-nestjs-skills`) complementa esta com regras detalhadas de arquitetura, segurança e performance. Use as duas; em conflito, vale o projeto.
 

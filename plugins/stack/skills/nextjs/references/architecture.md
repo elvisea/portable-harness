@@ -46,7 +46,7 @@ lib/api/                            # client HTTP do servidor
 - Uma função ou um objeto por fonte, com a dependência **injetável** (client, `fetch`, env, fonte de conteúdo), para o teste não depender de rede:
   ```ts
   export function fetchOrders(client: ApiClient, query: OrdersQuery): Promise<OrderPage> {
-    return client.get(`/orders?${toSearch(query)}`, orderPageSchema, { next: { revalidate: ORDERS_REVALIDATE } });
+    return client.get(`/orders?${toSearch(query)}`, orderPageSchema, { next: { revalidate: ORDERS_REVALIDATE_SECONDS } });
   }
   ```
 - Valida a resposta externa com zod na borda; devolve o tipo validado.

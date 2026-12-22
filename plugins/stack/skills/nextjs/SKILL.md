@@ -8,7 +8,7 @@ argument-hint: "[tópico, ex.: architecture | cache | image | metadata | docker]
 
 **Arquitetura de feature:** o padrão do harness está em [references/architecture.md](references/architecture.md): MVVM por feature (`repository/` → `view-model/` → `view/`), rota fina, dados no servidor, fronteiras cobradas por ESLint ([template](../../templates/eslint/next-layers.mjs)). Leia antes de criar ou alterar feature, página ou Server Action. Divergência só com ADR do projeto.
 
-**Constantes:** limite, prazo, TTL ou tamanho vira constante nomeada com a unidade, no menor alcance que cobre os usos, nunca num `constants.ts` global: [references/constants.md](../../references/constants.md), comum à API e ao front.
+**Constantes:** limite, prazo, TTL ou tamanho vira constante nomeada com a unidade, no menor alcance que cobre os usos, nunca num `constants.ts`: [references/constants.md](../../references/constants.md), comum à API e ao front.
 
 **Rastreio de erros** (SDK do Sentry, servidor compatível, sem PII e no-op sem DSN): [references/error-tracking.md](references/error-tracking.md).
 

@@ -32,7 +32,7 @@ packages/shared/src/
 ## 2. Regras do schema
 
 - **Entrada (body):** `z.strictObject` rejeita campo desconhecido (o equivalente ao `forbidNonWhitelisted`). **Resposta:** `z.object`, que descarta campo extra.
-- **Limites explícitos:** `.max()` em todo texto livre, `.int().min().max()` em número, `.max()` em lista. Paginação com teto (`take` máximo). Limite com significado é constante nomeada, e a mensagem que o cita interpola a constante (`monorepo:workspace` §1).
+- **Limites explícitos:** `.max()` em todo texto livre, `.int().min().max()` em número, `.max()` em lista. Paginação com teto (`take` máximo). Limite repetido ou citado numa mensagem é constante nomeada, e a mensagem a interpola (`monorepo:workspace` §1).
 - **Query string** chega como texto: `z.coerce.number()`, `z.coerce.boolean()` só para `"true"`/`"false"` validados.
 - **Datas** trafegam como string: `z.iso.datetime()`. A conversão para `Date` é da borda (repository), não do contrato.
 - **Enum** como `z.enum(STATUS)` com `export const STATUS = [...] as const`: o front usa a mesma lista nas opções.
