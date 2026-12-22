@@ -8,6 +8,8 @@ argument-hint: "[tópico, ex.: architecture | cache | image | metadata | docker]
 
 **Arquitetura de feature:** o padrão do harness está em [references/architecture.md](references/architecture.md): MVVM por feature (`repository/` → `view-model/` → `view/`), rota fina, dados no servidor, fronteiras cobradas por ESLint ([template](../../templates/eslint/next-layers.mjs)). Leia antes de criar ou alterar feature, página ou Server Action. Divergência só com ADR do projeto.
 
+**Constantes:** limite, prazo, TTL ou tamanho vira constante nomeada com a unidade, no menor alcance que cobre os usos, nunca num `constants.ts`: [references/constants.md](../../references/constants.md), comum à API e ao front.
+
 **Rastreio de erros** (SDK do Sentry, servidor compatível, sem PII e no-op sem DSN): [references/error-tracking.md](references/error-tracking.md).
 
 **UI:** em projeto com `components.json`, a interface é **100% shadcn/ui**. Componente que falta entra pelo CLI do shadcn; elemento nativo (`<select>`, `<input type="date">`, `<button>`) ou componente próprio só quando o shadcn não tem equivalente. Código gerado que viola o lint ganha override **só** em `components/ui/**`, nunca edição à mão nem regra desligada no projeto todo. Composição (`FieldGroup` + `Field`, item no grupo, `Dialog` com título), cor só por token do tema (nunca `bg-blue-500`), variante por wrapper em `components/atoms` e o fluxo do CLI (`shadcn info`, `docs`, `add --diff` antes de `--overwrite`) também. Regras e tabela de equivalências em [references/architecture.md](references/architecture.md) §5; com a skill oficial do shadcn instalada no projeto, este documento prevalece onde divergir. Divergência só com ADR do projeto.

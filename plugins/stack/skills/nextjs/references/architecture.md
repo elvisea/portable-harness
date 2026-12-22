@@ -46,7 +46,7 @@ lib/api/                            # client HTTP do servidor
 - Uma função ou um objeto por fonte, com a dependência **injetável** (client, `fetch`, env, fonte de conteúdo), para o teste não depender de rede:
   ```ts
   export function fetchOrders(client: ApiClient, query: OrdersQuery): Promise<OrderPage> {
-    return client.get(`/orders?${toSearch(query)}`, orderPageSchema, { next: { revalidate: ORDERS_REVALIDATE } });
+    return client.get(`/orders?${toSearch(query)}`, orderPageSchema, { next: { revalidate: ORDERS_REVALIDATE_SECONDS } });
   }
   ```
 - Valida a resposta externa com zod na borda; devolve o tipo validado.
@@ -82,7 +82,7 @@ lib/api/                            # client HTTP do servidor
 - `"use client"` o mais perto da folha: hook e componente interativo. View e `page.tsx` ficam no servidor sempre que possível.
 - Componente da feature em `features/<f>/components/`; compartilhado entre features em `components/`. Componente não importa view. Só organismo importa view-model, e só o hook `use-*` da interação que é dele, nunca `get-*`.
 - **Responsabilidade única (limiares de alerta, não gate):** view com mais de cerca de 250 linhas, ou componente com mais de um estado interativo independente, está fazendo demais. Ao passar, extraia um organismo da feature. O review cobra o motivo de quem fica acima. Por função, o limite é do lint (§10).
-- **Regra de três:** na terceira repetição, extraia. O lugar segue o que se repete: regra em `features/<f>/domain`, helper do client HTTP em `lib/`, padrão visual em `components/`.
+- **Regra de três:** na terceira repetição, extraia. O lugar segue o que se repete: regra em `features/<f>/domain`, helper do client HTTP em `lib/`, padrão visual em `components/`. Constante com significado é exceção e sobe no segundo uso ([constants.md](../../../references/constants.md) §2).
 
 ### Design atômico e layout
 

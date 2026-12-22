@@ -25,12 +25,12 @@ Detalhes, formatos de `package.json` e a escolha entre pacote compilado e pacote
 
 ### O que entra no pacote compartilhado
 
-Critério: duplicado entre os apps vai para o pacote; usado por um app só fica no app, mesmo com previsão de uso no outro. Fica em `packages/shared`, em subpastas por assunto (`money/`, `limits/`), não em `utils/`.
+Critério: duplicado entre os apps vai para o pacote; usado por um app só fica no app, mesmo com previsão de uso no outro. Fica em `packages/shared`, em subpastas por assunto (`money/`, `time/`), não em `utils/`.
 
 **Entra** o código puro que os dois apps usam e que precisa dar o mesmo resultado nos dois:
 
 - formatação de domínio: dinheiro, duração, datas no fuso do produto;
-- constantes e limites de domínio (tamanho de arquivo, quantidade);
+- constantes e limites de domínio (tamanho de arquivo, quantidade), em `src/<domínio>/`: junto do `<domínio>.schema.ts` quando são poucas e só o schema as usa; em `<domínio>-rules.ts` quando crescem ou não são de schema. Unidades de tempo comuns aos dois apps, em `src/time/`. A regra completa é a "Constantes" da skill `stack:nestjs` ou `stack:nextjs`;
 - derivação de estado (status calculado);
 - validação pura (documento, telefone);
 - catálogo de códigos de erro;

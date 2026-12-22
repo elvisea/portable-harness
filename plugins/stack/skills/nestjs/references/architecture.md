@@ -83,7 +83,7 @@ export class CreateOrderService {
 - **Controller:** um método `handle()`, uma rota, um service injetado no campo `service` (ou com o nome do caso de uso, `createOrderService`, se o projeto já usa assim). Guards e `@ApiTags`/`@ApiBearerAuth` na classe; nenhum outro decorator de Swagger: a documentação da rota é o `@<Acao><Recurso>Docs()`. Sem lógica: transformação de dado vai para o service ou o mapper.
 - **Service:** um método público `execute(input): Promise<output>`; métodos privados de apoio são permitidos. Pode injetar service de outro módulo (auditoria, resumo exportado). Lógica que vários casos de uso do módulo repetem vai para função pura em `utils/`, para o mapper ou para o repository. Service de apoio sem `execute()` (emissão de token, cliente de gateway) é aceito quando tem estado ou dependência injetada e nenhuma rota; um service "genérico" com um método por operação, não.
 - **Responsabilidade única (limiares de alerta, não gate):** service com mais de cerca de 300 linhas ou 8 dependências injetadas está fazendo demais. Ao passar, extraia um service de apoio do módulo. O review cobra o motivo de quem fica acima. Por função, o limite é do lint: complexidade até 15 e até 60 linhas, quando o projeto as liga.
-- **Regra de três:** na terceira repetição, extraia. O lugar segue o alcance: `utils/` do módulo → `src/common` → pacote compartilhado.
+- **Regra de três:** na terceira repetição, extraia. O lugar segue o alcance: `utils/` do módulo → `src/common` → pacote compartilhado. Constante com significado é exceção e sobe no segundo uso ([constants.md](../../../references/constants.md) §2).
 - **Docs:** um arquivo por rota, função que devolve `applyDecorators(...)` com a operação, a resposta de sucesso e **os erros que o service lança** (404, 409, 422…). `docs/index.ts` reexporta.
 - **Módulo:** todos os controllers em `controllers` e todos os services em `providers`; `exports` só do que outro domínio usa.
 - **Ordem das rotas:** com um controller por rota, a precedência entre rotas do mesmo prefixo vem da ordem do array `controllers`. Rota fixa (`GET /orders/export`) vem **antes** da rota com parâmetro (`GET /orders/:id`); senão, `export` cai no handler do `:id`. Trave com `<domínio>.module.spec.ts`: copie o helper [`templates/nest/route-order.ts`](../../../templates/nest/route-order.ts) (com a spec) para `src/common/testing/` e afirme `expect(shadowedRoutes(moduleControllers(OrdersModule))).toEqual([])`. Ele lê o array `controllers` do `@Module` e acusa rota fixa registrada depois de uma `/:param` do mesmo método (ou `@All`), inclusive com path em array.
@@ -223,15 +223,15 @@ SQL cru que o ORM não expressa (lock `FOR UPDATE`, CTE, agregação com janela)
 
 | Arquivo                                  | Pode importar                                                                                | Não importa                                         |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `*.select.ts`                            | `@prisma/client`                                                                             | nada do módulo                                      |
+| `*.select.ts`                            | `@prisma/client`, constantes de `<domínio>-rules.ts`                                         | o resto do módulo                                   |
 | `*.interface.ts`                         | select (tipos), tipos de domínio do módulo, `transactional-repository.interface.ts`          | repository (inclusive a base), builder, `services/` |
 | `transactional-repository.interface.ts`  | `@prisma/client` (tipo da transação)                                                         | repository, `PrismaService`, nada de módulo         |
-| `*-prisma.builder.ts`                    | tipos da interface, utils de `src/common`                                                    | `services/`, `PrismaService`                        |
+| `*-prisma.builder.ts`                    | tipos da interface, `<domínio>-rules.ts`, utils de `src/common`                              | `services/`, `PrismaService`                        |
 | `*.sql.ts`                               | `@prisma/client` (`Prisma.sql`)                                                              | nada do módulo                                      |
 | `*.repository.ts`                        | select, interface, builder, `*.sql.ts`, `PrismaService`, base `PrismaRepository`             | `services/`, `dtos/`, `mappers/`                    |
 | `services/`, `mappers/`                  | repository (classe), tipos `Row`/`data` da interface, `Prisma.TransactionClient`             | `PrismaService`, `*.select.ts`, builder, `*.sql.ts` |
 
-Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`.
+Regra de domínio compartilhada por DTO e builder (lista de status, nome normalizado, limite) fica na raiz do módulo (`<domínio>-rules.ts`), não em `services/`. Esse arquivo não importa nada do módulo.
 
 ## 4. Registro e injeção
 

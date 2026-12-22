@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [stack 0.29.0 · monorepo 0.7.0 · flow 0.55.0] — 2026-12-22
+
+### Adicionado
+- stack: convenção de constantes em `references/constants.md`, comum a `stack:nestjs` e `stack:nextjs`. Número com significado vira constante nomeada com a unidade, no menor alcance que cobre os usos; unidades de tempo têm uma definição por projeto; mensagem interpola o limite; valor por ambiente e segredo ficam na config. Antes, a mesma constante era redeclarada em dezenas de arquivos de um projeto, com nomes diferentes (#347).
+- monorepo: `monorepo:workspace` §1 diz em que arquivo do pacote compartilhado as constantes ficam (`<domínio>.schema.ts`, `<domínio>-rules.ts`, `time/`), e `monorepo:contracts` pede limite nomeado (#347).
+- flow: o checklist do `/flow:review` ganha o item **Constantes** (Aviso), só para linhas que o diff cria ou altera (#347).
+
+### Alterado
+- stack: constante com significado é exceção à regra de três e sobe no segundo uso, quando os usos são a mesma regra (#347).
+- monorepo: o exemplo de subpasta `limits/` saiu do `monorepo:workspace`, porque agrupa por tipo e não por assunto (#347).
+
+**Adoção em projeto existente:** nada quebra, e o review só cobra o que o diff toca. Para limpar o que existe, numa issue própria: procure as unidades de tempo redeclaradas (`git grep -nE "(MS_PER_(SECOND|MINUTE|HOUR|DAY)|(SECOND|MINUTE|HOUR|DAY)(_IN)?_MS)(\s*:\s*number)?\s*=([^=]|$)"`), deixe uma definição no lugar indicado em `constants.md` §3 e troque os imports. Os limites de domínio sobem quando o arquivo for alterado.
+
 ## [flow 0.54.1] — 2026-12-18
 
 ### Corrigido
