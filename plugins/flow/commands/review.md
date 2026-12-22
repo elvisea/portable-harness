@@ -59,6 +59,9 @@ Vale para o relatório deste review, o do agente `code-reviewer` e comentários 
 - **Erros e logs:**
   - erro com contexto (valor recebido e formato esperado);
   - log estruturado, sem dado pessoal.
+- **Constantes** (só linhas que o diff cria ou altera; padrão em `stack:nestjs` → `../../references/constants.md`; ADR do projeto pode mudar):
+  - **Aviso:** número com significado de negócio ou de operação (limite, prazo, TTL, tamanho, tentativas) solto no código; a mesma regra definida em dois lugares, inclusive unidade de tempo (`DAY_MS`) redeclarada; mensagem que repete o número do limite em vez de interpolar a constante; `constants.ts` ou pasta `constants/` global nova;
+  - **Não é achado:** 0, 1, índice, status HTTP; valor de uso único que o nome do campo ou da opção já explica; números iguais por coincidência em constantes separadas; valor por ambiente lido da config validada.
 - **Dependências novas** (o diff toca `package.json` ou lockfile, ou passa a usar um pacote fora de Adotar que já estava no `package.json`):
   - não há solução já existente no projeto;
   - versão estável atual;

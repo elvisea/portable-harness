@@ -13,7 +13,7 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.54.1",
+      "version": "0.55.0",
       "category": "development"
     },
     {
@@ -41,14 +41,14 @@
       "name": "stack",
       "source": "./plugins/stack",
       "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência, checagem de documentação da versão instalada e LSP de TypeScript.",
-      "version": "0.28.0",
+      "version": "0.29.0",
       "category": "development"
     },
     {
       "name": "monorepo",
       "source": "./plugins/monorepo",
       "description": "Monorepo JS/TS com pnpm workspaces e Turborepo (Next.js + NestJS): workspaces e fronteiras, contratos Zod compartilhados, scaffold de ponta a ponta, Biome e deploy por app. Opcional: só para projetos que o ativam.",
-      "version": "0.6.4",
+      "version": "0.7.0",
       "category": "development"
     }
   ]

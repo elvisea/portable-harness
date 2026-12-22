@@ -12,6 +12,7 @@ Para Next.js, a arquitetura de feature (MVVM: `repository/` → `view-model/` �
 | `stack:nextjs`    | skill    | escrever ou revisar features (repository, view-model, view), páginas, layouts, Server Actions, cache, metadata, Docker |
 | `stack:nestjs`    | skill    | escrever ou revisar módulos, camadas (repository, select, builder, mapper), DTOs, erros, config, Prisma, testes, Swagger, IA com o AI SDK |
 | `stack:test-guide` | skill  | gerar ou atualizar o `.harness/testing.md`: como **este** projeto testa (runner, camadas, mocks, fixtures, armadilhas), lido pelo `sdd:implement` e pelo `/flow:review` |
+| `references/constants.md` | referência | constantes nomeadas em vez de números mágicos: o que vira constante, nome com unidade, onde mora. Comum a `stack:nestjs` e `stack:nextjs` |
 | `templates/rules` | modelos  | regras por caminho para o projeto copiar para `.claude/rules/`                    |
 | `templates/eslint/next-layers.mjs` | modelo | fronteiras entre camadas e níveis do design atômico de um front Next.js (`no-restricted-imports`), para o `eslint.config.mjs` |
 | `templates/docker/nest/`, `templates/docker/next/` | modelo | imagem de produção: `Dockerfile` (+ `entrypoint.sh` com a migração na API) e `.dockerignore`. Ajustes em `skills/nestjs/references/docker.md` e `skills/nextjs/references/docker.md` |

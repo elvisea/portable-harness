@@ -19,6 +19,7 @@ Confira as versões instaladas (`zod`, `nestjs-zod`, `@hookform/resolvers`) ante
 ```
 packages/shared/src/
   <domínio>/<domínio>.schema.ts     # schemas e tipos do domínio
+  <domínio>/<domínio>-rules.ts      # opcional: limites e constantes (monorepo:workspace §1)
   common/pagination.schema.ts       # query e resposta paginada
   common/api-error.schema.ts        # formato de erro da API
   index.ts                          # reexporta o público
@@ -31,7 +32,7 @@ packages/shared/src/
 ## 2. Regras do schema
 
 - **Entrada (body):** `z.strictObject` rejeita campo desconhecido (o equivalente ao `forbidNonWhitelisted`). **Resposta:** `z.object`, que descarta campo extra.
-- **Limites explícitos:** `.max()` em todo texto livre, `.int().min().max()` em número, `.max()` em lista. Paginação com teto (`take` máximo).
+- **Limites explícitos:** `.max()` em todo texto livre, `.int().min().max()` em número, `.max()` em lista. Paginação com teto (`take` máximo). Limite com significado é constante nomeada, e a mensagem que o cita interpola a constante (`monorepo:workspace` §1).
 - **Query string** chega como texto: `z.coerce.number()`, `z.coerce.boolean()` só para `"true"`/`"false"` validados.
 - **Datas** trafegam como string: `z.iso.datetime()`. A conversão para `Date` é da borda (repository), não do contrato.
 - **Enum** como `z.enum(STATUS)` com `export const STATUS = [...] as const`: o front usa a mesma lista nas opções.
