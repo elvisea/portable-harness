@@ -22,6 +22,7 @@ import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { gapsLine, renderMatrix } from "./lib/adapters/index.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
+import { publicRunnerCheck } from "./lib/runner.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
 import { describe as describePlugin, fixCommands, installGapsNotice, pluginLists, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -173,7 +174,7 @@ function cmdInit({ managedOnly = false } = {}) {
   const { createBranch } = cfg;
   delete cfg.createBranch;
   if (a.profile) cfg.profile = a.profile;
-  const dist = distributionFor(HARNESS, cfg, profile.plugins); // distribution.mode "sync": tudo no repo, sem plugins
+  const dist = distributionFor(HARNESS, cfg, profile.plugins, { config: managedOnly ? existing : cfg }); // distribution.mode "sync": tudo no repo, sem plugins
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
   // As notas do perfil entram DENTRO dos marcadores; fora deles, cada sync as duplicaria.
@@ -422,7 +423,7 @@ function cmdDoctor() {
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
   for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
-  const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins) : null;
+  const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins, { config: readJson(ctx.configFile, {}) }) : null;
   const skillText = (t) => (dist ? dist.text(t) : t);
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
   for (const c of securityGuidanceCheck(settings, { hasPackage: Boolean(ctx.pm.name), ignore: ctx.config.conventions?.ignore })) ok(c.name, c.pass, c.detail);
@@ -462,6 +463,8 @@ function cmdDoctor() {
     const lsp = has("typescript-language-server");
     ok("typescript-language-server no PATH (LSP do stack)", lsp, lsp ? "" : `instale: ${GLOBAL_ADD[ctx.pm.name] ?? GLOBAL_ADD.npm} typescript-language-server typescript`);
   }
+  const runner = !a.offline && ctx.forge === "github" ? publicRunnerCheck(ctx.repo) : null;
+  if (runner) ok(runner.name, runner.ok, runner.detail);
   const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
   ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
   for (const x of dist?.adapters ?? []) print(`agente    ${gapsLine(x)}`); // limite conhecido, não erro

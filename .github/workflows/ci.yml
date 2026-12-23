@@ -5,13 +5,16 @@ on:
     branches: [main]
 jobs:
   test:
-    # Self-hosted com a variável de repo CI_RUNNER (label do runner); sem ela, o hospedado.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # Sempre o hospedado: o repo é público, e um PR de fora não pode rodar código numa máquina nossa.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # O teste de ponta a ponta do adapter do Codex pula sem o binário; ele não usa conta nem rede (ADR 0015).
+      - name: Instalar o Codex
+        run: npm install -g --ignore-scripts @openai/codex@0.180.0
       - run: npm test
       - name: Validar plugins
         run: node cli/validate-plugins.mjs -- npx -y @anthropic-ai/claude-code

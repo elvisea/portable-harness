@@ -1,11 +1,11 @@
-// Proteção dos arquivos do próprio guard e das permissões (Claude Code e OpenCode): alterá-los pede confirmação.
+// Proteção dos arquivos do próprio guard e das permissões (Claude Code, OpenCode e Codex): alterá-los pede confirmação.
 import { resolve } from "node:path";
 import { GUARD_FILE, GUARD_PATH_IN_TEXT, SKILL_FILE, skillGrants } from "./autonomy.mjs";
 
 // Editar o guard ou as permissões das ferramentas desliga ou muda a proteção. Sem esta regra, o OpenCode
 // deixaria passar: lá, o que o guard não decide não cai num prompt nativo como no Claude Code.
 const DESTRUCTIVE = /(^|[\s;&|(])(rm|mv|truncate|chmod|chown|ln|tee|unlink|shred)(\s|$)|(^|[\s;&|(])(sed|perl)\s+(-[a-zA-Z]*i|--in-place)|(^|[\s;&|(])git\s+(checkout|restore|rm|mv|clean|stash)\b|(^|[\s;&|(])(node|python3?|deno|bun|perl|ruby)\s+-[a-zA-Z]*[ec]\b/;
-const COPY_INTO = /(^|[\s;&|(])(cp|rsync|install)\s[^;&|]*\s(['"]?)[^\s'"]*(\.opencode|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings)[^\s'"]*\3\s*($|[;&|])/;
+const COPY_INTO = /(^|[\s;&|(])(cp|rsync|install)\s[^;&|]*\s(['"]?)[^\s'"]*(\.opencode|\.codex|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings)[^\s'"]*\3\s*($|[;&|])/;
 
 /** O comando escreve, apaga ou move um arquivo do guard? Ler (cat, grep, jq, `2>/dev/null`) não conta. */
 export function writesGuardFile(command) {

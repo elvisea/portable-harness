@@ -1,14 +1,25 @@
 # portable-harness
 
-> **Piloto até 2026-11-06.** Este repo é um clone com histórico do [agent-harness](https://github.com/elvisea/agent-harness) para testar um harness que funcione igual em Claude Code, OpenCode, Codex e Cursor: o `harness sync` passa a materializar skills, agents, hooks e CLIs dentro de cada projeto, sem plugins do marketplace, e as regras críticas viram CLI ou git hook ([ADR 0013](docs/adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md), épico #7).
+> **Em validação.** Este repo nasceu de um clone com histórico do [agent-harness](https://github.com/elvisea/agent-harness) e testa outra forma de distribuir o harness: o `harness sync` materializa skills, agents, hooks e CLIs dentro de cada projeto, versionados lá, para que agentes diferentes leiam os mesmos arquivos ([ADR 0013](docs/adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md)).
 >
+> - **Os dois repos seguem separados** até o uso em projeto real validar este. O nome do pacote continua `agent-harness` até essa decisão.
 > - **Remotes:** `origin` é este repo; `upstream` é o `agent-harness`. Correções feitas lá entram aqui com `git merge upstream/main`.
 > - **Escrita via `gh`:** sempre com `--repo elvisea/portable-harness`. Num clone com `upstream`, o `gh` escreve no upstream por padrão.
-> - **Durante o piloto,** os projetos consumidores continuam no marketplace do `agent-harness`, que fica intacto. Ao fim, este repo o substitui ou as mudanças voltam para lá.
->
-> O restante deste README descreve o harness como ele é hoje, herdado do `agent-harness`.
 
-Um harness de agentes de IA (Claude Code, Cursor, Codex) compartilhado entre projetos. Ele é agnóstico em três eixos:
+## O que cada agente garante
+
+Ler as mesmas instruções não é ter a mesma proteção. No modo sync:
+
+| Agente | Instruções | Ferramentas | Proteção |
+| --- | --- | --- | --- |
+| Claude Code | sim | sim | guard; parte ainda não foi avaliada em modo sync |
+| OpenCode | sim, sem contexto de sessão | sim | guard; o que pediria confirmação é bloqueado |
+| Codex | sim | sim, com o PATH posto no comando | guard, **depois de confiar nos hooks** (`/hooks`); o que pediria confirmação é bloqueado |
+| Cursor | só o `AGENTS.md` e uma regra | sim, pelo terminal | **sem guard**: só git hooks e gates |
+
+O detalhe por capacidade, com a evidência de cada uma, está em [docs/adapters.md](docs/adapters.md). Agente que não está na tabela não tem suporte.
+
+Um harness de agentes de IA compartilhado entre projetos. Ele é agnóstico em três eixos:
 
 - **forge**: GitHub (via `gh`);
 - **gerenciador de pacotes**: npm, pnpm, yarn ou bun;
@@ -22,7 +33,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 | --- | --- | --- |
 | **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`, `monorepo`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
 | **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
-| **Sync no repo** (`distribution.mode: "sync"`) | o mesmo conteúdo dos plugins, versionado no projeto para Claude Code e OpenCode | `harness sync` materializa skills, agents, hooks, guard e CLIs ([docs/sync.md](docs/sync.md)) |
+| **Sync no repo** (`distribution.mode: "sync"`) | o mesmo conteúdo dos plugins, versionado no projeto para Claude Code, OpenCode e Codex | `harness sync` materializa skills, agents, hooks, guard e CLIs ([docs/sync.md](docs/sync.md)) |
 | **`harness`** | `init`, `sync`, `doctor`, `ci`, `agent`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, agente da fábrica, Dependabot, release |
 
 ```bash

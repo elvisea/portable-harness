@@ -8,8 +8,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
-import { ADAPTERS, relevantAdapters } from "./adapters/index.mjs";
-import { SKILLS_DIR, VENDOR, splitFrontmatter } from "./adapters/shared.mjs";
+import { ADAPTERS, relevantAdapters, skillHomes } from "./adapters/index.mjs";
+import { VENDOR, splitFrontmatter } from "./adapters/shared.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
 // Script dos git hooks no modo sync: a cópia versionada, relativa à raiz do checkout (não o clone do harness).
@@ -54,17 +54,23 @@ export function planNames(harness, plugins, adapters = relevantAdapters()) {
 // a spec, e um segundo biome.json de raiz faz o `biome check .` abortar.
 const vendorName = (f) => (/\.(spec|test)\.\w+$|(^|\/)biome\.jsonc?$/.test(f) ? `${f}.txt` : f);
 
-/** Traduz referências de plugin no texto: `/flow:ship` → `/ship`, `${CLAUDE_PLUGIN_ROOT}` → pasta vendorizada. */
-export function translate(text, plugin, names) {
+// Sem alvo nenhum, as skills ficam no lugar de sempre.
+const homesOf = (adapters) => (adapters.length ? skillHomes(adapters) : skillHomes(ADAPTERS).slice(0, 1));
+
+/**
+ * Traduz referências de plugin no texto: `/flow:ship` → `/ship` (ou o sinal de `home`, onde o agente que vai ler o
+ * texto acha as skills), `${CLAUDE_PLUGIN_ROOT}` → pasta vendorizada.
+ */
+export function translate(text, plugin, names, home = homesOf([])[0]) {
   return text
-    .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z0-9-]+)\//g, (_, s) => `${SKILLS_DIR}/${names.get(`${plugin}:${s}`) ?? s}/`)
+    .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z0-9-]+)\//g, (_, s) => `${home.dir}/${names.get(`${plugin}:${s}`) ?? s}/`)
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, `${VENDOR}/${plugin}`)
     .replace(/(?:\.\.\/)+templates\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/templates/${vendorName(f)}`)
     // references/ do plugin, comum a várias skills: o da própria skill é alcançado com um `../` só.
     .replace(/(?:\.\.\/){2,}references\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/references/${f}`)
     .replace(/`templates\/([\w.-][\w./-]*)/g, (_, f) => `\`${VENDOR}/${plugin}/templates/${vendorName(f)}`)
     .replace(/`(?:plugins\/)?(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
-    .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash}${names.get(`${p}:${n}`)}` : m));
+    .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash && home.mention}${names.get(`${p}:${n}`)}` : m));
 }
 
 /**
@@ -95,9 +101,10 @@ export function sourceRepo(harness) {
 }
 
 /** Arquivos desejados: Map caminho → { content, mode? }. */
-export function desiredFiles(harness, { plugins, adapters, source = null, names: { items, names } }) {
+export function desiredFiles(harness, { plugins, adapters, source = null, config = {}, names: { items, names } }) {
   const out = new Map();
   const put = (p, content, mode) => out.set(p, { content, mode });
+  const homes = homesOf(adapters);
   for (const p of plugins) {
     const dir = join(harness, "plugins", p);
     // Versão do plugin: o registro de achados e o aviso de atualização da sessão a leem daqui.
@@ -115,24 +122,35 @@ export function desiredFiles(harness, { plugins, adapters, source = null, names:
     if (i.kind === "skill") {
       for (const f of walk(join(dir, "skills", i.name))) {
         const raw = readFileSync(join(dir, "skills", i.name, f), isText(f) ? "utf8" : undefined);
-        let content = typeof raw === "string" ? translate(raw, i.plugin, names) : raw;
-        if (f === "SKILL.md" && i.final !== i.name) content = content.replace(/^name: .*$/m, `name: ${i.final}`);
-        put(`${SKILLS_DIR}/${i.final}/${f}`, content);
+        for (const home of homes) {
+          let content = typeof raw === "string" ? translate(raw, i.plugin, names, home) : raw;
+          if (f === "SKILL.md" && i.final !== i.name) content = content.replace(/^name: .*$/m, `name: ${i.final}`);
+          put(`${home.dir}/${i.final}/${f}`, content);
+        }
       }
     } else if (i.kind === "command") {
-      const { head, body } = splitFrontmatter(translate(readFileSync(join(dir, "commands", `${i.name}.md`), "utf8"), i.plugin, names));
-      // Command era só o usuário quem disparava: a skill gerada mantém isso (ship, pr e commit agem fora do repo).
-      const lines = head.filter((l) => !l.startsWith("name:"));
-      if (!lines.some((l) => l.startsWith("disable-model-invocation:"))) lines.push("disable-model-invocation: true");
-      put(`${SKILLS_DIR}/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${lines.join("\n")}\n---\n${body}`);
-      const description = lines.find((l) => l.startsWith("description:"))?.slice(12).trim() ?? i.final;
-      for (const a of adapters) if (a.command) put(...a.command({ name: i.final, description, body }));
+      const raw = readFileSync(join(dir, "commands", `${i.name}.md`), "utf8");
+      const parse = (home) => {
+        const { head, body } = splitFrontmatter(translate(raw, i.plugin, names, home));
+        // Command era só o usuário quem disparava: a skill gerada mantém isso (ship, pr e commit agem fora do repo).
+        const lines = head.filter((l) => !l.startsWith("name:"));
+        if (!lines.some((l) => l.startsWith("disable-model-invocation:"))) lines.push("disable-model-invocation: true");
+        return { lines, body, description: lines.find((l) => l.startsWith("description:"))?.slice(12).trim() ?? i.final };
+      };
+      for (const home of homes) {
+        const { lines, body } = parse(home);
+        put(`${home.dir}/${i.final}/SKILL.md`, `---\nname: ${i.final}\n${lines.join("\n")}\n---\n${body}`);
+      }
+      for (const a of adapters) {
+        const { description, body } = parse(a.skills);
+        if (a.command) put(...a.command({ name: i.final, description, body }));
+      }
     } else {
-      const text = translate(readFileSync(join(dir, "agents", `${i.name}.md`), "utf8"), i.plugin, names).replace(/^name: .*$/m, `name: ${i.final}`);
-      for (const a of adapters) if (a.agent) put(...a.agent({ name: i.final, text }));
+      const raw = readFileSync(join(dir, "agents", `${i.name}.md`), "utf8");
+      for (const a of adapters) if (a.agent) put(...a.agent({ name: i.final, text: translate(raw, i.plugin, names, a.skills).replace(/^name: .*$/m, `name: ${i.final}`) }));
     }
   }
-  for (const a of adapters) for (const [path, content] of a.files?.({ plugins }) ?? []) put(path, content);
+  for (const a of adapters) for (const [path, content] of a.files?.({ plugins, copied: out, config }) ?? []) put(path, content);
   if (plugins.includes("flow")) put(`${VENDOR}/flow/bin/harness`, harnessShim(source?.full), 0o755);
   return out;
 }
@@ -215,26 +233,29 @@ export function distributionChecks(root, desired) {
 }
 
 /** Regra do Cursor no modo sync: sem plugins, com os CLIs do repo. */
-export function syncCursorRule(text) {
-  return text.replace(/^Os commands e skills do harness ficam no Claude Code.*$/m, `As skills e os agents do harness ficam versionados em \`.claude/\`. Siga as regras do \`AGENTS.md\` e use os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` de \`${VENDOR}/flow/bin\`.`);
+export function syncCursorRule(text, [home] = homesOf([])) {
+  return text.replace(/^Os commands e skills do harness ficam no Claude Code.*$/m, `As skills e os agents do harness ficam versionados em \`${dirname(home.dir)}/\`. Siga as regras do \`AGENTS.md\` e use os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` de \`${VENDOR}/flow/bin\`.`);
 }
 
 /** Texto do bloco do AGENTS.md no modo sync: sem marketplace, com os nomes das skills sem prefixo de plugin. */
 export function syncBlock(block, plugins, names, source = null, adapters = ADAPTERS.filter((a) => a.byDefault)) {
-  const where = [...(adapters.some((a) => a.ownsSkills) ? [] : [`skills em \`${SKILLS_DIR}/\``]), ...adapters.map((a) => `${a.name} em ${a.where}`)].join(", ");
+  const homes = homesOf(adapters);
+  // Pasta de skills que já fica dentro da pasta de um dos agentes não precisa ser citada.
+  const apart = homes.map((h) => h.dir).filter((dir) => !adapters.some((a) => dir.startsWith(a.where.replaceAll("`", ""))));
+  const where = [...(apart.length ? [`skills em ${apart.map((dir) => `\`${dir}/\``).join(" e ")}`] : []), ...adapters.map((a) => `${a.name} em ${a.where}`)].join(", ");
   const via = adapters.map((a) => a.pathVia).filter(Boolean);
   const onPath = via.length ? `: ${via.join(", ").replace(/, ([^,]*)$/, " e $1")} ${via.length > 1 ? "os põem" : "os põe"} no PATH` : "";
   const origin = (b) => (source ? b.replace(/usa o \[[^\]]+\]\(https:\/\/github\.com\/[^)]+\)/, `usa o [${source.name}](https://github.com/${source.full})`).replace(/edite em github\.com\/[\w.-]+\/[\w.-]+/, `edite em github.com/${source.full}`) : b);
-  return origin(translate(block, "flow", names))
+  return origin(translate(block, "flow", names, homes[0]))
     .replace(/Os plugins do Claude Code \(`[^`]*`\) vêm do marketplace `[^`]*`, declarado em `\.claude\/settings\.json`\./, `Skills, agents, hooks e CLIs (\`${plugins.join(", ")}\`) ficam versionados neste repo pelo \`harness sync\`: ${where}, CLIs em \`${VENDOR}/\`. O \`.harness/manifest.json\` lista o que é gerado: não edite esses arquivos à mão.`)
     .replace(/^> Sem os plugins.*$/m, `> Os comandos \`forge\`, \`pm\`, \`gates\` e \`wt\` ficam em \`${VENDOR}/flow/bin\`${onPath}. No terminal, acrescente essa pasta ao PATH.`);
 }
 
 /**
  * Ponto de entrada do `harness init`/`sync` com `distribution.mode: "sync"` no .harness/config.json.
- * Devolve null fora do modo sync.
+ * Devolve null fora do modo sync. `config` é o .harness/config.json como fica no disco, sem os valores padrão.
  */
-export function distributionFor(harness, cfg, profilePlugins = [], { registry = ADAPTERS } = {}) {
+export function distributionFor(harness, cfg, profilePlugins = [], { registry = ADAPTERS, config = cfg } = {}) {
   const d = cfg.distribution;
   if (d?.mode !== "sync") return null;
   // Plugin de overlay (nome@outro-marketplace) não está no harness: segue pelo marketplace, com aviso.
@@ -247,7 +268,7 @@ export function distributionFor(harness, cfg, profilePlugins = [], { registry = 
   const naming = planNames(harness, plugins, relevantAdapters(adapters, registry));
   const { names } = naming;
   const source = sourceRepo(harness);
-  const desired = desiredFiles(harness, { plugins, adapters, source, names: naming });
+  const desired = desiredFiles(harness, { plugins, adapters, source, config, names: naming });
   const version = (() => {
     try {
       return JSON.parse(readFileSync(join(harness, "plugins", "flow", ".claude-plugin", "plugin.json"), "utf8")).version;
@@ -262,8 +283,8 @@ export function distributionFor(harness, cfg, profilePlugins = [], { registry = 
     hookScript: plugins.includes("flow") ? HOOK_SCRIPT : undefined, // sem o flow na cópia, o do clone do harness
     warnings: [...unknown.map((t) => `aviso: distribution.targets: "${t}" não tem adapter (há: ${registry.map((a) => a.id).join(", ")})`), ...overlay.map((p) => `aviso: ${p} é de overlay e não entra no sync: continua pelo marketplace (.claude/settings.json)`)],
     block: (b) => syncBlock(b, plugins, names, source, adapters),
-    cursor: (t) => syncCursorRule(t),
-    text: (t) => translate(t, "flow", names),
+    cursor: (t) => syncCursorRule(t, homesOf(adapters)),
+    text: (t) => translate(t, "flow", names, homesOf(adapters)[0]),
     // Existe nos dois modos do harness e perde o marketplace no sync: passa por aqui mesmo sem o agente nos alvos.
     settings: (s) => registry.find((a) => a.config?.bothModes).config.merge(s, { harness, plugins }),
     /** Configs dos outros agentes: [caminho, merge(atual)]. */

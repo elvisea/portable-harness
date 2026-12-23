@@ -31,3 +31,12 @@ Os perfis de app (`next`, `nest`) do `harness init` ativam o plugin: declaram o 
 2. Antes do PR: `gates` (com `security`) e `/flow:review`; se a mudança mexe em auth, entrada de usuário ou segredos, também `/security-review`.
 3. Periodicamente e antes de mudança estrutural de deploy: `qa:security --repo`.
 4. Antes da release: `qa:release-check`.
+
+## Runner self-hosted e repo público
+
+Um PR de fora roda código na CI. Num runner hospedado, a máquina é descartada; num self-hosted, é a sua. O `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` que o `harness ci` gera serve para repo **privado**. Em repo público:
+
+- não registre runner self-hosted no repo e não crie `CI_RUNNER` nem `AGENT_RUNNER`. Fixar `ubuntu-latest` no workflow ajuda a não errar, mas não protege: no evento `pull_request`, vale o workflow do próprio PR;
+- em Settings → Actions, exija aprovação para rodar workflow de qualquer colaborador externo.
+
+O `harness doctor` avisa quando um repo público tem runner registrado ou uma dessas variáveis. Sem permissão de admin, ele não diz nada. Ele também não vê runner de organização compartilhado com o repo.
