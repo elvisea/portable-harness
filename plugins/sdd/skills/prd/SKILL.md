@@ -1,6 +1,6 @@
 ---
 name: prd
-description: Cria ou atualiza o PRD do produto por entrevista (uma pergunta por vez, com opções quando a pessoa não sabe e hipóteses marcadas) e grava docs/PRD.md com features F01..Fnn, critérios de aceite AC-Fxx-n e grafo de dependências em ondas, além de docs/features/progress.json. Oferece abrir uma issue por feature. Use quando for começar um produto ou um bloco grande de features, ou quando pedirem "escrever o PRD", "levantar requisitos", "quebrar o produto em features". NÃO use para uma feature isolada já descrita numa issue (use sdd:spec), para registrar uma decisão técnica (use sdd:adr) nem para bug ou chore (use /flow:ship).
+description: Cria ou atualiza o PRD do produto por entrevista (uma pergunta por vez, com opções quando a pessoa não sabe e hipóteses marcadas) e grava docs/PRD.md com plano de medição AARRR (fonte e painel por métrica), features F01..Fnn, critérios de aceite AC-Fxx-n e grafo de dependências em ondas, além de docs/features/progress.json. Oferece abrir uma issue por feature. Use quando for começar um produto ou um bloco grande de features, ou quando pedirem "escrever o PRD", "levantar requisitos", "quebrar o produto em features". NÃO use para uma feature isolada já descrita numa issue (use sdd:spec), para registrar uma decisão técnica (use sdd:adr) nem para bug ou chore (use /flow:ship).
 argument-hint: "[descrição curta do produto | caminho de arquivo/pasta de contexto] [--update]"
 disable-model-invocation: true
 ---
@@ -42,6 +42,7 @@ Ao fim, resuma o entendimento completo (features, dependências e fora de escopo
 Escreva o PRD inteiro de uma vez, no formato do template. Pontos que exigem cuidado:
 
 - **Funcionalidades F01..Fnn**: cada uma com prioridade, dependências, capacidades com números concretos, experiência passo a passo e **critérios de aceite `AC-Fxx-n`** verificáveis (sucesso e falha). Erros só nas features críticas (auth, pagamento, perda de dados, segurança, operação longa).
+- **Objetivos e métricas (§ 4)**: além dos objetivos, o **plano de medição** AARRR de [references/metrics.md](references/metrics.md), com fonte e painel por métrica. Métrica sem fonte não fica para depois: vira uma **feature de medição** no § 6 (captura de eventos com o padrão de privacidade da referência, consolidação, expurgo e telas do painel), com critérios de aceite e lugar no grafo como qualquer outra. Na primeira vez que o plano tiver um evento, sugira registrar a ferramenta num ADR (`sdd:adr`); só com métricas de tabela, não há ferramenta a decidir.
 - **Requisitos não funcionais** com meta numérica, mesmo que como hipótese.
 - **Grafo de dependências**: tabela em ordem topológica, Fundação (quando houver), **ondas** calculadas pela fórmula `onda(f) = max(onda(dependências)) + 1`, legenda de prioridade e mermaid com as mesmas arestas da tabela.
 

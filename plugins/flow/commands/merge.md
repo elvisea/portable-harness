@@ -18,9 +18,17 @@ disable-model-invocation: true
 
 Sem CI verde ou com conflito, não se mescla em nenhum caso.
 
-A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário.
+A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e é **garantida pelo hook**: com `all`, todo `forge pr merge`/`gh pr merge` abre a confirmação para o usuário, menos o sub-PR mesclado pelo `forge` com `--base` na epic branch. Rode o merge **num comando só dele**: encadeado com outros (`git commit … && git push && forge pr merge N`), qualquer trecho que peça confirmação (o merge, ou o commit e o push antes dele) segura a linha inteira.
 
-**O OK é no chat.** Mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **pergunte** "posso mesclar o #N?". Espere a resposta. Com o OK ("pode mesclar o #N", "sim"), rode o `forge pr merge N`: o hook lê a última mensagem do usuário e, se ela autoriza **aquele** PR, libera sem perguntar de novo. Sem OK no chat, o hook abre a confirmação do Claude Code como rede de segurança. Não tente mesclar antes da resposta. Com `release-only`, PR para a integração com CI verde não precisa de OK; release e hotfix sim, no chat.
+**O OK é no chat.** Mostre o resumo (número, título, base, URL, estado da CI e o que o merge dispara, como release, tag ou deploy) e **pergunte** "posso mesclar o #N?". Espere a resposta. Com o OK ("pode mesclar o #N", "sim"), rode o `forge pr merge N`: o hook procura no chat a mensagem mais recente do usuário sobre o merge **daquele** PR e, se ela autoriza, libera sem perguntar de novo. Sem OK no chat, o hook abre a confirmação do Claude Code como rede de segurança. Não tente mesclar antes da resposta.
+
+- **O primeiro OK nunca é dispensado.** Sem um OK do usuário para este PR que você consiga apontar na conversa, pergunte. Na dúvida (contexto compactado, por exemplo), pergunte uma vez: quem decide é o hook, não a sua lembrança.
+- **Dado o OK, ele vale até o merge**, mesmo com outras mensagens depois ("ok, quando a CI ficar verde pode mesclar o #N"). Não repita a pergunta.
+- **O OK não dispensa as checagens.** CI verde e `mergeable` (passos 1 e 2 do Workflow) continuam valendo. Se o PR mudou depois do OK (commits novos, outra base), mostre o resumo de novo e pergunte outra vez.
+- **"Espera" ou "cancela"** sobre o PR ou sobre o merge desfaz o OK: não mescle e peça um OK novo antes de seguir.
+- **Mais de um repo na sessão** (`autonomy.roots`): o OK é por número de PR. Diga o repo no resumo e na pergunta ("posso mesclar o #N de <repo>?").
+
+Com `release-only`, PR para a integração com CI verde não precisa de OK; release e hotfix sim, no chat.
 
 ## Workflow
 
@@ -31,13 +39,15 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    forge ci status N            # precisa estar "success" (ou "none" quando paths-ignore)
    ```
    Aborte se o PR não estiver `open`, se `mergeable` for `false` ou se a CI não estiver verde.
+   **Aprovação visual** (PR para a integração ou a produção; sub-PR da epic não): `git fetch origin <base> <head>` e o comando de "Diff com tela" do `/flow:pr` (§ Aprovação visual) com `origin/<base>...origin/<head>`. Listou arquivo e o corpo do PR (`body` no `forge pr view N --json`) não tem a linha `Aprovação visual:`: ponha um **aviso** no resumo do passo 3 ("PR com tela sem aprovação visual registrada"). Não bloqueia: quem dá o OK do merge é o dono, e ele decide se vê os prints antes.
 
-3. **Resumo e OK no chat:** número, título, base, URL, CI e o que o merge dispara; pergunte "posso mesclar o #N?" e espere a resposta (com `release-only`, só quando a tabela exigir).
+3. **Resumo e OK no chat:** número, título, base, URL, CI, o que o merge dispara e o aviso de aprovação visual, se houver; pergunte "posso mesclar o #N?" e espere a resposta (com `release-only`, só quando a tabela exigir).
 
 4. **Mescle** com merge commit. `--squash` ou `--rebase` só se o usuário pedir:
    ```bash
-   forge pr merge N            # apaga a branch remota; mantém automaticamente develop/main de origem
+   forge pr merge N            # tenta apagar a branch remota; mantém automaticamente develop/main de origem
    ```
+   Se a saída disser `branch remota … mantida (<motivo>)`, o merge saiu, mas a branch ficou no remoto: não tente apagá-la por fora do `forge`; repasse o motivo no relato (passo 7) e deixe a decisão ao usuário. "(branch de origem mantida)" não é aviso: é develop/main ou `--keep-branch`.
 
 5. **Pós-merge** com o `forge pr finish`, a partir do checkout principal:
    ```bash
@@ -49,9 +59,11 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    - atualiza o PR de release aberto (`integration → production`) com o PR e os `Closes`.
 
    As que aparecerem como `pendente` vieram do corpo do PR. **Confirme com o usuário** e, com o OK, rode `forge pr finish N --close-body`.
+   - **PR que não conclui a issue da branch** (só `Refs #n` ou `Parte de #n`, sem `Closes` para ela): ela deve seguir aberta. O `finish` fecha a issue da branch; se for o caso, pergunte "reabro a #<n>?" e, com OK, `forge issue reopen <n> --comment "Reaberta: o PR #N só a referenciava."`
+   - **Confira as referências** no corpo (`forge pr view N --json`, campo `body`): issue citada sem `Closes` que tenha fechado, avise no relato e reabra como acima, com OK.
 
 6. **Repo de branch única** (`branches.integration: null`): o merge na `main` já é release. Acompanhe o release/deploy do commit de merge com `forge release watch --pr N` e, se o `AGENTS.md` documentar um health check de produção, rode-o no fim. Relate a versão publicada.
-7. **Relate:** branch atual, commit de merge, issues fechadas, branch e worktree removidas.
+7. **Relate:** branch atual, commit de merge, issues fechadas (e as reabertas no passo 5), branch e worktree removidas e, se a branch remota foi mantida, o motivo.
 
 ## Release (`integration` → `production`)
 
@@ -64,7 +76,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
    ```
 
    Ele espera o run **do commit de merge**, não o de uma release anterior nem o commit `[skip ci]` que a release cria, e mostra a última tag. Saída 0 = release ok; 1 = o run falhou (`forge ci logs <run>`); 3 = nenhum run para o commit (paths-ignore ou workflow ausente). Confira também o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release:
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Confira o estado:
 
    ```bash
    forge release sync           # in-sync | behind | diverged, com a contagem e o PR de sincronização aberto
@@ -79,7 +91,7 @@ A regra vem de `.harness/config.json` → `merge.approval` (padrão `"all"`) e �
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"
      ```
      Rode de um checkout que não esteja na produção: com o `--head` igual à branch atual, o `forge pr create` aplica a pré-checagem.
-   - **`diverged`**: a integração tem commits próprios, e o PR de sincronização leva também um merge normal. Precisa de CI ou validação.
+   - **`diverged`**: a integração tem commits próprios (o job `sync` deixa o PR aberto com um comentário), e o PR de sincronização leva também um merge normal. Precisa de CI ou validação.
    - Se o topo tiver `[skip ci]`, valide num worktree destacado e registre o resultado num comentário:
      ```bash
      W="$(mktemp -d)/sync"; git worktree add --detach "$W" origin/<production>

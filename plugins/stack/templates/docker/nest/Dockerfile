@@ -2,8 +2,9 @@
 # Modelo do agent-harness para API NestJS (stack:nestjs → references/docker.md).
 # Os pontos a ajustar estão marcados com AJUSTE. Este modelo usa pnpm; npm, yarn e bun estão na referência.
 
-# AJUSTE: a major do .nvmrc. Debian slim (glibc): o caminho sem surpresa para os binários nativos do Prisma.
-FROM node:24-bookworm-slim AS base
+# AJUSTE: a versão exata do .nvmrc (e do engines e do CI). Tag só com a major = Node do dia do build
+# (stack:nestjs → references/docker.md). Debian slim (glibc): o caminho sem surpresa para os binários nativos do Prisma.
+FROM node:24.22.1-bookworm-slim AS base
 WORKDIR /app
 RUN corepack enable
 # Hooks de git (husky, lefthook) no `prepare` não têm o que instalar na imagem.

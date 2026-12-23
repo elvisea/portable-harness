@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { execCmd, readPackageJson, runCmd } from "./pm.mjs";
 import { run } from "./sh.mjs";
 import { structureOn } from "./structure.mjs";
+import { INFRA_GATES, INFRA_ORDER, detectInfraGate } from "./infra-gates.mjs";
 
 // Para cada gate, os nomes de script aceitos, em ordem de preferência.
 export const CANDIDATES = {
@@ -21,11 +22,25 @@ export const ORDER = ["security", "format", "lint", "architecture", "duplication
 
 // Gate embutido: roda o layers.mjs do próprio harness pelo node, sem depender de binário no PATH.
 const LAYERS = join(dirname(fileURLToPath(import.meta.url)), "..", "layers.mjs");
+// Gate `security` embutido quando há deps.auditIgnore e o projeto não tem script: o `pm audit` com as exceções.
+const PM = join(dirname(fileURLToPath(import.meta.url)), "..", "pm.mjs");
 
 const NPM_PLACEHOLDER_TEST = /no test specified/;
 const MUTATING = /--fix\b|--write\b|(^|\s)-w(\s|$)/;
 // `biome lint` não confere a ordem dos imports (assist); o `biome ci` da CI confere.
 const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
+// O Biome só reprova em erro: sem --error-on-warnings, aviso de lint passa no gate e na CI e se acumula.
+const BIOME_CHECK = /\bbiome\s+(check|ci)\b/;
+const ERROR_ON_WARNINGS = /--error-on-warnings\b/;
+
+/**
+ * Achados de um `layers` que passou (exit 0), lidos do resumo "layers: N erro(s), M aviso(s)". Em modo warn,
+ * achado marcado erro também não falha, então os dois contam. Sem o resumo, 0.
+ */
+export function layersFindings(output) {
+  const m = String(output).match(/^layers: (\d+) erro\(s\), (\d+) aviso\(s\)/m);
+  return m ? Number(m[1]) + Number(m[2]) : 0;
+}
 
 /**
  * Devolve [{ name, cmd: [bin, ...args], source }]. Gates ausentes são omitidos com motivo em `skipped`;
@@ -34,10 +49,14 @@ const BIOME_LINT_ONLY = /\bbiome\s+lint\b/;
  * architecture (opcional): `.harness/config.json → architecture`; com dataLayer, nest ou next em error|warn, entra
  * o gate `architecture`. Sem a chave, o gate não aparece nem como pulado.
  * duplication (opcional): script `dup:check`; sem ele, só aparece como pulado se estiver em cfg.steps.
+ * Sem package.json e sem cfg.steps, valem os gates de infra (INFRA_ORDER, em infra-gates.mjs).
  * cfg.duplication.mode: warn (padrão) marca o gate com `warnOnly`: exit 1 lista os clones sem reprovar, e o gate fica
  * fora do CI gerado. error reprova; off desliga. `script:dup:check` em cfg.steps ignora o mode.
+ * auditIgnore (opcional): `.harness/config.json → deps.auditIgnore`. Com exceções e sem script de security, o gate
+ * `security` vira o `pm audit` do harness, que as aplica e falha com exceção vencida. Script próprio continua valendo.
  */
-export function resolveGates(dir, pm, cfg = {}, architecture = null) {
+export function resolveGates(dir, pm, cfg = {}, architecture = null, { infraDetect = detectInfraGate, auditIgnore = null } = {}) {
+  const hasPkg = Boolean(readPackageJson(dir));
   const pkg = readPackageJson(dir) ?? { scripts: {} };
   const scripts = pkg.scripts ?? {};
   const gates = [];
@@ -47,11 +66,18 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
   const fromScript = (name, script) => ({ name, cmd: runCmd(pm, script), source: `script ${script}` });
 
   const detect = (name) => {
+    // Gates de infra (secrets, shell, compose, ansible, actions): padrão em repo sem package.json; em repo com
+    // package.json, só quando listados em gates.steps. Ferramenta ausente: pulado com aviso, não falha.
+    if (INFRA_GATES.has(name) && !scripts[name]) {
+      const r = infraDetect(name, dir);
+      if (r?.skip) skipped.push({ name, reason: r.skip });
+      return r?.gate ?? null;
+    }
     if (name === "architecture") {
       const on = ["dataLayer", "nest", "next"].filter((k) => (architecture?.[k]?.mode ?? "off") !== "off" || (k !== "dataLayer" && structureOn(architecture?.[k])));
       if (!on.length) return null;
       const mode = on.some((k) => architecture[k].mode === "error" || Object.values(architecture[k].rules ?? {}).includes("error")) ? "error" : "warn";
-      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + ") };
+      return { name, cmd: [process.execPath, LAYERS], display: `layers (${mode})`, source: on.map((k) => `architecture.${k}`).join(" + "), countWarnings: layersFindings };
     }
     const dupMode = cfg.duplication?.mode ?? "warn";
     if (name === "duplication" && dupMode === "off") return null;
@@ -63,10 +89,19 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     const script = names.find((s) => usable(s) && !MUTATING.test(scripts[s]));
     if (script) {
       if (name === "lint" && BIOME_LINT_ONLY.test(scripts[script])) {
-        warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check .\``);
+        warnings.push(`"${script}" roda \`biome lint\`, que não confere a ordem dos imports como o \`biome ci\`: troque por \`biome check --error-on-warnings .\``);
+      }
+      if (name === "lint" && BIOME_CHECK.test(scripts[script]) && !ERROR_ON_WARNINGS.test(scripts[script])) {
+        warnings.push(`"${script}" roda o Biome sem --error-on-warnings: aviso de lint não reprova o gate nem a CI. Zere os avisos e use \`biome check --error-on-warnings .\``);
+      }
+      if (name === "security" && Array.isArray(auditIgnore) && auditIgnore.length) {
+        warnings.push(`"${script}" não lê deps.auditIgnore: as exceções valem no \`pm audit\` e no passo Audit do CI gerado. Troque o script pelo \`pm audit\` ou aplique as exceções nele`);
       }
       if (name === "duplication" && dupMode !== "error") return { ...fromScript(name, script), warnOnly: true };
       return fromScript(name, script);
+    }
+    if (name === "security" && Array.isArray(auditIgnore) && auditIgnore.length && !mutating.length) {
+      return { name, cmd: [process.execPath, PM, "audit"], display: "pm audit (deps.auditIgnore)", source: "pm audit com deps.auditIgnore" };
     }
     if (mutating.length) {
       skipped.push({ name, reason: `"${mutating[0]}" altera arquivos (${scripts[mutating[0]].match(MUTATING)[0]}); crie um ${names[0]} sem ele` });
@@ -89,7 +124,7 @@ export function resolveGates(dir, pm, cfg = {}, architecture = null) {
     return null;
   };
 
-  const steps = cfg.steps ?? ORDER;
+  const steps = cfg.steps ?? (hasPkg || pm?.name ? ORDER : INFRA_ORDER);
   for (const s of steps) {
     if (typeof s === "object") gates.push({ name: s.name, cmd: s.run, source: ".harness/config.json" });
     else if (s.startsWith("script:")) gates.push(fromScript(s.slice(7), s.slice(7)));
@@ -121,7 +156,7 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
 export const STATE_FILE = join(".harness", "state", "last-gates.json");
 
 // Pastas locais do harness (fora do git): não contam como mudança, mesmo antes de o .gitignore ganhá-las.
-export const LOCAL_PATHS = [".harness/state", ".harness/journal"];
+export const LOCAL_PATHS = [".harness/state", ".harness/journal", ".screens"];
 
 /** SHA do HEAD e mudanças sem commit (linhas do `git status --porcelain`), sem as pastas locais do harness. */
 export function headState(root) {
@@ -166,4 +201,25 @@ export function gatesStatus(state, sha) {
 export function gatesCheck(root) {
   const { status, detail } = gatesStatus(readGatesState(root), headState(root).sha);
   return { name: status === "green" ? "gates verde no HEAD" : `aviso: gates ${status} no HEAD`, ok: status === "green", detail };
+}
+
+// Marcas fortes de falha dos runners (vitest/jest, node:test, tap, tsc, turbo, pytest). Ficam de fora "failed" e
+// "error" soltos, que aparecem em resumo de sucesso ("0 failed") e em log de teste que passou.
+const FAILURE_LINE = /(^\s*(FAIL|✖|×|not ok)\b|^\s*✗ |AssertionError|\berror TS\d+|^\s*ERROR\b|^\s*E\s{2,}|Traceback \(most recent|^\s*\S*Error: |\b[1-9]\d* (failed|failing)\b)/;
+
+/**
+ * Corte da saída de um gate que falhou: as últimas `tail` linhas e, antes delas, as últimas `hits` linhas de
+ * falha do trecho omitido (o teste que quebrou costuma ficar no meio, antes do resumo do turbo) (#234).
+ */
+export function failureExcerpt(output, { tail = 60, hits = 20 } = {}) {
+  const lines = output.trim().split("\n");
+  if (lines.length <= tail) return { text: lines.join("\n"), omitted: 0, failures: [] };
+  const head = lines.slice(0, -tail);
+  const found = head.map((l, i) => `${i + 1}: ${l}`).filter((_, i) => FAILURE_LINE.test(head[i]));
+  const failures = found.slice(-hits);
+  const more = found.length > hits ? [`  … mais ${found.length - hits} antes, no log`] : [];
+  const middle = failures.length
+    ? [`[linhas de falha no trecho omitido]`, ...more, ...failures.map((l) => `  ${l}`), `[últimas ${tail} linhas]`]
+    : [`[… ${head.length} linha(s) omitida(s); últimas ${tail}]`];
+  return { text: [...middle, ...lines.slice(-tail)].join("\n"), omitted: head.length, failures };
 }

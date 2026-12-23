@@ -40,25 +40,25 @@ EOF
 
 ## Cada sub-issue
 
-Disparar o `/flow:epic` autoriza o fluxo das sub-issues e do PR final: commits e PRs saem sem pedir OK a cada um. O merge das sub-PRs na epic também não pede OK quando sai com `forge pr merge <N> --base epic/<nº>`: o `forge` confere a base e falha se não for a epic, e o hook libera. O PR final `epic → integração` segue o `merge.approval` (veja `/flow:merge`). Com a autonomia ligada (padrão), os comandos e edições dentro do repo e dos worktrees também não pedem confirmação (seção "Autonomia no workspace" do `docs/hooks.md` do harness).
+Disparar o `/flow:epic` autoriza o fluxo das sub-issues e do PR final: commits e PRs saem sem pedir OK a cada um. O merge das sub-PRs na epic também não pede OK quando sai com `forge pr merge <N> --base epic/<nº>`: o `forge` confere a base e falha se não for a epic, e o hook libera. O PR final `epic → integração` segue o `merge.approval`: **peça o OK no chat** (`/flow:merge`). Uma vez dado, ele vale até o merge, mesmo com outras mensagens depois, sem pedir de novo. Com a autonomia ligada (padrão), os comandos e edições dentro do repo e dos worktrees também não pedem confirmação (seção "Autonomia no workspace" do `docs/hooks.md` do harness).
 
 1. Worktree a partir da epic branch, nunca da integração: `forge start <nº-sub> --type <tipo> --epic <nº> --worktree`.
 2. Implementação e **`gates` completo local**. Não há CI neste PR: os gates locais **são** o gate.
 3. Review local: `/flow:review` ou o agente `code-reviewer`.
 4. PR com base na epic branch: `forge pr create --base epic/<nº> …`, com `Closes #<nº-sub>` no corpo.
 5. Encerre o dev da sub-issue enquanto o worktree existe, antes do merge (que pode remover o worktree): `wt stop <nº-sub>` no checkout principal, mesmo que o agente diga que já encerrou. Dev órfão segura memória e porta.
-6. Merge na epic branch: `forge pr merge <N> --base epic/<nº>` (sem pedir OK; apaga a sub-branch). **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
+6. Merge na epic branch: `forge pr merge <N> --base epic/<nº>` (sem pedir OK; apaga a sub-branch). Rode o merge num comando só dele, sem encadear com commit, push ou `forge pr create`: se qualquer trecho da linha pedir confirmação (o commit, o push ou o `forge pr create` encadeado), a cadeia inteira para. **Pule o `pr-watch`**, porque não há CI para acompanhar (`forge ci wait` sairia com 3).
 7. Antes da próxima sub-issue: `git fetch origin epic/<nº>`. O próximo worktree parte da epic atualizada.
 
 A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara na branch padrão.
 
 ## Fechar
 
-1. Traga a integração para dentro da epic (`git merge origin/<integration>`) e rode `gates`.
-2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso.
+1. Faça o fechamento num worktree da epic branch criado pelo `wt`: `wt new <epicPrefix><nº>` (ex.: `wt new epic/12`, que cria `../<repo>-12` seguindo a branch remota, com portas, env e compose próprios; o `wt` lê o que vem antes da primeira `/` como tipo, então o prefixo precisa ser `<palavra>/`). Nunca `git worktree add` à mão: sem o estado do `wt`, o compose que o `gates` sobe fica com o nome da pasta e escapa da limpeza. Lá dentro, traga a integração para a epic (`git merge origin/<integration>`) e rode `gates`.
+2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso. Diff com tela: antes, a aprovação visual do `/flow:pr` (§ Aprovação visual), que vale para este PR e não para os sub-PRs.
 3. Esse PR roda a CI: use o `pr-watch` normalmente.
-4. Mescle com `/flow:merge`. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
-5. Rode `forge pr finish <N>` no checkout principal. Ele fecha as issues da branch e lista como `pendente` as do corpo que o GitHub não fechou. Confirme com o usuário e feche com `forge pr finish <N> --close-body`.
+4. Volte ao checkout principal (`cd` para a raiz dele) e mescle com `/flow:merge`, que remove o worktree da epic (`wt rm <nº>`, com o compose dele). De dentro do worktree, o `wt rm` recusa apagar a pasta atual. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
+5. O `/flow:merge` já roda o `forge pr finish <N>`, que fecha a issue do épico (o número da branch) e lista como `pendente` as do corpo que o GitHub não fechou. Com o OK do usuário, feche-as com `forge pr finish <N> --close-body`. Se o épico ainda tem sub-issue aberta, ele deve seguir aberto: reabra com `forge issue reopen <nº>`.
 
 ## Regras
 

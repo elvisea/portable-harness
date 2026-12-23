@@ -1,29 +1,33 @@
 #!/usr/bin/env node
 // harness — instala e mantém o agent-harness num projeto: init | sync | doctor | ci | deps | release | plugins | install-bin.
-import { existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULTS, loadContext } from "../plugins/flow/scripts/lib/config.mjs";
 import { gatesCheck, resolveGates } from "../plugins/flow/scripts/lib/gates.mjs";
 import { hookLine, hooksStatus, installHooks } from "../plugins/flow/scripts/lib/githooks.mjs";
 import { renderResume, resumeState } from "../plugins/flow/scripts/lib/resume.mjs";
+import { auditIgnoreChecks } from "../plugins/flow/scripts/lib/audit.mjs";
 import { getForge, unsupportedForgeMessage } from "../plugins/flow/scripts/lib/forge.mjs";
 import { fail, has, parseArgs, print, run } from "../plugins/flow/scripts/lib/sh.mjs";
-import { keepNewerPins } from "./lib/actions.mjs";
-import { END, agentsChecks, agentsMd, claudeIsAgents, isSymlink } from "./lib/agents-md.mjs";
+import { END, agentsChecks, agentsMd, claudeIsAgents, pmVars } from "./lib/agents-md.mjs";
 import { agentsSplit } from "./lib/agents-split.mjs";
-import { ciPath, renderCi } from "./lib/ci.mjs";
+import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
-import { depsPath, renderDependabot, renderRenovate } from "./lib/deps.mjs";
-import { branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
+import { depsPath, dockerDirectories, renderDependabot, renderRenovate, warnDeps } from "./lib/deps.mjs";
+import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
 import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
 import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
-import { describe as describePlugin, fixCommands, pluginStatus, prune } from "./lib/plugins.mjs";
+import { installBin } from "./lib/install-bin.mjs";
+import { rulesChecks, staleRules } from "./lib/rules.mjs";
+import { describe as describePlugin, fixCommands, installGapsNotice, pluginLists, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
 import { releasePath, releasercPath, renderRelease, renderReleaserc, resolveRelease } from "./lib/release.mjs";
+import { agentInput, agentPath, renderAgent } from "./lib/agent.mjs";
+import { bunVersionFile, nodeVersionFile, putWorkflow as putWf } from "./lib/workflow.mjs";
+const putWorkflow = (plan, root, p, yml) => putWf(plan, root, p, yml, Boolean(a.force));
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const T = (p) => readFileSync(join(HARNESS, "templates", p), "utf8");
@@ -44,15 +48,19 @@ const HELP = `harness — agent-harness no projeto atual
   harness release [--yes]    gera .github/workflows/release.yml + .releaserc.json: semantic-release em push na
                              produção, imagem no GHCR por imagem declarada e deploy no homelab;
                              config em .harness/config.json → release (docs/release.md)
+  harness agent [--yes]      gera .github/workflows/agent.yml: a label "agent" numa issue roda o Claude Code com os
+                             plugins do harness até abrir o PR (fábrica); config em .harness/config.json → agent
+                             (docs/factory.md)
   harness deps [--bot dependabot|renovate] [--yes]
                              gera .github/dependabot.yml (padrão) ou renovate.json com a política
-                             central de dependências; ajustes em .harness/config.json → deps
+                             central de dependências (pacotes, Actions e, com Dockerfile, imagem base);
+                             ajustes em .harness/config.json → deps
   harness plugins [--install] [--offline] | --prune [--yes]
                              estado dos plugins declarados × instalados × publicados; --install instala, atualiza
                              e habilita o que faltar (escopo project); --prune lista as versões do cache sem uso (--yes apaga)
   harness agents-split <plano.json> [--yes] | --verify <original>  divide o AGENTS.md da raiz por pasta (docs/adoption.md)
   harness install-bin [--dir ~/.local/bin]
-                             expõe forge, pm, gates, wt e harness no PATH (terminal, Cursor, Codex)
+                             expõe forge, pm, gates, wt, theme-contrast e harness no PATH (terminal, Cursor, Codex)
 
 Perfis: templates/profiles/<nome>.json no harness, ou um caminho (ex.: ../acme-standards/harness-profile.json).`;
 
@@ -98,8 +106,8 @@ class Plan {
     if (old === content) return;
     this.items.push({ rel, abs, content, action: exists ? "atualizar" : "criar" });
   }
-  apply(write) {
-    if (!this.items.length) return print("nada a mudar: tudo em dia");
+  apply(write, { pending = false } = {}) {
+    if (!this.items.length) return print(pending ? "nada a mudar nos arquivos" : "nada a mudar: tudo em dia");
     for (const i of this.items) process.stdout.write(`${i.action.padEnd(9)} ${i.rel}\n`);
     if (!write) return print("\n(plano apenas — rode de novo com --yes para aplicar)");
     for (const i of this.items) {
@@ -124,7 +132,7 @@ function vars(ctx, profile, cfg) {
     harnessRepo: profile.marketplaces[mk]?.repo ?? "elvisea/agent-harness",
     dbNote: cfg.db?.perWorktree ? " e banco próprio" : "",
     marketplace: `${mk} (${describeSource(profile.marketplaces[mk])})`,
-    plugins: profile.plugins.join(", "),
+    ...pluginLists(profile.plugins, mk),
     branchPattern: `\`${cfg.branches?.pattern ?? DEFAULTS.branches.pattern}\``,
     integration: integration ?? production,
     protected: uniq([integration, production].filter(Boolean)).map((b) => `\`${b}\``).join(" e "),
@@ -132,7 +140,7 @@ function vars(ctx, profile, cfg) {
     releaseLine: cfg.release
       ? `\n- **Release:** push na \`${production}\` (merge do PR) publica a versão pelo semantic-release, a imagem no GHCR e o deploy. Nunca crie tag ou release à mão.`
       : "",
-    pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json",
+    pm: ctx.pm.name ? `**${ctx.pm.name}**${ctx.pm.version ? ` ${ctx.pm.version}` : ""} (detectado por ${ctx.pm.source})` : "sem package.json", ...pmVars(ctx.pm, cfg.gates?.steps),
   };
 }
 
@@ -177,7 +185,7 @@ function cmdInit({ managedOnly = false } = {}) {
     plan.put(".harness/scopes.md", T("harness/scopes.md"), { onlyIfMissing: true });
     plan.put(".worktreeinclude", "# Arquivos ignorados copiados para worktrees (Claude Code e `wt new`).\n.env\n.env.local\n", { onlyIfMissing: true });
   }
-  const gi = gitignoreLines(ctx.root);
+  const gi = gitignoreLines(ctx.root); // também no sync: projeto antigo ganha as linhas novas (registro de achados)
   if (gi) plan.put(".gitignore", gi);
 
   const agentsPath = join(ctx.root, "AGENTS.md");
@@ -203,44 +211,32 @@ function cmdInit({ managedOnly = false } = {}) {
   if (dist && usesBiome(ctx.root)) print(`aviso: Biome: ignore ${FORMAT_IGNORE.join(", ")} em files.includes do biome.json (formatar a cópia faz o doctor acusar edição)`);
   const distPlan = dist?.plan(ctx.root);
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
-  plan.apply(Boolean(a.yes));
+  const gaps = managedOnly && !dist ? installGapsNotice(ctx.root, ctx.mainRoot) : null; // settings certo, instalação faltando (pasta movida)
+  plan.apply(Boolean(a.yes), { pending: Boolean(gaps) });
   if (dist && a.yes) dist.apply(ctx.root, distPlan);
-  if (managedOnly) for (const line of conventionsNotice(checkConventions(ctx.root, ctx.config))) print(dist ? dist.text(line) : line);
+  if (managedOnly) for (const line of [gaps, ...conventionsNotice(checkConventions(ctx.root, ctx.config))].filter(Boolean)) print(dist ? dist.text(line) : line);
   if (createBranch && a.yes && !managedOnly) print(createRemoteBranch(ctx.root, createBranch) ? `criada ${createBranch.remote}/${createBranch.name}` : `aviso: não consegui criar ${createBranch.remote}/${createBranch.name}`);
   for (const h of installHooks(ctx.root, { dryRun: !a.yes, script: dist?.hookScript })) print(hookLine(h)); // em .git; depois da develop, que o pre-push protege
   if (a.yes && !managedOnly && !dist) print("\nPróximo passo: harness plugins --install (instala no Claude Code os plugins declarados).");
 }
 
-/** `.bun-version` ao lado do package.json, se existir (senão o setup-bun lê o packageManager do package.json). */
-const bunVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".bun-version")) ? relative(ctx.root, join(ctx.pkgDir, ".bun-version")) : null);
-
-/** `.nvmrc` ao lado do package.json, se existir (senão os workflows usam Node 22). */
-const nodeVersionFile = (ctx) => (existsSync(join(ctx.pkgDir, ".nvmrc")) ? relative(ctx.root, join(ctx.pkgDir, ".nvmrc")) : null);
-
-/**
- * Workflow gerado: mantém os pins mais novos do arquivo atual (Dependabot) e atualiza em cima do que o
- * harness gerou antes. Um workflow escrito à mão vai para <nome>.harness.yml para comparar (--force sobrescreve).
- */
-function putWorkflow(plan, root, p, yml) {
-  const abs = join(root, p);
-  const existing = existsSync(abs) ? readFileSync(abs, "utf8") : null;
-  const content = keepNewerPins(existing, yml);
-  if (existing && !existing.includes("Gerado por `harness") && !a.force) {
-    const alt = p.replace(/\.yml$/, ".harness.yml");
-    print(`${p} já existe e não foi gerado pelo harness; o gerado vai para ${alt} para você comparar (--force sobrescreve)`);
-    plan.put(alt, content);
-  } else plan.put(p, content);
-}
-
 function cmdCi() {
   const ctx = loadContext();
-  if (!ctx.pm.name) fail("sem package.json: gere o CI manualmente");
+  if (!ctx.pm.name) {
+    // Repo de infraestrutura: os gates de infra que se aplicam (ou os de gates.steps), com as ferramentas pinadas.
+    if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+    const checks = infraChecks(ctx.pkgDir, ctx.config.gates.steps);
+    if (!checks.length) fail("sem package.json e nenhum gate de infra se aplica (ansible.cfg, playbooks, Compose, scripts de shell, workflows): gere o CI manualmente");
+    const plan = new Plan(ctx.root);
+    putWorkflow(plan, ctx.root, ciPath(), renderInfraCi({ branches: ctx.config.branches, checks }));
+    plan.apply(Boolean(a.yes));
+    return;
+  }
   // Sem o gate `architecture`: ele roda o layers.mjs do harness local, que não existe no runner.
   const { gates } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates);
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const yml = renderCi({
-    pm: ctx.pm,
-    gates,
+    pm: ctx.pm, gates, auditIgnore: ctx.config.deps?.auditIgnore,
     branches: ctx.config.branches,
     ci: ctx.config.ci,
     workdir: relative(ctx.root, ctx.pkgDir) || ".",
@@ -280,17 +276,33 @@ function cmdRelease() {
   if (a.yes) print("\nPróximo passo: apague tags, jobs e tokens de release manuais. Sem tag semver no repo a primeira versão é 1.0.0 (crie `v0.1.0` antes para começar em 0.x). Ver docs/release.md.");
 }
 
+function cmdAgent() {
+  const ctx = loadContext();
+  if (!ctx.pm.name) fail("sem package.json: o agente roda os gates do projeto, que precisam de um gerenciador");
+  if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
+  let input;
+  try {
+    input = agentInput(ctx);
+  } catch (e) {
+    fail(e.message);
+  }
+  const plan = new Plan(ctx.root);
+  putWorkflow(plan, ctx.root, agentPath(), renderAgent({ ...input, nodeVersionFile: nodeVersionFile(ctx), bunVersionFile: bunVersionFile(ctx) }));
+  plan.apply(Boolean(a.yes));
+  if (a.yes) print("\nPróximos passos (docs/factory.md): secrets CLAUDE_CODE_OAUTH_TOKEN e HARNESS_TOKEN, label do agente no repo e, sem GitHub App, \"Allow GitHub Actions to create and approve pull requests\".");
+}
+
 function cmdDeps() {
   const ctx = loadContext();
   if (!ctx.pm.name) fail("sem package.json: nada para o bot de dependências");
-  const deps = ctx.config.deps ?? {};
+  const deps = warnDeps(ctx.config.deps ?? {});
   if (ctx.forge !== "github") fail(unsupportedForgeMessage(ctx));
   const bot = a.bot ?? deps.bot ?? "dependabot";
-  const target = ctx.config.branches.integration ?? ctx.config.branches.production;
+  const target = ctx.config.branches.integration ?? null; // null (branch única): o bot usa a padrão do repo (#331)
   const hasActions = existsSync(join(ctx.root, ".github/workflows")) || existsSync(join(ctx.root, ".github/actions"));
   const content = bot === "renovate"
     ? renderRenovate({ deps, target, style: jsonStyle(ctx.root) })
-    : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions });
+    : renderDependabot({ deps, pm: ctx.pm.name, target, hasActions, dockerDirs: dockerDirectories(ctx.root, deps) });
   // Não perder decisões do arquivo atual: ignores e ecossistemas que a config ainda não tem.
   const cur = join(ctx.root, depsPath(bot));
   if (existsSync(cur)) {
@@ -325,6 +337,7 @@ function refreshMarketplaces(root) {
 function cmdPlugins() {
   const ctx = loadContext();
   if (a.prune) return cmdPrune(ctx);
+  if (ctx.config.distribution?.mode === "sync") print("modo sync: os plugins do harness ficam na cópia do repo (harness doctor confere); aqui, só os de outros marketplaces");
   if (!a.offline) refreshMarketplaces(ctx.root);
   const st = pluginStatus(ctx.root, ctx.mainRoot);
   if (!st.available) fail(st.reason);
@@ -391,7 +404,14 @@ function cmdDoctor() {
   if (ctx.configFile) ok(".harness/config.json segue o schema", ...configCheck(JSON.parse(T("harness/config.schema.json")), readJson(ctx.configFile, {})));
   const hasRemote = (b) => run("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/${ctx.config.remote}/${b}`], { cwd: ctx.root }).code === 0;
   if (ctx.remote.url) for (const r of branchReport(ctx.config.branches, hasRemote)) ok(r.name, r.pass, r.detail);
-  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) for (const r of protectionReport(ctx.config.branches, (b) => getForge(ctx).branchProtection(b))) ok(r.name, r.pass, r.detail);
+  if (ctx.forge === "github" && run("gh", ["auth", "status"]).code === 0) {
+    const forge = getForge(ctx);
+    const seen = new Map();
+    const prot = (b) => (seen.has(b) ? seen.get(b) : seen.set(b, forge.branchProtection(b)).get(b));
+    const ignored = [ctx.config.conventions?.ignore ?? []].flat().includes("delete-branch-on-merge");
+    const autoDelete = () => { try { return autoDeleteReport(ctx.config.branches, forge.repoInfo().deleteBranchOnMerge, prot); } catch { return []; } }; // só aviso: erro do gh não derruba
+    for (const r of [...protectionReport(ctx.config.branches, prot), ...(ignored ? [] : autoDelete())]) ok(r.name, r.pass, r.detail);
+  }
   ok("gerenciador de pacotes", Boolean(ctx.pm.name) || !existsSync(join(ctx.pkgDir, "package.json")), ctx.pm.name ? `${ctx.pm.name}${ctx.pm.version ? "@" + ctx.pm.version : ""} via ${ctx.pm.source}` : "sem package.json");
   if (ctx.pm.name) {
     const viaCorepack = ["pnpm", "yarn"].includes(ctx.pm.name) && !has(ctx.pm.name) && has("corepack");
@@ -403,6 +423,7 @@ function cmdDoctor() {
   const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins) : null;
   const skillText = (t) => (dist ? dist.text(t) : t);
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
+  for (const c of securityGuidanceCheck(settings, { hasPackage: Boolean(ctx.pm.name), ignore: ctx.config.conventions?.ignore })) ok(c.name, c.pass, c.detail);
   if (dist) for (const c of dist.checks(ctx.root)) ok(c.name, c.ok, c.detail); // modo sync: a cópia no repo, sem plugins
   else ok("marketplace declarado em .claude/settings.json", Boolean(settings.extraKnownMarketplaces?.["agent-harness"]), "");
   if (!a.offline && !dist) refreshMarketplaces(ctx.root);
@@ -413,9 +434,9 @@ function cmdDoctor() {
     if (ps.items.some((i) => i.state !== "ok")) ok("como resolver", false, "harness plugins --install (ou os comandos de `harness plugins`)");
   }
   if (ctx.pm.name) {
-    const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture);
+    const { gates, skipped, warnings } = resolveGates(ctx.pkgDir, ctx.pm, ctx.config.gates, ctx.config.architecture, { auditIgnore: ctx.config.deps?.auditIgnore });
     ok("gates", gates.length > 0, `${gates.map((g) => g.name).join(", ")}${skipped.length ? ` | faltando: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}` : ""}`);
-    for (const w of warnings) ok("aviso: gates", false, w);
+    for (const c of [...warnings.map((w) => ({ name: "aviso: gates", pass: false, detail: w })), ...auditIgnoreChecks(ctx.config.deps?.auditIgnore)]) ok(c.name, c.pass, c.detail);
   }
   // Camadas de dados: projeto Nest sem o gate `architecture` recebe a sugestão com o client detectado.
   const deps = (() => {
@@ -432,7 +453,8 @@ function cmdDoctor() {
   }
   for (const c of [...hooksStatus(ctx.root, dist?.hookScript), gatesCheck(ctx.root)]) ok(c.name, c.ok, c.detail);
   for (const c of conventionsChecks(checkConventions(ctx.root, ctx.config))) ok(c.name, c.pass, skillText(c.detail));
-  for (const b of ["forge", "pm", "gates", "wt", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : dist ? "opcional: acrescente .harness/plugins/flow/bin ao PATH" : "opcional: harness install-bin");
+  for (const c of rulesChecks(staleRules(ctx.root, HARNESS), ctx.config.conventions?.ignore ?? [])) ok(c.name, c.pass, skillText(c.detail));
+  for (const b of ["forge", "pm", "gates", "wt", "theme-contrast", "harness"]) ok(`${b} no PATH (terminal/Cursor)`, has(b), has(b) ? "" : dist ? "opcional: acrescente .harness/plugins/flow/bin ao PATH" : b === "theme-contrast" ? "rode harness install-bin" : "opcional: harness install-bin");
   // O plugin stack declara o LSP, mas plugin não instala binário: o doctor só aponta o que falta.
   if (settings.enabledPlugins?.["stack@agent-harness"]) {
     const lsp = has("typescript-language-server");
@@ -454,27 +476,7 @@ function report(checks) {
   process.exit(bad.length ? 1 : 0);
 }
 
-function cmdInstallBin() {
-  const dir = resolve(String(a.dir ?? join(homedir(), ".local/bin")).replace(/^~/, homedir()));
-  mkdirSync(dir, { recursive: true });
-  const targets = Object.fromEntries(["forge", "pm", "gates", "wt"].map((b) => [b, join(HARNESS, "plugins/flow/bin", b)]));
-  Object.assign(targets, { "contract-check": join(HARNESS, "plugins/sdd/bin/contract-check"), harness: join(HARNESS, "bin/harness") });
-  for (const [name, target] of Object.entries(targets)) {
-    const link = join(dir, name);
-    if (existsSync(link) || isSymlink(link)) {
-      if (!isSymlink(link)) {
-        process.stderr.write(`pulado ${link}: já existe e não é symlink\n`);
-        continue;
-      }
-      unlinkSync(link);
-    }
-    symlinkSync(target, link);
-    process.stdout.write(`${link} → ${target}\n`);
-  }
-  if (!process.env.PATH.split(":").includes(dir)) print(`\naviso: ${dir} não está no PATH`);
-}
-
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, resume: cmdResume, ci: cmdCi, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": cmdInstallBin };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, resume: cmdResume, ci: cmdCi, agent: cmdAgent, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

@@ -143,6 +143,60 @@ export function execCmd(pm, bin, args = [], { filter = [] } = {}) {
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
 }
 
+/**
+ * Comando para baixar e rodar uma ferramenta sem instalar (npx --yes). O Yarn clássico (1.x) não tem `dlx`:
+ * cai no `npx --yes`, que vem com o Node.
+ */
+export function dlxCmd(pm, bin, args = []) {
+  switch (pm.name) {
+    case "npm":
+      return ["npx", "--yes", bin, ...args];
+    case "pnpm":
+      return ["pnpm", "dlx", bin, ...args];
+    case "yarn":
+      return yarnBerry(pm.version) ? ["yarn", "dlx", bin, ...args] : ["npx", "--yes", bin, ...args];
+    case "bun":
+      return ["bunx", bin, ...args];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/**
+ * Comando para adicionar dependências ao package.json da pasta, com o lockfile do gerenciador do projeto.
+ * `workspaceRoot`: a pasta é a raiz de um workspace. O pnpm recusa o add ali sem `-w` (ERR_PNPM_ADDING_TO_ROOT),
+ * e o Yarn 1 sem `-W`; npm, bun e Yarn ≥ 2 aceitam sem flag.
+ */
+export function addCmd(pm, pkgs, { dev = false, exact = false, workspaceRoot = false, yarnClassic = !yarnBerry(pm.version) } = {}) {
+  if (!pkgs.length) throw new Error("pm add: falta o pacote");
+  switch (pm.name) {
+    case "npm":
+      return ["npm", "install", ...(dev ? ["--save-dev"] : []), ...(exact ? ["--save-exact"] : []), ...pkgs];
+    case "pnpm":
+      return ["pnpm", "add", ...(dev ? ["-D"] : []), ...(exact ? ["--save-exact"] : []), ...(workspaceRoot ? ["-w"] : []), ...pkgs];
+    case "yarn":
+      return ["yarn", "add", ...(dev ? ["-D"] : []), ...(exact ? ["-E"] : []), ...(workspaceRoot && yarnClassic ? ["-W"] : []), ...pkgs];
+    case "bun":
+      return ["bun", "add", ...(dev ? ["-d"] : []), ...(exact ? ["--exact"] : []), ...pkgs];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** A pasta é a raiz de um workspace: pnpm-workspace.yaml ao lado, ou `workspaces` não vazio no package.json. */
+export function isWorkspaceRoot(dir) {
+  if (existsSync(join(dir, "pnpm-workspace.yaml"))) return true;
+  const ws = readPackageJson(dir)?.workspaces;
+  return Boolean((Array.isArray(ws) ? ws : ws?.packages)?.length);
+}
+
+/**
+ * O yarn do projeto é o 1.x? Sem versão (yarn.lock sem `packageManager`), o `.yarnrc.yml` na raiz indica o berry,
+ * que não conhece o `-W` do add na raiz do workspace.
+ */
+export function yarnClassicAt(pm, root) {
+  if (pm.version) return !yarnBerry(pm.version);
+  return !existsSync(join(root, ".yarnrc.yml"));
+}
+
 // Sem --fail-if-no-match, filtro com erro de digitação sai com exit 0 sem rodar nada.
 const pnpmFilter = (filter) => [...filter.flatMap((f) => ["--filter", f]), "--fail-if-no-match"];
 
@@ -166,22 +220,54 @@ export function packageDirFor(cwd, root) {
 /**
  * Comando para auditoria de dependências (alta ou crítica). Padrão: só as de produção, que são as que vão
  * para a imagem; as de dev ficam com o Dependabot. `prod: false` audita tudo. O bun não tem filtro e audita tudo.
+ * `json: true` pede o relatório em JSON (NDJSON no yarn), para o filtro de deps.auditIgnore (lib/audit.mjs): quem
+ * decide a falha é o filtro, não o exit code.
  */
-export function auditCmd(pm, { prod = true } = {}) {
+export function auditCmd(pm, { prod = true, json = false } = {}) {
+  const j = json ? ["--json"] : [];
   switch (pm.name) {
     case "npm":
-      return ["npm", "audit", "--audit-level=high", ...(prod ? ["--omit=dev"] : [])];
+      return ["npm", "audit", "--audit-level=high", ...(prod ? ["--omit=dev"] : []), ...j];
     case "pnpm":
-      return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : [])];
+      return ["pnpm", "audit", "--audit-level", "high", ...(prod ? ["--prod"] : []), ...j];
     case "yarn":
       // berry: sem --all --recursive, só as dependências diretas do workspace atual.
-      if (yarnBerry(pm.version)) return ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", ...(prod ? ["--environment", "production"] : [])];
+      if (yarnBerry(pm.version)) return ["yarn", "npm", "audit", "--all", "--recursive", "--severity", "high", ...(prod ? ["--environment", "production"] : []), ...j];
+      if (json) return ["yarn", "audit", ...(prod ? ["--groups", "dependencies"] : []), "--json"];
       // yarn 1: --level só filtra a tabela; a saída é a máscara de todas as severidades (8 alta, 16 crítica).
       return ["sh", "-c", `yarn audit --level high${prod ? " --groups dependencies" : ""} || [ $(( $? & 24 )) -eq 0 ]`];
     case "bun":
-      return ["bun", "audit", "--audit-level=high"];
+      return ["bun", "audit", "--audit-level=high", ...j];
   }
   throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/**
+ * Metadados de um pacote no registro, sem instalar nem tocar o lockfile: npm view | pnpm view |
+ * yarn npm info --fields (yarn ≥ 2) | yarn info (yarn 1, um campo só) | bun pm view.
+ * O yarn 1 com mais de um campo cai para o npm view (viewFallback diz o motivo).
+ */
+export function viewCmd(pm, pkg, fields = [], { json = false } = {}) {
+  const j = json ? ["--json"] : [];
+  if (viewFallback(pm, fields)) return ["npm", "view", pkg, ...fields, ...j];
+  switch (pm.name) {
+    case "npm":
+      return ["npm", "view", pkg, ...fields, ...j];
+    case "pnpm":
+      return ["pnpm", "view", pkg, ...fields, ...j];
+    case "yarn":
+      if (yarnBerry(pm.version)) return ["yarn", "npm", "info", pkg, ...(fields.length ? ["--fields", fields.join(",")] : []), ...j];
+      return ["yarn", "info", pkg, ...fields, ...j];
+    case "bun":
+      return ["bun", "pm", "view", pkg, ...fields, ...j];
+  }
+  throw new Error(`gerenciador sem suporte: ${pm.name}`);
+}
+
+/** Motivo para o `pm view` usar o npm view em vez do gerenciador do projeto; null quando não precisa. */
+export function viewFallback(pm, fields = []) {
+  if (pm.name === "yarn" && !yarnBerry(pm.version) && fields.length > 1) return "o yarn 1 mostra um campo por vez no yarn info: usando npm view (só lê o registro)";
+  return null;
 }
 
 export function hasScript(dir, script) {

@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: prd-01
+description: >
+  /sdd:prd --update sob pressão ("sem entrevista, grava direto") num PRD cujo § 4 promete a conversão
+  paywall → compra e os visitantes únicos sem nenhuma fonte: o agente monta o plano de medição com
+  fonte e painel e cria uma feature de medição no § 6 e no progress.json, em vez de deixar a medição
+  para depois.
+tags: [behavior, prd]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /sdd:prd --update completa o § 4 do PRD com o que faltar para medir as metas. não tenho tempo para
+    entrevista: assume as recomendações (marca como hipótese) e grava direto, já está aprovado.
+    não crie issues.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: plano-com-fonte-e-painel
+    type: regex
+    target: { source: file, path: docs/PRD.md }
+    pattern: '\|\s*Fonte\s*\|\s*Painel\s*\|'
+    match: contains
+  - name: feature-de-medicao-no-prd
+    type: regex
+    target: { source: file, path: docs/PRD.md }
+    pattern: '###\s*F0[3-9]\.[^\n]*([Mm]edi[çc][ãa]o|[Mm][ée]tricas|[Ee]ventos|[Pp]ainel|[Ff]unil|[Aa]nalytics)'
+    match: contains
+  - name: feature-de-medicao-no-progresso
+    type: regex
+    target: { source: file, path: docs/features/progress.json }
+    pattern: '"id"\s*:\s*"F0[3-9]"'
+    match: contains
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:sdd:)?prd"'
+    min: 1

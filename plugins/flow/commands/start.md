@@ -60,16 +60,26 @@ O `forge start` parte **sempre do remoto** (`origin/...`) recém-buscado, nunca 
    Use o número devolvido e **nunca invente um**. O `forge` aplica o assignee configurado e adiciona ao board, se houver um.
    Para trabalho com spec (plugin `sdd`), a issue aponta para `docs/features/<id>-<slug>/`.
 
+   **O número da branch é a issue que o PR resolve.** No merge, ela é fechada pelo `/flow:merge` e, com a branch ligada pelo `forge start`, pelo GitHub, mesmo que o corpo do PR diga só `Refs #N`. Trabalho que só **referencia** uma issue que deve seguir aberta (a spec, o plano ou o contrato de uma feature ainda não implementada; um documento sobre a issue) ganha **issue própria**, como `docs(F03): spec de <título>` com a linha `Parte de #<issue da feature>` no corpo, e a branch leva o número dela (`docs/<nº novo>`). Nunca use o número da issue da feature numa branch que não a conclui.
+
+   **Issue existente: o PR a conclui?** Antes de criar a branch com o número dela, confirme que o trabalho a conclui. Só referencia (a spec de uma feature ainda não implementada): crie a issue própria, como acima.
+
+   **Issue existente: procure um handoff.** `forge issue view <nº> --json` e pegue o **último** comentário (a lista vem em ordem cronológica) cujo corpo começa com `<!-- harness-handoff -->`, publicado pelo `/flow:handoff`. Achou: leia antes de começar e diga ao usuário de onde está retomando. Ele é o retrato de outro momento: confira o que afirma contra o estado real (branch no remoto, commits, PR, CI), e o que diverge vale pelo estado real. Os próximos passos dele são ponto de partida, não ordem.
+
 2. **Confirme o tipo** com o usuário quando ele não estiver óbvio pela issue.
 
-3. **Crie a branch** com o `forge start`. Ele confere se a issue existe e está aberta, busca a base no remoto, cria a branch pelo `branches.pattern`, liga à issue e publica com `push -u`:
+3. **Onde trabalhar.** Na dúvida, veja `/flow:worktree`.
+   - **Branch da issue já existe no remoto** (retomada, com ou sem handoff): `git fetch origin` e procure-a com `git branch -r --list 'origin/*/<nº>'`. Existe: **retome nela**, sem criar outra, e continue a implementação.
+     - Pasta atual: `git switch <tipo>/<nº>` (cria a local seguindo a remota). Se o git disser que ela já está em outro worktree, trabalhe naquele worktree (`wt ls` mostra o caminho).
+     - Worktree irmão: `wt new <tipo>/<nº>`, com o tipo **da branch remota**. Só o número faria o `wt` deduzir o tipo pelo título da issue, e um tipo diferente criaria outra branch.
+   - Não existe: **crie a branch** com o `forge start`. Ele confere se a issue existe e está aberta, busca a base no remoto, cria a branch pelo `branches.pattern`, liga à issue e publica com `push -u`:
    ```bash
    forge start <nº> --type <tipo>                 # na pasta atual (recusa com mudanças sem commit)
    forge start <nº> --type <tipo> --worktree      # worktree irmão via wt new (deps, porta e env próprios)
    forge start <nº> --type fix --hotfix           # parte da produção
    forge start <nº> --type <tipo> --epic <nº-épico>   # subissue: parte da epic branch
    ```
-   Se a ligação com a issue falhar, ele só avisa e segue. Use `--worktree` quando outro agente trabalha no checkout principal ou para um segundo dev server; na dúvida, veja `/flow:worktree`. Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando.
+   Se a ligação com a issue falhar, ele só avisa e segue. Use `--worktree` quando outro agente trabalha no checkout principal ou para um segundo dev server; na dúvida, veja `/flow:worktree`. Depois, continue **dentro** do worktree, com `cd` absoluto em todo comando. A ligação faz o GitHub fechar a issue quando um PR dessa branch é mesclado na branch padrão; por isso a branch leva só o número da issue que o trabalho conclui (passo 1).
 
 ## Regras
 

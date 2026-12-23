@@ -1,5 +1,5 @@
 // harness resume: o estado da tarefa a partir do que é verificável (git, gates, progress.json do sdd, diário).
-// Serve para trocar de agente no meio da tarefa sem depender de o anterior ter escrito "parei aqui" (ADR 0006).
+// Serve para trocar de agente no meio da tarefa sem depender de o anterior ter escrito "parei aqui" (ADR 0013).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gatesStatus, headState, readGatesState } from "./gates.mjs";

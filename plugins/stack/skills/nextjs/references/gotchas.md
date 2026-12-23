@@ -41,7 +41,7 @@ No standalone, uma rota fora da lista loga `NoFallbackError` e responde 404: é 
 
 ## Hidratação
 
-Valores que diferem entre servidor e navegador (data atual, `Math.random()`, `window`, `localStorage`, `Intl` com locale do navegador) no render causam erro de hidratação. Calcule no servidor e passe por prop, ou leia num efeito. `suppressHydrationWarning` só no `<html>` para o tema (ex.: `next-themes`).
+Valores que diferem entre servidor e navegador (data atual, `Math.random()`, `window`, `localStorage`, `Intl` com locale do navegador) no render causam erro de hidratação. Calcule no servidor e passe por prop, ou leia num efeito. `suppressHydrationWarning` só no `<html>` para o tema (o script de tema de [design-system.md](design-system.md) § 11).
 
 ## Scroll suave
 

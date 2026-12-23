@@ -1,4 +1,4 @@
-# 0006. Distribuir o harness por sync no projeto e levar as regras críticas para CLI
+# 0013. Distribuir o harness por sync no projeto e levar as regras críticas para CLI
 
 - **Status:** aceita
 - **Data:** 2026-10-30

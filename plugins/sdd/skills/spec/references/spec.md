@@ -61,6 +61,9 @@ graph TD
 - **Estados:** vazio, carregando, sucesso, erro.
 - **Componentes:** <server/client, formulários, feedback>
 - **Textos visíveis:** <rótulos e mensagens que o contrato verifica>
+- **Ação primária:** o texto visível do botão que conclui a tarefa da tela ("Enviar"), ou "sem ação primária".
+
+**Telas avaliadas** (acessibilidade e mobile): rota, estado e ação primária de cada tela criada ou alterada, os temas do projeto (claro e escuro, ou só claro) e a referência de design system que a feature segue (no Next.js, `stack:nextjs` → `references/design-system.md`; com `ui.designSystem` no `.harness/config.json`, o pacote indicado ali; sem referência, os mínimos do bloco no contrato). São as telas dos itens `UI-A11Y-` do contrato.
 
 ## 6. Regras de negócio
 
@@ -80,6 +83,19 @@ graph TD
 | <tema> | <escolha> | <alternativa> | <o que se aceita> | PRD / código / entrevista / [hipótese] / ADR-000N |
 
 Decisão que contraria o PRD, o contexto ou um ADR leva o ADR novo em "Origem", e a fonte é editada na mesma entrega.
+
+**Soluções do framework/bibliotecas usadas:** quando a feature toca rate limit, CSRF, hashing, cifra, transação, auth, fila ou cache, uma linha por necessidade com a solução que a doc oficial do framework indica (conferida na versão do projeto, pelo Context7 ou pela página) e a fonte, por exemplo `Rate limit | @nestjs/throttler | guard próprio | — | doc oficial (security/rate-limiting)`. Na stack com tabela necessidade → solução (no NestJS, `stack:nestjs` → "Framework primeiro"), parta dela. Solução própria no lugar da oficial cita o ADR do projeto em "Origem"; em `--auto`, escolha a solução oficial, nunca a própria sem ADR. Se a solução é um pacote novo, é a mesma linha, com o anel (abaixo).
+
+Dependência nova entra como uma linha desta tabela com o anel de maturidade e a data da avaliação (`qa:deps-update` → `references/adoption.md`; a tabela da skill da stack, se houver), por exemplo `rate-limit-lib 2.3.0: Adotar (avaliado em 27/11/2026)`. Fora de Adotar, a linha cita o ADR do projeto em "Origem" e a alternativa madura descartada em "Alternativa".
+
+**Feature de IA** (chama LLM, expõe tool a um modelo ou gera embedding): uma linha da tabela para cada item abaixo, com "IA" no início do tema. O pacote do SDK e a solução de cada política (timeout, retry, limite de passos) já são linhas de "Soluções do framework", com o anel. Aqui fica só o que é desta feature:
+
+- **IA: modelos:** os nomes usados (`default`, `fast`) e o caso de uso de cada um, nunca o ID do provedor (no NestJS, `stack:nestjs` → `references/ai.md` § 2).
+- **IA: tools:** cada tool exposta, com o escopo ou a permissão que o service confere e a origem do tenant e do usuário (contexto montado pelo service, nunca o input do modelo).
+- **IA: aprovação humana:** que tool ou ação exige aprovação, quem pode aprovar e o que acontece na recusa. Nenhuma: escreva "nenhuma".
+- **IA: limites:** passos (`isStepCount(5)`), tokens de saída por nome, timeout e retries da chamada.
+- **IA: log e telemetria:** rótulo da chamada (`orders.support-chat`), `usage`, `finishReason` e duração, sem prompt, mensagem nem resposta.
+- **IA: avaliação:** o mecanismo do modelo falso (no NestJS, `references/ai-eval-fake.md`; ADR 0011 do harness) e o caminho do roteiro da feature, que o contrato declara como fixture.
 
 Convenções de teste adotadas: fixtures em `<caminho>`, seed por `<mecanismo>`, configuração de teste em `<arquivo>`.
 

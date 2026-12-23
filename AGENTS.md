@@ -35,7 +35,7 @@ Para testar um plugin local num projeto sem publicar: `claude --plugin-dir ~/pro
 
 ## Harness de agentes (agent-harness)
 
-Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`flow, sdd`) vêm do marketplace `agent-harness (github.com/elvisea/agent-harness)`, declarado em `.claude/settings.json`. A configuração do projeto fica em `.harness/config.json`.
+Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness). Os plugins do Claude Code (`flow, sdd`) vêm do marketplace `agent-harness (github.com/elvisea/agent-harness)`, declarado em `.claude/settings.json`. Do marketplace `claude-plugins-official`: `security-guidance`. A configuração do projeto fica em `.harness/config.json`.
 
 ### Fluxo
 
@@ -52,6 +52,7 @@ Este repositório usa o [agent-harness](https://github.com/elvisea/agent-harness
 - **Segredos:** não leia nem imprima `.env*`. Use `.env.example`. Nada de segredo em código, log, commit ou PR.
 - **Retomada e diário:** na branch da issue, rode `forge resume` ao começar. A cada passo relevante, acrescente 2–3 linhas em `.harness/journal/<nº da issue>.md` (fora do git): decisão, próximo passo, o que não deu certo.
 - **Review:** checklist do projeto em `.harness/review.md`, além deste arquivo.
+- **Problema do harness:** contorne, registre e siga; não edite o plugin instalado. Sem contorno que respeite os gates, pare e pergunte (skill `flow:harness-feedback`; ciclo em `docs/feedback.md` do harness).
 - **Onde registrar conhecimento:** o `AGENTS.md` da raiz entra inteiro em toda sessão e guarda só o que vale para o projeto todo. Regra ou gotcha de uma pasta vai no `AGENTS.md` dela, com um `CLAUDE.md` ao lado contendo `@AGENTS.md` e uma linha em "Instruções por pasta" na raiz. Decisão que muda um padrão vira ADR. Regra de um tipo de arquivo espalhado por várias pastas vai em `.claude/rules/` com `paths:`. Pendência vira issue.
 
 > Sem os plugins (outros agentes ou terminal): os comandos `forge`, `pm`, `gates`, `wt` e `harness` são instalados com `harness install-bin`. A documentação completa está no repositório do harness (`docs/`).

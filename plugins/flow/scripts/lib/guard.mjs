@@ -1,13 +1,16 @@
 // Regras do hook PreToolUse: bloqueia (deny) ou pede confirmação (ask) para comandos perigosos e, com a
 // autonomia ligada, aprova (allow) o que fica inteiro dentro do workspace (repo + worktrees).
+import { destructiveSql, destructiveSqlLine } from "./sql-risk.mjs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
-import { CONTROL_FILE, GUARD_FILE, GUARD_PATH_IN_TEXT, RISKY_ENV, SHELLS, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
+export { writesGuardFile } from "./guard-files.mjs";
+import { guardFileVerdict, skillWriteGrants } from "./guard-files.mjs";
+import { RISKY_ENV, SHELLS, isControl, isInside, segmentContained, workspaceMatcher } from "./autonomy.mjs";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { prNumberFromMerge } from "./approval.mjs";
 
-export { workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
+export { autonomyRoots, workspaceMatcher, workspaceRoots } from "./autonomy.mjs";
 
 /** Divide uma linha de shell em comandos (&&, ||, ;, |, quebras) e cada um em tokens, respeitando aspas. */
 export function splitCommands(line) {
@@ -160,15 +163,41 @@ export function repoAt(dir) {
  * só token inteiro, antes de `--`, numa única ocorrência e com valor que não é flag. Senão, null.
  */
 export function forgeMergeBase(t, vars = {}) {
+  return forgeFlag(t, "base", vars);
+}
+
+/** Valor de `--<name>` num comando do forge, com as mesmas regras do forgeMergeBase (null = ausente ou incerto). */
+export function forgeFlag(t, name, vars = {}) {
   const end = t.indexOf("--") === -1 ? t.length : t.indexOf("--");
   const found = [];
   for (let i = 1; i < end; i++) {
-    if (t[i] === "--base") found.push(t[i + 1]);
-    else if (t[i].startsWith("--base=")) found.push(t[i].slice(7));
+    if (t[i] === `--${name}`) found.push(t[i + 1]);
+    else if (t[i].startsWith(`--${name}=`)) found.push(t[i].slice(name.length + 3));
   }
   if (found.length !== 1 || !found[0] || found[0].startsWith("-")) return null;
   const v = expandVars(found[0], vars);
   return /[$`]/.test(v) ? null : v;
+}
+
+/**
+ * `npm audit fix --force` e `bun audit fix --latest`: instalam fora do range declarado (major, ou versão mais
+ * antiga sem o aviso) sem revisão. Direto ou por executor (`npx -y npm@11 audit fix --force`). O `--dry-run`
+ * só mostra o plano. Devolve o motivo do bloqueio ou null.
+ */
+export function auditFixRisk(t) {
+  const i = t.findIndex((x, k) => x === "audit" && t[k + 1] === "fix");
+  if (i < 1 || !["npm", "bun", "npx", "bunx", "pnpx", "pnpm", "yarn", "pm"].includes(t[0].split("/").pop())) return null;
+  const pmTok = t[i - 1].split("/").pop().replace(/@.*$/, "");
+  const args = t.slice(i + 2);
+  if (args.includes("--dry-run")) return null;
+  const order = "siga a ordem de correção do qa:deps-update (audit fix sem force → bump da direta → overrides com GHSA e issue → major vira migração)";
+  if (pmTok === "npm" && args.some((x) => x === "--force" || x === "-f" || x === "--force=true")) {
+    return `npm audit fix --force instala fora dos ranges (major às cegas, às vezes downgrade): ${order}`;
+  }
+  if (pmTok === "bun" && args.some((x) => x === "--latest" || x === "--latest=true")) {
+    return `bun audit fix --latest reescreve os ranges do package.json e aceita major sem revisão: ${order}`;
+  }
+  return null;
 }
 
 /** Pasta depois de um `cd` (null = não dá para saber: alvo dinâmico). */
@@ -184,25 +213,6 @@ export function gitSub(t) {
   let i = 1;
   while (i < t.length && t[i].startsWith("-")) i += ["-C", "-c", "--git-dir", "--work-tree"].includes(t[i]) ? 2 : 1;
   return { sub: t[i], args: t.slice(i + 1) };
-}
-
-// Editar o guard ou as permissões das ferramentas desliga ou muda a proteção. Sem esta regra, o OpenCode
-// deixaria passar: lá, o que o guard não decide não cai num prompt nativo como no Claude Code.
-const DESTRUCTIVE = /(^|[\s;&|(])(rm|mv|truncate|chmod|chown|ln|tee|unlink|shred)(\s|$)|(^|[\s;&|(])(sed|perl)\s+(-[a-zA-Z]*i|--in-place)|(^|[\s;&|(])git\s+(checkout|restore|rm|mv|clean|stash)\b|(^|[\s;&|(])(node|python3?|deno|bun|perl|ruby)\s+-[a-zA-Z]*[ec]\b/;
-const COPY_INTO = /(^|[\s;&|(])(cp|rsync|install)\s[^;&|]*\s(['"]?)[^\s'"]*(\.opencode|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings)[^\s'"]*\3\s*($|[;&|])/;
-
-/** O comando escreve, apaga ou move um arquivo do guard? Ler (cat, grep, jq, `2>/dev/null`) não conta. */
-export function writesGuardFile(command) {
-  if (!GUARD_PATH_IN_TEXT.test(command)) return false;
-  for (const m of command.matchAll(/(?:^|[^<0-9&>])>>?\s*(['"]?)([^\s'";&|]+)\1/g)) if (GUARD_PATH_IN_TEXT.test(` ${m[2]}`)) return true;
-  return DESTRUCTIVE.test(command) || COPY_INTO.test(command);
-}
-
-function guardFileVerdict(toolName, input, ctx) {
-  const target = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(toolName) ? input.file_path ?? input.notebook_path : null;
-  if (target && GUARD_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", target))) return { decision: "ask", guard: true, reason: `alterar ${target} muda o guard ou as permissões das ferramentas (o harness sync é quem gera)` };
-  if (toolName === "Bash" && writesGuardFile(input.command ?? "")) return { decision: "ask", guard: true, reason: "o comando escreve, apaga ou move um arquivo do guard ou das permissões das ferramentas" };
-  return null;
 }
 
 /**
@@ -234,7 +244,8 @@ export function sandboxVerdict(v, toolName, input, ctx) {
     return { decision: "ask", remote: true, reason: "modo sandbox: o comando pode alcançar o GitHub e o guard não o reconhece como seguro" };
   }
   const p = toolName === "Read" ? null : input.file_path ?? input.notebook_path;
-  if (p && CONTROL_FILE.test(resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `alterar ${p} muda as regras do harness ou as permissões` };
+  if (p && isControl(resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `alterar ${p} muda as regras do harness ou as permissões` };
+  if (p && skillWriteGrants(toolName, input, resolve(ctx.cwd ?? ctx.root ?? "/", p))) return { decision: "ask", reason: `${p} passaria a conceder ferramentas ou executar comandos (allowed-tools, hooks ou !\`cmd\`)` };
   if (toolName === "Bash" && POLICY_FILE.test(input.command ?? "")) return { decision: "ask", reason: "o comando cita a config do harness ou as permissões do Claude Code" };
   return { decision: "allow", reason: v?.decision === "ask" ? `modo sandbox (seria: ${v.reason})` : "modo sandbox" };
 }
@@ -260,7 +271,8 @@ function evaluateCore(toolName, input, ctx) {
       if (toolName === "Read" && !ctx.allowEnvRead) return { decision: "deny", reason: `ler ${p} traria segredos para o contexto; use o .env.example ou peça ao usuário o valor específico` };
       if (toolName !== "Read") return { decision: "ask", reason: `alterar ${p} (arquivo de segredos)` };
     }
-    if (!p || CONTROL_FILE.test(resolve(ctx.cwd ?? root ?? "/", p))) return null;
+    if (!p || isControl(resolve(ctx.cwd ?? root ?? "/", p))) return null;
+    if (skillWriteGrants(toolName, input, resolve(ctx.cwd ?? root ?? "/", p))) return null;
     return inWs(resolve(ctx.cwd ?? root ?? "/", p)) ? ALLOW : null;
   }
   if (toolName === "Glob" || toolName === "Grep") {
@@ -297,12 +309,13 @@ function evaluateCore(toolName, input, ctx) {
     !/(^|[\s;&|(])["']?(sudo|su|doas|pkexec|runuser)["']?(\s|$)/.test(line) &&
     !RISKY_ENV.test(line) &&
     !/`|<<</.test(line);
+  let sqlAsk = false;
   for (const t of segments) {
     const bin = t[0].split("/").pop();
 
     if (bin === "cd" || bin === "pushd") {
       dir = cdTarget(t, dir, vars);
-      if (!dir || !inWs(dir) || CONTROL_FILE.test(dir + "/")) contained = false;
+      if (!dir || !inWs(dir) || isControl(dir + "/")) contained = false;
       continue;
     }
 
@@ -407,17 +420,25 @@ function evaluateCore(toolName, input, ctx) {
 
     const joined = t.join(" ");
 
+    // Correção automática do audit fora dos ranges: troca major às cegas e pode até rebaixar o pacote.
+    const auditFix = auditFixRisk(t);
+    if (auditFix) return { decision: "deny", reason: auditFix };
     if (/\bprisma\b.*\bmigrate\s+reset\b/.test(joined)) return { decision: "ask", reason: "prisma migrate reset apaga todos os dados do banco" };
     if (/\bdb\s+push\b.*--(force-reset|accept-data-loss)/.test(joined)) return { decision: "ask", reason: "prisma db push com perda de dados" };
-    if (/\b(drop\s+(database|schema|table)|truncate\s+table)\b/i.test(joined)) return { decision: "ask", reason: "comando SQL destrutivo" };
     // Pular a pré-checagem do PR (gates, base, título, Closes) é decisão do usuário, não do agente.
     if ((["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+create\b/.test(joined) && /--skip-checks\b/.test(joined)) {
       return { decision: "ask", reason: "forge pr create --skip-checks pula a pré-checagem do PR (gates no SHA, base, título, Closes)" };
     }
+    if (destructiveSql(bin, joined, line)) sqlAsk = true;
     // Merge de PR: com merge.approval = "all" (padrão), sempre passa pela confirmação do usuário.
     // As regras de `tea` e da API REST (/pulls/N/merge) ficam como rede de segurança: o harness só usa
     // GitHub, mas bloquear um merge por fora do `forge` não custa nada.
-    const isForgeMerge = (["forge", "forge.mjs"].includes(bin) || /forge\.mjs$/.test(t[1] ?? "")) && /\bpr\s+merge\b/.test(joined);
+    // forge direto, pelo script (node …/forge.mjs) ou por um executor de pacotes (pm exec, npx, bunx…).
+    const isForge =
+      ["forge", "forge.mjs"].includes(bin) ||
+      /forge\.mjs$/.test(t[1] ?? "") ||
+      (["pm", "npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx"].includes(bin) && t.slice(1, 4).some((x) => x === "forge" || /\/forge(\.mjs)?$/.test(x)));
+    const isForgeMerge = isForge && /\bpr\s+merge\b/.test(joined);
     const isMerge =
       isForgeMerge ||
       (bin === "gh" && /\bpr\s+merge\b/.test(joined)) ||
@@ -440,6 +461,16 @@ function evaluateCore(toolName, input, ctx) {
       if (base && base.startsWith(mergeRepo.epicPrefix) && /^[\w./-]+$/.test(base) && !base.includes("..")) continue;
       return { decision: "ask", remote: true, reason: `merge do PR${n ? ` #${n}` : ""} sem OK seu no chat (merge.approval = all): confirme aqui ou responda no chat` };
     }
+    // Issue, comentário ou vínculo de sub-issue em outro repo (achado para o harness): age fora do projeto, sempre com confirmação.
+    // --repo dinâmico ($(forge harness-repo)) ou repo fora da sessão e de autonomy.roots também pedem.
+    if (isForge && /\bissue\s+(create|comment|edit|link)\b/.test(joined) && t.some((x) => x === "--repo" || x.startsWith("--repo="))) {
+      const target = forgeFlag(t, "repo", vars);
+      // Repo da sessão ou de uma raiz de autonomy.roots: segue. Fora deles, pede.
+      const known = target ? [ctx.repo, ...(ctx.trustedRepos?.() ?? [])].filter(Boolean).map((x) => String(x).toLowerCase()) : [];
+      if (!target || !known.includes(target.toLowerCase())) {
+        return { decision: "ask", remote: true, reason: `issue em outro repo (${target ?? "repo dinâmico"}): confirme que o achado deve ir para lá` };
+      }
+    }
     if (bin === "dropdb") return { decision: "ask", reason: "dropdb apaga um banco" };
     // Por nome, o padrão (`turbo run dev`, `next dev`, `node`) casa o dev de todos os worktrees.
     const killByName = bin === "pkill" || bin === "killall" || (lookupByName && (bin === "kill" || (bin === "xargs" && t.slice(1).some((x) => /^(kill|pkill)$/.test(x)))));
@@ -449,8 +480,20 @@ function evaluateCore(toolName, input, ctx) {
     if (bin === "docker" && /\b(volume\s+(rm|prune)|system\s+prune|compose\b.*\bdown\b.*(-v\b|--volumes))/.test(joined)) {
       return { decision: "ask", reason: "remove volumes do Docker (dados persistidos)" };
     }
+    // O `wt rm` apaga os volumes do worktree que ele mesmo criou; os órfãos do `wt clean` não têm estado que os confirme.
+    // Mesmas formas do forge: direto, pelo script (node …/wt.mjs) ou por um executor de pacotes; flag com ou sem `=valor`.
+    const isWt =
+      ["wt", "wt.mjs"].includes(bin) ||
+      /(^|\/)wt\.mjs$/.test(t[1] ?? "") ||
+      (["pm", "npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx"].includes(bin) && t.slice(1, 4).some((x) => x === "wt" || /\/wt(\.mjs)?$/.test(x)));
+    const wtFlag = (name) => t.some((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+    if (isWt && t.includes("clean") && wtFlag("volumes") && wtFlag("yes")) {
+      return { decision: "ask", reason: "wt clean --yes --volumes apaga volumes do Docker de worktrees removidos (dados persistidos): confira a lista do dry-run" };
+    }
     if (["gh", "tea"].includes(bin) && /\brepo\s+delete\b/.test(joined)) return { decision: "deny", reason: "apagar repositório" };
     if (bin === "gh" && /\bpr\s+merge\b/.test(joined) && /--admin/.test(joined)) return { decision: "deny", reason: "gh pr merge --admin pula a proteção de branch" };
   }
+  // Depois do laço, para um deny de outro segmento valer; a linha cobre o que o laço não vê (sh -c com pipe, segmento pulado).
+  if (sqlAsk || destructiveSqlLine(line)) return { decision: "ask", reason: "comando SQL destrutivo" };
   return contained ? ALLOW : null;
 }

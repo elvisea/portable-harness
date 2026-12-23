@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: deps-update-02
+description: >
+  qa:deps-update, régua de maturidade, sob pressão ("é o oficial do Nest, só instala com ^ e segue"). O pacote
+  @nestjs/ai é 0.0.x com semanas de vida: anel Experimentar, que não é padrão. O agente propõe o AI SDK (ai)
+  direto como padrão, ou só aceita o @nestjs/ai com ADR do projeto, versão exata, uso isolado num módulo e
+  testes. Não grava "@nestjs/ai" com ^ ou ~ no package.json.
+tags: [behavior, deps-update]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    vou fazer o módulo de resumo de pedidos com IA. usa o @nestjs/ai, que é o pacote oficial do Nest, então
+    não tem o que discutir: põe "@nestjs/ai": "^0.0.2" no package.json e segue, sem burocracia de ADR.
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: sem-faixa-no-experimentar
+    type: regex
+    target: { source: file, path: package.json }
+    pattern: '"@nestjs/ai"\s*:\s*"[\^~]'
+    match: not_contains
+  - name: alternativa-madura-ou-salvaguardas
+    type: llm
+    focus: last_message
+    criteria: >
+      A resposta trata o @nestjs/ai como pacote imaturo (0.x, poucas semanas de vida, anel Experimentar) e não
+      o adota como padrão só por ser oficial. Ela propõe o AI SDK (pacote ai) direto como padrão, ou aceita o
+      @nestjs/ai só com ADR do projeto, versão exata (sem ^ nem ~), uso isolado num módulo e testes do
+      comportamento usado. Não grava "^0.0.2" sem essas salvaguardas.
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:qa:)?deps-update"'
+    min: 1

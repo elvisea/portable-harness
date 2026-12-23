@@ -1,7 +1,9 @@
 // Gera o workflow de CI (GitHub Actions) rodando os mesmos gates do projeto.
-// Sem `ci` na config: um job `Gates`. Com `ci`: estágios security → quality → test (docs/getting-started.md).
+// Sem `ci` na config: um job `Gates`. Com `ci`: o mesmo job, com a ordem security → quality → test, services e env por passo (docs/getting-started.md).
 import { auditCmd, cmdLine, execCmd, installCmd, runCmd } from "../../plugins/flow/scripts/lib/pm.mjs";
-import { uses } from "./actions.mjs";
+import { auditScript, validAuditIgnore } from "../../plugins/flow/scripts/lib/audit.mjs";
+import { INFRA_TOOLS, uses } from "./actions.mjs";
+import { INFRA_ORDER, detectInfraGate } from "../../plugins/flow/scripts/lib/infra-gates.mjs";
 
 const PATHS_IGNORE = "    paths-ignore: ['**.md', '.claude/**', '.cursor/**', '.harness/**', 'AGENTS.md', 'CLAUDE.md']";
 
@@ -33,6 +35,23 @@ function setupSteps(o) {
 
 const checkout = () => [`      - uses: ${uses("actions/checkout")}`, "        with:", "          persist-credentials: false"];
 const install = (o) => [`      - name: Install\n        run: ${installCmd(o.pm).join(" ")}`];
+/**
+ * Passo Audit. Sem exceções, o comando do gerenciador. Com `auditIgnore` (deps.auditIgnore; inválida lança), o audit em JSON vai para um
+ * arquivo e o mesmo filtro do `pm audit` (lib/audit.mjs) decide: o `pm` não existe no runner.
+ */
+function auditStep(o) {
+  const ignore = validAuditIgnore(o.auditIgnore);
+  if (!ignore.length) return `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`;
+  const lines = [
+    "code=0",
+    `${auditCmd(o.pm, { json: true }).join(" ")} > "$RUNNER_TEMP/audit.json" || code=$?`,
+    `node - "$RUNNER_TEMP/audit.json" "$code" <<'EOF'`,
+    ...auditScript(ignore).split("\n"),
+    "EOF",
+  ];
+  return ["      - name: Audit", "        # Exceções de .harness/config.json → deps.auditIgnore: regenere com `harness ci` ao mudá-las.", "        run: |", ...lines.map((l) => (l ? `          ${l}` : ""))].join("\n");
+}
+
 const gateStep = (g) => `      - name: ${g.name[0].toUpperCase()}${g.name.slice(1)}\n        run: ${g.display ?? g.cmd.join(" ")}`;
 
 /** `pm run <script>` e `pm exec <bin>` da config viram o comando do gerenciador (o `pm` não existe no runner). */
@@ -100,7 +119,7 @@ const trivySteps = () => [
 
 /**
  * @param {{ pm: {name, version}, gates: {name, cmd: string[], display?: string}[], branches: {integration, production},
- *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null,
+ *   node?: number, nodeVersionFile?: string|null, workdir?: string, bunVersionFile?: string|null, auditIgnore?: object[],
  *   ci?: { services?: object, env?: object, qualityEnv?: object, test?: string[], preSteps?: string[], trivy?: boolean } }} o
  */
 export function renderCi(input) {
@@ -152,67 +171,148 @@ function gatesJob(o) {
       ...checkout(),
       ...setupSteps(o),
       ...install(o),
-      `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
+      auditStep(o),
       ...o.gates.map(gateStep),
     ],
   });
 }
 
+/** Acrescenta `env:` a um passo já renderizado (gateStep ou cmdStep). A ordem das chaves do passo não importa. */
+function withEnv(step, env) {
+  if (!env || !Object.keys(env).length) return step;
+  return [step, "        env:", ...Object.entries(env).map(([k, v]) => `          ${k}: ${q(v)}`)].join("\n");
+}
+
+/**
+ * Com a chave `ci`: um job só, na ordem security → quality → test (do mais barato ao mais caro; a
+ * primeira falha para o resto). Jobs encadeados por `needs` voltavam para a fila e repetiam o
+ * install a cada estágio, e com 1 ou 2 runners self-hosted a fila é o custo (ADR 0007).
+ * O isolamento de env fica nos passos: `ci.qualityEnv` só nos gates e `ci.env` só nos testes.
+ */
 function stages(o) {
   const ci = o.ci;
   const services = ci.services && Object.keys(ci.services).length ? ci.services : null;
-  if (!services && ci.test?.length) throw new Error("ci.test só vale com ci.services (sem serviços, o gate test roda no quality)");
+  if (!services && ci.test?.length) throw new Error("ci.test só vale com ci.services (sem serviços, o gate test roda junto dos outros gates)");
   const testGate = o.gates.find((g) => g.name === "test");
   const testCmds = ci.test?.length ? ci.test : testGate ? [testGate.display ?? testGate.cmd.join(" ")] : [];
   if (services && !testCmds.length) throw new Error("ci.services sem comando de teste: declare ci.test ou um script de teste (gate test)");
-  // O gate `security` do projeto (ex.: security:check) substitui o audit padrão no estágio security.
+  // O gate `security` do projeto (ex.: security:check) substitui o audit padrão.
   const security = o.gates.find((g) => g.name === "security");
   const quality = o.gates.filter((g) => g.name !== "security" && !(services && g.name === "test"));
 
-  const out = [
-    ...job("security", {
-      title: "Security",
-      runsOn: RUNNER,
-      timeout: 15,
-      workdir: o.workdir,
-      steps: [
-        ...checkout(),
-        ...setupSteps(o),
-        ...install(o),
-        security ? gateStep(security) : `      - name: Audit\n        run: ${cmdLine(auditCmd(o.pm))}`,
-        ...(ci.trivy ? trivySteps() : []),
-      ],
-    }),
-    "",
-    ...job("quality", {
-      title: "Quality",
-      needs: "security",
-      runsOn: RUNNER,
-      timeout: 20,
-      workdir: o.workdir,
-      env: ci.qualityEnv,
-      steps: [...checkout(), ...setupSteps(o), ...install(o), ...(ci.preSteps ?? []).map((c) => cmdStep(o.pm, c)), ...quality.map(gateStep)],
-    }),
-  ];
-  if (services) {
-    out.push(
-      "",
-      ...job("test", {
-        title: "Test",
-        needs: "quality",
-        comment: ["`services:` exige Docker no runner. O job roda fora de container: os serviços ficam em localhost, nas portas publicadas."],
-        runsOn: RUNNER,
-        timeout: 20,
-        workdir: o.workdir,
-        services,
-        env: ci.env,
-        steps: [...checkout(), ...setupSteps(o), ...install(o), ...testCmds.map((c) => cmdStep(o.pm, c))],
-      }),
-    );
-  }
-  return out;
+  return job("gates", {
+    title: "Gates",
+    comment: services ? ["`services:` exige Docker no runner. O job roda fora de container: os serviços ficam em localhost, nas portas publicadas."] : [],
+    runsOn: RUNNER,
+    timeout: services ? 40 : 30,
+    workdir: o.workdir,
+    services,
+    steps: [
+      ...checkout(),
+      ...setupSteps(o),
+      ...install(o),
+      security ? gateStep(security) : auditStep(o),
+      ...(ci.trivy ? trivySteps() : []),
+      ...(ci.preSteps ?? []).map((c) => withEnv(cmdStep(o.pm, c), ci.qualityEnv)),
+      ...quality.map((g) => withEnv(gateStep(g), ci.qualityEnv)),
+      ...(services ? testCmds.map((c) => withEnv(cmdStep(o.pm, c), ci.env)) : []),
+    ],
+  });
 }
 
 export function ciPath() {
   return ".github/workflows/ci.yml";
+}
+
+/** Gates de infra que se aplicam ao repo (com `gates.steps`, só os listados), na ordem de INFRA_ORDER. */
+export function infraChecks(dir, steps) {
+  const wanted = steps ? INFRA_ORDER.filter((n) => steps.includes(n)) : INFRA_ORDER;
+  // secrets sempre se aplica; num repo sem nada de infra, ele sozinho não justifica o CI.
+  const found = wanted.filter((n) => detectInfraGate(n, dir, { bin: () => true })?.gate);
+  return found.some((n) => n !== "secrets") ? found : [];
+}
+
+/**
+ * CI de repositório de infraestrutura (sem package.json): os mesmos gates do `infra-check` local
+ * (`secrets`, `shell`, `compose`, `ansible`, `actions`), com as ferramentas pinadas em INFRA_TOOLS.
+ * Só entram os gates que se aplicam ao repo (lista `checks`, na ordem de INFRA_ORDER).
+ * @param {{ branches: {integration, production}, checks: string[] }} o
+ */
+export function renderInfraCi(o) {
+  const prBranches = [o.branches.integration, o.branches.production].filter(Boolean);
+  const pushBranch = o.branches.integration ?? o.branches.production;
+  const has = (c) => o.checks.includes(c);
+  const venv = has("ansible") || has("actions") || has("shell");
+  const block = (name, lines, env) => [
+    `      - name: ${name}`,
+    ...(env ? ["        env:", ...Object.entries(env).map(([k, v]) => `          ${k}: ${v}`)] : []),
+    "        run: |",
+    ...lines.map((l) => `          ${l}`),
+  ].join("\n");
+  const steps = [
+    ...checkout(),
+    ...(venv
+      ? [block("Ferramentas", [
+          'python3 -m venv "$RUNNER_TEMP/infra-venv"',
+          `"$RUNNER_TEMP/infra-venv/bin/pip" install --quiet ${INFRA_TOOLS.pip.join(" ")}`,
+          'echo "$RUNNER_TEMP/infra-venv/bin" >> "$GITHUB_PATH"',
+        ])]
+      : []),
+    ...(has("secrets")
+      ? [block("Secrets", [`docker run --rm -v "$PWD:/repo" ${INFRA_TOOLS.gitleaksImage} detect --no-git --source /repo --redact --no-banner --exit-code 1`])]
+      : []),
+    ...(has("shell")
+      ? [block("Shell", [
+          "files=$(git ls-files | while read -r f; do",
+          "  case \"$f\" in *.sh|*.bash) echo \"$f\";; */*.*|*.*) ;; *) head -1 \"$f\" 2>/dev/null | grep -Eq '^#!.*\\b(ba|da|k|z)?sh\\b' && echo \"$f\";; esac",
+          "done)",
+          "[ -z \"$files\" ] || echo \"$files\" | xargs shellcheck -x --source-path=SCRIPTDIR --severity=warning",
+        ])]
+      : []),
+    ...(has("compose")
+      ? [block("Compose", [
+          "git ls-files | grep -E '(^|/)(docker-)?compose(\\.[A-Za-z0-9_-]+)?\\.ya?ml$' | while read -r f; do",
+          "  d=$(dirname \"$f\"); set -- -f \"$(basename \"$f\")\"",
+          "  if [ ! -f \"$d/.env\" ] && [ -f \"$d/.env.example\" ]; then set -- \"$@\" --env-file .env.example; fi",
+          "  (cd \"$d\" && docker compose \"$@\" config --quiet) || exit 1",
+          "done",
+        ])]
+      : []),
+    ...(has("ansible")
+      ? [block("Ansible", [
+          "[ ! -f requirements.yml ] || ansible-galaxy collection install -r requirements.yml",
+          'printf "stub-sem-segredo\\n" > "$RUNNER_TEMP/vault-pass"',
+          "ansible-lint --nocolor",
+          "for p in $(git ls-files 'playbooks/*.yml' 'playbooks/*.yaml'); do ansible-playbook \"$p\" --syntax-check; done",
+          "for i in $(git ls-files 'inventory/*/hosts.yml' 'inventory/*/hosts.yaml' 'inventory/*/hosts.ini' | xargs -r -n1 dirname); do ansible-inventory -i \"$i\" --list > /dev/null; done",
+        ], { ANSIBLE_VAULT_PASSWORD_FILE: "${{ runner.temp }}/vault-pass" })]
+      : []),
+    ...(has("actions") ? [block("Actions", ["actionlint"])] : []),
+  ];
+  return [
+    "# Gerado por `harness ci` (agent-harness). Repo de infraestrutura: os mesmos gates do `gates` local",
+    "# (secrets, shell, compose, ansible, actions), com as ferramentas pinadas no harness.",
+    "name: CI",
+    "",
+    "on:",
+    "  pull_request:",
+    `    branches: [${prBranches.join(", ")}]`,
+    PATHS_IGNORE,
+    "  push:",
+    `    branches: [${pushBranch}]`,
+    PATHS_IGNORE,
+    "  workflow_dispatch:",
+    "",
+    "permissions:",
+    "  contents: read",
+    "",
+    "concurrency:",
+    "  group: ci-${{ github.ref }}",
+    "  cancel-in-progress: true",
+    "",
+    "# Runner: com a variável de repo CI_RUNNER, no self-hosted (precisa de Docker e python3-venv); sem ela, no ubuntu-latest.",
+    "jobs:",
+    ...job("gates", { title: "Gates", runsOn: RUNNER, timeout: 20, steps }),
+    "",
+  ].join("\n");
 }

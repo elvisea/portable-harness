@@ -72,12 +72,13 @@ Rotas autenticadas só entram se o usuário confirmar que há sessão ativa no C
 
 ## 5. Viewports e temas
 
-| Nome    | `emulate.viewport`        | Observação                     |
-| ------- | ------------------------- | ------------------------------ |
-| mobile  | `400x860x2,mobile,touch`  | mobile-first: onde mais quebra |
-| desktop | `1280x900x1`              |                                |
+| Nome     | `emulate.viewport`       | Observação                                    |
+| -------- | ------------------------ | --------------------------------------------- |
+| mobile   | `400x860x2,mobile,touch` | mobile-first: onde mais quebra                |
+| estreito | `320x640x2,mobile,touch` | reflow da WCAG 1.4.10, alvo e fonte (`smoke`) |
+| desktop  | `1280x900x1`             |                                               |
 
-Tema: se o app tiver modo escuro (classe `dark`, `prefers-color-scheme` no CSS, `next-themes`, seletor de tema), teste `colorScheme` `light` e `dark`. Sem modo escuro, só `light`, e diga isso no relatório.
+Tema: se o app tiver modo escuro (classe `dark`, script de tema no layout raiz, `prefers-color-scheme` no CSS, `next-themes`, seletor de tema), teste `colorScheme` `light` e `dark`. Sem modo escuro, só `light`, e diga isso no relatório.
 
 ## 6. Evidência
 

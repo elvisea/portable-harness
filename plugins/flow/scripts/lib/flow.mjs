@@ -1,5 +1,5 @@
 // Sequências mecânicas do fluxo, que os commands descreviam em prosa: start, pré-checagem do PR e finish.
-// A skill fica com o julgamento e a confirmação; aqui ficam a sequência, a verificação e a recusa (ADR 0006).
+// A skill fica com o julgamento e a confirmação; aqui ficam a sequência, a verificação e a recusa (ADR 0013).
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

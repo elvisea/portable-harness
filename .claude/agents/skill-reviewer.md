@@ -28,6 +28,7 @@ Você revisa **texto que dirige outro modelo**. Um defeito aqui não quebra test
 - Os gatilhos são frases que um usuário diria, não categorias abstratas.
 - **Sobreposição:** compare com as descrições das skills vizinhas (`grep -h "^description" -A6 plugins/*/skills/*/SKILL.md`). Dois gatilhos iguais em skills diferentes = **Aviso**. O anti-gatilho precisa apontar a skill que de fato existe.
 - Mudou a descrição de uma skill com evals em `plugins/<p>/evals/`: os evals foram atualizados?
+- Mudou uma regra (passo, proibição, ordem) de skill com caso em `plugins/<p>/evals-behavior/`: o PR traz o resultado do caso antes e depois (nota por braço e delta)? Regra nova que o agente costuma pular sob pressão sem caso de comportamento = **Sugestão**.
 
 **Agnosticismo e escopo**
 - Chamada direta a `gh`, `npm`, `pnpm`, `yarn` ou `bun` em vez de `forge`, `pm`, `gates` ou `wt` = **Crítico**, salvo quando documenta uma equivalência.

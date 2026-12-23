@@ -1,4 +1,4 @@
-// Distribuição por sync no projeto (ADR 0006): o harness é materializado dentro do repo, versionado lá, para
+// Distribuição por sync no projeto (ADR 0013): o harness é materializado dentro do repo, versionado lá, para
 // Claude Code e OpenCode lerem os mesmos arquivos do mesmo commit. Sem plugins do marketplace.
 //
 // O que o sync escreve fica em .harness/manifest.json com o hash de cada arquivo. Ele só atualiza ou apaga
@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { GUARD_PATH_IN_TEXT } from "../../plugins/flow/scripts/lib/autonomy.mjs";
-import { detectForge, parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
+import { parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
 export const VENDOR = ".harness/plugins";
@@ -67,6 +67,8 @@ export function translate(text, plugin, names) {
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z0-9-]+)\//g, (_, s) => `.claude/skills/${names.get(`${plugin}:${s}`) ?? s}/`)
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, `${VENDOR}/${plugin}`)
     .replace(/(?:\.\.\/)+templates\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/templates/${vendorName(f)}`)
+    // references/ do plugin, comum a várias skills: o da própria skill é alcançado com um `../` só.
+    .replace(/(?:\.\.\/){2,}references\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/references/${f}`)
     .replace(/`templates\/([\w.-][\w./-]*)/g, (_, f) => `\`${VENDOR}/${plugin}/templates/${vendorName(f)}`)
     .replace(/`(?:plugins\/)?(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
     .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash}${names.get(`${p}:${n}`)}` : m));
@@ -92,11 +94,15 @@ export function opencodeAgent(text) {
   return `---\n${out.join("\n")}\n---\n${body}`;
 }
 
-/** Plugin do OpenCode: o mesmo guard do Claude (hooks.mjs guard) e o PATH com os CLIs do repo. */
-export function opencodePlugin() {
+// Guards do PreToolUse por plugin, na ordem em que rodam: script e argumentos na cópia do repo.
+const GUARDS = { flow: ["flow/scripts/hooks.mjs", "guard"], infra: ["infra/scripts/hooks.mjs"] };
+
+/** Plugin do OpenCode: os mesmos guards do Claude (flow e, se selecionado, infra) e o PATH com os CLIs do repo. */
+export function opencodePlugin(plugins = ["flow"]) {
+  const guards = Object.keys(GUARDS).filter((p) => plugins.includes(p)).map((p) => GUARDS[p]);
   return `// Gerado pelo harness sync (.harness/manifest.json); não edite. Fonte: cli/lib/distribute.mjs do harness.
 // API v2 de plugins do OpenCode: default export com id e setup.
-// O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa por hooks.mjs guard.
+// O guard é o mesmo do Claude Code: cada ferramenta vira o payload do PreToolUse e passa pelos hooks.mjs de GUARDS.
 // deny e ask bloqueiam: o OpenCode não pergunta a partir de um plugin, então o que pede confirmação o usuário
 // roda ele mesmo num terminal fora do OpenCode: lá, \`!comando\` chega ao modelo como mensagem.
 import { spawn } from "node:child_process";
@@ -106,7 +112,7 @@ import { fileURLToPath } from "node:url";
 
 // .opencode/plugins/harness-guard.js → raiz do repo. Com o serviço em segundo plano, o cwd do processo é outro.
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const HOOKS = join(ROOT, "${VENDOR}/flow/scripts/hooks.mjs");
+const GUARDS = ${JSON.stringify(guards)}.map(([script, ...args]) => [join(ROOT, "${VENDOR}", script), ...args]);
 const BIN = join(ROOT, "${VENDOR}/flow/bin");
 const FILE_TOOLS = { read: "Read", edit: "Edit", write: "Write", multiedit: "Edit" };
 const TIMEOUT_MS = 15_000;
@@ -124,9 +130,9 @@ function claudeCall(tool, input) {
 }
 
 /** Assíncrono: o serviço do OpenCode atende várias sessões num processo só, e um spawnSync travaria todas. */
-function runGuard(payload, cwd) {
+function runGuard(command, payload, cwd) {
   return new Promise((done, fail) => {
-    const child = spawn("node", [HOOKS, "guard"], { cwd, stdio: ["pipe", "pipe", "pipe"], timeout: TIMEOUT_MS });
+    const child = spawn("node", command, { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT }, stdio: ["pipe", "pipe", "pipe"], timeout: TIMEOUT_MS });
     let out = "";
     let err = "";
     child.stdout.on("data", (d) => (out += d));
@@ -146,9 +152,15 @@ async function guard(event, base) {
   }
   const asked = input.workdir ? resolve(base, input.workdir) : base;
   const cwd = existsSync(asked) ? asked : base; // pasta inexistente: o erro é da ferramenta, não do guard
-  const out = await runGuard(JSON.stringify({ tool_name: call[0], tool_input: call[1], cwd }), cwd).catch((e) => {
+  const payload = JSON.stringify({ tool_name: call[0], tool_input: call[1], cwd });
+  const outs = await Promise.all(GUARDS.map((g) => runGuard(g, payload, cwd))).catch((e) => {
     throw new Error(\`agent-harness: guard falhou (\${e.message})\`);
   });
+  for (const out of outs) check(out);
+}
+
+/** Qualquer guard que negue ou peça confirmação bloqueia, mesmo que o outro aprove. */
+function check(out) {
   if (!out.trim()) return;
   const verdict = JSON.parse(out).hookSpecificOutput ?? {};
   if (verdict.permissionDecision === "deny") throw new Error(verdict.permissionDecisionReason);
@@ -170,9 +182,15 @@ export default {
 }
 
 /** Hooks do Claude Code apontando para os scripts vendorizados (chave `hooks` do .claude/settings.json). */
-export function claudeHooks(harness) {
-  const src = JSON.parse(readFileSync(join(harness, "plugins", "flow", "hooks", "hooks.json"), "utf8")).hooks;
-  return JSON.parse(JSON.stringify(src).replaceAll("${CLAUDE_PLUGIN_ROOT}", `$CLAUDE_PROJECT_DIR/${VENDOR}/flow`));
+export function claudeHooks(harness, plugins = ["flow"]) {
+  const out = {};
+  for (const p of plugins) {
+    const file = join(harness, "plugins", p, "hooks", "hooks.json");
+    if (!existsSync(file)) continue;
+    const { hooks } = JSON.parse(readFileSync(file, "utf8").replaceAll("${CLAUDE_PLUGIN_ROOT}", `$CLAUDE_PROJECT_DIR/${VENDOR}/${p}`));
+    for (const [event, entries] of Object.entries(hooks)) out[event] = [...(out[event] ?? []), ...entries];
+  }
+  return out;
 }
 
 /**
@@ -190,13 +208,13 @@ exit 1
 
 /**
  * owner/nome do harness, pelo `repository` do package.json dele: é versionado, então o resultado do sync não
- * varia com o remote de cada clone. null fora do GitHub.
+ * varia com o remote de cada clone. null fora do github.com: o manifesto e os links não levam host.
  */
 export function sourceRepo(harness) {
   try {
     const { repository } = JSON.parse(readFileSync(join(harness, "package.json"), "utf8"));
     const p = parseRemoteUrl(typeof repository === "string" ? repository : repository?.url);
-    return p && detectForge(p.host) ? { full: `${p.owner}/${p.name}`, name: p.name } : null;
+    return p?.host === "github.com" ? { full: `${p.owner}/${p.name}`, name: p.name } : null;
   } catch {
     return null;
   }
@@ -209,7 +227,10 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
   const put = (p, content, mode) => out.set(p, { content, mode });
   for (const p of plugins) {
     const dir = join(harness, "plugins", p);
-    for (const sub of ["scripts", "bin", "templates"]) {
+    // Versão do plugin: o registro de achados e o aviso de atualização da sessão a leem daqui.
+    const meta = join(dir, ".claude-plugin", "plugin.json");
+    if (existsSync(meta)) put(`${VENDOR}/${p}/.claude-plugin/plugin.json`, readFileSync(meta, "utf8"));
+    for (const sub of ["scripts", "bin", "templates", "references"]) {
       for (const f of walk(join(dir, sub))) {
         const abs = join(dir, sub, f);
         put(`${VENDOR}/${p}/${sub}/${vendorName(f)}`, readFileSync(abs, isText(f) ? "utf8" : undefined), statSync(abs).mode & 0o111 ? 0o755 : undefined);
@@ -240,7 +261,7 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
       if (targets.includes("opencode")) put(`.opencode/agents/${i.final}.md`, opencodeAgent(text));
     }
   }
-  if (targets.includes("opencode")) put(".opencode/plugins/harness-guard.js", opencodePlugin());
+  if (targets.includes("opencode")) put(".opencode/plugins/harness-guard.js", opencodePlugin(plugins));
   if (plugins.includes("flow")) put(`${VENDOR}/flow/bin/harness`, harnessShim(source?.full), 0o755);
   return out;
 }
@@ -284,7 +305,7 @@ export function planDistribution(root, desired) {
 }
 
 /** Aplica o plano e regrava o manifesto (só com os arquivos que o harness controla de fato). */
-export function applyDistribution(root, desired, plan, { version = null } = {}) {
+export function applyDistribution(root, desired, plan, { version = null, source = null } = {}) {
   const manifest = readManifest(root);
   const files = {};
   for (const { path, action } of plan) {
@@ -305,19 +326,25 @@ export function applyDistribution(root, desired, plan, { version = null } = {}) 
   }
   const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
   mkdirSync(dirname(join(root, MANIFEST)), { recursive: true });
-  writeFileSync(join(root, MANIFEST), JSON.stringify({ generatedBy: "harness sync", version, files: sorted }, null, 2) + "\n");
+  writeFileSync(join(root, MANIFEST), JSON.stringify({ generatedBy: "harness sync", ...(source && { source }), version, files: sorted }, null, 2) + "\n");
 }
 
-const HOOK_MARK = `${VENDOR}/flow/scripts/hooks.mjs`;
+const HOOK_MARK = new RegExp(`${VENDOR.replaceAll(".", "\\.")}/[\\w-]+/scripts/hooks\\.mjs`);
 
 /** .claude/settings.json: hooks do repo, sem marketplace nem plugins do harness. O resto é do projeto. */
 export function claudeSettingsForSync(cur, hooks, marketplace = "agent-harness") {
   // Hooks do projeto no mesmo evento ficam; os do harness (pelo caminho do hooks.mjs) são trocados.
-  const merged = { ...(cur.hooks ?? {}) };
-  for (const [event, entries] of Object.entries(hooks)) {
-    const own = (merged[event] ?? []).filter((e) => !JSON.stringify(e).includes(HOOK_MARK));
-    merged[event] = [...own, ...entries];
+  // A limpeza passa por todos os eventos: plugin que saiu do perfil não deixa hook apontando para script apagado.
+  const merged = {};
+  for (const [event, entries] of Object.entries(cur.hooks ?? {})) {
+    // Hook a hook: o do projeto pode dividir a mesma entrada (matcher) com o do harness.
+    const own = entries.flatMap((e) => {
+      const hooks = (e.hooks ?? []).filter((h) => !HOOK_MARK.test(h.command ?? ""));
+      return hooks.length === (e.hooks ?? []).length ? [e] : hooks.length ? [{ ...e, hooks }] : [];
+    });
+    if (own.length || !entries.length) merged[event] = own;
   }
+  for (const [event, entries] of Object.entries(hooks)) merged[event] = [...(merged[event] ?? []), ...entries];
   const out = { ...cur, hooks: merged };
   if (out.extraKnownMarketplaces) {
     const { [marketplace]: _drop, ...rest } = out.extraKnownMarketplaces;
@@ -410,10 +437,10 @@ export function distributionFor(harness, cfg, profilePlugins = []) {
     block: (b) => syncBlock(b, plugins, names, source),
     cursor: (t) => syncCursorRule(t),
     text: (t) => translate(t, "flow", names),
-    settings: (s) => claudeSettingsForSync(s, claudeHooks(harness)),
+    settings: (s) => claudeSettingsForSync(s, claudeHooks(harness, plugins)),
     opencode: (cur) => opencodeConfigForSync(cur),
     plan: (root) => planDistribution(root, desired),
-    apply: (root, plan) => applyDistribution(root, desired, plan, { version: version ? `flow ${version}` : null }),
+    apply: (root, plan) => applyDistribution(root, desired, plan, { version: version ? `flow ${version}` : null, source: source?.full }),
     checks: (root) => distributionChecks(root, desired),
   };
 }

@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { INFRA_ORDER } from "../../plugins/flow/scripts/lib/infra-gates.mjs";
+
 export const BEGIN = "<!-- BEGIN:agent-harness";
 export const END = "<!-- END:agent-harness -->";
 
@@ -113,4 +115,19 @@ export function agentsChecks(root) {
   const unindexed = nested.filter((x) => !x.indexed).map((x) => `${x.dir}/`);
   if (unindexed.length) ok('aviso: pastas fora de "Instruções por pasta" no AGENTS.md da raiz', false, unindexed.join(", "));
   return checks;
+}
+
+/**
+ * Linhas do bloco que dependem do package.json (#264). Com gerenciador: o texto de sempre. Sem ele (repo de
+ * infra ou de docs): sem `pm`, e os gates são os do gates.steps ou os de infra.
+ */
+export function pmVars(pm, steps) {
+  if (pm.name) {
+    return {
+      pmRule: `**${pm.name}**${pm.version ? ` ${pm.version}` : ""} (detectado por ${pm.source}). Use \`pm install\`, \`pm run <script>\`, \`pm exec <bin>\`. Nunca gere lockfile de outro gerenciador.`,
+      gatesList: "security, format, lint, typecheck, test, build — os que o projeto tiver",
+    };
+  }
+  const names = Array.isArray(steps) && steps.length ? steps.map((s) => (typeof s === "string" ? s.replace(/^script:/, "") : s?.name)).filter(Boolean) : INFRA_ORDER;
+  return { pmRule: "sem `package.json`: não há `pm` nem dependências de Node para instalar aqui.", gatesList: `${names.join(", ")} — os que o repo tiver` };
 }

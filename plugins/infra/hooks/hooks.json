@@ -1,0 +1,13 @@
+{
+  "description": "agent-harness infra: guard de infraestrutura (Docker, Compose, Ansible, host Linux, ssh); configurável em .harness/config.json → infra.guard",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\"", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

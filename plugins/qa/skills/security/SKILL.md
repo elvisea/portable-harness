@@ -6,6 +6,8 @@ argument-hint: "[--diff [base] | --repo] [--url <url para checar headers>]"
 
 # Auditoria de segurança da aplicação
 
+É a auditoria completa e sob demanda. A revisão contínua das edições é do plugin oficial `security-guidance`, e a passada única na branch é o `/security-review` do Claude Code ([docs/security.md](https://github.com/elvisea/agent-harness/blob/main/docs/security.md) do harness).
+
 **Só reporta.** Não aplica correção, não faz deploy, não roda migração, não faz merge.
 
 ## Escopo
@@ -21,7 +23,7 @@ Em ordem: `AGENTS.md`, `docs/SECURITY.md` (threat model, se houver), `.harness/r
 ## Passos
 
 1. **Contexto:** stack (`package.json`: next, @nestjs/core, prisma, auth), gerenciador (`pm which`), forge (`forge info`), se há Dockerfile e workflows de CI.
-2. **Dependências:** `pm audit --all` (o `pm audit` sem flag cobre só produção). Para cada alta ou crítica: pacote, versão, se é direta ou transitiva, se há versão corrigida e se é só de desenvolvimento. Opcional, se instalado: `trivy fs --severity CRITICAL,HIGH --ignore-unfixed .`.
+2. **Dependências:** `pm audit --all` (o `pm audit` sem flag cobre só produção). Para cada alta ou crítica, aplique a triagem de alerta de `qa:deps-update` ([playbook](../deps-update/references/playbook.md#triagem-de-alerta)) e registre no relatório: pacote, versão, direta ou transitiva (e por qual pai), se roda em produção, a **conclusão de alcance** (a entrada de terceiros chega à função afetada? com o arquivo:linha do uso, ou "não usado") e a correção disponível. Só a alcançável em produção, ou com KEV/exploração pública, é Crítico. Opcional, se instalado: `trivy fs --severity CRITICAL,HIGH --ignore-unfixed .`.
 3. **Segredos:** os greps de [references/checklist.md](references/checklist.md) § 1 e, se disponível, `gitleaks detect` **na pasta principal** (não em worktree; lá o `.git` é um arquivo). Confira `.gitignore` e `.dockerignore`.
 4. **Variáveis públicas:** toda `NEXT_PUBLIC_*` (ou `VITE_*`, `PUBLIC_*`) vai para o bundle do cliente. Nenhuma pode conter segredo.
 5. **Entrada, auth e saída:** percorra as seções 3 a 6 do checklist nos arquivos do escopo (rotas de API, Server Actions, controllers, guards, middleware).

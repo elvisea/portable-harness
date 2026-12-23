@@ -113,7 +113,7 @@
       }
     },
     {
-      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "**/*.e2e-spec.ts"],
       "linter": {
         "rules": {
           "style": { "noRestrictedImports": "off" },

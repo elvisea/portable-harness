@@ -1,12 +1,41 @@
 // Utilidades de worktree: nomes, portas determinísticas, arquivo de env e estado por worktree.
-import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { crc32 } from "node:zlib";
 import { run } from "./sh.mjs";
 
+/**
+ * Env file que o `wt` criou e que o projeto não ignora: vai para o `info/exclude` do diretório comum do git, para
+ * não aparecer como arquivo novo nem entrar num `git add -A`. O `info/exclude` por worktree não é lido pelo git, e o
+ * comum vale para todos os checkouts (um env não versionado na raiz nunca deve ir para commit). Devolve se acrescentou.
+ */
+export function excludeEnvFile(worktree, rel) {
+  const line = `/${rel.split(sep).join("/")}`;
+  // Nome com caractere de padrão (`*`, `!`, `#`, espaço) viraria glob no exclude: fica de fora.
+  if (!/^[\w./-]+$/.test(line)) return false;
+  if (run("git", ["check-ignore", "-q", "--", rel], { cwd: worktree }).code !== 1) return false;
+  const common = run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: worktree }).stdout.trim();
+  if (!common) return false;
+  const file = join(common, "info", "exclude");
+  const cur = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (cur.split("\n").some((l) => l.trim() === line)) return false;
+  mkdirSync(join(common, "info"), { recursive: true });
+  appendFileSync(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}# agent-harness: env gerado pelo wt\n${line}\n`);
+  return true;
+}
+
 export function slugify(s, max = 40) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+}
+
+/** Tipos de Conventional Commits aceitos como tipo de branch (tabela do /flow:start). */
+export const BRANCH_TYPES = ["feat", "fix", "refactor", "perf", "test", "docs", "chore", "ci"];
+
+/** Tipo da branch a partir do título da issue (`fix(flow): …`, `docs!: …`); null se o título não começa por um tipo conhecido. */
+export function typeFromTitle(title) {
+  const m = String(title ?? "").trim().match(/^([a-z]+)(?:\([^)]*\))?!?:/);
+  return m && BRANCH_TYPES.includes(m[1]) ? m[1] : null;
 }
 
 /** Offset estável por branch (1..899): a mesma branch sempre tenta a mesma porta. */
@@ -79,6 +108,73 @@ export function isWtOnlyEnv(content, keys, marker = "agent-harness wt") {
 
 export const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 export const hasCompose = (dir) => COMPOSE_FILES.some((f) => existsSync(join(dir, f)));
+
+/** Formato do `docker volume ls` lido por `orphanVolumes`: nome, tab, projeto compose do volume. */
+export const VOLUME_LS_FORMAT = '{{.Name}}\t{{.Label "com.docker.compose.project"}}';
+
+/**
+ * Volumes que sobraram de worktrees removidos. Recebe a saída de `docker volume ls --filter dangling=true`
+ * (só volume sem contêiner) no VOLUME_LS_FORMAT. Órfão é o volume cujo projeto compose é `<repo>_<nº>` (o do
+ * `wt new`) ou `<pasta>-<nº>` (o nome da pasta, worktree que nasceu sem o wt, #345) e não pertence a um worktree
+ * existente. Só número de issue: `<repo>_api` pode ser outro repositório.
+ */
+export function orphanVolumes(lsOutput, repoSlug, liveProjects, dirProject = null) {
+  const live = new Set(liveProjects);
+  const prefixes = [`${repoSlug}_`, ...(dirProject ? [`${dirProject}-`] : [])];
+  const out = [];
+  for (const line of String(lsOutput).split("\n")) {
+    const [name, project] = line.split("\t");
+    if (!name || !project || live.has(project)) continue;
+    if (prefixes.some((x) => project.startsWith(x) && /^\d+$/.test(project.slice(x.length)))) out.push({ name, project });
+  }
+  return out;
+}
+
+/** Formato do `docker ps -a` lido por `parseComposePs`: projeto compose, tab, pasta de onde ele subiu. */
+export const COMPOSE_PS_FORMAT = '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}';
+
+/**
+ * Projetos compose dos contêineres (`docker ps -a` no COMPOSE_PS_FORMAT), um por projeto: [{ project, dirs }].
+ * Guarda todas as pastas: o mesmo nome pode ter subido de dois lugares (env copiado de outro checkout).
+ */
+export function parseComposePs(psOutput) {
+  const seen = new Map();
+  for (const line of String(psOutput).split("\n")) {
+    const [project, dir] = line.split("\t");
+    if (!project || !dir) continue;
+    if (!seen.has(project)) seen.set(project, { project, dirs: [] });
+    if (!seen.get(project).dirs.includes(dir)) seen.get(project).dirs.push(dir);
+  }
+  return [...seen.values()];
+}
+
+const inside = (dir, root) => dir === root || dir.startsWith(`${root}/`);
+
+/**
+ * Projetos compose que subiram de dentro de `dir` (a raiz ou um pacote dela), qualquer que seja o nome:
+ * o do `wt new` (`<repo>_<nº>`) ou o da pasta, quando o worktree nasceu sem o wt (#345).
+ */
+export function composeProjectsIn(projects, dir) {
+  // Projeto com contêiner também fora do worktree (o do checkout principal, por exemplo) não é dele: fica.
+  return projects.filter((p) => p.dirs.every((d) => inside(d, dir))).map((p) => p.project);
+}
+
+/**
+ * Projetos compose de worktrees removidos: todas as pastas de onde subiram estão numa irmã `<repo>-<nº>` do
+ * checkout principal que não existe mais e não é um worktree registrado (o prunable pode ser um disco desmontado
+ * e voltar). Só número de issue, como em `orphanVolumes`: `<repo>-gateway` pode ser outro repositório.
+ */
+export function orphanComposeProjects(projects, mainRoot, liveDirs, exists) {
+  const parent = mainRoot.slice(0, mainRoot.lastIndexOf("/"));
+  const prefix = `${parent}/${mainRoot.slice(parent.length + 1)}-`;
+  const orphanDir = (dir) => {
+    if (!dir.startsWith(prefix)) return false;
+    const id = dir.slice(prefix.length).split("/")[0];
+    const top = prefix + id;
+    return /^\d+$/.test(id) && !exists(top) && !liveDirs.some((d) => inside(top, d) || inside(d, top));
+  };
+  return projects.filter((p) => p.dirs.every(orphanDir));
+}
 
 /** Troca o nome do banco numa URL postgres://.../<db>?... */
 export function withDbName(url, db) {

@@ -5,13 +5,17 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
-import { branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
+import { autoDeleteReport, branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
 import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
+import { dispatchableWorkflows, githubPackageScopes, harnessRepo, renderAgent, resolveAgent } from "../cli/lib/agent.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
 import { distributionFor, opencodeAgent, syncBlock } from "../cli/lib/distribute.mjs";
+import { notInstalledHere } from "../cli/lib/plugins.mjs";
+import { ruleBody, rulesChecks, staleRules } from "../cli/lib/rules.mjs";
 
 const HARNESS = resolve(import.meta.dirname, "../cli/harness.mjs");
 
@@ -70,6 +74,19 @@ test("init/sync: instalam os git hooks (só com --yes) e ignoram .harness/state/
   assert.doesNotMatch(sync.stdout, /pre-push/);
 });
 
+test("sync: projeto antigo ganha o .harness/.findings.jsonl no .gitignore, sem duplicar (#145)", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".gitignore"), "utf8"), /^\.harness\/\.findings\.jsonl$/m);
+  // Projeto de antes da regra: só as linhas antigas.
+  writeFileSync(join(d, ".gitignore"), "node_modules/\n.claude/worktrees/\n.claude/settings.local.json\n");
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const gi = readFileSync(join(d, ".gitignore"), "utf8");
+  assert.equal(gi.match(/\.harness\/\.findings\.jsonl/g).length, 1);
+  assert.equal(gi.match(/\.claude\/worktrees\//g).length, 1);
+});
+
 test("init: CLAUDE.md symlink para o AGENTS.md fica intacto e o bloco não se perde", () => {
   const d = repo();
   symlinkSync("AGENTS.md", join(d, "CLAUDE.md"));
@@ -112,7 +129,7 @@ test("init: preserva settings existentes e perfil infra troca os plugins", () =>
   assert.equal(s.enabledPlugins["infra@agent-harness"], true);
   assert.equal(s.enabledPlugins["qa@agent-harness"], undefined);
   const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
-  assert.equal(cfg.hooks.stopGates, false);
+  assert.equal(cfg.hooks?.stopGates, undefined, "perfil infra mantém o Stop com os gates de infra");
   assert.equal(cfg.profile, "infra");
 });
 
@@ -185,56 +202,63 @@ test("ci: sem a chave ci, job Gates de hoje; push só na integração e workflow
   assert.match(single, /push:\n {4}branches: \[main\]/);
 });
 
-test("ci: com ci.services, security → quality → test com services, todos no runner de CI_RUNNER", () => {
+test("ci: com ci.services, um job gates na ordem security → quality → test, no runner de CI_RUNNER", () => {
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: "develop", production: "main" }, nodeVersionFile: ".nvmrc", ci: CI_SERVICES });
-  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
-  assert.match(security, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
-  assert.match(security, /run: pnpm audit --audit-level high --prod\n/);
-  assert.match(quality, /needs: security\n/);
-  assert.match(quality, /runs-on: \$\{\{ vars\.CI_RUNNER/);
-  assert.match(quality, /- run: pnpm exec prisma validate\n {6}- name: Lint/);
-  assert.doesNotMatch(quality, /name: Test/);
-  assert.match(quality, /name: Build/);
-  assert.match(test, /needs: quality\n/);
-  assert.match(test, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
-  assert.match(test, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'pnpm' \|\| '' \}\}/);
+  // Um job só: estágios encadeados por needs voltavam para a fila e repetiam o install (ADR 0007)
+  assert.doesNotMatch(yml, /^ {2}(security|quality|test):$/m);
+  assert.doesNotMatch(yml, /needs:/);
+  const gates = jobBlock(yml, "gates");
+  assert.match(gates, /name: Gates\n/);
+  assert.match(gates, /runs-on: \$\{\{ vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(gates, /cache: \$\{\{ vars\.CI_RUNNER == '' && 'pnpm' \|\| '' \}\}/);
   assert.doesNotMatch(yml, /runs-on: ubuntu-latest/);
-  assert.match(test, /node-version-file: \.nvmrc/);
-  assert.match(test, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
-  assert.match(test, /PGTZ: 'America\/Sao_Paulo'/);
-  assert.match(test, /ports:\n {10}- '5432:5432'/);
-  assert.match(test, /--health-cmd "pg_isready -U app -d app_test"/);
-  assert.match(test, /mailpit:\n {8}image: axllent\/mailpit:v1\.21/);
-  assert.match(test, /env:\n {6}DATABASE_URL: 'postgresql:\/\/app:app@localhost:5432\/app_test'/);
-  assert.match(test, /- run: pnpm run test\n {6}- run: \|\n {10}cp \.env\.test\.example \.env\.test\n {10}pnpm run test:e2e/);
+  assert.match(gates, /node-version-file: \.nvmrc/);
+  assert.equal(gates.match(/run: pnpm install/g).length, 1);
+  // ordem: install → audit → preSteps → gates → testes
+  const at = (re) => gates.search(re);
+  const order = [/run: pnpm install/, /run: pnpm audit --audit-level high --prod\n/, /- run: pnpm exec prisma validate\n/, /name: Lint\n/, /name: Build\n/, /- run: pnpm run test\n/, /pnpm run test:e2e/];
+  order.map(at).forEach((i, n, all) => assert.ok(i > (n ? all[n - 1] : -1), `fora de ordem: ${order[n]}`));
+  assert.doesNotMatch(gates, /name: Test\n/);
+  // services no job
+  assert.match(gates, /postgres:\n {8}image: postgres:18\n {8}env:\n {10}POSTGRES_USER: 'app'/);
+  assert.match(gates, /PGTZ: 'America\/Sao_Paulo'/);
+  assert.match(gates, /ports:\n {10}- '5432:5432'/);
+  assert.match(gates, /--health-cmd "pg_isready -U app -d app_test"/);
+  assert.match(gates, /mailpit:\n {8}image: axllent\/mailpit:v1\.21/);
+  assert.match(gates, /- run: pnpm run test\n {8}env:\n {10}DATABASE_URL: 'postgresql:\/\/app:app@localhost:5432\/app_test'/);
+  assert.match(gates, /- run: \|\n {10}cp \.env\.test\.example \.env\.test\n {10}pnpm run test:e2e\n {8}env:\n {10}DATABASE_URL: /);
   assert.doesNotMatch(yml, /uses: [\w.-]+\/[\w.-]+@v\d/);
 });
 
-test("ci: ci vazio gera estágios sem test; trivy e gate security no estágio security", () => {
+test("ci: ci vazio gera o job gates com o test junto dos gates; trivy e gate security no lugar do audit", () => {
   const gates = [{ name: "security", cmd: ["bun", "--bun", "run", "security:check"] }, ...CI_GATES];
   const yml = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: {} });
-  assert.equal(jobBlock(yml, "test"), "");
-  assert.match(jobBlock(yml, "quality"), /name: Test\n {8}run: pnpm run test/);
-  assert.doesNotMatch(jobBlock(yml, "security"), /trivy/);
-  const trivy = renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: { trivy: true } });
-  const security = jobBlock(trivy, "security");
-  assert.match(security, /name: Security\n {8}run: bun --bun run security:check/);
-  assert.doesNotMatch(security, /name: Audit/);
-  assert.doesNotMatch(jobBlock(trivy, "quality"), /security:check/);
-  assert.equal(security.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
-  assert.match(security, /scanners: vuln,secret/);
+  const job = jobBlock(yml, "gates");
+  assert.match(job, /name: Test\n {8}run: pnpm run test/);
+  assert.doesNotMatch(job, /services:/);
+  assert.doesNotMatch(job, /trivy/);
+  const trivy = jobBlock(renderCi({ pm: { name: "bun" }, gates, branches: { integration: "develop", production: "main" }, ci: { trivy: true } }), "gates");
+  assert.match(trivy, /name: Security\n {8}run: bun --bun run security:check/);
+  assert.doesNotMatch(trivy, /name: Audit/);
+  assert.equal(trivy.match(/security:check/g).length, 1);
+  assert.equal(trivy.match(/uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d/g).length, 2);
+  assert.match(trivy, /scanners: vuln,secret/);
+  assert.ok(trivy.search(/trivy-action/) < trivy.search(/name: Lint/), "trivy antes dos gates");
 });
 
-test("ci: qualityEnv vai só para o quality e env só para o test", () => {
+test("ci: qualityEnv vai só nos passos dos gates e env só nos testes", () => {
   const yml = renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: CI_SERVICES });
-  const [security, quality, test] = ["security", "quality", "test"].map((id) => jobBlock(yml, id));
-  assert.match(quality, /timeout-minutes: 20\n {4}env:\n {6}API_URL: 'http:\/\/localhost:3333'\n {6}NEXT_TELEMETRY_DISABLED: '1'\n {6}SENTRY_TOKEN: '\$\{\{ secrets\.SENTRY_TOKEN \}\}'\n/);
-  assert.doesNotMatch(quality, /DATABASE_URL/);
-  assert.doesNotMatch(test, /API_URL/);
-  assert.match(test, /^ {4}env:\n {6}DATABASE_URL: /m);
-  assert.doesNotMatch(security, /^ {4}env:/m);
-  // sem qualityEnv, o quality não ganha env:
-  assert.doesNotMatch(jobBlock(renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: {} }), "quality"), /^ {4}env:/m);
+  const job = jobBlock(yml, "gates");
+  // sem env no nível do job: a DATABASE_URL dos services não vaza para o build
+  assert.doesNotMatch(job, /^ {4}env:/m);
+  const step = (re) => job.split(/\n(?= {6}- )/).find((s) => re.test(s)) ?? "";
+  assert.match(step(/name: Build/), /env:\n {10}API_URL: 'http:\/\/localhost:3333'\n {10}NEXT_TELEMETRY_DISABLED: '1'\n {10}SENTRY_TOKEN: '\$\{\{ secrets\.SENTRY_TOKEN \}\}'/);
+  assert.doesNotMatch(step(/name: Build/), /DATABASE_URL/);
+  assert.match(step(/run: pnpm run test\n/), /DATABASE_URL/);
+  assert.doesNotMatch(step(/run: pnpm run test\n/), /API_URL/);
+  assert.doesNotMatch(step(/name: Audit/), /env:/);
+  // sem qualityEnv, os gates não ganham env:
+  assert.doesNotMatch(jobBlock(renderCi({ pm: { name: "pnpm" }, gates: CI_GATES, branches: { integration: null, production: "main" }, ci: {} }), "gates"), /env:/);
 });
 
 test("ci: config inválida falha com mensagem clara; pm run vira o comando do gerenciador", () => {
@@ -268,7 +292,7 @@ test("ci: comando com ci.services escreve o ci.yml, é idempotente e respeita wo
   let r = harness(d, "ci", "--yes");
   assert.equal(r.status, 0, r.stderr);
   const yml = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
-  assert.match(jobBlock(yml, "test"), /services:/);
+  assert.match(jobBlock(yml, "gates"), /services:/);
   assert.match(harness(d, "ci", "--yes").stdout, /nada a mudar/);
   writeFileSync(join(d, ".github/workflows/ci.yml"), "name: meu ci\n");
   r = harness(d, "ci", "--yes");
@@ -289,14 +313,20 @@ test("ci/deps: remote fora do GitHub falha com mensagem clara", () => {
 import { renderDependabot, renderRenovate } from "../cli/lib/deps.mjs";
 test("deps: dependabot com a política central e overrides", () => {
   const y = renderDependabot({ deps: { ignoreMajors: [{ name: "next", reason: "migração 16", issue: "#9" }] }, pm: "pnpm", target: "develop", hasActions: true });
-  assert.match(y, /package-ecosystem: 'npm'/);
-  assert.match(y, /target-branch: 'develop'/);
+  assert.match(y, /package-ecosystem: "npm"/);
+  assert.match(y, /target-branch: "develop"/);
+  // Branch única (integration null): sem target-branch em nenhum ecossistema, nem baseBranches no Renovate (#331).
+  const single = renderDependabot({ deps: {}, pm: "pnpm", target: null, hasActions: true, dockerDirs: ["/"] });
+  assert.doesNotMatch(single, /target-branch/);
+  assert.equal((single.match(/package-ecosystem:/g) ?? []).length, 3);
+  assert.equal("baseBranches" in JSON.parse(renderRenovate({ deps: {}, target: null })), false);
+  assert.equal((y.match(/target-branch: "develop"/g) ?? []).length, (y.match(/package-ecosystem:/g) ?? []).length);
   assert.match(y, /default-days: 7/);
-  assert.match(y, /exclude-patterns:\n {10}- 'prettier'/);
+  assert.match(y, /exclude-patterns:\n {10}- "prettier"/);
   assert.match(y, /# next: migração 16 #9/);
   assert.doesNotMatch(y, /@types\/node/); // override substitui a lista
-  assert.match(y, /package-ecosystem: 'github-actions'/);
-  assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: 'bun'/);
+  assert.match(y, /package-ecosystem: "github-actions"/);
+  assert.match(renderDependabot({ deps: {}, pm: "bun", target: "main", hasActions: false }), /package-ecosystem: "bun"/);
 });
 test("deps: renovate opcional", () => {
   const r = JSON.parse(renderRenovate({ deps: { day: "tuesday" }, target: "develop" }));
@@ -307,6 +337,98 @@ test("deps: renovate opcional", () => {
   assert.ok(r.packageRules.some((p) => p.matchUpdateTypes.includes("major") && p.dependencyDashboardApproval));
   assert.ok(r.packageRules.some((p) => p.matchPackageNames?.includes("@types/node") && p.enabled === false));
   assert.match(r.schedule[0], / 2$/);
+});
+test("deps: updateTypes estende o ignore a minor e patch (pacote 0.x em Experimentar, #298)", () => {
+  const deps = { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#9", updateTypes: ["patch", "minor", "x"] }, { name: "next", reason: "migração 16", issue: "#8" }] };
+  const y = renderDependabot({ deps, pm: "npm", target: "main", hasActions: false });
+  assert.match(y, /- dependency-name: "@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n {10}- "version-update:semver-patch"\n/);
+  assert.match(y, /- dependency-name: "next"\n {8}update-types:\n {10}- "version-update:semver-major"\n(?! {10}-)/);
+  const r = JSON.parse(renderRenovate({ deps, target: "main" }));
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("@nestjs/ai")).matchUpdateTypes, ["major", "minor", "patch"]);
+  assert.deepEqual(r.packageRules.find((p) => p.matchPackageNames?.includes("next")).matchUpdateTypes, ["major"]);
+});
+
+import { dockerDirectories, findDockerfiles } from "../cli/lib/deps.mjs";
+const dockerProject = (files) => {
+  const d = mkdtempSync(join(tmpdir(), "harness-docker-"));
+  for (const [f, c] of Object.entries(files)) {
+    mkdirSync(join(d, f, ".."), { recursive: true });
+    writeFileSync(join(d, f), typeof c === "string" ? c : JSON.stringify(c));
+  }
+  return d;
+};
+test("deps: ecossistema docker nas pastas com Dockerfile; sem Dockerfile, nada (#277)", () => {
+  const mono = dockerProject({
+    "package.json": { workspaces: ["apps/*", "services/*"] },
+    "apps/api/package.json": {},
+    "apps/api/Dockerfile": "FROM node:24.22.1-alpine3.24\n",
+    "apps/web/package.json": {},
+    "services/worker/package.json": {},
+    "services/worker/worker.Dockerfile": "FROM node:24.22.1-alpine3.24\n",
+    "packages/ui/package.json": {},
+    "Dockerfile.dev": "FROM node:24.22.1-alpine3.24\n",
+  });
+  assert.deepEqual(findDockerfiles(mono).map((d) => d.dir), ["", "apps/api", "services/worker"]);
+  const dirs = dockerDirectories(mono, {});
+  assert.deepEqual(dirs, ["/", "/apps/api", "/services/worker"]);
+  const y = renderDependabot({ deps: {}, pm: "pnpm", target: "main", hasActions: false, dockerDirs: dirs });
+  const docker = y.slice(y.indexOf('package-ecosystem: "docker"'));
+  assert.match(docker, /directories:\n {6}- "\/"\n {6}- "\/apps\/api"\n {6}- "\/services\/worker"/);
+  assert.match(docker, /prefix: "chore\(deps\)"/);
+  assert.match(docker, /default-days: 7/);
+  assert.match(docker, /docker-patch-minor:\n {8}applies-to: version-updates\n {8}update-types:\n {10}- "patch"\n {10}- "minor"/);
+  assert.match(docker, /# major do runtime é migração de plataforma/);
+  assert.match(docker, /- dependency-name: "node"\n {8}update-types:\n {10}- "version-update:semver-major"/);
+  // Uma pasta só: `directory`, como nos outros ecossistemas.
+  assert.match(renderDependabot({ deps: {}, pm: "npm", target: "main", hasActions: false, dockerDirs: ["/"] }), /package-ecosystem: "docker"\n {4}directory: "\/"\n/);
+  // Sem Dockerfile, sem ecossistema docker.
+  const plain = dockerProject({ "package.json": {} });
+  assert.deepEqual(dockerDirectories(plain, {}), []);
+  assert.doesNotMatch(renderDependabot({ deps: {}, pm: "npm", target: "main", hasActions: true, dockerDirs: dockerDirectories(plain, {}) }), /docker/);
+});
+test("deps: docker false desliga; lista explícita vence a descoberta (#277)", () => {
+  const d = dockerProject({ "package.json": {}, Dockerfile: "FROM node:24.22.1-alpine3.24\n" });
+  assert.deepEqual(dockerDirectories(d, { docker: false }), []);
+  assert.deepEqual(dockerDirectories(d, { docker: ["/", "./deploy/", "infra"] }), ["/", "/deploy", "/infra"]);
+  assert.deepEqual(validate(JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8")), { deps: { docker: false, limits: { docker: 2 } } }), []);
+});
+test("deps: harness deps gera o docker no dependabot.yml do projeto com Dockerfile (#277)", () => {
+  const d = repo();
+  writeFileSync(join(d, "Dockerfile"), "FROM node:24.22.1-alpine3.24\n");
+  assert.equal(harness(d, "deps", "--yes").status, 0);
+  assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /package-ecosystem: "docker"\n {4}directory: "\/"/);
+});
+test("deps: updateTypes inválido vira aviso no harness deps e é ignorado (#298)", async () => {
+  const { invalidUpdateTypes } = await import("../cli/lib/deps.mjs");
+  assert.deepEqual(invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r" }, { name: "b", reason: "r", updateTypes: ["minor", "patch"] }] }), []);
+  const single = { ignoreMajors: [{ name: "b", reason: "r", updateTypes: "minor" }] };
+  assert.deepEqual(invalidUpdateTypes(single), []); // string única válida: sem aviso
+  assert.match(renderDependabot({ deps: single, pm: "npm", target: "main", hasActions: false }), /"b"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
+  assert.deepEqual(JSON.parse(renderRenovate({ deps: single, target: "main" })).packageRules.find((p) => p.matchPackageNames?.includes("b")).matchUpdateTypes, ["major", "minor"]);
+  assert.deepEqual(validate(JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8")), { deps: single }), []);
+  const bad = invalidUpdateTypes({ ignoreMajors: [{ name: "a", reason: "r", updateTypes: ["minro", "patch"] }, { name: "c", reason: "r", updateTypes: "pacth" }] });
+  assert.equal(bad.length, 2);
+  assert.match(bad[0], /deps\.ignoreMajors\[0\] \(a\): updateTypes com valor inválido "minro";/);
+  assert.match(bad[1], /deps\.ignoreMajors\[1\] \(c\): updateTypes com valor inválido "pacth"/);
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const cfgPath = join(d, ".harness/config.json");
+  const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+  cfg.deps = { ...cfg.deps, ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#1", updateTypes: ["minro", "minor"] }] };
+  writeFileSync(cfgPath, JSON.stringify(cfg));
+  const r = harness(d, "deps", "--yes");
+  assert.match(r.stderr, /aviso: deps\.ignoreMajors\[0\] \(@nestjs\/ai\): updateTypes com valor inválido "minro"/);
+  assert.match(readFileSync(join(d, ".github/dependabot.yml"), "utf8"), /"@nestjs\/ai"\n {8}update-types:\n {10}- "version-update:semver-major"\n {10}- "version-update:semver-minor"\n(?! {10}-)/);
+});
+test("deps: renovate inclui dockerfile no patch-minor e desliga major do runtime (#277)", () => {
+  const r = JSON.parse(renderRenovate({ deps: {}, target: "main" }));
+  assert.ok(r.packageRules.some((p) => p.groupName === "patch-minor" && p.matchManagers.includes("dockerfile")));
+  const runtime = r.packageRules.find((p) => p.matchManagers?.includes("dockerfile") && p.matchUpdateTypes?.includes("major"));
+  assert.deepEqual(runtime.matchPackageNames, ["node", "oven/bun"]);
+  assert.equal(runtime.enabled, false);
+  const off = JSON.parse(renderRenovate({ deps: { docker: false }, target: "main" }));
+  assert.ok(off.packageRules.some((p) => p.matchManagers?.[0] === "dockerfile" && p.enabled === false && !p.matchUpdateTypes));
+  assert.ok(!off.packageRules.find((p) => p.groupName === "patch-minor").matchManagers.includes("dockerfile"));
 });
 
 import { classify, cmpVersion, fixCommands, pruneCandidates } from "../cli/lib/plugins.mjs";
@@ -376,6 +498,19 @@ test("init: perfil next semeia a nota de arquitetura de feature, sem duplicar no
   for (const f of ["plugins/stack/skills/nextjs/references/architecture.md", "plugins/stack/templates/eslint/next-layers.mjs"]) {
     assert.ok(existsSync(resolve(import.meta.dirname, "..", f)), f);
   }
+});
+
+test("doctor: avisa quando falta o theme-contrast no PATH, sem reprovar (#324)", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const bin = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  const doctor = () => spawnSync(process.execPath, [HARNESS, "doctor", "--offline"], { cwd: d, encoding: "utf8", env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` } });
+  const without = doctor();
+  assert.match(without.stdout, /✗ theme-contrast no PATH \(terminal\/Cursor\) — rode harness install-bin/);
+  writeFileSync(join(bin, "theme-contrast"), "#!/bin/sh\n", { mode: 0o755 });
+  const withBin = doctor();
+  assert.match(withBin.stdout, /✓ theme-contrast no PATH/);
+  assert.equal(without.status, withBin.status, "o theme-contrast ausente não muda a saída do doctor");
 });
 
 test("doctor: com o stack habilitado, aponta o typescript-language-server", () => {
@@ -593,6 +728,46 @@ test("doctor: proteção das branches no GitHub, com o caso Free + repo privado 
   assert.ok(r.every((x) => x.name.startsWith("aviso")));
 });
 
+test("doctor: delete_branch_on_merge recomendado só sem risco para integração e produção (#157)", () => {
+  const prot = (map) => (b) => map[b] ?? { state: "unprotected", blocksDeletion: false };
+  const single = { integration: null, production: "main" };
+  const flow = { integration: "develop", production: "main" };
+  const one = (...args) => {
+    const r = autoDeleteReport(...args);
+    assert.equal(r.length, 1);
+    assert.ok(r[0].name.startsWith("aviso"));
+    return r[0];
+  };
+  // Branch única: desligada vira recomendação; ligada, ok. A main sem proteção não conta (não é branch de PR).
+  let r = one(single, false, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /Automatically delete head branches/);
+  assert.match(r.detail, /sessões na nuvem/);
+  assert.equal(one(single, true, prot({})).pass, true);
+  // Git flow com as duas protegidas contra exclusão: igual à branch única.
+  const guarded = prot({ develop: { blocksDeletion: true }, main: { blocksDeletion: true } });
+  assert.equal(one(flow, false, guarded).pass, false);
+  assert.equal(one(flow, true, guarded).pass, true);
+  // Só a develop protegida: a main é a branch do PR de sincronização e fica exposta.
+  r = one(flow, true, prot({ develop: { blocksDeletion: true } }));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /ligada, e main sem proteção/);
+  // Nada protegido: ligada é risco; desligada fica como está.
+  r = one(flow, true, prot({}));
+  assert.equal(r.pass, false);
+  assert.match(r.detail, /develop e main sem proteção contra exclusão/);
+  assert.match(r.detail, /proteja develop e main com Restrict deletions/);
+  r = one(flow, false, prot({}));
+  assert.equal(r.pass, true);
+  assert.match(r.detail, /mantenha assim/);
+  // Conta Free com repo privado: não dá para proteger, então só "desligue".
+  r = one(flow, true, () => ({ state: "unavailable", blocksDeletion: false }));
+  assert.match(r.detail, /desligue a opção \(o plano não protege branches\)/);
+  assert.doesNotMatch(r.detail, /Restrict deletions/);
+  // Sem permissão para ler a opção: nada.
+  assert.deepEqual(autoDeleteReport(single, null, prot({})), []);
+});
+
 test("release: job sync abre o PR produção → integração e só mescla com a integração atrás", () => {
   const rel = (cfg, integration = "develop") => renderRelease({ pm: { name: "npm" }, ...resolveRelease(cfg, { repoName: "app" }), production: "main", integration });
   assert.match(rel({}), /^ {2}sync:$/m);
@@ -737,6 +912,16 @@ test("schema: o config.schema.json só usa palavras-chave do validador e aceita 
   assert.deepEqual(errs(schema, JSON.parse(readFileSync(resolve(import.meta.dirname, "../.harness/config.json"), "utf8"))), []);
 });
 
+test("schema: ui.designSystem é opcional e só aceita theme, registry, version e references", () => {
+  const schema = JSON.parse(readFileSync(resolve(import.meta.dirname, "../templates/harness/config.schema.json"), "utf8"));
+  const ds = { theme: "@acme/ui-theme", registry: "@acme", version: "1.2.0", references: ["docs/design/home-360.png", "https://example.com/desktop.png"] };
+  assert.deepEqual(errs(schema, { ui: {} }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: ds } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { registry: "owner/repo" } } }), []);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { tema: "x" } } }), ['$.ui.designSystem.tema: chave não prevista no schema: "tema"']);
+  assert.deepEqual(errs(schema, { ui: { designSystem: { references: "print.png" } } }), ["$.ui.designSystem.references: esperado array, veio string"]);
+});
+
 test("doctor: valida o .harness/config.json contra o schema", () => {
   const d = repo();
   assert.equal(harness(d, "init", "--yes").status, 0);
@@ -773,6 +958,13 @@ test("sync: copia os templates, sem rodar modelo de teste, e nenhuma referência
   const refs = [...text.matchAll(/\.harness\/plugins\/\w+\/templates\/[\w./-]*\w/g)].map((m) => m[0]);
   assert.ok(refs.some((r) => r.endsWith("next-layers.mjs")));
   for (const r of refs) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);
+  assert.doesNotMatch(text, /(\.\.\/){2,}references\//);
+  const shared = [...text.matchAll(/\.harness\/plugins\/\w+\/references\/[\w./-]*\w/g)].map((m) => m[0]);
+  assert.ok(shared.some((r) => r.endsWith("constants.md")));
+  for (const r of shared) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);
+  const agent = harness(d, "agent");
+  assert.notEqual(agent.status, 0);
+  assert.match(agent.stderr, /ainda não funciona no modo sync/);
   const doctor = harness(d, "doctor", "--offline").stdout;
   assert.match(doctor, /\(\/gates\)/);
   assert.doesNotMatch(doctor, /\/flow:gates|stack:nextjs/);
@@ -903,6 +1095,62 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
   const event = { env: { PATH: "/usr/bin" } };
   await hooks["shell.create.before"](event);
   assert.equal(event.env.PATH, `${join(d, ".harness/plugins/flow/bin")}:/usr/bin`);
+});
+
+test("sync: o guard de infra vale no Claude Code e no OpenCode, e sai junto com o plugin (#26)", async () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow", "infra"] });
+  mkdirSync(join(d, ".claude"), { recursive: true });
+  const own = { matcher: "Bash", hooks: [{ type: "command", command: "node scripts/hooks.mjs" }] };
+  writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: [own] } }));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const pre = () => JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).hooks.PreToolUse;
+  const commands = () => pre().flatMap((e) => e.hooks.map((h) => h.command));
+  assert.equal(commands().length, 3, "hook do projeto, flow e infra, sem duplicar");
+  assert.equal(commands()[0], "node scripts/hooks.mjs");
+  // Hook do projeto posto na mesma entrada do harness sobrevive ao sync.
+  const f = join(d, ".claude/settings.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.hooks.PreToolUse.at(-1).hooks.push({ type: "command", command: "./meu.sh" });
+  writeFileSync(f, JSON.stringify(s));
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(commands().filter((c) => c === "./meu.sh").length, 1);
+  assert.equal(commands().length, 4);
+  // O comando gravado no settings roda como o Claude Code roda: pelo shell, com CLAUDE_PROJECT_DIR.
+  const command = "ansible-vault view segredos.yml"; // só o guard de infra trata
+  const infra = commands().find((c) => c.includes("/infra/"));
+  const r = spawnSync("sh", ["-c", infra], { cwd: d, encoding: "utf8", input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: d }), env: { ...process.env, CLAUDE_PROJECT_DIR: d } });
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, /^(ask|deny)$/);
+
+  const load = async (v) => {
+    const mod = await import(`${pathToFileURL(join(d, ".opencode/plugins/harness-guard.js")).href}?${v}`);
+    let before;
+    await mod.default.setup({ location: { directory: d }, tool: { hook: async (_, f) => (before = f) }, shell: { hook: async () => {} } });
+    return (c) => before({ tool: "shell", input: { command: c } });
+  };
+  const withInfra = await load("infra");
+  await assert.rejects(withInfra(command), /agent-harness \(infra\)/);
+  await assert.rejects(withInfra("git push --force origin main"), /agent-harness: /);
+  await withInfra("git status");
+
+  const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ ...cfg, distribution: { mode: "sync", plugins: ["flow"] } }));
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(commands().length, 3);
+  assert.ok(!commands().some((c) => c.includes("/infra/")), "sem o plugin, sem o hook");
+  await (await load("flow"))(command);
+});
+
+test("sync: forge harness-repo lê a origem do manifesto, mesmo com outro marketplace declarado (#26)", () => {
+  const d = syncRepo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const forge = (...a) => spawnSync(process.execPath, [join(d, ".harness/plugins/flow/scripts/forge.mjs"), "harness-repo", ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(forge().stdout.trim(), "elvisea/portable-harness");
+  const f = join(d, ".claude/settings.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...s, extraKnownMarketplaces: { outro: { source: { source: "github", repo: "acme/outro" } } }, enabledPlugins: { "review@outro": true } }));
+  assert.equal(forge().stdout.trim(), "elvisea/portable-harness");
+  assert.equal(forge("--plugin", "review").stdout.trim(), "acme/outro", "plugin de overlay segue pelo marketplace dele");
 });
 
 test("sync: agent do OpenCode pelas tools (inline, lista ou ausente) e plugin de overlay só avisa", () => {
@@ -1040,6 +1288,50 @@ test("sync: o carregador do OpenCode aceita o plugin gerado", (t) => {
   for (const f of readdirSync(join(d, ".opencode/commands"))) assert.match(cmds, new RegExp(`"name":"${f.slice(0, -3)}"`), `o OpenCode descobre ${f}`);
 });
 
+test("ci: deps.auditIgnore troca o Audit pelo JSON filtrado; sem exceções, o comando de sempre", () => {
+  const gates = [{ name: "typecheck", cmd: ["pnpm", "run", "typecheck"] }];
+  const br = { integration: null, production: "main" };
+  const auditIgnore = [{ id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", issue: "#9", until: "2026-12-31" }];
+  for (const ci of [undefined, {}]) {
+    assert.match(renderCi({ pm: { name: "pnpm" }, gates, branches: br, ci, auditIgnore: [] }), /run: pnpm audit --audit-level high --prod\n/);
+    const yml = renderCi({ pm: { name: "pnpm" }, gates, branches: br, ci, auditIgnore });
+    assert.match(yml, /- name: Audit\n {8}# Exceções de \.harness\/config\.json → deps\.auditIgnore.*\n {8}run: \|\n {10}code=0\n {10}pnpm audit --audit-level high --prod --json > "\$RUNNER_TEMP\/audit\.json" \|\| code=\$\?\n {10}node - "\$RUNNER_TEMP\/audit\.json" "\$code" <<'EOF'\n/);
+    assert.match(yml, /const ignore = \[\{"id":"GHSA-35jh-r3h4-6jhm","issue":"#9","until":"2026-12-31","reason":"sem alcance"\}\];/);
+    assert.match(yml, /\n {10}EOF\n/);
+    assert.doesNotMatch(yml, /(^|\s)pm audit/m, "o pm não existe no runner");
+  }
+  // yarn 1: no modo JSON não há a máscara de saída (quem decide é o filtro).
+  const y1 = renderCi({ pm: { name: "yarn", version: "1.22.22" }, gates, branches: br, auditIgnore });
+  assert.match(y1, /yarn audit --groups dependencies --json > "\$RUNNER_TEMP\/audit\.json" \|\| code=\$\?/);
+});
+
+test("doctor e ci: exceções do audit vigentes, vencidas e inválidas", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const f = join(d, ".harness/config.json");
+  const base = JSON.parse(readFileSync(f, "utf8"));
+  const set = (auditIgnore) => writeFileSync(f, JSON.stringify({ ...base, deps: { ...base.deps, auditIgnore } }));
+  set([
+    { id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", issue: "#9", until: "2999-12-31" },
+    { id: "GHSA-xvch-5gv4-984h", reason: "mitigado", issue: 12, until: "2000-01-01" },
+  ]);
+  const out = harness(d, "doctor", "--offline").stdout;
+  assert.match(out, /✓ \.harness\/config\.json segue o schema/);
+  assert.match(out, /✓ exceção do audit GHSA-35jh-r3h4-6jhm — até 2999-12-31 · issue #9 · sem alcance/);
+  assert.match(out, /✗ exceção do audit GHSA-xvch-5gv4-984h — exceção GHSA-xvch-5gv4-984h venceu em 2000-01-01 \(issue 12\): revise-a/);
+  // A vencida entra no CI gerado: lá ela falha com a data do runner.
+  const ci = harness(d, "ci");
+  assert.equal(ci.status, 0, ci.stderr);
+  const yml = harness(d, "ci", "--yes").status === 0 && readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(yml, /"id":"GHSA-xvch-5gv4-984h","issue":12,"until":"2000-01-01"/);
+  set([{ id: "GHSA-35jh-r3h4-6jhm", reason: "sem alcance", until: "2999-12-31" }]);
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ exceção do audit inválida — deps\.auditIgnore\[0\] \(GHSA-35jh-r3h4-6jhm\): falta issue/);
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ \.harness\/config\.json segue o schema.*falta a chave obrigatória "issue"/);
+  const bad = harness(d, "ci");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /exceções do audit inválidas \(deps\.auditIgnore\):\n  deps\.auditIgnore\[0\].*falta issue/);
+});
+
 // ---------- conventions ----------
 const conventionsProject = (files) => {
   const d = mkdtempSync(join(tmpdir(), "harness-conv-"));
@@ -1057,14 +1349,16 @@ test("conventions: monorepo Next + Nest sem nada adotado", async () => {
     "package.json": {},
     "apps/web/package.json": { dependencies: { next: "16" } },
     "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } },
-    "apps/web/features/auth/view/v.tsx": "",
+    "apps/web/features/auth/view/v.tsx": 'import { Input } from "@/components/ui/input";',
     "biome.json": { linter: { rules: { preset: "recommended" } } },
   });
   assert.deepEqual(byId(checkConventions(d, { stack: { reference: { "next-feature": "apps/web/features/auth" } } })), {
     "biome-levels": false,
     "biome-complexity": false,
+    "dup-check": false,
     "next-templates": false,
     "architecture-next": false,
+    "next-ui-via-molecules": false,
     "next-reference-levels": false,
     "architecture-nest": false,
   });
@@ -1074,7 +1368,7 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   const { checkConventions } = await import("../cli/lib/conventions.mjs");
   const biome = (level) => ({ linter: { rules: { complexity: { noExcessiveCognitiveComplexity: { level }, noExcessiveLinesPerFunction: level } } }, overrides: [{ includes: ["apps/web/components/organisms/**"] }] });
   const d = conventionsProject({
-    "package.json": {},
+    "package.json": { scripts: { "dup:check": "jscpd . --baseline .jscpd-baseline.json --fail-on-new-clones" } },
     "apps/web/package.json": { dependencies: { next: "16" } },
     "apps/web/components/templates/page.tsx": "",
     "apps/web/features/auth/components/atoms/a.tsx": "",
@@ -1087,14 +1381,282 @@ test("conventions: projeto que adota tudo; warn conta como adotado; off não", a
   assert.ok(!("biome-complexity" in byId(checkConventions(d, { ...cfg, conventions: { ignore: ["biome-complexity"] } }))));
 });
 
+test("conventions: gate de duplicação pelo script dup:check, que roda pelos gates.steps; mode off cala (#340)", async () => {
+  const { checkConventions, conventionsChecks, dupCheck } = await import("../cli/lib/conventions.mjs");
+  const nest = { "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } } };
+  const sem = conventionsProject({ "package.json": {}, ...nest });
+  const com = conventionsProject({ "package.json": { scripts: { "dup:check": "jscpd ." } }, ...nest });
+  const dup = (d, cfg) => byId(checkConventions(d, cfg))["dup-check"];
+
+  assert.equal(dupCheck(sem), "missing");
+  assert.equal(dup(sem, {}), false);
+  assert.match(conventionsChecks(checkConventions(sem, {})).find((c) => c.name === "aviso: convenção dup-check").detail, /flow 0\.28\.0.*jscpd.*Duplicação/);
+  assert.equal(dup(com, {}), true, "sem gates.steps, o gates acha o script sozinho");
+
+  // Com gates.steps, o script só roda se a lista tiver o gate.
+  assert.equal(dupCheck(com, { steps: ["lint", "test"] }), "not-in-steps");
+  assert.equal(dup(com, { gates: { steps: ["lint", "test"] } }), false);
+  assert.match(checkConventions(com, { gates: { steps: ["lint"] } }).find((c) => c.id === "dup-check").fix, /gates\.steps não lista "duplication"/);
+  for (const step of ["duplication", "script:dup:check", { name: "duplication", run: ["jscpd", "."] }]) {
+    assert.equal(dup(com, { gates: { steps: ["lint", step] } }), true, JSON.stringify(step));
+  }
+
+  // mode off é recusa explícita: some da lista; warn e error não mudam nada.
+  assert.ok(!("dup-check" in byId(checkConventions(sem, { gates: { duplication: { mode: "off" } } }))));
+  assert.equal(dup(sem, { gates: { duplication: { mode: "warn" } } }), false);
+  assert.ok(!("dup-check" in byId(checkConventions(sem, { conventions: { ignore: ["dup-check"] } }))));
+
+  // Fora de Next, Nest e Biome não há modelo de dup:check: a convenção não aparece.
+  assert.ok(!("dup-check" in byId(checkConventions(conventionsProject({ "package.json": {} }), {}))));
+  assert.equal(dup(conventionsProject({ "package.json": {}, "biome.json": {} }), {}), false, "Biome sozinho conta");
+});
+
+test("conventions: campos de formulário de components/ui só por molécula em view e organismo; Button direto não acusa (#313, #324)", async () => {
+  const { checkConventions, uiPrimitivesInViews } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/web/package.json": { dependencies: { next: "16" } },
+    "apps/web/features/o/list/view/list-view.tsx": 'import { Button } from "@/components/ui/button";\nimport { Input } from "@/components/ui/input";',
+    "apps/web/features/o/list/view/list-view.test.tsx": 'import { Input } from "@/components/ui/input";',
+    "apps/web/components/organisms/search.tsx": 'import { Button } from "../ui/button";\nimport { InputOTP } from "@/components/ui/input-otp";',
+    "apps/web/components/organisms/menu.tsx": 'import { Card } from "@/components/ui/card";',
+    "apps/web/components/organisms/theme-toggle.tsx": 'import { Button } from "@/components/ui/button";',
+    "apps/web/components/organisms/notes.tsx": 'import { Textarea } from "@/components/ui/textarea";\nimport { Select, SelectTrigger } from "../ui/select";',
+    "apps/web/components/organisms/finder.tsx": 'import { InputGroup, InputGroupInput } from "@/ui/input-group";',
+    "apps/web/components/molecules/text-field.tsx": 'import { Input } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/filter.tsx": 'import type { SelectProps } from "@/components/ui/select";\nimport { type InputProps } from "@/components/ui/input";',
+    "apps/web/features/o/components/organisms/toolbar.tsx": 'import { Button, type ButtonProps } from "@/ui/button";',
+  });
+  assert.deepEqual(uiPrimitivesInViews(d, [join(d, "apps/web")]), {
+    total: 8,
+    direct: ["apps/web/components/organisms/finder.tsx (input-group)", "apps/web/components/organisms/notes.tsx (textarea, select)", "apps/web/features/o/list/view/list-view.tsx (input)"],
+  });
+  const conv = checkConventions(d, {}).find((c) => c.id === "next-ui-via-molecules");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.rule, /^Campos de formulário de components\/ui só por molécula/);
+  assert.match(conv.fix, /list-view\.tsx \(input\).*molécula.*design-system\.md § 4 e § 5/);
+  // Caso da adoção: organismos só com Button direto, nenhum campo cru.
+  const buttons = conventionsProject({
+    "package.json": {},
+    "apps/web/package.json": { dependencies: { next: "16" } },
+    "apps/web/components/organisms/menu.tsx": 'import { Button } from "@/components/ui/button";',
+    "apps/web/features/o/components/organisms/form.tsx": 'import { Button } from "../../../../components/ui/button";\nimport { TextField } from "@/components/molecules/form/text-field";',
+  });
+  assert.equal(byId(checkConventions(buttons, {}))["next-ui-via-molecules"], true);
+  const clean = conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } }, "apps/web/components/organisms/menu.tsx": 'import { TextField } from "../molecules/text-field";' });
+  assert.equal(byId(checkConventions(clean, {}))["next-ui-via-molecules"], true);
+  assert.ok(!("next-ui-via-molecules" in byId(checkConventions(conventionsProject({ "package.json": {}, "apps/web/package.json": { dependencies: { next: "16" } } }), {}))), "sem view nem organismo, sem a convenção");
+});
+
+test("conventions: autonomy.roots só com repo que usa o harness (#265)", async () => {
+  const { checkConventions } = await import("../cli/lib/conventions.mjs");
+  const base = mkdtempSync(join(tmpdir(), "harness-roots-"));
+  for (const f of ["app", "web/.git", "web/.harness", "dados", "sem-config/.git"]) mkdirSync(join(base, f), { recursive: true });
+  writeFileSync(join(base, "web/.harness/config.json"), "{}");
+  const app = join(base, "app");
+  const roots = (...r) => byId(checkConventions(app, { autonomy: { roots: r } }));
+  assert.deepEqual(roots("../web"), { "autonomy-roots": true });
+  assert.deepEqual(roots(join(base, "web")), { "autonomy-roots": true });
+  assert.deepEqual(roots("../web", "../dados"), { "autonomy-roots": false });
+  assert.deepEqual(roots("../sem-config"), { "autonomy-roots": false });
+  assert.deepEqual(roots("../nao-existe"), { "autonomy-roots": false });
+  // Sem roots, a regra não aparece; com ignore, também não.
+  assert.deepEqual(roots(), {});
+  assert.deepEqual(byId(checkConventions(app, {})), {});
+  assert.deepEqual(byId(checkConventions(app, { autonomy: { roots: ["../dados"] }, conventions: { ignore: ["autonomy-roots"] } })), {});
+});
+
 test("conventions: projeto sem Next, Nest nem Biome não recebe nada; ESLint no Next", async () => {
   const { checkConventions, conventionsNotice } = await import("../cli/lib/conventions.mjs");
   assert.deepEqual(checkConventions(conventionsProject({ "package.json": {} })), []);
   assert.deepEqual(conventionsNotice([]), []);
   const d = conventionsProject({ "package.json": { dependencies: { next: "16" } }, "eslint.config.mjs": "export default []", "src/components/templates/p.tsx": "" });
   const list = checkConventions(d);
-  assert.deepEqual(byId(list), { "eslint-limits": false, "next-templates": true, "architecture-next": false });
+  assert.deepEqual(byId(list), { "dup-check": false, "eslint-limits": false, "next-templates": true, "architecture-next": false });
   assert.match(conventionsNotice(list).join("\n"), /limites por função no ESLint \(stack 0\.14\.0, eslint-limits\)/);
+});
+
+test("conventions: FROM node só com a major é aviso; versão exata, digest e ARG não (#277)", async () => {
+  const { checkConventions, nodeImages } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    Dockerfile: "FROM node:24.22.1-alpine3.24 AS build\nFROM node:24-alpine\n",
+    "apps/api/package.json": {},
+    "apps/api/Dockerfile": "FROM --platform=linux/amd64 node AS base\nFROM node:lts@sha256:abc123\nARG V\nFROM node:${V}-alpine\nFROM nodejs-x:1\n",
+  });
+  assert.deepEqual(nodeImages(d), { total: 4, floating: ["Dockerfile (node:24-alpine)", "apps/api/Dockerfile (node)"] });
+  const [conv] = checkConventions(d).filter((c) => c.id === "node-image-pinned");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /Dockerfile \(node:24-alpine\)/);
+  const pinned = conventionsProject({ "package.json": {}, Dockerfile: "FROM node:24.22.1-alpine3.24\n" });
+  assert.equal(byId(checkConventions(pinned))["node-image-pinned"], true);
+  assert.ok(!("node-image-pinned" in byId(checkConventions(conventionsProject({ "package.json": {}, Dockerfile: "FROM oven/bun:1.3-alpine\n" })))));
+});
+
+test("conventions: repository Nest com runInTransaction próprio é aviso; herdado da base não (#291)", async () => {
+  const { checkConventions, nestRepositories } = await import("../cli/lib/conventions.mjs");
+  const repo = "apps/api/src/modules/orders/repositories";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "11" } },
+    [`${repo}/order.repository.ts`]: "export class OrderRepository {\n  runInTransaction<T>(fn) {\n    return this.prisma.$transaction(fn);\n  }\n}\n",
+    [`${repo}/line.repository.ts`]: "export class LineRepository extends PrismaRepository {\n  async runInTransaction(fn) { return fn(); }\n}\n",
+    [`${repo}/customer.repository.ts`]: "export class CustomerRepository extends PrismaRepository {}\n",
+    [`${repo}/order.repository.interface.ts`]: "export interface IOrderRepository {\n  runInTransaction<T>(fn): Promise<T>;\n}\n",
+    [`${repo}/order.repository.spec.ts`]: "  runInTransaction(fn) {}\n",
+    "apps/api/src/modules/orders/services/create-order.service.ts": "    const row = await this.orders.runInTransaction(async (tx) => 1);\n",
+    "apps/api/src/common/database/prisma.repository.ts": "export abstract class PrismaRepository {\n  runInTransaction<T>(fn) {}\n}\n",
+  });
+  assert.deepEqual(nestRepositories(d, [join(d, "apps/api")]), { total: 3, own: [`${repo}/line.repository.ts`, `${repo}/order.repository.ts`].sort() });
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-base-transaction");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /order\.repository\.ts.*PrismaRepository/);
+  for (const f of ["order", "line"]) writeFileSync(join(d, repo, `${f}.repository.ts`), "export class X extends PrismaRepository {}\n");
+  assert.equal(byId(checkConventions(d))["nest-base-transaction"], true);
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(d, { conventions: { ignore: ["nest-base-transaction"] } }))));
+  // Sem repository, a regra não aparece.
+  const empty = conventionsProject({ "package.json": { dependencies: { "@nestjs/core": "11" } } });
+  assert.ok(!("nest-base-transaction" in byId(checkConventions(empty))));
+});
+
+test("conventions: modelo falso de IA sem a trava AI_EVAL_ENV é aviso (#297)", async () => {
+  const { aiFakeGuard, checkConventions } = await import("../cli/lib/conventions.mjs");
+  const mod = "apps/api/src/common/ai/ai-models.module.ts";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", ai: "7.0.184" } },
+    [mod]: 'const script = config.get("AI_FAKE_SCRIPT");\n',
+    "apps/api/src/common/ai/ai-models.module.spec.ts": 'process.env.AI_EVAL_ENV = "1";\n',
+  });
+  // A trava citada só no teste não conta.
+  assert.deepEqual(aiFakeGuard(d), { total: 1, unguarded: [mod] });
+  const [conv] = checkConventions(d).filter((c) => c.id === "ai-fake-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /ai-models\.module\.ts: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1/);
+  // Menção solta (comentário, sem NODE_ENV nem production) não é trava.
+  writeFileSync(join(d, "apps/api/src/notes.ts"), "// TODO: AI_EVAL_ENV\n");
+  assert.deepEqual(aiFakeGuard(d).unguarded, [mod]);
+  writeFileSync(join(d, "apps/api/src/env.schema.ts"), 'export const lock = (e) => e.AI_EVAL_ENV === "1" && e.NODE_ENV !== "production";\n');
+  assert.equal(byId(checkConventions(d))["ai-fake-guarded"], true);
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(d, { conventions: { ignore: ["ai-fake-guarded"] } }))));
+  // Trava num pacote compartilhado: falso positivo conhecido, documentado no fix (conventions.ignore).
+  const lock = 'export const lock = (e) => e.AI_EVAL_ENV === "1" && e.NODE_ENV !== "production";\n';
+  const shared = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    [mod]: 'config.get("AI_FAKE_SCRIPT");\n',
+    "libs/config/package.json": {},
+    "libs/config/src/env.schema.ts": lock,
+  });
+  assert.deepEqual(aiFakeGuard(shared).unguarded, [mod]);
+  assert.match(checkConventions(shared).find((c) => c.id === "ai-fake-guarded").fix, /outro pacote ou fora de src.*conventions\.ignore/);
+  // Dois pacotes com o fake: só o sem trava aparece.
+  const two = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": {},
+    [mod]: 'config.get("AI_FAKE_SCRIPT");\n',
+    "apps/api/src/env.schema.ts": lock,
+    "apps/worker/package.json": {},
+    "apps/worker/src/ai.module.ts": 'config.get("AI_FAKE_SCRIPT");\n',
+  });
+  assert.deepEqual(aiFakeGuard(two), { total: 2, unguarded: ["apps/worker/src/ai.module.ts"] });
+  // Sem modelo falso, a regra não aparece.
+  const plain = conventionsProject({ "package.json": { dependencies: { ai: "7.0.184" } }, "src/ai.models.ts": "export {};\n" });
+  assert.ok(!("ai-fake-guarded" in byId(checkConventions(plain))));
+});
+
+test("conventions: guard de rate limit próprio em app Nest sem @nestjs/throttler é aviso (#289)", async () => {
+  const { checkConventions, ownThrottlers } = await import("../cli/lib/conventions.mjs");
+  const infra = "apps/api/src/infra/throttling";
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    [`${infra}/rate-limit.guard.ts`]: "export class RateLimitGuard {}\n",
+    [`${infra}/rate-limit.store.ts`]: "export class RateLimitStore {}\n",
+    "apps/api/src/auth/login-throttle.guard.ts": "export class LoginThrottleGuard {}\n",
+    "apps/api/src/auth/auth.guard.ts": "export class AuthGuard {}\n",
+    "apps/api/src/auth/accelerate.guard.ts": "export class AccelerateGuard {}\n",
+  });
+  assert.deepEqual(ownThrottlers(d, [join(d, "apps/api")]), ["apps/api/src/auth/login-throttle.guard.ts", `${infra}/rate-limit.guard.ts`]);
+  const [conv] = checkConventions(d).filter((c) => c.id === "nest-framework-throttler");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /rate-limit\.guard\.ts.*@nestjs\/throttler/);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d, { conventions: { ignore: ["nest-framework-throttler"] } }))));
+  // Com @nestjs/throttler na app ou na raiz, o guard é extensão do pacote: a regra não aparece.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/core": "12.6.3", "@nestjs/throttler": "6.8.0" } }));
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(d))));
+  const rootDep = conventionsProject({
+    "package.json": { devDependencies: { "@nestjs/throttler": "6.8.0" } },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/throttler.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(rootDep, [join(rootDep, "apps/api")]), []);
+  // App Nest em packages/* e app na raiz também são varridas.
+  const pkg = conventionsProject({
+    "package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "src/rate-limiter.guard.ts": "",
+    "packages/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "packages/api/src/throttling.guard.ts": "",
+    "packages/ui/package.json": {},
+    "packages/ui/src/rate-limit.guard.ts": "",
+  });
+  assert.deepEqual(ownThrottlers(pkg), ["packages/api/src/throttling.guard.ts", "src/rate-limiter.guard.ts"]);
+  assert.equal(byId(checkConventions(pkg))["nest-framework-throttler"], false);
+  // @nestjs/throttler num pacote compartilhado vale para o projeto: o guard da doc (atrás de proxy) não é acusado.
+  const shared = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3" } },
+    "apps/api/src/common/custom-throttler-behind-proxy.guard.ts": "export class ThrottlerBehindProxyGuard extends ThrottlerGuard {}\n",
+    "libs/seguranca/package.json": { dependencies: { "@nestjs/throttler": "6.8.0" } },
+  });
+  assert.deepEqual(ownThrottlers(shared), []);
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(shared))));
+  // Sem Nest, não olha.
+  const plain = conventionsProject({ "package.json": {}, "src/rate-limit.guard.ts": "" });
+  assert.ok(!("nest-framework-throttler" in byId(checkConventions(plain))));
+});
+
+test("conventions: pacote em Experimentar exige versão exata e ignore de minor (e patch em 0.0.x) no bot (#298)", async () => {
+  const { checkConventions, experimentalDeps } = await import("../cli/lib/conventions.mjs");
+  const d = conventionsProject({
+    "package.json": {},
+    "apps/api/package.json": { dependencies: { "@nestjs/core": "12.6.3", "@nestjs/ai": "^0.0.2", "@nestjs/workflows": "0.3.1" } },
+  });
+  const deps = { ignoreMajors: [{ name: "@nestjs/workflows", reason: "0.x em Experimentar", issue: "#7", updateTypes: ["minor"] }] };
+  assert.deepEqual(experimentalDeps(d, [join(d, "apps/api")], deps), [
+    { name: "@nestjs/ai", app: "apps/api", version: "^0.0.2", missing: ["versão exata (sem ^, ~ nem range)", "ignore de minor e patch no bot"] },
+    { name: "@nestjs/workflows", app: "apps/api", version: "0.3.1", missing: [] },
+  ]);
+  const [conv] = checkConventions(d, { deps }).filter((c) => c.id === "experimental-deps-guarded");
+  assert.equal(conv.adopted, false);
+  assert.match(conv.fix, /@nestjs\/ai \^0\.0\.2 \(apps\/api\): versão exata \(sem \^, ~ nem range\), ignore de minor e patch no bot/);
+  assert.doesNotMatch(conv.fix, /@nestjs\/workflows/);
+  // packages/* e workspaces declarados também entram; entradas repetidas somam os tipos.
+  const ws = conventionsProject({
+    "package.json": { workspaces: ["libs/*"] },
+    "packages/ia/package.json": { dependencies: { "@nestjs/mcp": "0.0.5" } },
+    "libs/agentes/package.json": { devDependencies: { "@nestjs/ai": "0.0.2" } },
+    "libs/peer/package.json": { peerDependencies: { "@nestjs/resilience": "^0.0.3" } },
+  });
+  const twice = { deps: { ignoreMajors: ["@nestjs/mcp", "@nestjs/ai"].flatMap((name) => [{ name, reason: "r", issue: "#1", updateTypes: ["minor"] }, { name, reason: "r", issue: "#1", updateTypes: ["patch"] }]) } };
+  assert.equal(byId(checkConventions(ws, twice))["experimental-deps-guarded"], true);
+  const [half] = checkConventions(ws, { deps: { ignoreMajors: [{ name: "@nestjs/mcp", reason: "r", updateTypes: ["minor"] }] } }).filter((c) => c.id === "experimental-deps-guarded");
+  assert.match(half.fix, /@nestjs\/mcp 0\.0\.5 \(packages\/ia\): ignore de patch no bot/);
+  assert.match(half.fix, /@nestjs\/ai 0\.0\.2 \(libs\/agentes\): ignore de minor e patch no bot/);
+  assert.doesNotMatch(half.fix, /resilience/); // peerDependencies fica de fora
+  // Experimentar ≥ 1.0 (MCP v2, menos de 6 meses de estável): só a versão exata, sem ignore no bot (#294).
+  const mcp = conventionsProject({ "package.json": { dependencies: { "@modelcontextprotocol/server": "^2.4.0", "@modelcontextprotocol/node": "2.1.2" } } });
+  assert.deepEqual(experimentalDeps(mcp, [mcp]), [
+    { name: "@modelcontextprotocol/node", app: ".", version: "2.1.2", missing: [] },
+    { name: "@modelcontextprotocol/server", app: ".", version: "^2.4.0", missing: ["versão exata (sem ^, ~ nem range)"] },
+  ]);
+  // Versão exata e ignore com minor e patch: adotada.
+  writeFileSync(join(d, "apps/api/package.json"), JSON.stringify({ dependencies: { "@nestjs/ai": "0.0.2" } }));
+  const ok = { deps: { ignoreMajors: [{ name: "@nestjs/ai", reason: "0.0.x em Experimentar", issue: "#8", updateTypes: ["patch", "minor"] }] } };
+  assert.equal(byId(checkConventions(d, ok))["experimental-deps-guarded"], true);
+  // Sem pacote em Experimentar, a regra não aparece; conventions.ignore a cala.
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(conventionsProject({ "package.json": { dependencies: { ai: "^7.0.0" } } })))));
+  assert.ok(!("experimental-deps-guarded" in byId(checkConventions(d, { conventions: { ignore: ["experimental-deps-guarded"] } }))));
 });
 
 test("conventions: apps como arquivo, pasta sem package.json e arquivo que é pasta não derrubam", async () => {
@@ -1108,7 +1670,7 @@ test("conventions: biome.json inválido não vira aviso de Biome nem de ESLint; 
   const { checkConventions } = await import("../cli/lib/conventions.mjs");
   const next = { "package.json": { dependencies: { next: "16" } }, "src/components/templates/p.tsx": "", "eslint.config.mjs": "export default []" };
   const invalid = byId(checkConventions(conventionsProject({ ...next, "biome.json": "{ quebrado" })));
-  assert.deepEqual(invalid, { "next-templates": true, "architecture-next": false });
+  assert.deepEqual(invalid, { "dup-check": false, "next-templates": true, "architecture-next": false });
   const jsonc = conventionsProject({ ...next, "biome.jsonc": '// components/organisms só no comentário\n{ "linter": {} }' });
   assert.equal(byId(checkConventions(jsonc))["biome-levels"], false);
 });
@@ -1140,10 +1702,236 @@ test("doctor e sync avisam sobre convenção sem reprovar", () => {
   execFileSync("git", ["init", "-q"], { cwd: d });
   const doctor = harness(d, "doctor", "--offline");
   assert.match(doctor.stdout, /✗ aviso: convenção next-templates — página montada por components\/templates/);
-  assert.match(doctor.stdout, /✓ convenções adotadas — 0 de 2/);
+  assert.match(doctor.stdout, /✓ convenções adotadas — 0 de 3/);
   const sync = harness(d, "sync");
   assert.equal(sync.status, 0, sync.stderr);
   assert.match(sync.stdout, /Regras canônicas que o projeto ainda não adota/);
-  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next"] } }));
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ conventions: { ignore: ["next-templates", "architecture-next", "dup-check"] } }));
   assert.doesNotMatch(harness(d, "sync").stdout, /Regras canônicas/);
+});
+
+test("notInstalledHere: plugin declarado sem instalação para a pasta (projectPath antigo)", () => {
+  const declared = { "flow@agent-harness": true, "sdd@agent-harness": true, "qa@agent-harness": false, "stack@agent-harness": true };
+  const file = { plugins: {
+    "flow@agent-harness": [{ scope: "project", projectPath: "/p/antigo" }],
+    "sdd@agent-harness": [{ scope: "project", projectPath: "/p/novo/" }],
+    "stack@agent-harness": [{ scope: "user" }],
+  } };
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo"]), ["flow@agent-harness"]);
+  assert.deepEqual(notInstalledHere(declared, file, ["/p/novo", "/p/antigo"]), []);
+  assert.equal(notInstalledHere(declared, null, ["/p/novo"]), null);
+  assert.equal(notInstalledHere(declared, { plugins: [] }, ["/p/novo"]), null);
+  assert.deepEqual(notInstalledHere({ "flow@agent-harness": true }, { plugins: { "flow@agent-harness": { scope: "user" } } }, ["/p"]), ["flow@agent-harness"]);
+});
+
+test("sync: settings em dia mas plugin sem instalação na pasta não diz \"tudo em dia\"", () => {
+  const d = repo();
+  const home = mkdtempSync(join(tmpdir(), "harness-home-"));
+  const sync = (...args) => spawnSync(process.execPath, [HARNESS, "sync", ...args], { cwd: d, encoding: "utf8", env: { ...process.env, HOME: home } });
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const declared = Object.keys(JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).enabledPlugins ?? {});
+  assert.ok(declared.length > 0);
+  mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+  const write = (projectPath) => writeFileSync(join(home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ version: 2, plugins: Object.fromEntries(declared.map((id) => [id, [{ scope: "project", installPath: "/x", projectPath }]])) }));
+  // Instalação presa ao caminho antigo (pasta movida).
+  write("/home/x/pasta-antiga");
+  const moved = sync("--yes");
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.doesNotMatch(moved.stdout, /tudo em dia/);
+  assert.match(moved.stdout, /nada a mudar nos arquivos/);
+  assert.match(moved.stdout, /sem instalação para esta pasta: .*flow@agent-harness/);
+  assert.match(moved.stdout, /harness plugins --install/);
+  assert.match(sync().stdout, /sem instalação para esta pasta/); // também no plano, sem --yes
+  // Instalado para a pasta atual: volta o "tudo em dia".
+  write(d);
+  const ok = sync("--yes");
+  assert.match(ok.stdout, /nada a mudar: tudo em dia/);
+  assert.doesNotMatch(ok.stdout, /sem instalação/);
+  // Sem installed_plugins.json (máquina sem Claude Code): não afirma nada.
+  rmSync(join(home, ".claude/plugins/installed_plugins.json"));
+  assert.doesNotMatch(sync("--yes").stdout, /sem instalação/);
+});
+
+test("staleRules: rule copiada de modelo que mudou vira aviso; paths e espaços não contam", () => {
+  const H = resolve(import.meta.dirname, "..");
+  const d = mkdtempSync(join(tmpdir(), "harness-rules-"));
+  mkdirSync(join(d, ".claude/rules"), { recursive: true });
+  const tpl = readFileSync(join(H, "plugins/stack/templates/rules/prisma.md"), "utf8");
+  // Mesma rule com paths do projeto e espaço no fim da linha: em dia.
+  writeFileSync(join(d, ".claude/rules/prisma.md"), tpl.replace('"prisma/**"', '"apps/api/prisma/**"').replace("\n- ", "  \n- "));
+  // Cópia antiga do modelo: diverge.
+  writeFileSync(join(d, ".claude/rules/next-features.md"), "---\npaths:\n  - x\n---\n\n# texto antigo\n");
+  // Rule própria do projeto, sem modelo com o mesmo nome: fora.
+  writeFileSync(join(d, ".claude/rules/viki-prisma.md"), "# do projeto\n");
+  assert.deepEqual(staleRules(d, H), [{ rule: ".claude/rules/next-features.md", template: "plugins/stack/templates/rules/next-features.md", plugin: "stack" }]);
+  assert.equal(ruleBody("---\npaths: [a]\n---\nx  \r\ny\n"), "x\ny");
+  const checks = rulesChecks(staleRules(d, H));
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].name, /^aviso: rule \.claude\/rules\/next-features\.md difere do modelo/);
+  assert.deepEqual(rulesChecks(staleRules(d, H), ["rules-template"]), []);
+  assert.deepEqual(rulesChecks(staleRules(d, H), "rules-template"), []);
+  assert.equal(rulesChecks(staleRules(d, H), "x-rules-template-y").length, 1);
+  assert.deepEqual(staleRules(mkdtempSync(join(tmpdir(), "harness-norules-")), H), []);
+  // O doctor mostra o aviso sem reprovar por causa dele.
+  execFileSync("git", ["init", "-q"], { cwd: d });
+  assert.match(harness(d, "doctor", "--offline").stdout, /✗ aviso: rule \.claude\/rules\/next-features\.md difere do modelo — compare com plugins\/stack\/templates\/rules\/next-features\.md/);
+});
+
+test("install-bin: links na pasta pedida; arquivo comum fica", () => {
+  const d = mkdtempSync(join(tmpdir(), "harness-bin-"));
+  writeFileSync(join(d, "pm"), "meu");
+  const r = harness(d, "install-bin", "--dir", d);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /forge → .*plugins\/flow\/bin\/forge/);
+  assert.match(r.stdout, /theme-contrast → .*plugins\/flow\/bin\/theme-contrast/);
+  assert.match(r.stderr, /pulado .*\/pm: já existe e não é symlink/);
+  assert.equal(readFileSync(join(d, "pm"), "utf8"), "meu");
+  assert.equal(harness(d, "install-bin", "--dir", d).status, 0); // de novo: troca os links
+});
+
+test("ci: repo de infra sem package.json gera o CI com os gates de infra que se aplicam", async () => {
+  const { renderInfraCi } = await import("../cli/lib/ci.mjs");
+  const yml = renderInfraCi({ branches: { integration: "develop", production: "main" }, checks: ["secrets", "shell", "compose"] });
+  assert.match(yml, /branches: \[develop, main\]/);
+  assert.match(yml, /zricethezav\/gitleaks:v\d+\.\d+\.\d+ detect --no-git/);
+  assert.match(yml, /shellcheck -x --source-path=SCRIPTDIR --severity=warning/);
+  assert.match(yml, /docker compose "\$@" config --quiet/);
+  assert.match(yml, /shellcheck-py==/, "shell precisa do venv com o shellcheck pinado");
+  assert.doesNotMatch(yml, /ansible-lint --nocolor|actionlint$/m);
+
+  const d = repo();
+  rmSync(join(d, "package.json"));
+  rmSync(join(d, "pnpm-lock.yaml"));
+  writeFileSync(join(d, "ansible.cfg"), "[defaults]\nvault_password_file = ~/.ansible-vault/prod\n");
+  execFileSync("mkdir", ["-p", join(d, "playbooks")]);
+  writeFileSync(join(d, "playbooks/site.yml"), "- hosts: all\n");
+  execFileSync("git", ["add", "-A"], { cwd: d });
+  assert.equal(harness(d, "ci", "--yes").status, 0);
+  const out = readFileSync(join(d, ".github/workflows/ci.yml"), "utf8");
+  assert.match(out, /name: Ansible/);
+  assert.match(out, /ANSIBLE_VAULT_PASSWORD_FILE: \$\{\{ runner\.temp \}\}\/vault-pass/);
+  assert.doesNotMatch(out, /name: Compose/);
+});
+
+test("perfis de app ativam o security-guidance oficial; doctor avisa quando falta e respeita o opt-out", async () => {
+  const { securityGuidanceCheck, SECURITY_GUIDANCE } = await import("../cli/lib/plugins.mjs");
+  const d = repo();
+  assert.equal(harness(d, "init", "--profile", "next", "--yes").status, 0);
+  const s = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins[SECURITY_GUIDANCE], true);
+  assert.equal(s.enabledPlugins["flow@agent-harness"], true, "o marketplace padrão continua sendo o do harness");
+  assert.equal(s.extraKnownMarketplaces["claude-plugins-official"].source.repo, "anthropics/claude-plugins-official");
+  const agents = readFileSync(join(d, "AGENTS.md"), "utf8");
+  assert.match(agents, /Os plugins do Claude Code \(`flow, qa, sdd, stack`\) vêm do marketplace `agent-harness/);
+  assert.match(agents, /Do marketplace `claude-plugins-official`: `security-guidance`\./);
+  assert.equal(securityGuidanceCheck(s, { hasPackage: true })[0].pass, true);
+  assert.equal(securityGuidanceCheck({}, { hasPackage: true })[0].pass, false);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: true, ignore: ["security-guidance"] }), []);
+  assert.deepEqual(securityGuidanceCheck({}, { hasPackage: false }), [], "repo de infra sem package.json não recebe o aviso");
+});
+
+// ---------- agent (fábrica) ----------
+
+const agentInput = (over = {}) => ({
+  pm: { name: "pnpm" },
+  branches: { integration: "develop", production: "main" },
+  plugins: ["flow", "sdd"],
+  harnessRepo: "acme/agent-harness",
+  scopes: ["@acme"],
+  dispatch: ["api.yml", "web.yml"],
+  nodeVersionFile: ".nvmrc",
+  ...over,
+});
+
+test("agent: label, permissão de quem rotulou, plugins, base e CI disparada na branch", () => {
+  const yml = renderAgent(agentInput());
+  assert.match(yml, /^# Gerado por `harness agent`/);
+  assert.match(yml, /types: \[labeled\]/);
+  assert.match(yml, /if: github\.event\.label\.name == 'agent' && github\.event\.sender\.type == 'User'/);
+  assert.match(yml, /collaborators\/\$\{SENDER\}\/permission/, "confere a permissão de quem rotulou, não do autor da issue");
+  assert.match(yml, /case "\$perm" in admin\|maintain\|write\)/);
+  assert.match(yml, /for p in flow sdd; do/);
+  assert.match(yml, /clone --depth 1 https:\/\/github\.com\/acme\/agent-harness /);
+  assert.match(yml, /BASE: develop/);
+  assert.match(yml, /PROTECTED: develop main/, "não dispara CI se o agente ficou na integração ou na produção");
+  assert.match(yml, /for wf in api\.yml web\.yml; do gh workflow run "\$wf" --ref "\$branch"; done/);
+  assert.match(yml, /--permission-mode bypassPermissions/);
+  assert.match(yml, /--max-turns 200 /);
+  assert.doesNotMatch(yml, /--model/);
+  assert.match(yml, /hasTrustDialogAccepted: true/, "sem confiar no workspace, o settings do projeto é ignorado");
+  assert.match(yml, /runs-on: \$\{\{ vars\.AGENT_RUNNER \|\| vars\.CI_RUNNER \|\| 'ubuntu-latest' \}\}/);
+  assert.match(yml, /token: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/);
+  assert.match(yml, /--add-assignee "\$SENDER"/);
+  for (const name of ["actions/checkout", "actions/setup-node", "pnpm/action-setup", "actions/create-github-app-token"]) {
+    assert.ok(yml.includes(`${name}@${ACTIONS[name][0]} # ${ACTIONS[name][1]}`), `${name} pinado por SHA`);
+  }
+  assert.doesNotMatch(yml, /elvisea/, "nada de dono fixo: o repo do harness vem do marketplace do projeto");
+  const steps = [...yml.matchAll(/^ {6}- (?:name|id|uses): (.+)$/gm)].map((m) => m[1]);
+  assert.equal(steps[0], "Instala o gh", "o gh vem antes de tudo: a checagem de permissão e o relato dependem dele");
+  assert.equal(steps[1], "Quem rotulou pode escrever no repo");
+  assert.match(yml, /summary="❌ o agente não rodou \(veja a execução\)"\n.*\n {10}command -v node >\/dev\/null && summary=/, "relato sem node quando o job falha cedo");
+});
+
+test("agent: GitHub Packages só com escopo no .npmrc; sem integração, base e proteção = produção", () => {
+  const withPkg = renderAgent(agentInput());
+  assert.match(withPkg, /packages: read # @acme no GitHub Packages/);
+  assert.match(withPkg, /NODE_AUTH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(withPkg, /registry-url: https:\/\/npm\.pkg\.github\.com\n {10}scope: "@acme"/);
+  const plain = renderAgent(agentInput({ scopes: [], dispatch: [], branches: { integration: null, production: "main" } }));
+  assert.doesNotMatch(plain, /packages: read|NODE_AUTH_TOKEN|registry-url/);
+  assert.match(plain, /BASE: main/);
+  assert.match(plain, /PROTECTED: main\n/);
+  assert.match(plain, /Nenhum workflow com pull_request e workflow_dispatch para disparar/);
+});
+
+test("agent: config agent (label, turnos, timeout, modelo) e erros", () => {
+  assert.deepEqual(resolveAgent(), { label: "agent", maxTurns: 200, timeoutMinutes: 60, model: null });
+  const yml = renderAgent(agentInput({ agent: { label: "bot", maxTurns: 50, timeoutMinutes: 30, model: "claude-sonnet-5-5" } }));
+  assert.match(yml, /label\.name == 'bot'/);
+  assert.match(yml, /LABEL: bot/);
+  assert.match(yml, /timeout-minutes: 30/);
+  assert.match(yml, /--max-turns 50 \\\n {12}--model claude-sonnet-5-5 \\/);
+  assert.throws(() => renderAgent(agentInput({ plugins: [] })), /nenhum plugin/);
+  assert.throws(() => renderAgent(agentInput({ pm: { name: "cargo" } })), /sem suporte/);
+});
+
+test("agent: helpers do .npmrc, dos workflows e do marketplace", () => {
+  assert.deepEqual(githubPackageScopes("@acme:registry=https://npm.pkg.github.com\n@x:registry=https://registry.npmjs.org\n"), ["@acme"]);
+  assert.deepEqual(githubPackageScopes(""), []);
+  const files = [
+    { name: "api.yml", content: "on:\n  pull_request:\n  workflow_dispatch:\n" },
+    { name: "release.yml", content: "on:\n  push:\n  workflow_dispatch:\n" },
+    { name: "web.yml", content: "on:\n  pull_request:\n    paths: [x]\n  workflow_dispatch:\n" },
+    { name: "agent.yml", content: "on:\n  pull_request:\n  workflow_dispatch:\n" },
+  ];
+  assert.deepEqual(dispatchableWorkflows(files), ["api.yml", "web.yml"]);
+  assert.equal(harnessRepo({ extraKnownMarketplaces: { "agent-harness": { source: { source: "github", repo: "acme/h" } } } }), "acme/h");
+  assert.throws(() => harnessRepo({}), /marketplace agent-harness/);
+});
+
+test("agent: harness agent --yes gera o workflow num repo com o harness", () => {
+  const d = repo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  mkdirSync(join(d, ".github/workflows"), { recursive: true });
+  writeFileSync(join(d, ".github/workflows/ci.yml"), "on:\n  pull_request:\n  workflow_dispatch:\n");
+  writeFileSync(join(d, ".npmrc"), "@acme:registry=https://npm.pkg.github.com\n");
+  const r = harness(d, "agent", "--yes");
+  assert.equal(r.status, 0, r.stderr);
+  const yml = readFileSync(join(d, ".github/workflows/agent.yml"), "utf8");
+  assert.match(yml, /^# Gerado por `harness agent`/);
+  assert.match(yml, /for wf in ci\.yml; do/);
+  assert.match(yml, /packages: read/);
+  assert.match(yml, /Install|pnpm install --frozen-lockfile/);
+  assert.equal(harness(d, "agent", "--yes").status, 0, "idempotente");
+});
+
+import { pmVars } from "../cli/lib/agents-md.mjs";
+test("AGENTS.md: sem package.json, sem pm e com os gates de infra ou do gates.steps (#264)", () => {
+  const npm = pmVars({ name: "npm", version: null, source: "lockfile" });
+  assert.equal(npm.pmRule, "**npm** (detectado por lockfile). Use `pm install`, `pm run <script>`, `pm exec <bin>`. Nunca gere lockfile de outro gerenciador.", "texto idêntico ao bloco anterior");
+  assert.equal(npm.gatesList, "security, format, lint, typecheck, test, build — os que o projeto tiver");
+  const infra = pmVars({ name: null });
+  assert.doesNotMatch(infra.pmRule, /pm install/);
+  assert.equal(infra.gatesList, "secrets, shell, compose, ansible, actions — os que o repo tiver");
+  assert.equal(pmVars({ name: null }, ["shell", "script:lint", { name: "check", run: ["make check"] }]).gatesList, "shell, lint, check — os que o repo tiver");
 });

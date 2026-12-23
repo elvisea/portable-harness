@@ -33,9 +33,23 @@
 
 ## 4. Objetivos e métricas
 
-| Objetivo | Métrica | Meta | Como medir |
-| -------- | ------- | ---- | ---------- |
-| **<Verbo> <resultado>** | <métrica> | <número> | <condição de medição> |
+**Objetivos**
+
+| Objetivo | Métrica | Meta |
+| -------- | ------- | ---- |
+| **<Verbo> <resultado>** | <métrica> | <número> |
+
+**Plano de medição** <!-- AARRR; ver references/metrics.md do sdd:prd -->
+
+| Etapa | Métrica | Meta | Fonte | Painel |
+| ----- | ------- | ---- | ----- | ------ |
+| Aquisição | <métrica> | <número> | <tabela `x` ou evento `y` (Fxx)> | <tela, quem vê> |
+| Ativação | <…> | <…> | <…> | <…> |
+| Retenção | <…> | <…> | <…> | <…> |
+| Receita | <…> | <…> | <…> | <…> |
+| Referência | <… ou "não se aplica: motivo"> | | | |
+
+**Eventos:** <lista fechada, `snake_case`: `page_viewed`, `cta_clicked`… Omita se todas as métricas saem de tabelas de negócio.> · **Entidade do funil:** <entidade principal> · **Etapa de perda:** <ex.: paywall> · **Ferramenta:** <eventos próprios no banco (ADR NNNN) | outra, com o motivo>
 
 ## 5. Histórias de usuário
 
@@ -126,7 +140,7 @@
 
 ### Ondas
 
-Features da mesma onda podem ser feitas em paralelo. Uma onda só começa quando todas as anteriores estão prontas.
+Features da mesma onda podem ser feitas em paralelo. A onda só ordena: uma feature começa quando as dependências diretas dela estão prontas, mesmo que outra feature de uma onda anterior não esteja (`/sdd:loop prontas`).
 
 - **Onda 1:** F01
 - **Onda 2:** F02, F03

@@ -1,7 +1,7 @@
 {
   "name": "infra",
-  "version": "0.1.2",
-  "description": "Revisão de infraestrutura (Ansible, Docker Compose, homelab/VPS) e auditoria de segurança de configuração.",
+  "version": "0.6.1",
+  "description": "Infraestrutura (Ansible, Docker Compose, homelab/VPS): revisão, auditoria de segurança, provisionamento, operação de host (checkup, incidente, atualização) e guard.",
   "author": {
     "name": "Elvis Amancio",
     "email": "elvis.e.amancio@gmail.com"
