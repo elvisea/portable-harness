@@ -137,6 +137,7 @@ export const opencode = {
   byDefault: true,
   testedWith: "2.0.31",
   where: "`.opencode/`",
+  skills: { dir: ".claude/skills", mention: "/" },
   pathVia: "o plugin do OpenCode",
   generated: [".opencode"],
   protectedPaths: [".opencode/plugins/harness-guard.js", "opencode.json"],

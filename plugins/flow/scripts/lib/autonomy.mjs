@@ -141,15 +141,15 @@ export function workspaceMatcher(roots) {
   return test;
 }
 
-// O próprio guard e as permissões das ferramentas (Claude Code e OpenCode). O diário e o estado do gates
+// O próprio guard e as permissões das ferramentas (Claude Code, OpenCode e Codex). O diário e o estado do gates
 // (.harness/journal, .harness/state) ficam de fora: o agente escreve neles o tempo todo.
-export const GUARD_FILE = /(^|\/)(\.opencode(\/|$)|opencode\.jsonc?$|\.harness\/(plugins(\/|$)|manifest\.json$|config\.json$)|\.claude\/settings[\w.-]*\.json$)/;
-export const GUARD_PATH_IN_TEXT = /(^|[\s'"=/(])(\.opencode|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings[\w.-]*\.json)(?=$|[\s'"/);&|])/;
+export const GUARD_FILE = /(^|\/)(\.opencode(\/|$)|\.codex(\/|$)|opencode\.jsonc?$|\.harness\/(plugins(\/|$)|manifest\.json$|config\.json$)|\.claude\/settings[\w.-]*\.json$)/;
+export const GUARD_PATH_IN_TEXT = /(^|[\s'"=/(])(\.opencode|\.codex|opencode\.jsonc?|\.harness(?!\/(journal|state)\b)|\.claude\/settings[\w.-]*\.json)(?=$|[\s'"/);&|])/;
 
 // Arquivos que mudam permissões ou executam código depois (config do harness, settings, hooks de git, direnv).
 // O conteúdo de `.claude/skills/` e `.claude/rules/` é instrução, não permissão: fica de fora, como arquivo
 // comum do workspace. As pastas `skills/` e `rules/` em si continuam controle (apagar ou mover a pasta pede OK).
-export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.harness\/manifest\.json$|\.harness\/plugins(\/|$)|\.opencode(\/|$)|opencode\.jsonc?$|\.claude(\/(?!(skills|rules)\/)|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
+export const CONTROL_FILE = /(^|\/)(\.harness\/config\.json$|\.harness\/manifest\.json$|\.harness\/plugins(\/|$)|\.opencode(\/|$)|\.codex(\/|$)|opencode\.jsonc?$|\.claude(\/(?!(skills|rules)\/)|$)|\.git(\/|$)|\.husky(\/|$)|\.mcp\.json$|\.envrc$|\.npmrc$|\.yarnrc(\.yml)?$)/;
 /** Arquivo de controle pelo caminho escrito ou pelo real: um symlink dentro de `.claude/skills/` não leva aos settings. */
 export const isControl = (abs) => CONTROL_FILE.test(abs) || CONTROL_FILE.test(realish(abs));
 // O SKILL.md pode conceder ferramentas e executar comandos ao carregar (frontmatter `allowed-tools` e `hooks`,

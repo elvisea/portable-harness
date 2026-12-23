@@ -1,7 +1,7 @@
 // Adapter do Claude Code. Contrato em ./index.mjs.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { VENDOR } from "./shared.mjs";
+import { VENDOR, mergeHooks } from "./shared.mjs";
 
 /** Hooks do Claude Code apontando para os scripts vendorizados (chave `hooks` do .claude/settings.json). */
 export function claudeHooks(harness, plugins = ["flow"]) {
@@ -19,19 +19,7 @@ const HOOK_MARK = new RegExp(`${VENDOR.replaceAll(".", "\\.")}/[\\w-]+/scripts/h
 
 /** .claude/settings.json: hooks do repo, sem marketplace nem plugins do harness. O resto é do projeto. */
 export function claudeSettingsForSync(cur, hooks, marketplace = "agent-harness") {
-  // Hooks do projeto no mesmo evento ficam; os do harness (pelo caminho do hooks.mjs) são trocados.
-  // A limpeza passa por todos os eventos: plugin que saiu do perfil não deixa hook apontando para script apagado.
-  const merged = {};
-  for (const [event, entries] of Object.entries(cur.hooks ?? {})) {
-    // Hook a hook: o do projeto pode dividir a mesma entrada (matcher) com o do harness.
-    const own = entries.flatMap((e) => {
-      const hooks = (e.hooks ?? []).filter((h) => !HOOK_MARK.test(h.command ?? ""));
-      return hooks.length === (e.hooks ?? []).length ? [e] : hooks.length ? [{ ...e, hooks }] : [];
-    });
-    if (own.length || !entries.length) merged[event] = own;
-  }
-  for (const [event, entries] of Object.entries(hooks)) merged[event] = [...(merged[event] ?? []), ...entries];
-  const out = { ...cur, hooks: merged };
+  const out = { ...cur, hooks: mergeHooks(cur.hooks, hooks, HOOK_MARK) };
   if (out.extraKnownMarketplaces) {
     const { [marketplace]: _drop, ...rest } = out.extraKnownMarketplaces;
     if (Object.keys(rest).length) out.extraKnownMarketplaces = rest;
@@ -52,7 +40,7 @@ export const claude = {
   byDefault: true,
   testedWith: null, // o piloto não registrou a versão
   where: "`.claude/`",
-  ownsSkills: true,
+  skills: { dir: ".claude/skills", mention: "/" },
   pathVia: "o hook de sessão do Claude Code",
   generated: [".claude/agents"],
   protectedPaths: [".claude/settings.json"],

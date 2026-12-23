@@ -1,12 +1,12 @@
-# Distribuição por sync (Claude Code e OpenCode)
+# Distribuição por sync (Claude Code, OpenCode e Codex)
 
-Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`sync` materializa o harness **dentro do repo**, versionado lá, em vez de ligar os plugins do marketplace. Assim Claude Code e OpenCode leem os mesmos arquivos do mesmo commit, e trocar de agente no meio da tarefa não muda as regras ([ADR 0013](adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md)).
+Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`sync` materializa o harness **dentro do repo**, versionado lá, em vez de ligar os plugins do marketplace. Assim os agentes escolhidos leem os mesmos arquivos do mesmo commit, e trocar de agente no meio da tarefa não muda as regras ([ADR 0013](adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md)).
 
 ```json
 { "distribution": { "mode": "sync", "plugins": ["flow", "sdd", "qa", "stack"], "targets": ["claude", "opencode"] } }
 ```
 
-`plugins` padrão: os do perfil. `targets` padrão: `claude` e `opencode`. Depois, `harness sync --yes` e commit (`chore(agents)`).
+`plugins` padrão: os do perfil. `targets` padrão: `claude` e `opencode`; o `codex` só entra se for pedido. Depois, `harness sync --yes` e commit (`chore(agents)`).
 
 ## O que é gerado
 
@@ -21,6 +21,10 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.opencode/commands/<nome>.md` | os commands como `/nome` no OpenCode |
 | `.opencode/plugins/harness-guard.js` | guards do OpenCode (`flow` e, se selecionado, `infra`) e PATH com os CLIs |
 | `.claude/settings.json` → `hooks` | guard, session e stop apontando para `.harness/plugins/flow/scripts/hooks.mjs`; com `infra` em `plugins`, também o guard de infra (`.harness/plugins/infra/scripts/hooks.mjs`) |
+| `.agents/skills/<nome>/` | as mesmas skills para o Codex, com `$nome` no lugar de `/nome`. Command leva `agents/openai.yaml` com `allow_implicit_invocation: false`. Só com o alvo `codex` |
+| `.codex/agents/<nome>.toml` | os mesmos agents para o Codex |
+| `.codex/hooks.json` e `.codex/hooks/harness.mjs` | guard, contexto de sessão e gates ao encerrar no Codex |
+| `.codex/rules/harness.rules` | os denies do harness como regra nativa do Codex |
 | `opencode.json` → `permission.bash` | os denies do harness (`--force`, `--no-verify`) e `ask` para `forge pr merge` e `--skip-checks` |
 | `.harness/manifest.json` | o que o sync gerou, com o hash de cada arquivo, e o repo de origem (`source`), que o `forge harness-repo` lê no lugar do marketplace |
 
@@ -54,15 +58,30 @@ O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transfor
 - **`ask`:** também bloqueia, porque um plugin do OpenCode não abre confirmação. O que precisa de OK (merge, push forçado fora da proteção, `--skip-checks`) o usuário roda ele mesmo num terminal fora do OpenCode. No 2.0.31, `!comando` não vai direto ao shell: chega ao modelo como mensagem, então não serve para isso nem para `forge resume`.
 - **`opencode --auto`:** aprova tudo que não é negado. As regras `deny` do `opencode.json` e o guard continuam valendo.
 
+## Guard no Codex
+
+**Confie nos hooks antes de usar.** Na primeira sessão em cada máquina, abra `/hooks` no Codex e aprove os três do harness. Até lá, o Codex os pula: **não há guard**, e o `codex exec` não avisa. O projeto também precisa estar marcado como confiável. A aprovação vale para a linha de comando do hook, que não muda entre versões do harness, então um `harness sync` não pede aprovação de novo. Por isso, revise mudanças em `.codex/hooks/` e `.harness/plugins/` no PR.
+
+O `.codex/hooks/harness.mjs` traduz o evento e chama os mesmos `hooks.mjs` do Claude Code:
+
+- **`ask` vira bloqueio.** O Codex não implementa essa resposta: marca o hook como falho e roda o comando. O que precisa de OK, o usuário roda num terminal fora do Codex.
+- **Erro no guard bloqueia.** O Codex deixa passar quando um hook falha, menos com o código 2, que é o que o adapter devolve. O tempo esgotado do hook (30 s) ainda deixa passar.
+- **Edição por patch:** cada arquivo do `apply_patch` passa pelo guard, e um só negado barra o patch inteiro.
+- **Branch sem a cópia do harness:** o hook deixa passar, como os git hooks.
+
+O que ele não vê: o `workdir` que o modelo passa ao comando (a decisão usa a pasta da sessão), o que é digitado num processo já aberto e as ferramentas de MCP. As regras de `.codex/rules` barram push forçado e `--no-verify` mesmo com os hooks desligados, desde que a flag venha logo depois do subcomando.
+
+Com `claude` ou `opencode` também nos alvos, as skills ficam em duas pastas. O OpenCode lê as duas e mostra cada skill uma vez.
+
 ## Ajuste manual na troca
 
 - **Plugins do marketplace:** desligue no Claude Code (`/plugin`) os plugins do harness que estavam instalados no escopo do projeto. O sync já tira a declaração do `.claude/settings.json`.
-- **CI e release:** acrescente `.agents/**` e `.opencode/**` ao `paths-ignore`, para o diff de um sync não disparar a CI.
+- **CI e release:** acrescente `.agents/**`, `.opencode/**` e `.codex/**` ao `paths-ignore`, para o diff de um sync não disparar a CI.
 - **`AGENTS.md`:** reescreva o que estiver fora do bloco gerenciado e citar os plugins.
 - **Terminal:** os CLIs ficam em `.harness/plugins/flow/bin`. O hook de sessão do Claude e o plugin do OpenCode os põem no PATH; no terminal, acrescente a pasta ao PATH.
 - **`harness` no PATH:** o `sync` e o `doctor` rodam do clone do harness (`node <clone>/cli/harness.mjs`). Na sessão de um agente, o `harness` da cópia vem primeiro: ele repassa o `resume` e recusa o resto, em vez de cair num CLI global de outra versão. No terminal, um `harness sync` global sem suporte a `distribution` religa os plugins no `.claude/settings.json`: confira o `which harness`.
-- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`. Com `jscpd` no `dup:check`, ignore `.claude`, `.opencode` e `.harness`: as cópias do mesmo agent contam como clones, e um sync reprovaria o gate.
+- **Formatadores:** com Prettier, o sync mantém os caminhos gerados no `.prettierignore`. Com Biome, ele só avisa: acrescente-os à mão ao `files.includes` do `biome.json`. Com `jscpd` no `dup:check`, ignore `.claude`, `.agents`, `.opencode`, `.codex` e `.harness`: as cópias do mesmo agent contam como clones, e um sync reprovaria o gate.
 
 Na retomada, use `forge resume`: ele roda só com a cópia do repo, sem rede e sem `gh`.
 
-Codex e Cursor ainda não têm adapter. O que cada agente suporta, com a evidência, e como adicionar outro: [adapters.md](adapters.md).
+O Cursor não tem adapter nem guard. O que cada agente suporta, com a evidência, e como adicionar outro: [adapters.md](adapters.md).

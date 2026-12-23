@@ -22,6 +22,7 @@ import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { gapsLine, renderMatrix } from "./lib/adapters/index.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
+import { publicRunnerCheck } from "./lib/runner.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
 import { describe as describePlugin, fixCommands, installGapsNotice, pluginLists, pluginStatus, prune, securityGuidanceCheck } from "./lib/plugins.mjs";
 import { configCheck } from "./lib/schema.mjs";
@@ -462,6 +463,8 @@ function cmdDoctor() {
     const lsp = has("typescript-language-server");
     ok("typescript-language-server no PATH (LSP do stack)", lsp, lsp ? "" : `instale: ${GLOBAL_ADD[ctx.pm.name] ?? GLOBAL_ADD.npm} typescript-language-server typescript`);
   }
+  const runner = !a.offline && ctx.forge === "github" ? publicRunnerCheck(ctx.repo) : null;
+  if (runner) ok(runner.name, runner.ok, runner.detail);
   const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
   ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
   for (const x of dist?.adapters ?? []) print(`agente    ${gapsLine(x)}`); // limite conhecido, não erro

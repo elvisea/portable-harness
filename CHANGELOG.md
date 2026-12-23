@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [flow 0.57.0 · CLI] — 2026-12-22 (Codex)
+
+### Adicionado
+- `harness sync` com o alvo `codex` (não entra por padrão): skills em `.agents/skills`, subagents, guard, contexto de sessão, gates ao encerrar e regras nativas ([ADR 0015](docs/adr/0015-adapter-do-codex-com-guard-que-falha-fechado.md)) (#30). O que pediria confirmação é bloqueado, porque o Codex ignora `ask`. **O guard só vale depois de confiar nos hooks em `/hooks`.**
+- `tests/codex.e2e.test.mjs`: o Codex de verdade contra o que o harness gera, com um servidor local no papel do modelo; roda na CI (#30).
+- `harness adapters` e `docs/adapters.md` mostram o nível de cada capacidade: instruções, ferramentas ou proteção (#30).
+- `harness doctor` avisa quando um repo público tem runner self-hosted (#30).
+
+### Alterado
+- `flow`: o guard protege `.codex/`, como já fazia com `.opencode/` (#30).
+- A CI deste repo roda sempre em runner hospedado (#30).
+- README: o que cada agente garante, sem o prazo vencido do piloto (#30).
+
 ## [CLI] — 2026-12-22 (adapters)
 
 ### Adicionado

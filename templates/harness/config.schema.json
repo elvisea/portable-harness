@@ -20,7 +20,7 @@
       "properties": {
         "mode": { "enum": ["plugins", "sync"] },
         "plugins": { "type": "array", "items": { "enum": ["flow", "sdd", "qa", "stack", "monorepo", "infra"] }, "description": "Plugins materializados; padrão: os do perfil." },
-        "targets": { "type": "array", "items": { "enum": ["claude", "opencode"] }, "description": "Agentes gerados (docs/adapters.md); padrão: claude e opencode." }
+        "targets": { "type": "array", "items": { "enum": ["claude", "opencode", "codex"] }, "description": "Agentes gerados (docs/adapters.md); padrão: claude e opencode." }
       }
     },
     "release": {

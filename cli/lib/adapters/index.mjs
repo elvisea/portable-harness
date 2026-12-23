@@ -2,6 +2,7 @@
 // não cita agente: percorre os adapters escolhidos em `distribution.targets`. Agente novo = módulo novo + uma linha
 // em ADAPTERS, o id no config.schema.json e, no guard, os caminhos de `protectedPaths` (tests/adapters.test.mjs cobra).
 import { claude } from "./claude.mjs";
+import { codex } from "./codex.mjs";
 import { opencode } from "./opencode.mjs";
 
 /**
@@ -12,7 +13,7 @@ import { opencode } from "./opencode.mjs";
  * @property {boolean} byDefault  entra sem `distribution.targets`; agente novo começa em false, para o sync não mudar projeto que não pediu
  * @property {string | null} testedWith  versão do agente em que as evidências foram colhidas
  * @property {string} where  onde ficam os arquivos dele, para o bloco do AGENTS.md
- * @property {boolean} [ownsSkills]  a pasta de skills (SKILLS_DIR) já está dentro de `where`
+ * @property {{ dir: string, mention: string }} skills  pasta em que ele acha as skills e o sinal que as chama (`/ship`, `$ship`)
  * @property {string | null} pathVia  o que põe os CLIs no PATH da sessão
  * @property {string[]} generated  caminhos gerados que o formatador do projeto deve ignorar
  * @property {string[]} protectedPaths  arquivos que desligariam a proteção: o guard pede confirmação para mudá-los
@@ -25,26 +26,30 @@ import { opencode } from "./opencode.mjs";
  *   bothModes: o arquivo também existe no modo plugins; o sync o ajusta mesmo sem o agente nos alvos
  */
 
-/** O que um agente pode oferecer ao harness. Chave nova aqui obriga todos os adapters a se posicionarem. */
+/**
+ * O que um agente pode oferecer ao harness, por nível: ler as instruções, rodar as ferramentas e estar sujeito à
+ * proteção. Ler o AGENTS.md não é estar protegido. Chave nova aqui obriga todos os adapters a se posicionarem.
+ */
 export const CAPABILITIES = {
-  skills: "Skills do harness",
-  commands: "Commands disparados pelo usuário",
-  agents: "Subagents (`code-reviewer`, `evaluator`)",
-  guard: "Guard antes de cada ferramenta",
-  confirm: "Confirmação do usuário pedida pelo guard",
-  session: "Contexto no início da sessão",
-  stopGates: "Gates rápidos ao encerrar",
-  cliPath: "CLIs no PATH da sessão",
-  nativeDeny: "Bloqueio pelas permissões nativas",
+  skills: { level: "instruções", label: "Skills do harness" },
+  commands: { level: "instruções", label: "Commands disparados pelo usuário" },
+  agents: { level: "instruções", label: "Subagents (`code-reviewer`, `evaluator`)" },
+  session: { level: "instruções", label: "Contexto no início da sessão" },
+  cliPath: { level: "ferramentas", label: "CLIs no PATH da sessão" },
+  guard: { level: "proteção", label: "Guard antes de cada ferramenta" },
+  confirm: { level: "proteção", label: "Confirmação do usuário pedida pelo guard" },
+  stopGates: { level: "proteção", label: "Gates rápidos ao encerrar" },
+  nativeDeny: { level: "proteção", label: "Bloqueio pelas permissões nativas" },
 };
 
-export const ADAPTERS = [claude, opencode];
+export const ADAPTERS = [claude, opencode, codex];
 
 /** Problemas de um adapter em relação ao contrato (vazio = ok). Suportada sem evidência é palpite, e não passa. */
 export function adapterProblems(a) {
   const out = [];
   for (const k of ["id", "name", "where"]) if (typeof a[k] !== "string" || !a[k]) out.push(`${k} ausente`);
   if (typeof a.byDefault !== "boolean") out.push("byDefault ausente");
+  if (!a.skills?.dir || !a.skills?.mention) out.push("skills ausente (dir e mention)");
   for (const k of ["generated", "protectedPaths"]) if (!Array.isArray(a[k])) out.push(`${k} ausente`);
   for (const k of Object.keys(CAPABILITIES)) {
     const c = a.capabilities?.[k];
@@ -63,9 +68,12 @@ export function adapterProblems(a) {
  */
 export const relevantAdapters = (chosen = [], registry = ADAPTERS) => registry.filter((a) => a.byDefault || chosen.includes(a));
 
+/** Pastas de skills de um conjunto de adapters, sem repetir. */
+export const skillHomes = (adapters) => [...new Map(adapters.map((a) => [a.skills.dir, a.skills])).values()];
+
 /** Lacunas de um agente, em uma linha, para o doctor. */
 export function gapsLine(a) {
-  const by = (s) => Object.entries(CAPABILITIES).filter(([k]) => a.capabilities[k].status === s).map(([, label]) => label.replaceAll("`", ""));
+  const by = (s) => Object.entries(CAPABILITIES).filter(([k]) => a.capabilities[k].status === s).map(([, { label }]) => label.replaceAll("`", ""));
   const parts = [["não suporta", by("unsupported")], ["não avaliado", by("unassessed")]].filter(([, xs]) => xs.length).map(([l, xs]) => `${l}: ${xs.join("; ")}`);
   return `${a.name}${a.testedWith ? ` (testado na ${a.testedWith})` : ""}: ${parts.join(" | ") || "sem lacunas declaradas"}`;
 }
@@ -77,15 +85,15 @@ export function renderMatrix(adapters = ADAPTERS) {
   const row = (cells) => `| ${cells.join(" | ")} |`;
   const notes = adapters.flatMap((a) => [
     "", `### ${a.name}`, "", `Versão testada: ${a.testedWith ?? "não registrada"}. Alvo \`${a.id}\`${a.byDefault ? ", ligado por padrão" : ""}.`, "",
-    ...Object.entries(CAPABILITIES).map(([k, label]) => {
+    ...Object.entries(CAPABILITIES).map(([k, { label }]) => {
       const c = a.capabilities[k];
       return `- **${label}** (${LABEL[c.status]}): ${[c.evidence, c.note].filter(Boolean).join(". ")}.`;
     }),
   ]);
   return [
-    row(["Capacidade", ...adapters.map((a) => a.name)]),
-    row(["---", ...adapters.map(() => "---")]),
-    ...Object.entries(CAPABILITIES).map(([k, label]) => row([label, ...adapters.map((a) => LABEL[a.capabilities[k].status])])),
+    row(["Nível", "Capacidade", ...adapters.map((a) => a.name)]),
+    row(["---", "---", ...adapters.map(() => "---")]),
+    ...Object.entries(CAPABILITIES).map(([k, { level, label }]) => row([level, label, ...adapters.map((a) => LABEL[a.capabilities[k].status])])),
     ...notes,
   ].join("\n");
 }
