@@ -8,13 +8,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
-import { ADAPTERS } from "./adapters/index.mjs";
+import { ADAPTERS, relevantAdapters } from "./adapters/index.mjs";
 import { SKILLS_DIR, VENDOR, splitFrontmatter } from "./adapters/shared.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
 // Script dos git hooks no modo sync: a cópia versionada, relativa à raiz do checkout (não o clone do harness).
 export const HOOK_SCRIPT = `${VENDOR}/flow/scripts/githook.mjs`;
-const CLAUDE_SETTINGS = ".claude/settings.json";
 const PLUGIN_REF = /(^|[^\w@/.-])(\/?)(flow|sdd|qa|stack|monorepo|infra):([a-z0-9-]+)/g;
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -32,8 +31,7 @@ function walk(dir, base = dir) {
  * Nomes finais: commands e skills de cada plugin viram skills; agents, agents. Nome repetido entre plugins
  * selecionados vira `<plugin>-<nome>` nos dois (ex.: review do flow e do infra).
  */
-export function planNames(harness, plugins, adapters = ADAPTERS) {
-  // Os reservados de todos os agentes, não só os dos alvos: o nome da skill não muda quando o projeto troca de alvo.
+export function planNames(harness, plugins, adapters = relevantAdapters()) {
   const reserved = new Set(adapters.flatMap((a) => a.reserved ?? []));
   const items = [];
   for (const p of plugins) {
@@ -223,9 +221,9 @@ export function syncCursorRule(text) {
 
 /** Texto do bloco do AGENTS.md no modo sync: sem marketplace, com os nomes das skills sem prefixo de plugin. */
 export function syncBlock(block, plugins, names, source = null, adapters = ADAPTERS.filter((a) => a.byDefault)) {
-  const where = [...(adapters.some((a) => a.id === "claude") ? [] : [`skills em \`${SKILLS_DIR}/\``]), ...adapters.map((a) => `${a.name} em ${a.where}`)].join(", ");
+  const where = [...(adapters.some((a) => a.ownsSkills) ? [] : [`skills em \`${SKILLS_DIR}/\``]), ...adapters.map((a) => `${a.name} em ${a.where}`)].join(", ");
   const via = adapters.map((a) => a.pathVia).filter(Boolean);
-  const onPath = via.length ? `: ${via.join(" e ")} ${via.length > 1 ? "os põem" : "os põe"} no PATH` : "";
+  const onPath = via.length ? `: ${via.join(", ").replace(/, ([^,]*)$/, " e $1")} ${via.length > 1 ? "os põem" : "os põe"} no PATH` : "";
   const origin = (b) => (source ? b.replace(/usa o \[[^\]]+\]\(https:\/\/github\.com\/[^)]+\)/, `usa o [${source.name}](https://github.com/${source.full})`).replace(/edite em github\.com\/[\w.-]+\/[\w.-]+/, `edite em github.com/${source.full}`) : b);
   return origin(translate(block, "flow", names))
     .replace(/Os plugins do Claude Code \(`[^`]*`\) vêm do marketplace `[^`]*`, declarado em `\.claude\/settings\.json`\./, `Skills, agents, hooks e CLIs (\`${plugins.join(", ")}\`) ficam versionados neste repo pelo \`harness sync\`: ${where}, CLIs em \`${VENDOR}/\`. O \`.harness/manifest.json\` lista o que é gerado: não edite esses arquivos à mão.`)
@@ -242,9 +240,11 @@ export function distributionFor(harness, cfg, profilePlugins = [], { registry = 
   // Plugin de overlay (nome@outro-marketplace) não está no harness: segue pelo marketplace, com aviso.
   const overlay = d.plugins ? [] : profilePlugins.filter((p) => p.includes("@") && !p.endsWith("@agent-harness"));
   const plugins = (d.plugins ?? profilePlugins.filter((p) => !overlay.includes(p)).map((p) => p.split("@")[0])).filter((p) => existsSync(join(harness, "plugins", p)));
-  const adapters = registry.filter((a) => (d.targets ? d.targets.includes(a.id) : a.byDefault));
-  const unknown = (d.targets ?? []).filter((t) => !registry.some((a) => a.id === t));
-  const naming = planNames(harness, plugins, registry);
+  if (d.targets !== undefined && !Array.isArray(d.targets)) throw new Error(`distribution.targets precisa ser uma lista, como ["claude", "opencode"] (veio ${JSON.stringify(d.targets)})`);
+  const { targets } = d;
+  const adapters = registry.filter((a) => (targets ? targets.includes(a.id) : a.byDefault));
+  const unknown = (targets ?? []).filter((t) => !registry.some((a) => a.id === t));
+  const naming = planNames(harness, plugins, relevantAdapters(adapters, registry));
   const { names } = naming;
   const source = sourceRepo(harness);
   const desired = desiredFiles(harness, { plugins, adapters, source, names: naming });
@@ -264,10 +264,10 @@ export function distributionFor(harness, cfg, profilePlugins = [], { registry = 
     block: (b) => syncBlock(b, plugins, names, source, adapters),
     cursor: (t) => syncCursorRule(t),
     text: (t) => translate(t, "flow", names),
-    // O .claude/settings.json existe nos dois modos e perde o marketplace no sync: passa por aqui mesmo sem o alvo claude.
-    settings: (s) => registry.find((a) => a.config?.path === CLAUDE_SETTINGS).config.merge(s, { harness, plugins }),
+    // Existe nos dois modos do harness e perde o marketplace no sync: passa por aqui mesmo sem o agente nos alvos.
+    settings: (s) => registry.find((a) => a.config?.bothModes).config.merge(s, { harness, plugins }),
     /** Configs dos outros agentes: [caminho, merge(atual)]. */
-    configs: adapters.filter((a) => a.config && a.config.path !== CLAUDE_SETTINGS).map((a) => [a.config.path, (cur) => a.config.merge(cur, { harness, plugins })]),
+    configs: adapters.filter((a) => a.config && !a.config.bothModes).map((a) => [a.config.path, (cur) => a.config.merge(cur, { harness, plugins })]),
     plan: (root) => planDistribution(root, desired),
     apply: (root, plan) => applyDistribution(root, desired, plan, { version: version ? `flow ${version}` : null, source: source?.full }),
     checks: (root) => distributionChecks(root, desired),

@@ -12,6 +12,7 @@ import { opencode } from "./opencode.mjs";
  * @property {boolean} byDefault  entra sem `distribution.targets`; agente novo começa em false, para o sync não mudar projeto que não pediu
  * @property {string | null} testedWith  versão do agente em que as evidências foram colhidas
  * @property {string} where  onde ficam os arquivos dele, para o bloco do AGENTS.md
+ * @property {boolean} [ownsSkills]  a pasta de skills (SKILLS_DIR) já está dentro de `where`
  * @property {string | null} pathVia  o que põe os CLIs no PATH da sessão
  * @property {string[]} generated  caminhos gerados que o formatador do projeto deve ignorar
  * @property {string[]} protectedPaths  arquivos que desligariam a proteção: o guard pede confirmação para mudá-los
@@ -20,7 +21,8 @@ import { opencode } from "./opencode.mjs";
  * @property {(c: { name: string, description: string, body: string }) => [string, string]} [command]
  * @property {(a: { name: string, text: string }) => [string, string]} [agent]  text no formato do Claude Code
  * @property {(o: { plugins: string[] }) => [string, string][]} [files]  arquivos próprios (plugin do guard, por exemplo)
- * @property {{ path: string, merge: (cur: object, o: { harness: string, plugins: string[] }) => object }} [config]
+ * @property {{ path: string, bothModes?: boolean, merge: (cur: object, o: { harness: string, plugins: string[] }) => object }} [config]
+ *   bothModes: o arquivo também existe no modo plugins; o sync o ajusta mesmo sem o agente nos alvos
  */
 
 /** O que um agente pode oferecer ao harness. Chave nova aqui obriga todos os adapters a se posicionarem. */
@@ -55,8 +57,11 @@ export function adapterProblems(a) {
   return out;
 }
 
-/** Caminhos gerados pelos adapters, para os ignores de formatador. */
-export const generatedPaths = (adapters = ADAPTERS) => adapters.flatMap((a) => a.generated);
+/**
+ * Adapters cujos nomes reservados e caminhos gerados valem num projeto: os padrão e os escolhidos. Os padrão entram
+ * mesmo fora dos alvos, para o nome da skill não mudar quando o projeto troca de alvo; um agente novo, só se pedido.
+ */
+export const relevantAdapters = (chosen = [], registry = ADAPTERS) => registry.filter((a) => a.byDefault || chosen.includes(a));
 
 /** Lacunas de um agente, em uma linha, para o doctor. */
 export function gapsLine(a) {

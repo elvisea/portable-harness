@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ADAPTERS, CAPABILITIES, adapterProblems, gapsLine, renderMatrix } from "../cli/lib/adapters/index.mjs";
 import { distributionFor } from "../cli/lib/distribute.mjs";
-import { GUARD_FILE } from "../plugins/flow/scripts/lib/autonomy.mjs";
+import { CONTROL_FILE, GUARD_FILE, GUARD_PATH_IN_TEXT } from "../plugins/flow/scripts/lib/autonomy.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const HARNESS = join(ROOT, "cli/harness.mjs");
@@ -45,7 +45,11 @@ test("adapters: o contrato recusa suposição — suportada sem evidência, lacu
 test("adapters: o guard protege os arquivos que desligariam a proteção de cada agente", () => {
   for (const a of ADAPTERS) {
     assert.ok(a.protectedPaths.length, a.id);
-    for (const p of a.protectedPaths) assert.match(`/repo/${p}`, GUARD_FILE, `${a.id}: ${p}`);
+    for (const p of a.protectedPaths) {
+      assert.match(`/repo/${p}`, GUARD_FILE, `edição: ${a.id}: ${p}`);
+      assert.match(`/repo/${p}`, CONTROL_FILE, `aprovação automática: ${a.id}: ${p}`);
+      assert.match(`rm ${p}`, GUARD_PATH_IN_TEXT, `shell: ${a.id}: ${p}`);
+    }
   }
 });
 
@@ -66,6 +70,8 @@ test("adapters: agente novo entra só pelo registro, sem mudar o núcleo do sync
   assert.ok(!paths.some((p) => /^\.(opencode|claude\/agents)\//.test(p)), "nada dos agentes não escolhidos");
   assert.deepEqual(d.configs.map(([p, merge]) => [p, merge({ a: 1 })]), [["novo.json", { a: 1, plugins: ["flow"] }]]);
   assert.ok(![...dist(undefined).desired.keys()].some((p) => p.startsWith(".novo")), "byDefault false: não entra sem pedir");
+  assert.ok(dist(undefined).desired.has(".claude/skills/ship/SKILL.md"), "nome reservado de agente não pedido não renomeia command");
+  assert.throws(() => dist("opencode"), /precisa ser uma lista/);
   assert.match(dist(["claude", "codexx"]).warnings.join("\n"), /"codexx" não tem adapter/);
 });
 
@@ -104,5 +110,14 @@ test("adapters: o hook de sessão gravado no .claude/settings.json dá o context
   assert.match(r.stdout, /agent-harness: forge=github repo=acme\/app/);
   assert.ok(existsSync(envFile));
   const which = spawnSync("sh", ["-c", `. "${envFile}"; command -v forge`], { cwd: d, encoding: "utf8" });
-  assert.match(which.stdout, /\.harness\/plugins\/flow\/(scripts\/\.\.\/)?bin\/forge/);
+  assert.ok(which.stdout.startsWith(join(d, ".harness/plugins/flow/")), `forge da cópia deste projeto: ${which.stdout}`);
+});
+
+test("adapters: o guard do flow gravado no .claude/settings.json barra o push forçado", () => {
+  const d = syncRepo({ plugins: ["flow"] });
+  assert.equal(run(d, "init", "--yes").status, 0);
+  const { hooks } = JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8"));
+  const guard = (command) => spawnSync("sh", ["-c", hooks.PreToolUse[0].hooks[0].command], { cwd: d, encoding: "utf8", input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: d }), env: { ...process.env, CLAUDE_PROJECT_DIR: d } });
+  assert.equal(JSON.parse(guard("git push --force origin main").stdout).hookSpecificOutput.permissionDecision, "deny");
+  assert.doesNotMatch(guard("git status").stdout, /"(deny|ask)"/);
 });

@@ -52,6 +52,7 @@ export const claude = {
   byDefault: true,
   testedWith: null, // o piloto não registrou a versão
   where: "`.claude/`",
+  ownsSkills: true,
   pathVia: "o hook de sessão do Claude Code",
   generated: [".claude/agents"],
   protectedPaths: [".claude/settings.json"],
@@ -61,10 +62,10 @@ export const claude = {
     "vim", "add-dir", "release-notes", "terminal-setup", "security", "loop", "debug",
   ],
   capabilities: {
-    skills: { status: "supported", evidence: "piloto (#6): ciclo da issue ao PR com as skills da cópia" },
-    commands: { status: "supported", evidence: "piloto (#6): `/start` pela skill gerada", note: "viram skills que só o usuário dispara" },
+    skills: { status: "unassessed", note: "o piloto usou só commands (`/start`, commit e gates); falta registrar o modelo carregando uma skill da cópia" },
+    commands: { status: "supported", evidence: "piloto (#6): `/start` pela skill gerada", note: "Viram skills que só o usuário dispara" },
     agents: { status: "unassessed", note: "o arquivo é o do plugin, sem mudança de formato; falta uma sessão registrada em modo sync" },
-    guard: { status: "supported", evidence: "teste que roda o comando gravado no `.claude/settings.json`" },
+    guard: { status: "supported", evidence: "testes que rodam os comandos gravados no `.claude/settings.json` (`flow` e `infra`)" },
     confirm: { status: "unassessed", note: "o hook responde `ask` (teste); falta registrar a confirmação abrindo numa sessão em modo sync" },
     session: { status: "supported", evidence: "teste que roda o hook de sessão gravado no `.claude/settings.json`" },
     stopGates: { status: "unassessed", note: "o hook é gravado; falta uma sessão registrada em modo sync" },
@@ -72,5 +73,5 @@ export const claude = {
     nativeDeny: { status: "unassessed", note: "as regras de `permissions.deny` são gravadas; falta provar que barram sem o guard" },
   },
   agent: ({ name, text }) => [`.claude/agents/${name}.md`, text],
-  config: { path: ".claude/settings.json", merge: (cur, { harness, plugins }) => claudeSettingsForSync(cur, claudeHooks(harness, plugins)) },
+  config: { path: ".claude/settings.json", bothModes: true, merge: (cur, { harness, plugins }) => claudeSettingsForSync(cur, claudeHooks(harness, plugins)) },
 };

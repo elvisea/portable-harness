@@ -1,6 +1,6 @@
 # Adapters: o que é de cada agente no modo sync
 
-No [modo sync](sync.md), o harness tem um núcleo que não conhece agente nenhum e um **adapter** por agente, em `cli/lib/adapters/`. O núcleo decide o que copiar, como nomear e o que não sobrescrever. O adapter traduz para o formato do agente e declara o que ele não consegue fazer. A decisão está no [ADR 0014](adr/0014-um-adapter-por-agente-com-capacidades-declaradas.md).
+No [modo sync](sync.md), o harness tem um núcleo que não decide nada pelo nome do agente e um **adapter** por agente, em `cli/lib/adapters/`. O núcleo decide o que copiar, como nomear e o que não sobrescrever. O adapter traduz para o formato do agente e declara o que ele não consegue fazer. A decisão está no [ADR 0014](adr/0014-um-adapter-por-agente-com-capacidades-declaradas.md).
 
 | Parte | Onde fica |
 | --- | --- |
@@ -24,7 +24,7 @@ Na dúvida, é não avaliada. `harness adapters` mostra esta matriz, e o `harnes
 
 | Capacidade | Claude Code | OpenCode |
 | --- | --- | --- |
-| Skills do harness | suportada | suportada |
+| Skills do harness | não avaliada | suportada |
 | Commands disparados pelo usuário | suportada | suportada |
 | Subagents (`code-reviewer`, `evaluator`) | não avaliada | suportada |
 | Guard antes de cada ferramenta | suportada | suportada |
@@ -38,10 +38,10 @@ Na dúvida, é não avaliada. `harness adapters` mostra esta matriz, e o `harnes
 
 Versão testada: não registrada. Alvo `claude`, ligado por padrão.
 
-- **Skills do harness** (suportada): piloto (#6): ciclo da issue ao PR com as skills da cópia.
-- **Commands disparados pelo usuário** (suportada): piloto (#6): `/start` pela skill gerada. viram skills que só o usuário dispara.
+- **Skills do harness** (não avaliada): o piloto usou só commands (`/start`, commit e gates); falta registrar o modelo carregando uma skill da cópia.
+- **Commands disparados pelo usuário** (suportada): piloto (#6): `/start` pela skill gerada. Viram skills que só o usuário dispara.
 - **Subagents (`code-reviewer`, `evaluator`)** (não avaliada): o arquivo é o do plugin, sem mudança de formato; falta uma sessão registrada em modo sync.
-- **Guard antes de cada ferramenta** (suportada): teste que roda o comando gravado no `.claude/settings.json`.
+- **Guard antes de cada ferramenta** (suportada): testes que rodam os comandos gravados no `.claude/settings.json` (`flow` e `infra`).
 - **Confirmação do usuário pedida pelo guard** (não avaliada): o hook responde `ask` (teste); falta registrar a confirmação abrindo numa sessão em modo sync.
 - **Contexto no início da sessão** (suportada): teste que roda o hook de sessão gravado no `.claude/settings.json`.
 - **Gates rápidos ao encerrar** (não avaliada): o hook é gravado; falta uma sessão registrada em modo sync.
@@ -72,7 +72,7 @@ Cursor e Codex não têm adapter. O Cursor recebe uma regra (`.cursor/rules/`) e
 2. Crie `cli/lib/adapters/<agente>.mjs` com o contrato de `index.mjs` e `byDefault: false`: o sync não pode mudar um projeto que não pediu o agente.
 3. Declare **todas** as capacidades. Comece com `unassessed` e só passe para `supported` com a evidência na mão.
 4. Registre em `ADAPTERS` e no `enum` de `distribution.targets` (`templates/harness/config.schema.json`).
-5. Em `protectedPaths`, liste os arquivos que desligariam a proteção, e acrescente-os a `GUARD_FILE`, `GUARD_PATH_IN_TEXT` e `CONTROL_FILE` (`plugins/flow/scripts/lib/autonomy.mjs`).
+5. Em `protectedPaths`, liste os arquivos que desligariam a proteção, e acrescente-os a `GUARD_FILE`, `GUARD_PATH_IN_TEXT` e `CONTROL_FILE` (`plugins/flow/scripts/lib/autonomy.mjs`). O teste cobra os três.
 6. Teste a paridade do guard com o Claude Code, como `tests/harness.test.mjs` faz para o OpenCode.
 7. Atualize a matriz acima com a saída de `harness adapters` e rode `gates`.
 

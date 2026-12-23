@@ -27,12 +27,12 @@ Opção 1.
 - Agente novo entra com `byDefault: false`.
 - As skills continuam em `.claude/skills`, que os agentes atuais leem, e a fonte continua no formato de plugin do Claude Code.
 
-O `.claude/settings.json` é exceção: existe nos dois modos do harness e perde o marketplace no sync, então o núcleo o trata mesmo sem o alvo `claude`.
+O `.claude/settings.json` existe nos dois modos do harness e perde o marketplace no sync. O adapter marca isso com `bothModes`, e o núcleo o ajusta mesmo sem o alvo `claude`.
 
 ## Consequências
 
-- **Melhora:** agente novo é um módulo e um registro. As lacunas aparecem no `harness doctor` e em `harness adapters`, e a matriz da documentação não diverge do código.
-- **Piora:** o guard precisa conhecer os arquivos de proteção de cada agente, e ele roda na cópia do projeto, sem acesso a `cli/`. A lista fica em dois lugares, e um teste cobra a igualdade.
+- **Melhora:** agente novo é um módulo, um registro, o id no schema e os caminhos dele no guard. As lacunas aparecem no `harness doctor` e em `harness adapters`, e a matriz da documentação não diverge do código.
+- **Piora:** o guard precisa conhecer os arquivos de proteção de cada agente, e ele roda na cópia do projeto, sem acesso a `cli/`. A lista fica em dois lugares, e um teste cobra que o guard cubra tudo o que os adapters declaram.
 - **Passa a exigir:** evidência para cada capacidade nova. Trocar a versão do agente pede repetir os testes e atualizar `testedWith`.
 - **Falta provar:** o desenho foi extraído de dois agentes que já funcionavam. A prova é um terceiro (Codex) entrar sem mudança no núcleo.
 

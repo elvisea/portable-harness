@@ -16,7 +16,7 @@ import { ciPath, infraChecks, renderCi, renderInfraCi } from "./lib/ci.mjs";
 import { checkConventions, conventionsChecks, conventionsNotice } from "./lib/conventions.mjs";
 import { depsPath, dockerDirectories, renderDependabot, renderRenovate, warnDeps } from "./lib/deps.mjs";
 import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, protectionReport } from "./lib/branches.mjs";
-import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
+import { formatIgnore, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
 import { describePlan, distributionFor } from "./lib/distribute.mjs";
 import { gapsLine, renderMatrix } from "./lib/adapters/index.mjs";
@@ -208,9 +208,9 @@ function cmdInit({ managedOnly = false } = {}) {
   plan.put(".claude/settings.json", formatJson(dist ? dist.settings(settings) : settings, jsonStyle(ctx.root)));
   for (const [path, merge] of dist?.configs ?? []) plan.put(path, formatJson(merge(readJson(join(ctx.root, path), {})), jsonStyle(ctx.root)));
 
-  const fmtIgnore = dist && usesPrettier(ctx.root) ? ensureLines(ctx.root, ".prettierignore", FORMAT_IGNORE) : null;
+  const fmtIgnore = dist && usesPrettier(ctx.root) ? ensureLines(ctx.root, ".prettierignore", formatIgnore(dist.adapters)) : null;
   if (fmtIgnore) plan.put(".prettierignore", fmtIgnore, { raw: true });
-  if (dist && usesBiome(ctx.root)) print(`aviso: Biome: ignore ${FORMAT_IGNORE.join(", ")} em files.includes do biome.json (formatar a cópia faz o doctor acusar edição)`);
+  if (dist && usesBiome(ctx.root)) print(`aviso: Biome: ignore ${formatIgnore(dist.adapters).join(", ")} em files.includes do biome.json (formatar a cópia faz o doctor acusar edição)`);
   const distPlan = dist?.plan(ctx.root);
   for (const line of dist ? [...dist.warnings, ...describePlan(distPlan)] : []) print(line);
   const gaps = managedOnly && !dist ? installGapsNotice(ctx.root, ctx.mainRoot) : null; // settings certo, instalação faltando (pasta movida)
