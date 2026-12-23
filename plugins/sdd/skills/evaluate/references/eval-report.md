@@ -5,7 +5,7 @@
 **Execução:** `<2026-05-02T14-30-00Z>` · **Ciclo:** <0 | N>
 **Branch:** `<branch>` · **Commit:** `<sha curto>`
 **Ambiente:** API `<url>` · Web `<url>` · banco `<nome, sem credenciais>` (origem: `wt env` | `app.url` | `.env`)
-**Dependências simuladas:** <nenhuma | não determinado | modelo de IA (stub), PSP (sandbox)>
+**Dependências simuladas:** <nenhuma | não determinado | modelo de IA (modelo falso, roteiro `test/fixtures/ai/F03-….json`), PSP (sandbox)>
 **Status:** `success | failure`
 **Itens:** <P> PASS · <F> FAIL · <B> BLOCKED · <M> MANUAL · <S> SKIPPED (de <total>)
 **Critérios:** <V> ✓ · <X> ✗ · <U> ⊘ (de <total>)
@@ -42,6 +42,8 @@
 | -- | -------- | ------ |
 | `API-UPLOAD-01` | PASS | 201, linha criada |
 | `API-UPLOAD-02` | FAIL | esperado 413, observado 500 |
+
+Item `[provedor-real]` (feature de IA): `SKIPPED` sem a chave do provedor; com ela, o veredito fica aqui como informativo, fora do **Status** do cabeçalho, dos critérios e de "Falhas para o fix".
 
 ## Falhas para o fix
 
@@ -83,6 +85,32 @@ HTTP/1.1 201 Created
 - `*` "Vídeo enviado" · interpretado como: texto visível no `status` da página · observado: presente
 
 Screenshot: `eval-<run_id>/UI-UPLOAD-01.png`
+
+### `UI-A11Y-01` — toque, fonte e reflow
+
+**Veredito:** FAIL
+
+- ✗ todo alvo interativo mede ≥ 24×24 px ou tem o espaçamento da WCAG 2.5.8 · observado: 2 de 31 alvos abaixo, também acusados pela regra `target-size` do axe (tabela)
+- ✓ ação primária ≥ 44×44 px · observado: "Enviar" 328×44
+- ✓ `font-size` ≥ 16 px nos campos · observado: 3 campos, todos com 16 px
+- ✓ sem rolagem horizontal a 320 px · observado: `scrollWidth` 320, `clientWidth` 320
+
+| Tela | Tema | Medida | Seletor | Nome | Observado | Mínimo |
+| ---- | ---- | ------ | ------- | ---- | --------- | ------ |
+| `/upload` | claro | alvo | `button[data-slot="button"].size-5` | Remover | 20×20 (toque 20×20) | 24×24 |
+| `/upload` | escuro | alvo | `a.text-xs` | Ajuda | 40×16 (toque 40×16) | 24×24 |
+
+Screenshots: `eval-<run_id>/UI-A11Y-01-upload-claro.png`, `eval-<run_id>/UI-A11Y-01-upload-escuro.png`
+
+<details>
+<summary>Evidência</summary>
+
+```
+viewport 360 (clientWidth), pointer: coarse true, tema claro
+alvos: {"total":31,"primaryMissing":[],"fails":[…]}
+```
+
+</details>
 
 ## Observações
 

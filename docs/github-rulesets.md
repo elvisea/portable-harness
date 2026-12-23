@@ -84,6 +84,19 @@ Não proteja `epic/*`. As sub-PRs entram nela sem CI e sem OK (`forge pr merge N
 3. Você aprova no GitHub: botão *Approve*, ou `gh pr review N --approve` da **sua** máquina.
 4. O agente mescla com `forge pr merge N`. Sem a sua aprovação, o GitHub recusa o merge, venha ele de onde vier.
 
+### 3.4 Apagar a branch no merge
+
+Depois do merge, o `forge pr merge` apaga a branch do PR. Nas sessões na nuvem do Claude Code, o proxy recusa a remoção (HTTP 403), e o `forge` mantém a branch e diz isso no relato. Num épico, ficam várias branches mescladas no remoto.
+
+O GitHub resolve isso no servidor com a opção do repo *Automatically delete head branches* (`delete_branch_on_merge`), em *Settings → General → Pull Requests*. Com ela ligada, o GitHub apaga a branch no merge, e o `forge` trata a branch já apagada como apagada. O resultado é o mesmo na máquina e na nuvem.
+
+**Cuidado com o git flow.** O PR de release `develop → main` também é um PR, e a `develop` é a branch dele. O PR de sincronização `main → develop`, aberto pelo job `sync` do `release.yml`, tem a `main` como branch. O `harness doctor` parte do caso pior: com a opção ligada, o GitHub pode apagar a `develop` ou a `main` no merge desses PRs. Por isso:
+
+- **Branch única**, ou **`develop` e `main` com *Restrict deletions*** (ruleset da § 3.1, ou proteção clássica sem *Allow deletions*): ligue a opção. O doctor recomenda.
+- **`develop` ou `main` sem proteção contra exclusão** (conta Free com repo privado, § 2): deixe a opção desligada e apague as branches mescladas à mão (pela página *Branches* do repo). Se a opção estiver ligada, o doctor avisa. Se a branch sumir, o botão *Restore branch* do PR devolve a branch.
+
+A linha é só aviso. A leitura da opção pede permissão de admin no repo; sem ela, o doctor não diz nada. `conventions.ignore: ["delete-branch-on-merge"]` cala a linha.
+
 ## 4. Credenciais na máquina do agente
 
 ### Conta separada para o agente (recomendado)
@@ -115,5 +128,6 @@ Na máquina do agente, mantenha só o `.env` de desenvolvimento. Os segredos de 
 ## 6. Conferir
 
 - Rode `harness doctor` no repo. As linhas "aviso: proteção de main/develop no GitHub" devem ficar com ✓, ou explicar por que não dá (§ 2).
+- A linha "aviso: apagar a branch no merge" deve ficar com ✓ (§ 3.4).
 - Com o ruleset ativo e a conta do agente, rode `git push origin HEAD:main`. O push deve ser recusado pelo servidor.
 - Num PR do agente sem a sua aprovação, rode `forge pr merge N`. O merge deve ser recusado pelo GitHub.

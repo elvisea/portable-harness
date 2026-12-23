@@ -1,6 +1,6 @@
 # Distribuição por sync (Claude Code e OpenCode)
 
-Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`sync` materializa o harness **dentro do repo**, versionado lá, em vez de ligar os plugins do marketplace. Assim Claude Code e OpenCode leem os mesmos arquivos do mesmo commit, e trocar de agente no meio da tarefa não muda as regras ([ADR 0006](adr/0006-sync-no-projeto-e-regras-criticas-em-cli.md)).
+Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`sync` materializa o harness **dentro do repo**, versionado lá, em vez de ligar os plugins do marketplace. Assim Claude Code e OpenCode leem os mesmos arquivos do mesmo commit, e trocar de agente no meio da tarefa não muda as regras ([ADR 0013](adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md)).
 
 ```json
 { "distribution": { "mode": "sync", "plugins": ["flow", "sdd", "qa", "stack"], "targets": ["claude", "opencode"] } }

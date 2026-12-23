@@ -4,7 +4,7 @@
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
-~/projects/agent-harness/bin/harness install-bin      # forge, pm, gates, wt, contract-check, harness em ~/.local/bin
+~/projects/agent-harness/bin/harness install-bin      # forge, pm, gates, wt, theme-contrast, contract-check, harness em ~/.local/bin
 ```
 
 - O `install-bin` é opcional para o Claude Code: o hook de início de sessão já coloca os comandos no `PATH` do agente. Ele serve para o terminal, o Cursor e o Codex.
@@ -17,7 +17,7 @@ cd ~/projects/<repo>
 harness doctor                          # o que falta
 harness init --profile next             # plano (perfis: default, next, nest, infra, ou caminho de um overlay)
 harness init --profile next --yes       # aplica
-harness ci                              # CI com os mesmos gates (estágios: .harness/config.json → ci); gera ci.harness.yml se já houver ci.yml
+harness ci                              # CI com os mesmos gates (audit, Trivy e services: .harness/config.json → ci); gera ci.harness.yml se já houver ci.yml
 ```
 
 Depois:
@@ -46,6 +46,40 @@ Depois:
 
 Antes de apagar, compare. Regra específica do projeto que estiver num desses arquivos vai para `.harness/review.md`, `.harness/scopes.md` ou o `AGENTS.md`.
 
+### Repo de infraestrutura (Ansible, Compose, homelab, VPS)
+
+Repos de infra costumam ter cópias locais, adaptadas do harness, dos commands, do `infra-reviewer`, do `security-audit` e de um guard próprio. A migração troca tudo isso pelos plugins `flow` e `infra`.
+
+```bash
+harness init --profile infra --create-develop          # plano: flow + infra, develop como integração
+harness init --profile infra --create-develop --yes
+harness ci                                             # CI com os gates de infra (secrets, shell, compose, ansible, actions)
+gates --list                                           # o plano local; instale as ferramentas que aparecem em "sem:"
+```
+
+**Branches: `develop` como integração, como em todo projeto.** Nada de commit de operação direto na `main`: toda mudança vai por branch `{type}/{issue}` a partir de `origin/develop` e PR para a `develop`; a `main` recebe só o PR `develop → main`, e o apply em produção acontece depois desse merge. O `--create-develop` cria a `develop` a partir da `main` no remoto. Depois, proteja as duas no GitHub ([github-rulesets.md](github-rulesets.md)). Automação que commita direto na `main` (ex.: um deploy por CI que grava o bump de versão no repo do host) precisa mudar junto: ela passa a abrir PR, ou a commitar na `develop` e esperar a release. Registre a decisão num ADR do projeto.
+
+| Arquivo local | Substituto |
+| --- | --- |
+| `.claude/commands/{commit,pr,merge}.md` | `/flow:commit`, `/flow:pr`, `/flow:merge` |
+| `.claude/commands/infra-review.md`, `.claude/agents/infra-reviewer.md` | `/infra:review` e o agente `infra-reviewer` do plugin |
+| `.claude/commands/security-audit.md`, `.claude/skills/security-audit/` | `infra:security-audit` |
+| `.claude/hooks/guard.*` (guard próprio) | guard do `flow` + guard do `infra`, com o específico em `infra.guard` ([hooks.md](hooks.md)) |
+| `.claude/skills/provision/`, `commands/provision.md` | `infra:provision` |
+| skills de host (`checkup`, `incidente`, `atualizar-host`) | `infra:checkup`, `infra:incident`, `infra:host-update` |
+| runbook de rotação de segredo como skill | `infra:rotate-secret` |
+| `.cursor/commands/*.md` espelhados | removidos (o Cursor lê o `AGENTS.md`) |
+
+Para onde vai o que é do ambiente:
+
+- **`.harness/config.json` → `infra.guard`:** pastas de dados (`dataPaths`), arquivos que não se recuperam (header LUKS, keyfile: `irreplaceable`), `/etc` extra (`criticalEtc`), scripts que pedem confirmação (`confirmScripts`, ex.: `deploy.sh all`). Casos do teste do guard antigo que o novo não cobre: abra issue no harness.
+- **`docs/SECURITY.md`:** threat model e checklist do alvo (o `infra-reviewer` e o `security-audit` leem).
+- **`AGENTS.md`:** alvos e acesso SSH, montagens, volume LUKS, borda, checklist de reboot, matriz de autonomia (o que fazer sem perguntar). Os roteiros específicos de provisionamento e de rotação vão em `docs/` e o `AGENTS.md` aponta para eles.
+- **`.claude/rules/`:** cópias dos modelos `ansible-roles`, `ansible-vault`, `compose`, `shell-scripts` do plugin `infra`, com os `paths:` do repo.
+- **`.harness/review.md`:** o checklist de revisão que era do `infra-reviewer` local e não está no do plugin.
+
+Ordem segura: adote o harness com as cópias locais ainda no lugar, rode `harness doctor` e `gates`, confira o guard novo contra os casos do antigo, e só então apague as cópias, num PR.
+
 ## 3. Manter
 
 - `harness sync --yes` re-renderiza o bloco do `AGENTS.md`, a regra do Cursor e o merge do settings quando o harness muda.
@@ -54,6 +88,12 @@ Antes de apagar, compare. Regra específica do projeto que estiver num desses ar
 Quando um plugin ganha uma regra canônica, o projeto antigo não fica sabendo sozinho. O `harness doctor` lista as regras com checagem barata que o projeto não adota, e o `harness sync` repete a lista no fim. É só aviso. Regra que não se aplica vai em `conventions.ignore` no `.harness/config.json`, com o motivo em ADR. O `CHANGELOG.md` traz os passos em "**Adoção em projeto existente:**".
 
 A checagem é heurística e tem limites conhecidos: procura apps na raiz e em `apps/*`, então app em outra pasta de workspace não é visto; não segue `extends` do Biome; e `next-templates` espera `components/templates`, então app organizado de outro jeito usa `conventions.ignore`. O `sync` lista todas as regras não adotadas, não só as novas desde a versão anterior: o projeto não guarda essa versão, e o aviso se repete até a regra ser adotada ou ignorada.
+
+### Mover ou renomear o projeto
+
+A instalação dos plugins com escopo de projeto fica presa ao caminho da pasta (`projectPath` em `~/.claude/plugins/installed_plugins.json`). Quando a pasta muda de lugar, ou o repo é renomeado e clonado de novo, o `.claude/settings.json` continua certo, mas nenhum plugin carrega na pasta nova: não aparece `/flow:*` nem `/sdd:*`.
+
+Na pasta nova, rode `harness plugins --install` e reinicie a sessão. O `harness sync` e o `harness doctor` avisam quando falta a instalação para a pasta atual.
 
 ## 4. AGENTS.md grande
 

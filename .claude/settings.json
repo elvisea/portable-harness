@@ -6,11 +6,18 @@
         "source": "github",
         "repo": "elvisea/agent-harness"
       }
+    },
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
     }
   },
   "enabledPlugins": {
     "flow@agent-harness": true,
-    "sdd@agent-harness": true
+    "sdd@agent-harness": true,
+    "security-guidance@claude-plugins-official": true
   },
   "worktree": {
     "baseRef": "head"

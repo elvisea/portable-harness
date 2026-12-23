@@ -1,6 +1,6 @@
 # portable-harness
 
-> **Piloto até 2026-11-06.** Este repo é um clone com histórico do [agent-harness](https://github.com/elvisea/agent-harness) para testar um harness que funcione igual em Claude Code, OpenCode, Codex e Cursor: o `harness sync` passa a materializar skills, agents, hooks e CLIs dentro de cada projeto, sem plugins do marketplace, e as regras críticas viram CLI ou git hook ([ADR 0006](docs/adr/0006-sync-no-projeto-e-regras-criticas-em-cli.md), épico #7).
+> **Piloto até 2026-11-06.** Este repo é um clone com histórico do [agent-harness](https://github.com/elvisea/agent-harness) para testar um harness que funcione igual em Claude Code, OpenCode, Codex e Cursor: o `harness sync` passa a materializar skills, agents, hooks e CLIs dentro de cada projeto, sem plugins do marketplace, e as regras críticas viram CLI ou git hook ([ADR 0013](docs/adr/0013-sync-no-projeto-e-regras-criticas-em-cli.md), épico #7).
 >
 > - **Remotes:** `origin` é este repo; `upstream` é o `agent-harness`. Correções feitas lá entram aqui com `git merge upstream/main`.
 > - **Escrita via `gh`:** sempre com `--repo elvisea/portable-harness`. Num clone com `upstream`, o `gh` escreve no upstream por padrão.
@@ -23,7 +23,7 @@ Ele substitui as cópias de commands, skills e agents que cada repo mantinha (e 
 | **Plugins** (`flow`, `sdd`, `qa`, `infra`, `stack`, `monorepo`) | commands, skills, agents e hooks | marketplace do Claude Code: o projeto declara no `.claude/settings.json` e nada é copiado |
 | **CLIs** (`forge`, `pm`, `gates`, `wt`) | a parte mecânica: forge, pacotes, gates, worktrees | vêm no plugin `flow` (o hook põe no `PATH`); `harness install-bin` para terminal e Cursor |
 | **Sync no repo** (`distribution.mode: "sync"`) | o mesmo conteúdo dos plugins, versionado no projeto para Claude Code e OpenCode | `harness sync` materializa skills, agents, hooks, guard e CLIs ([docs/sync.md](docs/sync.md)) |
-| **`harness`** | `init`, `sync`, `doctor`, `ci`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, Dependabot, release |
+| **`harness`** | `init`, `sync`, `doctor`, `ci`, `agent`, `deps`, `release` | gera o que precisa morar no repo: bloco do `AGENTS.md`, `.harness/`, regra do Cursor, settings, CI, agente da fábrica, Dependabot, release |
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness && ~/projects/agent-harness/bin/harness install-bin
@@ -36,7 +36,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 
 | Plugin | Conteúdo |
 | --- | --- |
-| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates`; skills `pr-watch` e `debug`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
+| **flow** | `/flow:start` · `commit` · `review` · `pr` · `merge` · `ship` · `epic` · `worktree` · `gates` · `harness-report` · `handoff` · `retro`; skills `pr-watch`, `debug` e `harness-feedback`; agente `code-reviewer`; hooks `guard` / `session` / `stop` |
 | **sdd** | `prd` (entrevista) → `spec` (spec, plan, contract) → `implement` → `evaluate` → `fix` → `loop`; `adr`; agentes `evaluator` e `context-reader` |
 | **qa** | `smoke`, `perf`, `errors`, `seo` (chrome-devtools-mcp), `release-check`, `security`, `deps-update` |
 | **infra** | `/infra:review`, `security-audit`, agente `infra-reviewer` (Ansible, Compose, Docker, CI) |
@@ -59,7 +59,10 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Forge: GitHub](docs/forges.md)
 - [npm, pnpm, yarn, bun](docs/package-managers.md)
 - [Hooks](docs/hooks.md)
+- [Segurança: as camadas e quando cada uma roda](docs/security.md)
+- [Achados dos projetos: o ciclo projeto → harness → projeto](docs/feedback.md)
 - [Release: semantic-release, GHCR e deploy](docs/release.md)
+- [Fábrica: o agente que trabalha issues sozinho](docs/factory.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)
 - [Escrevendo skills](docs/writing-skills.md)
 - [Overlays](docs/overlays.md)
@@ -69,7 +72,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 
 ```bash
 npm test                                   # node --test (sem dependências)
-npm run validate                           # claude plugin validate --strict em todos os plugins
+npm run validate                           # claude plugin validate --strict em todos os plugins (cli/validate-plugins.mjs)
 ```
 
 Releases: suba a `version` do plugin (e do `marketplace.json`), atualize o `CHANGELOG.md` e rode `claude plugin tag plugins/<p>`.

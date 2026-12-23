@@ -13,7 +13,7 @@ Modelos em `plugins/stack/templates/docker/nest/`: `Dockerfile`, `entrypoint.sh`
 | Item | Por quê |
 |---|---|
 | `base → builder → runner` | o runner não leva compilador, fontes nem devDependencies |
-| Debian slim (`node:<major>-bookworm-slim`), Node do `.nvmrc` | glibc é o caminho sem surpresa para os binários nativos do Prisma (no Alpine, exige openssl e o binário musl) |
+| Debian slim com a versão exata do Node (`node:<x.y.z>-bookworm-slim`, a do `.nvmrc`) | glibc é o caminho sem surpresa para os binários nativos do Prisma (no Alpine, exige openssl e o binário musl) |
 | Lockfile congelado (com `pnpm-workspace.yaml` e `.npmrc`, que levam overrides); só deps de produção no runner | imagem menor e reproduzível. O CLI do Prisma fica em `dependencies`, porque o entrypoint migra |
 | `HUSKY=0 LEFTHOOK=0` | o `prepare` com hook de git não quebra o install |
 | `tini` como PID 1 | repassa o SIGTERM do deploy ao Node e recolhe processos órfãos |
@@ -22,6 +22,15 @@ Modelos em `plugins/stack/templates/docker/nest/`: `Dockerfile`, `entrypoint.sh`
 | `start-period` de 40 s | cobre o `migrate deploy` do entrypoint |
 | Migração no `ENTRYPOINT`, app no `CMD`, com `exec "$@"` | trocar o `CMD` (`docker run … node dist/scripts/x.js`) não pula a migração, e erro de migração derruba o container |
 | `.dockerignore` com `.env*`, chaves e pastas de ferramenta | nenhum segredo nem `.git`/`.claude` dentro da imagem |
+
+## Versão do Node na imagem
+
+O modelo fixa a versão exata (`node:24.22.1-bookworm-slim`), não só a major. Com `node:24-bookworm-slim`, o Node da imagem é o do Docker Hub **no dia do build**: app sem deploy há semanas segue com aquele Node, com CVE corrigido ou não, e o `pm audit` não vê essa camada. Com a versão no `FROM`, o `harness deps` (ecossistema `docker`) abre o PR do patch.
+
+- `.nvmrc`, `engines.node`, o `FROM` e o Node do CI com a mesma versão; o patch do Node chega num PR só.
+- Opcional: `@sha256:<digest>` no fim do `FROM`.
+- Reconstrua e publique a imagem periodicamente (ex.: mensal), mesmo sem mudança de código, para pegar as correções da base.
+- Major do Node é migração de plataforma (`qa:deps-update` → `references/major-migration.md`); o bot não a propõe.
 
 ## Ajustes por projeto
 

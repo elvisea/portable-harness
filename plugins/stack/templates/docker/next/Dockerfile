@@ -3,8 +3,9 @@
 # Exige `output: "standalone"` no next.config. Os pontos a ajustar estão marcados com AJUSTE.
 # Este modelo usa pnpm e Node; a variante em Bun está na referência.
 
-# AJUSTE: a major do .nvmrc.
-FROM node:24-alpine AS base
+# AJUSTE: a versão exata do .nvmrc (e do engines e do CI). Tag só com a major = Node do dia do build
+# (stack:nextjs → references/docker.md). O bot de dependências abre o PR de patch.
+FROM node:24.22.1-alpine3.24 AS base
 WORKDIR /app
 RUN corepack enable
 # Hooks de git (husky, lefthook) no `prepare` não têm o que instalar na imagem.

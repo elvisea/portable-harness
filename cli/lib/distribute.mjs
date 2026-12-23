@@ -1,4 +1,4 @@
-// Distribuição por sync no projeto (ADR 0006): o harness é materializado dentro do repo, versionado lá, para
+// Distribuição por sync no projeto (ADR 0013): o harness é materializado dentro do repo, versionado lá, para
 // Claude Code e OpenCode lerem os mesmos arquivos do mesmo commit. Sem plugins do marketplace.
 //
 // O que o sync escreve fica em .harness/manifest.json com o hash de cada arquivo. Ele só atualiza ou apaga

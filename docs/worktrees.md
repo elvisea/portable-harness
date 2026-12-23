@@ -28,11 +28,14 @@ O worktree de trabalho fica **fora** da árvore do repo. Assim, ESLint, Next, Je
 
 ```bash
 wt new 42 --type feat          # ../<repo>-42, branch feat/42 a partir de origin/develop
+wt new 42                      # sem --type: tipo do título da issue (chore(x): … → chore/42); sem título reconhecível, feat
 wt new fix/108 --hotfix        # parte de origin/main
 cd ../<repo>-42 && claude      # um agente por worktree
 wt ls                          # todos, com mudanças, portas e banco
 wt rm 42                       # depois do merge
 wt clean --yes                 # prune e branches worktree-agent-* já mescladas
+wt clean                       # dry-run: lista também o compose de pé e os volumes de worktrees já removidos
+wt clean --yes --volumes       # apaga esses volumes (o guard pede confirmação); --yes sozinho derruba o compose, sem os volumes
 ```
 
 ### O que o `wt new` resolve
@@ -41,10 +44,14 @@ wt clean --yes                 # prune e branches worktree-agent-* já mescladas
 | --- | --- |
 | Branch local atrasada | `git fetch` e criação a partir de `origin/<base>` |
 | `.env` não versionado | copia o que está listado no `.worktreeinclude`, a mesma lista que o Claude Code usa |
+| Spec do `sdd:spec` sem commit | copia a pasta `docs/features/<id>-*/` da feature ligada à issue no `progress.json` (só o que mudou) e a entrada dela; não sobrescreve nem apaga a origem |
 | `node_modules` | `pm install` (frozen) no worktree. O symlink só com `worktree.deps: "symlink"`, porque o Turbopack quebra com `node_modules` fora da raiz (`Symlink [project]/node_modules is invalid, it points out of the filesystem root`) |
 | Porta ocupada | para cada chave de `worktree.ports`, porta = base + offset estável pela branch, procurando a próxima livre. Fica gravada no env file |
+| Env file do wt indo para o commit | o env file que o `wt` cria, quando o projeto não o ignora, vai para o `info/exclude` do git (local, comum a todos os checkouts): não aparece no `git status` nem entra num `git add -A`. A linha fica no `info/exclude` depois do `wt rm`, e um env não versionado na raiz do checkout principal também passa a ser ignorado; para desfazer, apague a linha marcada com `# agent-harness`. O `wt rm` continua bloqueando se ele tiver uma linha além das chaves do `wt` |
 | Containers colidindo | `COMPOSE_PROJECT_NAME=<repo>_<issue>`, só quando o projeto tem `compose.yaml`/`docker-compose.yml` |
 | Banco compartilhado (migrations de uma branch quebram a outra) | `db.perWorktree: true` cria `<db>_<issue>`, troca a `DATABASE_URL` e roda `prisma generate` e `migrate deploy` |
+| Volumes órfãos | o `wt rm` derruba o compose do worktree com `down --volumes --remove-orphans`. O compose só apaga volume com o label do projeto do worktree, então volume `external` ou com `name:` fixo do checkout principal fica intacto. `--keep-db` preserva o banco e os volumes. O que escapar (Docker fora do ar no `wt rm`, worktree removido por `git worktree remove` ou por um `wt` anterior à 0.35.2) aparece no `wt clean`: volume sem contêiner, com projeto compose `<repo>_<nº>` e sem worktree com esse projeto. `wt clean --yes --volumes` apaga; a lista inclui os preservados com `--keep-db`, então confira antes. Ficam fora da lista o worktree criado com identificador que não é número (`wt new fix/login`), o worktree `prunable` (a pasta pode voltar) e o projeto que bate com o nome de uma pasta irmã do repo, que pode ser de outro repositório |
+| Compose de worktree criado sem o `wt new` | com `git worktree add`, o compose sobe com o nome da pasta (`<repo>-<nº>`), fora do estado do `wt`. O `wt sync` grava o `COMPOSE_PROJECT_NAME` (`<repo>_<nº>`) quando falta; o `wt rm` derruba todo projeto cujo contêiner subiu de dentro da pasta (rótulo `com.docker.compose.project.working_dir`), qualquer que seja o nome; o `wt clean` lista o compose de pé de pastas `../<repo>-*` que não existem mais e não são worktree registrado, derruba com `--yes` e apaga os volumes com `--yes --volumes`. Os volumes desses projetos (`<repo>-<nº>_*`) também entram na lista de órfãos (#345) |
 | Saber o que limpar | estado em `<git-dir do worktree>/harness-wt.json`. O `wt rm` remove só o que o `wt` criou, inclusive o `.env` que ele gerou num projeto sem `.env`, enquanto o arquivo tiver só as chaves dele (uma linha a mais, como um segredo colado, bloqueia o `rm`) |
 
 ### Configuração (`.harness/config.json`)
@@ -81,6 +88,7 @@ Ela não é evitada de propósito: colocar o trabalho que vira PR dentro de `.cl
 
 - **gitleaks** e outras ferramentas que leem `.git` direto não funcionam no worktree, porque lá o `.git` é um arquivo que aponta para fora. Rode na pasta principal.
 - **`container_name` fixo** no compose impede dois stacks ao mesmo tempo, mesmo com `COMPOSE_PROJECT_NAME`. Remova o `container_name` ou suba só o app no worktree.
+- **Volume com `name:` fixo ou `external: true`** é o mesmo em todos os worktrees: dois stacks gravando nele corrompem os dados, e o `wt rm` não o apaga. Deixe o compose nomear os volumes pelo projeto (`<repo>_<issue>_<volume>`).
 - **Prettier/ESLint** da pasta principal não devem varrer `.claude/worktrees/`. O `harness init` adiciona a pasta ao `.gitignore`. Inclua-a também nos ignores do ESLint, se ele não respeitar o `.gitignore`.
 - **`.env.example` não vai no `.worktreeinclude`**: ele é versionado e já está no worktree. Um symlink dele vira type-change no git.
 - **Branch em dois lugares:** `fatal: '<branch>' is already used by worktree`. Para só inspecionar, use `--detach`.

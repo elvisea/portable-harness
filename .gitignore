@@ -6,3 +6,5 @@ node_modules/
 plugins/*/evals/results/
 .harness/state/
 .harness/journal/
+plugins/*/evals-behavior/results/
+.harness/.findings.jsonl

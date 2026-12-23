@@ -10,7 +10,7 @@ Dá o veredito de uma feature. Quem avalia é o agente **`evaluator`** do plugin
 
 ## 1. Resolver
 
-1. Pasta da feature a partir de `F03`, `#42` (campo `issue` em `docs/features/progress.json`) ou caminho. Sem `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar). Erro em `contract.md` (ou exit 2) é contrato malformado ou ausente: não chame o avaliador, informe os erros e indique `/sdd:spec <id> --regen`. Erro só em `plan.md` não impede a avaliação (o veredito é só do contrato): registre e siga.
+1. Pasta da feature a partir de `F03`, `#42` (campo `issue` em `docs/features/progress.json`) ou caminho. Sem `contract.md`: pare e indique `/sdd:spec <id>`. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/contract-check.mjs" <pasta>` (se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido, use o caminho absoluto desta skill + `../../scripts/contract-check.mjs`; o script não roda: pare e informe, não siga sem validar). Erro em `contract.md` (ou exit 2) é contrato malformado ou ausente: não chame o avaliador, informe os erros e indique `/sdd:spec <id> --regen`. Erro só em `plan.md` ou `spec.md` não impede a avaliação (o veredito é só do contrato): registre e siga.
 2. `run_id` = agora em UTC, seguro para nome de arquivo: `date -u +%Y-%m-%dT%H-%M-%SZ`.
 3. Relatório: `<pasta>/eval-report-<run_id>.md`.
 4. Ciclo: `cycles` da feature no `progress.json` (0 se não houver).
@@ -28,6 +28,8 @@ cat .harness/config.json 2>/dev/null     # app.url, worktree.ports, db.perWorktr
 ```
 
 Monte `env` com: URL da API, URL do web (`app.url`, ou `http://localhost:<porta do worktree>`), env file e nome do banco (sem credenciais). Não deu para resolver: passe `descobrir`.
+
+**Feature de IA** (itens com a linha **Roteiro** no contrato): acrescente ao `env` o caminho do roteiro e as chaves de **Configuração** que ligam o modelo falso (`AI_EVAL_ENV=1`, `AI_FAKE_SCRIPT=<roteiro>`). O agente sobe a própria instância com elas e confere que o modelo falso está ativo. O agente usa a URL dessa instância, mesmo que o `env` aponte para outro dev. A chave do provedor real, quando um item `[provedor-real]` a pede, precisa estar exportada no ambiente desta sessão (a do `.env` que só a app carrega não conta): não leia `.env*` para achá-la. Sem ela, o item fica `SKIPPED`. O veredito desse item não muda o status, vem na linha `INFO:` do agente e não entra no `only failed`.
 
 ## 3. Chamar o agente
 
@@ -55,7 +57,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 
    | Status | `status` | Outros campos |
    | ------ | -------- | ------------- |
-   | `success` | `done` | `last_report`, `updated_at` |
+   | `success` | `done` (com `visual_approval.at: null`, feature com tela ainda sem o OK: `awaiting-visual-approval`) | `last_report`, `updated_at` |
    | `failure` | `eval-failed` | `last_report`, `updated_at` |
 
    `cycles` não muda aqui (quem conta ciclo é o `/sdd:fix`).
@@ -66,7 +68,7 @@ Se `${CLAUDE_PLUGIN_ROOT}` não estiver expandido no texto, use o caminho absolu
 ```
 F03 Upload de vídeo — failure (ciclo 1)
 Itens: 9 PASS · 2 FAIL · 1 BLOCKED · 0 MANUAL · Critérios: 5 ✓ · 1 ✗ · 1 ⊘
-Simuladas: modelo de IA (stub)
+Simuladas: modelo de IA (modelo falso, roteiro test/fixtures/ai/F03-….json)
 FAIL
 - API-UPLOAD-02 — esperado 413, observado 500
 - UI-UPLOAD-03 — "Vídeo enviado" não aparece

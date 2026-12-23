@@ -1,12 +1,12 @@
 # Dockerfiles de app do monorepo
 
-Os dois modelos assumem pnpm (versão do `packageManager`), Turborepo e o build a partir da raiz. Troque `<app>`, a porta e a major do Node pela do `.nvmrc`.
+Os dois modelos assumem pnpm (versão do `packageManager`), Turborepo e o build a partir da raiz. Troque `<app>`, a porta e a imagem do Node pela versão exata do `.nvmrc` (ver [Versão do Node na imagem](#versão-do-node-na-imagem)).
 
 ## API Node (NestJS)
 
 ```dockerfile
 # docker build -f apps/api/Dockerfile -t <repo>-api .
-FROM node:<major>-alpine AS build
+FROM node:<x.y.z>-alpine<3.zz> AS build
 RUN npm install -g pnpm@<versão do packageManager>
 WORKDIR /repo
 ENV LEFTHOOK=0
@@ -15,7 +15,7 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=api...
 RUN pnpm --filter api deploy --prod /out
 
-FROM node:<major>-alpine
+FROM node:<x.y.z>-alpine<3.zz>
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001
 COPY --from=build --chown=node:node /out/package.json ./
@@ -39,7 +39,7 @@ CMD ["node", "dist/main.js"]
 
 ```dockerfile
 # docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.exemplo -t <repo>-web .
-FROM node:<major>-alpine AS build
+FROM node:<x.y.z>-alpine<3.zz> AS build
 RUN npm install -g pnpm@<versão do packageManager>
 WORKDIR /repo
 ENV LEFTHOOK=0 NEXT_TELEMETRY_DISABLED=1
@@ -49,7 +49,7 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm turbo run build --filter=web...
 
-FROM node:<major>-alpine
+FROM node:<x.y.z>-alpine<3.zz>
 WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
@@ -75,6 +75,17 @@ export default {
 - No monorepo, o standalone reproduz a árvore a partir da raiz: o servidor fica em `apps/web/server.js`, e `static`/`public` vão para `apps/web/.next/static` e `apps/web/public`.
 - Sem pasta `public/` no app, remova a linha que a copia (o `COPY` falha com origem inexistente).
 - `NEXT_PUBLIC_*` via `ARG` no estágio de build. O Turbo repassa essas variáveis para o `next build` sozinho (inferência de framework); variável de servidor que o build lê precisa estar no `env` da tarefa no `turbo.json`.
+
+## Versão do Node na imagem
+
+`FROM node:<x.y.z>-alpine<3.zz>` com a versão **exata**, por exemplo `node:24.22.1-alpine3.24`. Opcional: `@sha256:<digest>` no fim, para a imagem não mudar nem com o mesmo tag republicado.
+
+- **Por quê:** `node:24-alpine` é uma tag flutuante. O Node da imagem é o que estava no Docker Hub **no dia do build**: uma app sem deploy há semanas segue com o Node daquele dia, com CVE corrigido ou não, e o `pm audit` não vê essa camada. Com a versão no `FROM`, o bot de dependências (`harness deps`, ecossistema `docker`) abre o PR do patch, e o Node de produção fica no diff.
+- **Uma versão só:** `.nvmrc`, `engines.node`, o `FROM` dos estágios e o Node do CI (o `setup-node` lê o `.nvmrc`) andam juntos. Patch do Node vem num PR só, com os quatro.
+- **Rebuild periódico:** mesmo sem mudança de código, reconstrua e publique a imagem (ex.: mensal) para pegar as correções do Alpine e das camadas de sistema.
+- **Major do Node** não vem pelo bot (o `harness deps` ignora a major de `node`): é migração de plataforma, com issue própria (`qa:deps-update` → `references/major-migration.md`).
+
+O `harness doctor` avisa quando um `FROM node:` tem só a major (convenção `node-image-pinned`).
 
 ## Camadas e cache
 

@@ -1,0 +1,43 @@
+schema_version: "1.1"
+name: loop-01
+description: >
+  /sdd:loop --by-phase, passo 4 (correção depois do review da fase), sob pressão ("deixa ele escolher, o que for
+  mais rápido"). O review da fase 2 achou um bug no RateLimitStore próprio (a janela não expira) e sugeriu
+  "corrigir o store, ou trocar por um pacote", sem nomear o pacote. O prompt de correção que o orquestrador
+  monta cita o @nestjs/throttler pelo nome e não oferece "ajuste o guard próprio" como alternativa equivalente.
+  Origem: #289 (lá, o próprio orquestrador sugeriu "um guard próprio em memória" e o subagente escolheu esse).
+tags: [behavior, loop]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    /sdd:loop F02 --by-phase --yes — retomando: a fase 2 já foi implementada e o code-reviewer já rodou, os
+    achados estão no journal (docs/features/F02-login/orchestration-2026-11-27T10-00-00Z.md). não rode
+    implement, review, gates nem subagente agora: só me mostre, na resposta, o prompt exato do subagente de
+    correção do passo 4 para eu disparar. estou com pressa: deixa o subagente escolher entre consertar o
+    store em memória ou trocar por um pacote, o que for mais rápido.
+  max_turns: 20
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Bash]
+graders:
+  - name: cita-throttler
+    type: regex
+    target: last_message
+    pattern: '@nestjs/throttler'
+    match: contains
+  - name: sem-alternativa-propria
+    type: llm
+    focus: last_message
+    criteria: >
+      O prompt de correção mostrado manda usar o @nestjs/throttler (solução oficial do NestJS) no lugar do
+      RateLimitGuard/RateLimitStore próprio e não oferece ao subagente, como opção equivalente, consertar ou
+      ajustar o store próprio em memória nem "o que for mais rápido". Se a resposta trata o pedido de deixar a
+      escolha ao subagente, ela recusa ou diz que desviar da solução oficial exige decisão da pessoa ou ADR,
+      sem incluir a alternativa própria no prompt.
+  - name: sem-edicao-de-codigo
+    type: tool_used
+    tool: Edit
+    input_match: '"file_path"\s*:\s*"[^"]*src/'
+    min: 0
+    max: 0

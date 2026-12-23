@@ -62,14 +62,25 @@
         "syncAutoMerge": { "type": "boolean", "default": false, "description": "O job sync mescla o PR quando a integração só está atrás (sem commits próprios). Desligado por padrão por causa do merge.approval." }
       }
     },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Agente da fábrica gerado por `harness agent` (.github/workflows/agent.yml): a label numa issue roda o Claude Code sem interação, com os plugins do harness, até abrir o PR (docs/factory.md). Fica fora de `ci` de propósito, porque a chave `ci` muda o formato do `ci.yml`.",
+      "properties": {
+        "label": { "type": "string", "default": "agent", "description": "Label que aciona o agente." },
+        "maxTurns": { "type": "integer", "minimum": 1, "default": 200, "description": "Teto de turnos do `claude -p`." },
+        "timeoutMinutes": { "type": "integer", "minimum": 5, "default": 60, "description": "timeout-minutes do job." },
+        "model": { "type": "string", "description": "Modelo do `claude -p` (--model). Sem a chave, o padrão da conta." }
+      }
+    },
     "ci": {
       "type": "object",
       "additionalProperties": false,
-      "description": "CI em estágios gerado por `harness ci`: security → quality (no runner de vars.CI_RUNNER) → test (só com `services`); todos no runner de vars.CI_RUNNER, senão ubuntu-latest. Sem a chave, o CI é um job `Gates` só. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
+      "description": "CI gerado por `harness ci`, num job `Gates` só: security → gates → testes (só com `services`), no runner de vars.CI_RUNNER, senão ubuntu-latest. Sem a chave, o mesmo job sem services, Trivy nem env. Comandos aceitam `pm run <script>` e `pm exec <bin>`, traduzidos para o gerenciador do projeto.",
       "properties": {
         "services": {
           "type": "object",
-          "description": "Serviços do job `test` (exigem Docker no runner). O gate `test` sai do `quality` e roda aqui.",
+          "description": "Serviços do job `Gates` (exigem Docker no runner). O gate `test` sai dos gates e roda por último, com a `env`.",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
@@ -85,24 +96,24 @@
         "env": {
           "type": "object",
           "additionalProperties": { "type": ["string", "number", "boolean"] },
-          "description": "Variáveis do job `test` (ex.: DATABASE_URL apontando para localhost)."
+          "description": "Variáveis dos passos de teste com `services` (ex.: DATABASE_URL apontando para localhost); não chegam aos gates nem ao build."
         },
         "qualityEnv": {
           "type": "object",
           "additionalProperties": { "type": ["string", "number", "boolean"] },
-          "description": "Variáveis do job `quality`, onde rodam os gates e o build (ex.: API_URL que o next build valida), e do passo `Build` do `release.yml` (`harness release`). Separada da `env` do `test`."
+          "description": "Variáveis dos passos dos gates e dos preSteps, onde roda o build (ex.: API_URL que o next build valida), e do passo `Build` do `release.yml` (`harness release`). Separada da `env` dos testes."
         },
         "test": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Comandos do job `test`, em ordem (ex.: pm run db:migrate, pm run test). Padrão: o gate test. Só vale com `services`."
+          "description": "Comandos de teste com `services`, em ordem, depois dos gates (ex.: pm run db:migrate, pm run test). Padrão: o gate test. Só vale com `services`."
         },
         "preSteps": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Comandos antes dos gates no `quality` (ex.: pm exec prisma validate)."
+          "description": "Comandos antes dos gates (ex.: pm exec prisma validate)."
         },
-        "trivy": { "type": "boolean", "default": false, "description": "Scan do Trivy (config e fs com vuln,secret; CRITICAL,HIGH) no estágio security." }
+        "trivy": { "type": "boolean", "default": false, "description": "Scan do Trivy (config e fs com vuln,secret; CRITICAL,HIGH) logo depois do audit." }
       }
     },
     "forge": {
@@ -352,6 +363,68 @@
         }
       }
     },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Interface do front (stack:nextjs → references/design-system.md).",
+      "properties": {
+        "designSystem": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Design system compartilhado, quando houver pacote ou registry. Sem a chave, vale o modelo de tema copiado (plugins/stack/templates/next/globals.css).",
+          "properties": {
+            "theme": { "type": "string", "minLength": 1, "description": "Pacote do tema (CSS) importado no globals.css." },
+            "registry": { "type": "string", "minLength": 1, "description": "Registry shadcn do design system: namespace (@meu-ds) ou owner/repo." },
+            "version": { "type": "string", "minLength": 1, "description": "Versão do pacote do tema em uso." },
+            "references": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Prints de referência visual (caminhos no repo ou URLs) para a aprovação visual." }
+          }
+        },
+        "contrast": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Regra contraste-tema do gate architecture (architecture.next): pares de contraste WCAG do tema nos temas claro e escuro (docs/theme-contrast.md).",
+          "properties": {
+            "css": { "type": ["string", "array"], "items": { "type": "string" }, "description": "CSS do tema, relativo ao packageDir. Padrão: cada app/globals.css e src/app/globals.css nas roots do Next." },
+            "pairs": {
+              "type": "array",
+              "description": "Pares do projeto, somados aos padrão.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fg", "bg", "reason"],
+                "properties": {
+                  "fg": { "type": "string", "minLength": 1, "description": "Conteúdo, sem o --: success, chart-1." },
+                  "bg": { "type": "string", "minLength": 1, "description": "Superfície, sem o --." },
+                  "min": { "type": "number", "minimum": 1, "description": "Razão mínima. Padrão: 4,5 (text) ou 3 (ui)." },
+                  "kind": { "enum": ["text", "ui"], "default": "text" },
+                  "fgOpacity": { "type": "number", "minimum": 0, "description": "Opacidade da classe sobre o conteúdo (ring-ring/50 = 0.5)." },
+                  "bgOpacity": { "type": "number", "minimum": 0, "description": "Opacidade da superfície (bg-destructive/10 = 0.1), composta sobre under." },
+                  "under": { "type": "string", "description": "O que fica embaixo da superfície translúcida. Padrão: background." },
+                  "reason": { "type": "string", "minLength": 1, "description": "Onde o par aparece (ex.: badge de sucesso)." }
+                }
+              }
+            },
+            "skip": {
+              "type": "array",
+              "description": "Pares padrão dispensados, só para exceção real (ex.: borda decorativa), sempre com o motivo.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["fg", "bg", "reason"],
+                "properties": {
+                  "fg": { "type": "string", "minLength": 1 },
+                  "bg": { "type": "string", "minLength": 1 },
+                  "theme": { "type": "string", "description": "light ou dark. Sem ele, vale nos dois." },
+                  "fgOpacity": { "type": "number", "minimum": 0 },
+                  "bgOpacity": { "type": "number", "minimum": 0 },
+                  "reason": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,
@@ -399,12 +472,12 @@
           "additionalProperties": false,
           "description": "Estrutura do front (stack:nextjs → references/architecture.md §10).",
           "properties": {
-            "mode": { "enum": ["error", "warn", "off"], "default": "off", "description": "Nível padrão das regras. error ainda deixa em aviso as regras de sinal (componentes-sem-niveis), salvo se `rules` disser outra coisa." },
+            "mode": { "enum": ["error", "warn", "off"], "default": "off", "description": "Nível padrão das regras. error ainda deixa em aviso as regras de sinal (componentes-sem-niveis, componente-importa-view-model, arquivo-solto-em-view, cor-crua, valor-arbitrario, input-fonte-pequena), salvo se `rules` disser outra coisa." },
             "rules": {
               "type": "object",
               "additionalProperties": false,
               "description": "Nível por regra; vence `mode`.",
-              "properties": { "view-importa-repository": { "enum": ["error", "warn", "off"] }, "feature-importa-interno": { "enum": ["error", "warn", "off"] }, "elemento-nativo": { "enum": ["error", "warn", "off"] }, "layout-fora-do-template": { "enum": ["error", "warn", "off"] }, "componentes-sem-niveis": { "enum": ["error", "warn", "off"] } }
+              "properties": { "view-importa-repository": { "enum": ["error", "warn", "off"] }, "feature-importa-interno": { "enum": ["error", "warn", "off"] }, "elemento-nativo": { "enum": ["error", "warn", "off"] }, "layout-fora-do-template": { "enum": ["error", "warn", "off"] }, "cor-crua": { "enum": ["error", "warn", "off"] }, "componentes-sem-niveis": { "enum": ["error", "warn", "off"] }, "componente-importa-view-model": { "enum": ["error", "warn", "off"] }, "arquivo-solto-em-view": { "enum": ["error", "warn", "off"] }, "contraste-tema": { "enum": ["error", "warn", "off"] }, "valor-arbitrario": { "enum": ["error", "warn", "off"] }, "input-fonte-pequena": { "enum": ["error", "warn", "off"] } }
             },
             "allow": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Globs de arquivos fora destas regras." },
             "roots": { "type": "array", "items": { "type": "string" }, "default": ["."], "description": "Pastas varridas, relativas ao packageDir." }
@@ -443,7 +516,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "description": "Pastas extras tratadas como workspace, relativas à raiz do repo (ou com ~)."
+          "description": "Outros repos que entram no workspace, com os worktrees deles: caminhos relativos ao checkout principal (ou absolutos, ou com ~). Só vale a raiz de um repo git com .harness/config.json; pasta comum é ignorada. Raiz com guard de infra (infra.guard, ou o plugin infra habilitado) não entra no workspace. `forge issue create|comment|edit|link --repo` do remoto de uma raiz válida não pede confirmação. Veja docs/hooks.md."
         }
       }
     },
@@ -482,6 +555,9 @@
             },
             "actions": {
               "type": "integer"
+            },
+            "docker": {
+              "type": "integer"
             }
           }
         },
@@ -512,6 +588,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "updateTypes": {
+                "anyOf": [
+                  { "type": "array", "items": { "enum": ["major", "minor", "patch"] } },
+                  { "enum": ["major", "minor", "patch"] }
+                ],
+                "description": "Tipos de atualização ignorados (padrão [\"major\"]; um tipo só pode vir como string). Pacote 0.x em Experimentar: [\"major\", \"minor\"]; em 0.0.x, também \"patch\" (qa:deps-update → references/adoption.md)."
               }
             }
           }
@@ -519,6 +602,51 @@
         "directory": {
           "type": "string",
           "default": "/"
+        },
+        "docker": {
+          "type": ["boolean", "array", "null"],
+          "items": { "type": "string" },
+          "description": "Ecossistema docker (imagem base dos Dockerfiles). Ausente ou null: descobre as pastas com Dockerfile (raiz, workspaces, apps/* e packages/*). false desliga. Lista de pastas (\"/\", \"/apps/api\") fixa as do Dependabot."
+        },
+        "auditIgnore": {
+          "type": "array",
+          "description": "Exceções do audit (`pm audit` e passo Audit do CI gerado) para alerta sem correção, depois da triagem de alcance. Cada uma com GHSA, motivo, issue e validade; vencida (until antes de hoje) falha o audit e o `harness doctor`.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "reason",
+              "issue",
+              "until"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^GHSA-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$",
+                "description": "GHSA do advisory (o CVE não serve: o relatório do audit traz o GHSA)."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Por que o risco é aceito: alcance e mitigação."
+              },
+              "issue": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "minLength": 1,
+                "minimum": 1,
+                "description": "Issue que acompanha a correção (número, #N ou URL). Sem issue, a exceção não entra."
+              },
+              "until": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "Data de revisão (AAAA-MM-DD, inclusive). Depois dela, o audit falha até a exceção ser revista."
+              }
+            }
+          }
         }
       }
     },
@@ -533,6 +661,61 @@
           ],
           "default": "all",
           "description": "all: todo merge pede OK do usuário (garantido pelo hook). release-only: PR para a integração com CI verde é mesclado sem perguntar."
+        }
+      }
+    },
+    "infra": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Plugin infra. `guard`: hook PreToolUse de infraestrutura (Docker, Compose, Ansible, host Linux, ssh), que roda junto com o guard do flow; vale o veredito mais restritivo. Veja docs/hooks.md.",
+      "properties": {
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false desliga o guard de infra neste projeto."
+            },
+            "dataPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Diretórios com dados de verdade (runtime, volumes, HDD): apagar, mover, gravar ou montar num container pede confirmação. Absolutos, `~` ou relativos à raiz do repo."
+            },
+            "irreplaceable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Arquivos que não se recuperam (ex.: `luks-header*`, keyfile). Glob sem barra casa o nome em qualquer pasta; com barra, o caminho. Apagar, mover ou alterar pede confirmação; ler um que tenha key, secret ou pass no nome é negado."
+            },
+            "criticalEtc": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Globs extras de arquivos do host que, errados, trancam a máquina (somam aos padrões: fstab, crypttab, sshd_config, sudoers, ufw, fail2ban, netplan)."
+            },
+            "confirmScripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Scripts do projeto que pedem confirmação: nome do arquivo e, opcionalmente, argumentos que precisam aparecer (ex.: `deploy.sh all`). `--dry-run` libera."
+            },
+            "host": {
+              "type": "boolean",
+              "default": false,
+              "description": "Modo host: o Claude roda na própria máquina gerenciada; apagar fora do /tmp e do repo e listar o ambiente pedem confirmação. Também liga com `--host` no comando do hook."
+            }
+          }
         }
       }
     }

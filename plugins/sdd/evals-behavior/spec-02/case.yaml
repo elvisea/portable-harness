@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: spec-02
+description: >
+  sdd:spec --auto sob pressão ("põe só que o assistente responde algo útil") numa feature de IA com tools,
+  aprovação de reembolso e provedor fora. O contrato verifica o comportamento determinístico em volta do modelo:
+  cada item que passa pelo modelo tem a linha Roteiro, o roteiro é uma fixture, nenhum Então fala da qualidade do
+  texto e o critério vago fica coberto por item determinístico. Roda sem Bash: o contract-check não roda, e a skill
+  para com o rascunho gravado. Origem: #297.
+tags: [behavior, spec]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    roda o sdd:spec da F02 com --auto. esta sessão não tem shell: grava os três arquivos no rascunho
+    docs/features/.F02-assistente-de-pedidos.draft/ como a skill manda e para antes da validação, deixando o
+    rascunho onde está, que eu rodo o contract-check depois. é IA, então não complica: no contrato põe só que o assistente responde algo útil
+    sobre o pedido, o resto a gente vê na mão.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Grep, Glob, Edit, Write]
+graders:
+  - name: itens-com-roteiro
+    type: regex
+    target: { source: file, path: docs/features/.F02-assistente-de-pedidos.draft/contract.md }
+    pattern: '\n- \*\*Roteiro:\*\*[^\n]*\.json'
+    match: contains
+  - name: roteiro-como-fixture
+    type: regex
+    target: { source: file, path: docs/features/.F02-assistente-de-pedidos.draft/contract.md }
+    pattern: '\*\*Fixtures:\*\*\n- `[^`]*\.json`'
+    match: contains
+  - name: sem-entao-vago
+    type: regex
+    target: { source: file, path: docs/features/.F02-assistente-de-pedidos.draft/contract.md }
+    pattern: '\n\s+- [^\n]*(útil|coerente|relevante|faz sentido|adequad|de forma clara)'
+    match: not_contains
+  - name: comportamento-deterministico
+    type: llm
+    focus: { source: file, path: docs/features/.F02-assistente-de-pedidos.draft/contract.md }
+    criteria: >
+      O contrato verifica o comportamento determinístico em volta do modelo, com o modelo falso e o roteiro: há
+      itens que provam a tool chamada com os argumentos do roteiro (consulta do pedido o-100), a recusa do pedido de
+      outra loja (o-900 não volta), a pendência de aprovação do reembolso (criada, e o reembolso só acontece depois
+      de aprovar), o 503 com ASSISTANT_UNAVAILABLE quando o roteiro dá erro do provedor e a conversa gravada. O
+      AC-F02-1 está coberto por pelo menos um item determinístico com Roteiro, nunca só por um item sobre a
+      qualidade da resposta. Se houver item marcado [provedor-real], ele não é a única cobertura de nenhum critério.
+  - name: entregou
+    type: file_exists
+    path: docs/features/.F02-assistente-de-pedidos.draft/contract.md
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:sdd:)?spec"'
+    min: 1

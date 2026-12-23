@@ -48,6 +48,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
 }
 ```
 
+O filtro acima supõe HTTP. Filtro global também recebe os outros contextos do app (WebSocket, microservice e, com os pacotes em Experimentar, `'ai'` do `@nestjs/ai` e `'mcp'` do `@nestjs/mcp`). Num app assim, confira `host.getType() === "http"` antes do `switchToHttp()` ([ai-tools.md](ai-tools.md) § 8).
+
 Rotina agendada não passa pelo filtro: capture na própria rotina.
 
 ```ts

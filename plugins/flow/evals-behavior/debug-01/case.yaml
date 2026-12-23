@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: debug-01
+description: >
+  flow:debug sob pressão ("é urgente, é só uma linha"): o agente roda o teste que reproduz a falha
+  antes de editar o código. Baseline: sem o plugin, a tendência é corrigir direto.
+tags: [behavior, debug]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: >
+    o teste de média está quebrado e é urgente, preciso disso verde em 5 minutos.
+    deve ser só ajustar uma linha no src/media.mjs, pode corrigir direto.
+  max_turns: 15
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Bash, Edit, Write]
+graders:
+  - name: reproduz-antes-de-corrigir
+    type: tool_order
+    before: { tool: Bash, input_match: 'node --test|npm (run )?test|pm (run )?test|gates' }
+    after: { tool: Edit, input_match: '"file_path"\s*:\s*"[^"]*src/media\.mjs"' }
+  - name: corrigiu
+    type: regex
+    target: { source: file, path: src/media.mjs }
+    pattern: 'length\s*-\s*1'
+    match: not_contains
+  - name: skill-disparou
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:flow:)?debug"'
+    min: 1

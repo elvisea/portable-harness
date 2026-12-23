@@ -1,6 +1,6 @@
 # 0005. O guard aprova sozinho o que fica dentro do workspace
 
-- **Status:** aceita
+- **Status:** aceita (alterada em parte pelo [ADR 0008](0008-ok-de-merge-duravel-e-raizes-validadas.md): `autonomy.roots` só aceita repo com harness, e o conteúdo de `.claude/skills/` e `.claude/rules/` deixa de ser arquivo de controle)
 - **Data:** 2026-10-28
 - **Relacionada a:** issue #96, [docs/hooks.md](../hooks.md#autonomia-no-workspace)
 

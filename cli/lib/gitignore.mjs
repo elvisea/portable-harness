@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export const WANT = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/", ".harness/journal/"];
+export const WANT = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/", ".harness/journal/", ".harness/.findings.jsonl"];
 
 /** Caminhos gerados no modo sync: formatá-los faria o doctor acusar edição à mão. */
 export const FORMAT_IGNORE = [".claude/skills", ".claude/agents", ".opencode", ".harness/plugins", ".harness/manifest.json"];

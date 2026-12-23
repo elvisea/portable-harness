@@ -1,5 +1,6 @@
 {
   "replacePlugins": true,
-  "plugins": ["flow", "sdd"],
+  "marketplaces": { "claude-plugins-official": { "source": "github", "repo": "anthropics/claude-plugins-official" } },
+  "plugins": ["flow", "sdd", "security-guidance@claude-plugins-official"],
   "config": { "branches": { "integration": null, "production": "main" }, "hooks": { "stopGates": false } }
 }

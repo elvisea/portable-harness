@@ -24,13 +24,14 @@ Confira a versão (`node -p "require('prisma/package.json').version"`): o Prisma
 - Mudança destrutiva em produção: faça em etapas (adiciona coluna → backfill → passa a usar → remove a antiga em outro deploy).
 - Índice para toda consulta nova por coluna não indexada que vá rodar em tabela grande.
 - Migration já aplicada em ambiente compartilhado **não** se edita: crie outra.
+- Extensão do Postgres (`CREATE EXTENSION`) e índice que o schema não representa (HNSW do pgvector): migration criada com `migrate dev --create-only` e editada à mão antes de aplicar. O preview `postgresqlExtensions` está deprecated. A próxima migration gerada traz `DROP INDEX` desse índice: apague a linha antes de aplicar. Coluna `Unsupported("vector(N)")` fica fora do client e é lida e escrita pelo `<entidade>.sql.ts` ([ai-embeddings.md](ai-embeddings.md) §§ 2 e 3).
 
 ## No código
 
 - `PrismaService` (ou o módulo do projeto) como provider único, com `onModuleInit` conectando.
 - Só o repository injeta `PrismaService`; service, guard e listener dependem do repository. Camadas, `select`, builder, `tx` e paginação em [architecture.md](architecture.md).
 - `select` explícito, em constantes de `<entidade>.select.ts`; nunca devolva o model com campos sensíveis.
-- Escrita em múltiplas tabelas: `runInTransaction` do repository, com `tx` repassado aos métodos que participam.
+- Escrita em múltiplas tabelas: `runInTransaction` do repository, herdado da base `PrismaRepository` (um ponto só), com `tx` repassado aos métodos que participam.
 - Soft delete (`deletedAt`): toda consulta de leitura filtra; confira se o projeto usa extensão do client para isso.
 - Erros conhecidos: `P2002` (único violado) → 409; `P2025` (registro não encontrado) → 404; mapeados num lugar só (filtro de exceções ou util do service), nunca no repository.
 - Tabela com mais de um campo único: distinga o `P2002` pelo campo (`meta.target`; com driver adapter, como o do `pg`, o campo pode vir em outro lugar do erro, então confira na versão instalada e centralize num util `isUniqueViolationOn(error, campo)`). Sem isso, "e-mail já usado" e "apelido já usado" viram o mesmo 409.

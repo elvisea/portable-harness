@@ -1,4 +1,4 @@
-// Git hooks do harness: a regra crítica vale no git, para qualquer agente e no terminal (ADR 0006).
+// Git hooks do harness: a regra crítica vale no git, para qualquer agente e no terminal (ADR 0013).
 // pre-push recusa push na produção/integração; commit-msg exige Conventional Commits com os escopos do projeto.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";

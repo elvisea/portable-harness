@@ -110,3 +110,56 @@ test("evals de disparo: forma, skill existente e vizinha que existe", () => {
   }
   assert.ok(cases > 0, "nenhum eval de disparo");
 });
+
+test("evals de comportamento: forma, skill existente, fixture e grader de comportamento", () => {
+  const exists = (p, s) => files(`plugins/${p}`, ".md").some((f) => f.endsWith(`/skills/${s}/SKILL.md`) || f.endsWith(`/commands/${s}.md`));
+  let cases = 0;
+  for (const p of PLUGINS) {
+    let dirs;
+    try {
+      dirs = readdirSync(join(ROOT, `plugins/${p}/evals-behavior`), { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== "results");
+    } catch {
+      continue;
+    }
+    for (const { name } of dirs) {
+      cases++;
+      const m = name.match(/^([a-z0-9-]+)-\d{2}$/);
+      assert.ok(m, `plugins/${p}/evals-behavior/${name}: nome fora do padrão <skill>-<nn>`);
+      const [, skill] = m;
+      assert.ok(exists(p, skill), `plugins/${p}/evals-behavior/${name}: skill ou command ${p}:${skill} não existe`);
+      const dir = `plugins/${p}/evals-behavior/${name}`;
+      const y = read(`${dir}/case.yaml`);
+      assert.match(y, /^schema_version: "\d+\.\d+"$/m, `${name}: schema_version`);
+      assert.match(y, new RegExp(`^name: ${name}$`, "m"), `${name}: name igual à pasta`);
+      assert.match(y, new RegExp(`^tags: \\[behavior, ${skill}\\]$`, "m"), `${name}: tags [behavior, ${skill}]`);
+      assert.match(y, /^ {2}prompt: /m, `${name}: prompt em execution`);
+      const scaffold = y.match(/^ {2}scaffold_script: (\S+)$/m)?.[1];
+      if (scaffold) assert.ok(files(dir, "").some((f) => f.endsWith(`/${scaffold}`)), `${name}: scaffold ${scaffold} não existe`);
+      const types = [...y.matchAll(/^ {4}type: (\S+)$/gm)].map((t) => t[1]);
+      assert.ok(types.some((t) => t !== "tool_used"), `${name}: precisa de um grader de comportamento (tool_order, regex, file_exists, llm), não só tool_used`);
+    }
+  }
+  assert.ok(cases > 0, "nenhum eval de comportamento");
+});
+
+test("lista EXPERIMENTAL_DEPS da convenção igual ao anel Experimentar das tabelas do stack:nestjs e do stack:nextjs (#298, #305)", async () => {
+  const { EXPERIMENTAL_DEPS } = await import("../cli/lib/conventions.mjs");
+  const tables = ["nestjs", "nextjs"].map((s) => read(`plugins/stack/skills/${s}/references/packages.md`));
+  const rows = tables.flatMap((t) => [...t.matchAll(/^\| `([^`]+)`[^|]*\| Experimentar \|/gm)].map((m) => m[1])).sort();
+  assert.ok(rows.length, "tabela sem linha em Experimentar");
+  assert.deepEqual([...EXPERIMENTAL_DEPS].sort(), rows, "pacote mudou de anel: ajuste EXPERIMENTAL_DEPS em cli/lib/conventions.mjs junto com a tabela");
+});
+
+test("tabela de UI do stack:nextjs com cada pacote da base do shadcn, anel e data, e o ADR modelo ligado (#305)", () => {
+  const table = read("plugins/stack/skills/nextjs/references/packages.md");
+  assert.match(table, /## Tabela \(avaliação de \d{2}\/\d{2}\/\d{4}\)/, "tabela sem data da avaliação");
+  const rings = Object.fromEntries([...table.matchAll(/^\| `([^`]+)`[^|]*\| (Adotar|Experimentar|Avaliar|Evitar) \|/gm)].map((m) => [m[1], m[2]]));
+  for (const p of ["tailwindcss", "@base-ui/react", "shadcn", "lucide-react", "tailwind-merge", "clsx", "cn", "class-variance-authority", "next-themes", "tw-animate-css", "geist"]) {
+    assert.ok(rings[p], `${p} sem linha na tabela`);
+  }
+  const adr = "references/adr-shadcn-deps.md";
+  assert.match(read(`plugins/stack/skills/nextjs/${adr}`), /^# NNNN\. /m, "ADR modelo sem o título no formato do sdd:adr");
+  for (const f of ["plugins/stack/skills/nextjs/SKILL.md", "plugins/stack/skills/nextjs/references/design-system.md", "plugins/flow/commands/review.md"]) {
+    assert.match(read(f), /adr-shadcn-deps\.md/, `${f} não cita o ADR modelo`);
+  }
+});

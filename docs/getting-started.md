@@ -36,7 +36,7 @@ Uma vez por máquina:
 
 ```bash
 git clone https://github.com/elvisea/agent-harness ~/projects/agent-harness
-~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, contract-check, harness em ~/.local/bin
+~/projects/agent-harness/bin/harness install-bin       # forge, pm, gates, wt, theme-contrast, contract-check, harness em ~/.local/bin
 ```
 
 No projeto (já com `git init` e um remote):
@@ -46,7 +46,7 @@ cd ~/projects/meu-app
 harness doctor                        # diagnóstico: o que falta
 harness init --profile next           # mostra o plano (perfis: default, next, nest, infra)
 harness init --profile next --yes     # escreve os arquivos
-harness ci --yes                      # CI com os mesmos gates (estágios e services via .harness/config.json → ci)
+harness ci --yes                      # CI com os mesmos gates (audit, Trivy, services e env via .harness/config.json → ci)
 harness deps --yes                    # opcional: Dependabot (ou Renovate com --bot renovate)
 harness release --yes                 # opcional: release (semantic-release → GHCR → deploy no homelab), ver docs/release.md
 harness plugins --install             # instala no Claude Code os plugins declarados (veja o aviso abaixo)
@@ -61,13 +61,22 @@ gates do `gates` local, com actions pinadas por SHA (tabela em `cli/lib/actions.
 PR para a integração e a produção, em push na integração (na produção quem roda é o `release.yml`;
 repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 
+- **Repo de infraestrutura** (sem `package.json`: Ansible, Compose, scripts): um job `Gates` com os
+  gates de infra que se aplicam (`secrets`, `shell`, `compose`, `ansible`, `actions`, os mesmos do
+  `gates` local; com `gates.steps`, só os listados). As ferramentas vêm pinadas em
+  `cli/lib/actions.mjs` → `INFRA_TOOLS`: Python num venv (ansible-core, ansible-lint, shellcheck,
+  actionlint) e a imagem do gitleaks. O Ansible instala o `requirements.yml` e usa uma senha de vault
+  fictícia: o CI valida sintaxe e inventário, nunca lê o valor de um segredo. Self-hosted precisa de
+  Docker e `python3-venv`.
 - **Sem a chave `ci`** no `.harness/config.json`: um job `Gates` (install, audit e gates).
 - **Audit padrão** (sem gate `security` no projeto): só as dependências de produção, nível alto ou
   crítico, porque só elas vão para a imagem; as de dev ficam com o Dependabot (`harness deps`). Para
   auditar tudo, crie um script `audit:check` ou `security:check`. O bun não tem filtro e audita tudo.
-- **Com a chave `ci`** (até `{}`): três estágios, `security` (install e audit, ou o gate `security`
-  do projeto, mais o Trivy opcional) → `quality` (os gates) → `test`. O `test` só existe com
-  `ci.services` (o runner precisa de Docker); o gate `test` sai do `quality` e roda nele.
+- **Com a chave `ci`** (até `{}`): o mesmo job `Gates`, com a ordem security (audit, ou o gate
+  `security` do projeto, mais o Trivy opcional) → gates → testes com `ci.services`. É um job só, do
+  mais barato ao mais caro: estágios encadeados por `needs` voltavam para a fila do runner e
+  repetiam o install a cada um ([ADR 0007](adr/0007-ci-em-um-job.md)). Com `ci.services` (o runner
+  precisa de Docker), os serviços sobem no job e o gate `test` (ou o `ci.test`) roda por último.
 
 ```json
 "ci": {
@@ -88,15 +97,17 @@ repo sem `develop` usa o push na produção) e em `workflow_dispatch`.
 }
 ```
 
-`env` vale só no job `test`; `qualityEnv`, só no `quality` (precisa da chave `ci`: o job único `Gates` não lê nenhuma das duas), onde rodam os gates e o build (ex.: a
-`API_URL` que o `next build` valida). O passo `Build` do `release.yml` (`harness release`) usa a mesma
+`env` vale só nos passos de teste com `services`; `qualityEnv`, só nos passos dos gates e dos
+`preSteps` (as duas precisam da chave `ci`). Por isso as duas vão em cada passo, e não no job: a
+`DATABASE_URL` dos services não vaza para o build, e a `API_URL` que o `next build` valida não vaza
+para os testes. O passo `Build` do `release.yml` (`harness release`) usa a mesma
 `qualityEnv`, porque é o mesmo build. Segredo vai como expressão: `"${{ secrets.X }}"`.
-`preSteps` roda no `quality` antes dos gates. `test` substitui o gate `test` no job `test` (ex.:
+`preSteps` roda antes dos gates. `test` substitui o gate `test` nos passos com `services` (ex.:
 `pm run db:migrate` antes dos testes no Drizzle). Os comandos aceitam `pm run <script>` e
 `pm exec <bin>`, traduzidos para o gerenciador do projeto (o `pm` não existe no runner). Os serviços
 ficam em `localhost`, nas portas publicadas.
 
-**Runner.** Todos os jobs gerados (`Gates`, `security`, `quality`, `test` e os do `release.yml`) rodam
+**Runner.** Todos os jobs gerados (`Gates` e os do `release.yml`) rodam
 em `${{ vars.CI_RUNNER || 'ubuntu-latest' }}`: sem configurar nada, usam o runner hospedado do GitHub.
 Para usar um runner self-hosted (repo privado, sem gastar minutos), crie a variável de repo com o label
 dele, `gh variable set CI_RUNNER --body <label>`, e apague-a para voltar ao hospedado, sem commit. Nesse
@@ -183,6 +194,7 @@ Todos os campos estão no [JSON Schema](../templates/harness/config.schema.json)
 | `worktree.ports`, `db.perWorktree` | portas e banco próprios por worktree |
 | `board` | adicionar PRs a um GitHub Project automaticamente |
 | `stack.reference` | módulo de referência para o `stack:scaffold` |
+| `ui.designSystem` | pacote de tema, registry shadcn e prints de referência de um design system compartilhado (opcional; sem ele, vale o modelo de tema do `stack:nextjs`, em `references/design-system.md`) |
 | `deps` | ajustes do Dependabot/Renovate gerado |
 | `merge.approval` | `"all"` (padrão): todo merge pede seu OK · `"release-only"`: PR para a `develop` com CI verde é mesclado sozinho |
 | `hooks.stopGates` | desligar os gates ao encerrar (ex.: repo de infra) |

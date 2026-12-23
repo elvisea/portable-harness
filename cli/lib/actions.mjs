@@ -16,6 +16,7 @@ export const ACTIONS = {
   "docker/login-action": ["dbcb813823bdd20940b903addbd779551569679f", "v4.6.0"],
   "docker/metadata-action": ["dc802804100637a589fabce1cb79ff13a1411302", "v6.2.0"],
   "docker/build-push-action": ["c3c9e263c25d99ce0380d002d59b67737d91b0dc", "v7.4.0"],
+  "actions/create-github-app-token": ["f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", "v3.4.0"],
 };
 
 /** `uses:` pinado: `owner/repo@<sha> # vX.Y.Z`. */
@@ -36,6 +37,15 @@ export const RELEASE_PACKAGES = [
   "@semantic-release/git@11",
   "conventional-changelog-conventionalcommits@9",
 ];
+
+/**
+ * Ferramentas do CI de repo de infraestrutura (`harness ci` sem package.json), pinadas. Python num venv
+ * (funciona no hospedado e no self-hosted com python3-venv); gitleaks pela imagem oficial.
+ */
+export const INFRA_TOOLS = {
+  pip: ["ansible-core==2.22.0", "ansible-lint==26.11.0", "actionlint-py==1.7.12.25", "shellcheck-py==0.11.0.1"],
+  gitleaksImage: "zricethezav/gitleaks:v8.30.1",
+};
 
 const PIN_RE = /uses: ([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) # v?(\d+)\.(\d+)\.(\d+)/g;
 
