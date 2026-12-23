@@ -61,13 +61,15 @@ export function siblingRepos(main, list = []) {
 }
 
 /**
- * O repo roda o guard de infra nas sessões abertas nele? Sim com a seção `infra.guard` (sem `enabled: false`)
+ * O repo roda o guard de infra nas sessões abertas nele? Sim com a seção `infra.guard` (sem `enabled: false`),
+ * com a cópia do plugin no repo (modo sync)
  * ou com o plugin `infra` habilitado no `.claude/settings.json` ou no `settings.local.json`. Arquivo ilegível conta como sim (o lado seguro).
  */
 export function hasInfraGuard(root) {
   try {
     const g = JSON.parse(readFileSync(join(root, ".harness/config.json"), "utf8")).infra?.guard;
     if (g !== undefined && g !== null) return g.enabled !== false;
+    if (existsSync(join(root, ".harness/plugins/infra/scripts/hooks.mjs"))) return true;
     return ["settings.json", "settings.local.json"].some((f) => {
       const settings = join(root, ".claude", f);
       if (!existsSync(settings)) return false;

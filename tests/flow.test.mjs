@@ -2328,6 +2328,11 @@ test("autonomy.roots: só repo com harness, com os worktrees; raiz com guard de 
   assert.deepEqual(siblingRepos(main, ["../web-9"]), []); // worktree listado direto, sem a config versionada nele: não vale
 
   assert.equal(hasInfraGuard(web), false);
+  const synced = join(web, ".harness/plugins/infra/scripts"); // modo sync: a cópia do plugin no repo liga o guard
+  mkdirSync(synced, { recursive: true });
+  writeFileSync(join(synced, "hooks.mjs"), "");
+  assert.equal(hasInfraGuard(web), true);
+  rmSync(join(web, ".harness/plugins"), { recursive: true });
   assert.equal(hasInfraGuard(infra), true);
   assert.equal(hasInfraGuard(infraOff), false); // enabled: false desliga, mesmo com o plugin habilitado
   assert.equal(hasInfraGuard(infraPlugin), true); // plugin infra habilitado: o guard roda sem a seção

@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ACTIONS, keepNewerPins } from "../cli/lib/actions.mjs";
 import { autoDeleteReport, branchReport, decideIntegration, protectionReport } from "../cli/lib/branches.mjs";
 import { formatJson, jsonStyle, stripJsonc } from "../cli/lib/json.mjs";
@@ -1087,6 +1088,54 @@ test("sync: o guard do OpenCode decide igual ao do Claude Code", async () => {
   const event = { env: { PATH: "/usr/bin" } };
   await hooks["shell.create.before"](event);
   assert.equal(event.env.PATH, `${join(d, ".harness/plugins/flow/bin")}:/usr/bin`);
+});
+
+test("sync: o guard de infra vale no Claude Code e no OpenCode, e sai junto com o plugin (#26)", async () => {
+  const d = syncRepo({ mode: "sync", plugins: ["flow", "infra"] });
+  mkdirSync(join(d, ".claude"), { recursive: true });
+  const own = { matcher: "Bash", hooks: [{ type: "command", command: "node scripts/hooks.mjs" }] };
+  writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: [own] } }));
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  const pre = () => JSON.parse(readFileSync(join(d, ".claude/settings.json"), "utf8")).hooks.PreToolUse;
+  const commands = () => pre().flatMap((e) => e.hooks.map((h) => h.command));
+  assert.equal(commands().length, 3, "hook do projeto, flow e infra, sem duplicar");
+  assert.equal(commands()[0], "node scripts/hooks.mjs");
+  // O comando gravado no settings roda como o Claude Code roda: pelo shell, com CLAUDE_PROJECT_DIR.
+  const command = "ansible-vault view segredos.yml"; // só o guard de infra trata
+  const infra = commands().find((c) => c.includes("/infra/"));
+  const r = spawnSync("sh", ["-c", infra], { cwd: d, encoding: "utf8", input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: d }), env: { ...process.env, CLAUDE_PROJECT_DIR: d } });
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, /^(ask|deny)$/);
+
+  const load = async (v) => {
+    const mod = await import(`${pathToFileURL(join(d, ".opencode/plugins/harness-guard.js")).href}?${v}`);
+    let before;
+    await mod.default.setup({ location: { directory: d }, tool: { hook: async (_, f) => (before = f) }, shell: { hook: async () => {} } });
+    return (c) => before({ tool: "shell", input: { command: c } });
+  };
+  const withInfra = await load("infra");
+  await assert.rejects(withInfra(command), /agent-harness \(infra\)/);
+  await assert.rejects(withInfra("git push --force origin main"), /agent-harness: /);
+  await withInfra("git status");
+
+  const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
+  writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ ...cfg, distribution: { mode: "sync", plugins: ["flow"] } }));
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(commands().length, 2);
+  assert.ok(!commands().some((c) => c.includes("/infra/")), "sem o plugin, sem o hook");
+  await (await load("flow"))(command);
+});
+
+test("sync: forge harness-repo lê a origem do manifesto, mesmo com outro marketplace declarado (#26)", () => {
+  const d = syncRepo();
+  assert.equal(harness(d, "init", "--yes").status, 0);
+  const forge = (...a) => spawnSync(process.execPath, [join(d, ".harness/plugins/flow/scripts/forge.mjs"), "harness-repo", ...a], { cwd: d, encoding: "utf8" });
+  assert.equal(forge().stdout.trim(), "elvisea/portable-harness");
+  const f = join(d, ".claude/settings.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...s, extraKnownMarketplaces: { outro: { source: { source: "github", repo: "acme/outro" } } }, enabledPlugins: { "review@outro": true } }));
+  assert.equal(forge().stdout.trim(), "elvisea/portable-harness");
+  assert.equal(forge("--plugin", "review").stdout.trim(), "acme/outro", "plugin de overlay segue pelo marketplace dele");
 });
 
 test("sync: agent do OpenCode pelas tools (inline, lista ou ausente) e plugin de overlay só avisa", () => {

@@ -13,14 +13,14 @@
       "name": "flow",
       "source": "./plugins/flow",
       "description": "Fluxo de trabalho no GitHub, agnóstico de gerenciador de pacotes: issue → branch/worktree → commit → gates → review → PR → CI → merge. Inclui hooks de proteção e de gates.",
-      "version": "0.55.0",
+      "version": "0.56.0",
       "category": "development"
     },
     {
       "name": "sdd",
       "source": "./plugins/sdd",
       "description": "Spec-driven development: PRD por entrevista, spec/plan/contract por feature, implementação por fases, evaluator independente, loop de correção e ADRs com evidência.",
-      "version": "0.14.2",
+      "version": "0.15.0",
       "category": "development"
     },
     {
@@ -34,21 +34,21 @@
       "name": "infra",
       "source": "./plugins/infra",
       "description": "Infraestrutura (Ansible, Docker Compose, homelab/VPS): revisão, auditoria de segurança, provisionamento, operação de host (checkup, incidente, atualização) e guard de infraestrutura (hook).",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "category": "development"
     },
     {
       "name": "stack",
       "source": "./plugins/stack",
       "description": "Padrões para Next.js (App Router) e NestJS: regras por caminho, scaffold a partir de um módulo de referência, checagem de documentação da versão instalada e LSP de TypeScript.",
-      "version": "0.29.0",
+      "version": "0.29.1",
       "category": "development"
     },
     {
       "name": "monorepo",
       "source": "./plugins/monorepo",
       "description": "Monorepo JS/TS com pnpm workspaces e Turborepo (Next.js + NestJS): workspaces e fronteiras, contratos Zod compartilhados, scaffold de ponta a ponta, Biome e deploy por app. Opcional: só para projetos que o ativam.",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "category": "development"
     }
   ]

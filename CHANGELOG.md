@@ -2,39 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
-## [stack 0.15.1, infra 0.1.2] — 2026-10-31
+## [flow 0.56.0 · sdd 0.15.0 · infra 0.6.1 · stack 0.29.1 · monorepo 0.7.1 · CLI] — 2026-12-22
 
 ### Alterado
-- `stack:nestjs` e `stack:scaffold`: em modo sync, a spec de `route-order` vem com `.txt`, que sai ao copiar para o projeto (#20).
-- `infra:review` não cita o nome de campo do Claude Code ao delegar ao `infra-reviewer` (#20).
-
-## [CLI] — 2026-10-31 (lacunas do sync)
+- Paridade com o `agent-harness` em `flow 0.55.0` (#26): vêm de lá as entradas abaixo até 31/10. Ficam as peças desta linha: modo sync, git hooks, gates por SHA, `forge start`, `forge pr finish` e `forge resume`. `/flow:start` retoma a branch que já existe no remoto antes de criar outra, e `/flow:merge` confere as issues só referenciadas depois do `forge pr finish`.
+- O ADR do modo sync passa de 0006 para 0013: o `agent-harness` usou o 0006 para outra decisão (#26).
 
 ### Corrigido
-- `harness sync` copia `templates` de cada plugin para `.harness/plugins/<plugin>/templates` e traduz as referências das skills, que antes ficavam quebradas. Template de teste e o `biome.json` levam `.txt`: o runner do projeto executaria a spec, e um segundo `biome.json` de raiz faria o `biome check .` abortar (#20).
-- `harness sync` e `harness doctor`, em modo sync, imprimem nas convenções os nomes de skill da cópia (`/gates`, `nextjs`). As regras de arquitetura mostram `flow 0.32.0`, versão em que chegaram nesta linha (#20).
+- `harness sync` com o plugin `infra` liga o guard de infra no Claude Code e no OpenCode; antes copiava os scripts sem ligar o hook. Plugin que sai do perfil leva o hook dele junto (#26).
+- `forge harness-repo` funciona no modo sync, sem marketplace: lê a origem (`source`) do `.harness/manifest.json` (#26).
+- `autonomy.roots`: repo irmão em modo sync com o plugin `infra` conta como protegido pelo guard de infra (#26).
 
-## [flow 0.32.1] — 2026-10-31
+**Adoção em projeto existente:** no modo sync, rode `harness sync --yes` e commite; o manifesto ganha a origem e o `.claude/settings.json`, o hook de infra.
 
-### Corrigido
-- `forge resume` termina dizendo que o estado é para consulta e que o próximo passo do diário não é um pedido, e vale o que o dono pediu na sessão: um modelo seguiu o diário até o PR sem ninguém pedir (#22).
-
-## [CLI] — 2026-10-31 (ciclo do piloto no OpenCode)
-
-### Adicionado
-- `harness sync` gera `.opencode/commands/<nome>.md`: `/flow-review`, `/pr` e os demais commands existem no OpenCode (#22).
-
-### Corrigido
-- Plugin do guard no OpenCode: ferramenta que só carrega texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) não é bloqueada por citar um caminho, o que travava o `code-reviewer` no prompt com `.harness/review.md`. Ferramenta desconhecida continua bloqueada (#22).
-- O plugin do guard e `docs/sync.md` mandam rodar fora do OpenCode o que precisa de confirmação: no 2.0.31, `!comando` chega ao modelo como mensagem (#22).
-
-## [flow 0.32.0, sdd 0.6.0] — 2026-10-31
-
-### Alterado
-- Paridade com o `agent-harness` em `549ee17` (#19): vêm de lá as melhorias de 31/10 registradas abaixo, com `stack` 0.15.0 e `monorepo` 0.4.2. As versões `flow` 0.26.1 a 0.28.0 e `sdd` 0.4.0 a 0.5.0 das entradas de 31/10 são as daquela linha; as duas linhas se juntam aqui.
-- `gates` por SHA: gate `warnOnly` com exit 1 fica gravado com `warned` e conta como verde, aparecendo como `(aviso)` no `forge resume`, no `harness doctor` e na pré-checagem do `forge pr create`. Qualquer outro exit, ou morte por sinal do processo do gate, reprova e deixa o estado vermelho (#19).
-- `monorepo:biome`: o `dup:check` de exemplo ignora `.claude`, `.opencode` e `.harness`, cópias que o sync gera (#19).
-- `sdd` evaluator: o aviso do relatório também vale com `não determinado` (#19).
 ## [stack 0.29.0 · monorepo 0.7.0 · flow 0.55.0] — 2026-12-22
 
 ### Adicionado
@@ -1053,6 +1033,40 @@ Achados do harness registrados a partir dos projetos consumidores (#143): o prob
 ### Corrigido
 - `gates`: gate `warnOnly` morto por sinal reprova. Antes virava exit 1 e passava como aviso (#131).
 - `sdd:evaluate`: o relatório traz o aviso do modelo também com dependências `não determinado` (#131).
+
+## [stack 0.15.1, infra 0.1.2] — 2026-10-31
+
+### Alterado
+- `stack:nestjs` e `stack:scaffold`: em modo sync, a spec de `route-order` vem com `.txt`, que sai ao copiar para o projeto (#20).
+- `infra:review` não cita o nome de campo do Claude Code ao delegar ao `infra-reviewer` (#20).
+
+## [CLI] — 2026-10-31 (lacunas do sync)
+
+### Corrigido
+- `harness sync` copia `templates` de cada plugin para `.harness/plugins/<plugin>/templates` e traduz as referências das skills, que antes ficavam quebradas. Template de teste e o `biome.json` levam `.txt`: o runner do projeto executaria a spec, e um segundo `biome.json` de raiz faria o `biome check .` abortar (#20).
+- `harness sync` e `harness doctor`, em modo sync, imprimem nas convenções os nomes de skill da cópia (`/gates`, `nextjs`). As regras de arquitetura mostram `flow 0.32.0`, versão em que chegaram nesta linha (#20).
+
+## [flow 0.32.1] — 2026-10-31
+
+### Corrigido
+- `forge resume` termina dizendo que o estado é para consulta e que o próximo passo do diário não é um pedido, e vale o que o dono pediu na sessão: um modelo seguiu o diário até o PR sem ninguém pedir (#22).
+
+## [CLI] — 2026-10-31 (ciclo do piloto no OpenCode)
+
+### Adicionado
+- `harness sync` gera `.opencode/commands/<nome>.md`: `/flow-review`, `/pr` e os demais commands existem no OpenCode (#22).
+
+### Corrigido
+- Plugin do guard no OpenCode: ferramenta que só carrega texto (`subagent`, `skill`, `question`, `webfetch`, `websearch`) não é bloqueada por citar um caminho, o que travava o `code-reviewer` no prompt com `.harness/review.md`. Ferramenta desconhecida continua bloqueada (#22).
+- O plugin do guard e `docs/sync.md` mandam rodar fora do OpenCode o que precisa de confirmação: no 2.0.31, `!comando` chega ao modelo como mensagem (#22).
+
+## [flow 0.32.0, sdd 0.6.0] — 2026-10-31
+
+### Alterado
+- Paridade com o `agent-harness` em `549ee17` (#19): vêm de lá as melhorias de 31/10 registradas abaixo, com `stack` 0.15.0 e `monorepo` 0.4.2. As versões `flow` 0.26.1 a 0.28.0 e `sdd` 0.4.0 a 0.5.0 das entradas de 31/10 são as daquela linha; as duas linhas se juntam aqui.
+- `gates` por SHA: gate `warnOnly` com exit 1 fica gravado com `warned` e conta como verde, aparecendo como `(aviso)` no `forge resume`, no `harness doctor` e na pré-checagem do `forge pr create`. Qualquer outro exit, ou morte por sinal do processo do gate, reprova e deixa o estado vermelho (#19).
+- `monorepo:biome`: o `dup:check` de exemplo ignora `.claude`, `.opencode` e `.harness`, cópias que o sync gera (#19).
+- `sdd` evaluator: o aviso do relatório também vale com `não determinado` (#19).
 
 ## [flow 0.28.0, monorepo 0.4.2] — 2026-10-31
 

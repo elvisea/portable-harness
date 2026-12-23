@@ -22,10 +22,18 @@ export function repoFromSource(src) {
   return null;
 }
 
+/** Modo sync: a origem fica no .harness/manifest.json. Só vale para plugin que está na cópia do repo. */
+function syncedRepo(root, plugin) {
+  const { source } = readJson(join(root, ".harness", "manifest.json"));
+  if (!/^[\w.-]+\/[\w.-]+$/.test(String(source ?? "")) || !existsSync(join(root, ".harness", "plugins", plugin))) return null;
+  return { repo: source, host: "github.com", marketplace: "harness sync" };
+}
+
 /**
  * Resolve o repo que publica o plugin `plugin` (padrão: flow), lendo `enabledPlugins` (`<plugin>@<marketplace>`)
  * e `extraKnownMarketplaces` do .claude/settings.json (o settings.local.json sobrepõe). Sem o plugin declarado,
- * vale o único marketplace declarado. Devolve { repo, host, marketplace } ou lança com a correção.
+ * vale o repo de origem gravado pelo `harness sync` no manifesto (modo sync, sem marketplace) e, por fim, o único
+ * marketplace declarado. Devolve { repo, host, marketplace } ou lança com a correção.
  */
 export function harnessRepo(root, { plugin = "flow" } = {}) {
   const shared = readJson(join(root, ".claude", "settings.json"));
@@ -33,11 +41,13 @@ export function harnessRepo(root, { plugin = "flow" } = {}) {
   const markets = { ...(shared.extraKnownMarketplaces ?? {}), ...(local.extraKnownMarketplaces ?? {}) };
   const enabled = { ...(shared.enabledPlugins ?? {}), ...(local.enabledPlugins ?? {}) };
   const names = Object.keys(markets);
-  if (!names.length) throw new Error("nenhum marketplace declarado em .claude/settings.json (extraKnownMarketplaces): rode `harness sync` ou declare o marketplace do harness");
+  const synced = syncedRepo(root, plugin);
+  if (!names.length && !synced) throw new Error("nenhum marketplace declarado em .claude/settings.json (extraKnownMarketplaces): rode `harness sync` ou declare o marketplace do harness");
   const fromPlugin = Object.keys(enabled)
     .filter((id) => enabled[id] !== false && id.split("@")[0] === plugin)
     .map((id) => id.split("@")[1])
     .find((m) => m && markets[m]);
+  if (!fromPlugin && synced) return synced;
   const marketplace = fromPlugin ?? (names.length === 1 ? names[0] : null);
   if (!marketplace) throw new Error(`plugin ${plugin} não está em enabledPlugins e há ${names.length} marketplaces declarados (${names.join(", ")}): use --plugin`);
   const src = repoFromSource(markets[marketplace]?.source);
