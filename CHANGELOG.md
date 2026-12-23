@@ -11,6 +11,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões p
 ### Corrigido
 - `harness sync` com o plugin `infra` liga o guard de infra no Claude Code e no OpenCode; antes copiava os scripts sem ligar o hook. Plugin que sai do perfil leva o hook dele junto (#26).
 - `forge harness-repo` funciona no modo sync, sem marketplace: lê a origem (`source`) do `.harness/manifest.json` (#26).
+- `harness sync` copia `references/` dos plugins (o `constants.md` do `stack` ficava inacessível) e o `plugin.json`, de onde os achados e o aviso de sessão leem a versão. Hook do projeto na mesma entrada do hook do harness não é mais apagado (#26).
+- `.screens/`, da aprovação visual do `/flow:pr`, entra no `.gitignore` e não conta como mudança para o `gates` por SHA (#26).
+- `harness agent` e `harness plugins` explicam a limitação do modo sync em vez de mandar rodar `harness init` (#26).
 - `autonomy.roots`: repo irmão em modo sync com o plugin `infra` conta como protegido pelo guard de infra (#26).
 
 **Adoção em projeto existente:** no modo sync, rode `harness sync --yes` e commite; o manifesto ganha a origem e o `.claude/settings.json`, o hook de infra.

@@ -156,7 +156,7 @@ export function selectGates(gates, { fast, only, skip, fastList = ["typecheck"] 
 export const STATE_FILE = join(".harness", "state", "last-gates.json");
 
 // Pastas locais do harness (fora do git): não contam como mudança, mesmo antes de o .gitignore ganhá-las.
-export const LOCAL_PATHS = [".harness/state", ".harness/journal"];
+export const LOCAL_PATHS = [".harness/state", ".harness/journal", ".screens"];
 
 /** SHA do HEAD e mudanças sem commit (linhas do `git status --porcelain`), sem as pastas locais do harness. */
 export function headState(root) {

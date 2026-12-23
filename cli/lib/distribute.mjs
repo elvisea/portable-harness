@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { GUARD_PATH_IN_TEXT } from "../../plugins/flow/scripts/lib/autonomy.mjs";
-import { detectForge, parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
+import { parseRemoteUrl } from "../../plugins/flow/scripts/lib/config.mjs";
 
 export const MANIFEST = join(".harness", "manifest.json");
 export const VENDOR = ".harness/plugins";
@@ -67,6 +67,8 @@ export function translate(text, plugin, names) {
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z0-9-]+)\//g, (_, s) => `.claude/skills/${names.get(`${plugin}:${s}`) ?? s}/`)
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, `${VENDOR}/${plugin}`)
     .replace(/(?:\.\.\/)+templates\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/templates/${vendorName(f)}`)
+    // references/ do plugin, comum a várias skills: o da própria skill é alcançado com um `../` só.
+    .replace(/(?:\.\.\/){2,}references\/([\w./-]*)/g, (_, f) => `${VENDOR}/${plugin}/references/${f}`)
     .replace(/`templates\/([\w.-][\w./-]*)/g, (_, f) => `\`${VENDOR}/${plugin}/templates/${vendorName(f)}`)
     .replace(/`(?:plugins\/)?(flow|sdd|qa|stack|monorepo|infra)\/templates\/([\w./-]*)/g, (m, p, f) => ([...names.keys()].some((k) => k.startsWith(`${p}:`)) ? `\`${VENDOR}/${p}/templates/${vendorName(f)}` : m))
     .replace(PLUGIN_REF, (m, pre, slash, p, n) => (names.has(`${p}:${n}`) ? `${pre}${slash}${names.get(`${p}:${n}`)}` : m));
@@ -206,13 +208,13 @@ exit 1
 
 /**
  * owner/nome do harness, pelo `repository` do package.json dele: é versionado, então o resultado do sync não
- * varia com o remote de cada clone. null fora do GitHub.
+ * varia com o remote de cada clone. null fora do github.com: o manifesto e os links não levam host.
  */
 export function sourceRepo(harness) {
   try {
     const { repository } = JSON.parse(readFileSync(join(harness, "package.json"), "utf8"));
     const p = parseRemoteUrl(typeof repository === "string" ? repository : repository?.url);
-    return p && detectForge(p.host) ? { full: `${p.owner}/${p.name}`, name: p.name } : null;
+    return p?.host === "github.com" ? { full: `${p.owner}/${p.name}`, name: p.name } : null;
   } catch {
     return null;
   }
@@ -225,7 +227,10 @@ export function desiredFiles(harness, { plugins, targets = TARGETS, source = nul
   const put = (p, content, mode) => out.set(p, { content, mode });
   for (const p of plugins) {
     const dir = join(harness, "plugins", p);
-    for (const sub of ["scripts", "bin", "templates"]) {
+    // Versão do plugin: o registro de achados e o aviso de atualização da sessão a leem daqui.
+    const meta = join(dir, ".claude-plugin", "plugin.json");
+    if (existsSync(meta)) put(`${VENDOR}/${p}/.claude-plugin/plugin.json`, readFileSync(meta, "utf8"));
+    for (const sub of ["scripts", "bin", "templates", "references"]) {
       for (const f of walk(join(dir, sub))) {
         const abs = join(dir, sub, f);
         put(`${VENDOR}/${p}/${sub}/${vendorName(f)}`, readFileSync(abs, isText(f) ? "utf8" : undefined), statSync(abs).mode & 0o111 ? 0o755 : undefined);
@@ -332,7 +337,11 @@ export function claudeSettingsForSync(cur, hooks, marketplace = "agent-harness")
   // A limpeza passa por todos os eventos: plugin que saiu do perfil não deixa hook apontando para script apagado.
   const merged = {};
   for (const [event, entries] of Object.entries(cur.hooks ?? {})) {
-    const own = entries.filter((e) => !HOOK_MARK.test(JSON.stringify(e)));
+    // Hook a hook: o do projeto pode dividir a mesma entrada (matcher) com o do harness.
+    const own = entries.flatMap((e) => {
+      const hooks = (e.hooks ?? []).filter((h) => !HOOK_MARK.test(h.command ?? ""));
+      return hooks.length === (e.hooks ?? []).length ? [e] : hooks.length ? [{ ...e, hooks }] : [];
+    });
     if (own.length || !entries.length) merged[event] = own;
   }
   for (const [event, entries] of Object.entries(hooks)) merged[event] = [...(merged[event] ?? []), ...entries];

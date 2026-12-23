@@ -58,7 +58,7 @@ A issue da sub-PR **não** fecha nesse merge. O auto-close do GitHub só dispara
 2. Abra um PR único `epic/<nº> → <integration>` que **acumula os `Closes #N` de todas as sub-issues** no corpo, mais a do épico se for o caso. Diff com tela: antes, a aprovação visual do `/flow:pr` (§ Aprovação visual), que vale para este PR e não para os sub-PRs.
 3. Esse PR roda a CI: use o `pr-watch` normalmente.
 4. Volte ao checkout principal (`cd` para a raiz dele) e mescle com `/flow:merge`, que remove o worktree da epic (`wt rm <nº>`, com o compose dele). De dentro do worktree, o `wt rm` recusa apagar a pasta atual. O `forge` mantém branches de integração e produção, mas apaga a `epic/<nº>`, que é branch de trabalho. Use `--keep-branch` se ainda for usá-la.
-5. Rode `forge pr finish <N>` no checkout principal. Ele fecha as issues da branch e lista como `pendente` as do corpo que o GitHub não fechou. Confirme com o usuário e feche com `forge pr finish <N> --close-body`.
+5. O `/flow:merge` já roda o `forge pr finish <N>`, que fecha a issue do épico (o número da branch) e lista como `pendente` as do corpo que o GitHub não fechou. Com o OK do usuário, feche-as com `forge pr finish <N> --close-body`. Se o épico ainda tem sub-issue aberta, ele deve seguir aberto: reabra com `forge issue reopen <nº>`.
 
 ## Regras
 

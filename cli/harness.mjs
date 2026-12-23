@@ -337,6 +337,7 @@ function refreshMarketplaces(root) {
 function cmdPlugins() {
   const ctx = loadContext();
   if (a.prune) return cmdPrune(ctx);
+  if (ctx.config.distribution?.mode === "sync") print("modo sync: os plugins do harness ficam na cópia do repo (harness doctor confere); aqui, só os de outros marketplaces");
   if (!a.offline) refreshMarketplaces(ctx.root);
   const st = pluginStatus(ctx.root, ctx.mainRoot);
   if (!st.available) fail(st.reason);

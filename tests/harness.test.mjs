@@ -958,6 +958,13 @@ test("sync: copia os templates, sem rodar modelo de teste, e nenhuma referência
   const refs = [...text.matchAll(/\.harness\/plugins\/\w+\/templates\/[\w./-]*\w/g)].map((m) => m[0]);
   assert.ok(refs.some((r) => r.endsWith("next-layers.mjs")));
   for (const r of refs) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);
+  assert.doesNotMatch(text, /(\.\.\/){2,}references\//);
+  const shared = [...text.matchAll(/\.harness\/plugins\/\w+\/references\/[\w./-]*\w/g)].map((m) => m[0]);
+  assert.ok(shared.some((r) => r.endsWith("constants.md")));
+  for (const r of shared) assert.ok(existsSync(join(d, r)), `referência quebrada: ${r}`);
+  const agent = harness(d, "agent");
+  assert.notEqual(agent.status, 0);
+  assert.match(agent.stderr, /ainda não funciona no modo sync/);
   const doctor = harness(d, "doctor", "--offline").stdout;
   assert.match(doctor, /\(\/gates\)/);
   assert.doesNotMatch(doctor, /\/flow:gates|stack:nextjs/);
@@ -1101,6 +1108,14 @@ test("sync: o guard de infra vale no Claude Code e no OpenCode, e sai junto com 
   const commands = () => pre().flatMap((e) => e.hooks.map((h) => h.command));
   assert.equal(commands().length, 3, "hook do projeto, flow e infra, sem duplicar");
   assert.equal(commands()[0], "node scripts/hooks.mjs");
+  // Hook do projeto posto na mesma entrada do harness sobrevive ao sync.
+  const f = join(d, ".claude/settings.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.hooks.PreToolUse.at(-1).hooks.push({ type: "command", command: "./meu.sh" });
+  writeFileSync(f, JSON.stringify(s));
+  assert.equal(harness(d, "sync", "--yes").status, 0);
+  assert.equal(commands().filter((c) => c === "./meu.sh").length, 1);
+  assert.equal(commands().length, 4);
   // O comando gravado no settings roda como o Claude Code roda: pelo shell, com CLAUDE_PROJECT_DIR.
   const command = "ansible-vault view segredos.yml"; // só o guard de infra trata
   const infra = commands().find((c) => c.includes("/infra/"));
@@ -1121,7 +1136,7 @@ test("sync: o guard de infra vale no Claude Code e no OpenCode, e sai junto com 
   const cfg = JSON.parse(readFileSync(join(d, ".harness/config.json"), "utf8"));
   writeFileSync(join(d, ".harness/config.json"), JSON.stringify({ ...cfg, distribution: { mode: "sync", plugins: ["flow"] } }));
   assert.equal(harness(d, "sync", "--yes").status, 0);
-  assert.equal(commands().length, 2);
+  assert.equal(commands().length, 3);
   assert.ok(!commands().some((c) => c.includes("/infra/")), "sem o plugin, sem o hook");
   await (await load("flow"))(command);
 });

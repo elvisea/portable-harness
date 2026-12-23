@@ -16,6 +16,7 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 | `.claude/skills/<nome>/` | skills e commands dos plugins como skills (`/flow:ship` → `/ship`). Claude Code, OpenCode e Cursor leem daqui. Command convertido leva `disable-model-invocation: true`: como antes, só o usuário dispara `/ship`, `/pr` e `/commit` No OpenCode, isso só tira a skill da lista do modelo: ele ainda pode carregá-la pela ferramenta `skill`, e o guard segue valendo nas ações. |
 | `.claude/agents/<nome>.md` | agents do Claude Code |
 | `.opencode/agents/<nome>.md` | os mesmos agents para o OpenCode (`mode: subagent`; sem `Edit`/`Bash` nas tools → `permission: deny`) |
+| `.harness/plugins/<plugin>/references/` | referências comuns a várias skills do plugin |
 | `.harness/plugins/<plugin>/templates/` | modelos citados pelas skills; template de teste e `biome.json` levam `.txt`: tire o sufixo ao copiar para o projeto |
 | `.opencode/commands/<nome>.md` | os commands como `/nome` no OpenCode |
 | `.opencode/plugins/harness-guard.js` | guards do OpenCode (`flow` e, se selecionado, `infra`) e PATH com os CLIs |
@@ -37,6 +38,10 @@ Com `distribution.mode: "sync"` no `.harness/config.json`, o `harness init`/`syn
 - **Substituir o `.claude/settings.json` e o `opencode.json`.** Ele mescla: permissões do projeto, `worktree.baseRef` e hooks do projeto no mesmo evento ficam; saem só o marketplace e os `enabledPlugins` do harness.
 
 O `harness doctor` no modo sync confere a cópia (editada, desatualizada, arquivo do projeto no caminho) no lugar dos plugins instalados.
+
+## O que ainda não funciona no modo sync
+
+- **`harness agent`** (a fábrica, [factory.md](factory.md)): o runner instala os plugins pelo marketplace. No modo sync, o comando recusa com essa explicação.
 
 ## Guard no OpenCode
 

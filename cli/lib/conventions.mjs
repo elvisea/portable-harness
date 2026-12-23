@@ -323,7 +323,7 @@ export function checkConventions(root, config = {}) {
     const fix = `${fakes.unguarded.join(", ")}: AI_FAKE_SCRIPT só com AI_EVAL_ENV=1 e NODE_ENV diferente de production, validado na config, com teste (stack:nestjs → references/ai-eval-fake.md § 2); a trava em outro pacote ou fora de src não é vista: com ela no lugar, conventions.ignore`;
     add("ai-fake-guarded", "stack 0.25.0", "modelo falso de IA travado fora do ambiente de avaliação", !fakes.unguarded.length, fix);
   }
-  if (nest.length) add("architecture-nest", "flow 0.27.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
+  if (nest.length) add("architecture-nest", "flow 0.32.0", "gate architecture com as regras do Nest", on(config.architecture?.nest), 'architecture.nest: { "mode": "warn" } no .harness/config.json (/flow:gates)');
 
   const images = nodeImages(root);
   if (images.total) {

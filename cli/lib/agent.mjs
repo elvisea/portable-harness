@@ -285,6 +285,7 @@ export function renderAgent(o) {
  * @param {{ root: string, pkgDir: string, pm: object, config: object }} ctx
  */
 export function agentInput(ctx) {
+  if (ctx.config.distribution?.mode === "sync") throw new Error("harness agent ainda não funciona no modo sync: o runner instala os plugins pelo marketplace, que esse modo não usa (docs/sync.md)");
   const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
   const settings = readJson(join(ctx.root, ".claude/settings.json"));
   const plugins = Object.entries(settings.enabledPlugins ?? {})

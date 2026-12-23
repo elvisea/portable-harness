@@ -76,10 +76,7 @@ Com `release-only`, PR para a integração com CI verde não precisa de OK; rele
    ```
 
    Ele espera o run **do commit de merge**, não o de uma release anterior nem o commit `[skip ci]` que a release cria, e mostra a última tag. Saída 0 = release ok; 1 = o run falhou (`forge ci logs <run>`); 3 = nenhum run para o commit (paths-ignore ou workflow ausente). Confira também o que o `AGENTS.md` ou o `.harness/` do projeto disserem sobre imagem e deploy.
-4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Procure o PR na linha `<production> → <integration>` do `forge pr list --base <integration> --state all`:
-   - **mesclado pelo job** (`release.syncAutoMerge`): só confira o `1 0` abaixo e encerre;
-   - **aberto com comentário** (a integração tem commits próprios): valide como abaixo e mescle com OK;
-   - **nenhum** (job com aviso, sem permissão do Actions, ou repo sem o `release.yml` gerado): siga os itens abaixo.
+4. **Sincronize a integração** com a produção, que ficou à frente com o commit de release. Com o `release.yml` do `harness release`, o job `sync` já cuidou disso. Confira o estado:
 
    ```bash
    forge release sync           # in-sync | behind | diverged, com a contagem e o PR de sincronização aberto
@@ -94,7 +91,7 @@ Com `release-only`, PR para a integração com CI verde não precisa de OK; rele
      forge pr create --base <integration> --head <production> --title "chore(release): sincroniza <integration> com a <production> após a v<versão>"
      ```
      Rode de um checkout que não esteja na produção: com o `--head` igual à branch atual, o `forge pr create` aplica a pré-checagem.
-   - **`diverged`**: a integração tem commits próprios, e o PR de sincronização leva também um merge normal. Precisa de CI ou validação.
+   - **`diverged`**: a integração tem commits próprios (o job `sync` deixa o PR aberto com um comentário), e o PR de sincronização leva também um merge normal. Precisa de CI ou validação.
    - Se o topo tiver `[skip ci]`, valide num worktree destacado e registre o resultado num comentário:
      ```bash
      W="$(mktemp -d)/sync"; git worktree add --detach "$W" origin/<production>
