@@ -1,11 +1,13 @@
 // Linhas que o harness garante no .gitignore do projeto (acrescenta as que faltam, nunca remove).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { generatedPaths } from "./adapters/index.mjs";
+import { SKILLS_DIR, VENDOR } from "./adapters/shared.mjs";
 
 export const WANT = [".claude/worktrees/", ".claude/settings.local.json", ".harness/state/", ".harness/journal/", ".harness/.findings.jsonl", "/.screens/"];
 
 /** Caminhos gerados no modo sync: formatá-los faria o doctor acusar edição à mão. */
-export const FORMAT_IGNORE = [".claude/skills", ".claude/agents", ".opencode", ".harness/plugins", ".harness/manifest.json"];
+export const FORMAT_IGNORE = [SKILLS_DIR, ...generatedPaths(), VENDOR, ".harness/manifest.json"];
 
 /** Conteúdo novo de um arquivo de ignore com as linhas de `want`, ou null se já tem tudo. */
 export function ensureLines(root, file, want) {

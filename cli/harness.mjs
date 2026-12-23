@@ -19,6 +19,7 @@ import { autoDeleteReport, branchReport, createRemoteBranch, decideIntegration, 
 import { FORMAT_IGNORE, ensureLines, gitignoreLines, usesBiome, usesPrettier } from "./lib/gitignore.mjs";
 import { describeSource, formatter, mergeSettings } from "./lib/settings.mjs";
 import { describePlan, distributionFor } from "./lib/distribute.mjs";
+import { gapsLine, renderMatrix } from "./lib/adapters/index.mjs";
 import { formatJson, jsonStyle, readJson } from "./lib/json.mjs";
 import { installBin } from "./lib/install-bin.mjs";
 import { rulesChecks, staleRules } from "./lib/rules.mjs";
@@ -41,6 +42,7 @@ const HELP = `harness — agent-harness no projeto atual
         branch única; --create-develop cria a develop a partir da produção (git flow).
   harness sync [--yes]       re-renderiza só o que é gerenciado (bloco do AGENTS.md, regra do Cursor, settings, git hooks)
   harness doctor             verifica ferramentas, autenticação, config e gates
+  harness adapters           agentes do modo sync e o que cada um suporta, com a evidência (docs/adapters.md)
   harness resume [--json]    estado da tarefa para retomar com outro agente: branch, issue, commits, mudanças,
                              último gates, progress.json do sdd e o diário .harness/journal/<issue>.md
   harness ci [--yes]         gera .github/workflows/ci.yml com os gates do projeto; com .harness/config.json → ci,
@@ -204,7 +206,7 @@ function cmdInit({ managedOnly = false } = {}) {
   const settingsPath = join(ctx.root, ".claude/settings.json");
   const settings = mergeSettings(readJson(settingsPath, {}), profile);
   plan.put(".claude/settings.json", formatJson(dist ? dist.settings(settings) : settings, jsonStyle(ctx.root)));
-  if (dist?.targets.includes("opencode")) plan.put("opencode.json", formatJson(dist.opencode(readJson(join(ctx.root, "opencode.json"), {})), jsonStyle(ctx.root)));
+  for (const [path, merge] of dist?.configs ?? []) plan.put(path, formatJson(merge(readJson(join(ctx.root, path), {})), jsonStyle(ctx.root)));
 
   const fmtIgnore = dist && usesPrettier(ctx.root) ? ensureLines(ctx.root, ".prettierignore", FORMAT_IGNORE) : null;
   if (fmtIgnore) plan.put(".prettierignore", fmtIgnore, { raw: true });
@@ -462,6 +464,7 @@ function cmdDoctor() {
   }
   const stale = run("git", ["worktree", "list", "--porcelain"], { cwd: ctx.root }).stdout.includes("prunable");
   ok("worktrees sem órfãos", !stale, stale ? "rode wt clean" : "");
+  for (const x of dist?.adapters ?? []) print(`agente    ${gapsLine(x)}`); // limite conhecido, não erro
   report(checks);
 }
 
@@ -476,7 +479,7 @@ function report(checks) {
   process.exit(bad.length ? 1 : 0);
 }
 
-const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, resume: cmdResume, ci: cmdCi, agent: cmdAgent, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
+const cmds = { init: () => cmdInit(), sync: () => cmdInit({ managedOnly: true }), doctor: cmdDoctor, adapters: () => print(renderMatrix()), resume: cmdResume, ci: cmdCi, agent: cmdAgent, deps: cmdDeps, release: cmdRelease, plugins: cmdPlugins, "agents-split": () => agentsSplit(loadContext().root, a, T, Plan), "install-bin": () => installBin(HARNESS, a.dir) };
 if (!cmds[verb]) fail(`subcomando desconhecido: ${verb}\n\n${HELP}`, 2);
 try {
   cmds[verb]();

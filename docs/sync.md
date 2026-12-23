@@ -65,4 +65,4 @@ O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transfor
 
 Na retomada, use `forge resume`: ele roda só com a cópia do repo, sem rede e sem `gh`.
 
-Codex (`.agents/skills`) e Cursor (regras por caminho) ficam para depois do piloto.
+Codex e Cursor ainda não têm adapter. O que cada agente suporta, com a evidência, e como adicionar outro: [adapters.md](adapters.md).

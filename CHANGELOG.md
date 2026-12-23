@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões por plugin (`<plugin>--v<versão>`).
 
+## [CLI] — 2026-12-22 (adapters)
+
+### Adicionado
+- `harness adapters`: matriz do que cada agente do modo sync suporta, em três estados (suportada, não suportada, não avaliada) e com a evidência. No modo sync, o `harness doctor` mostra as lacunas dos agentes do projeto (#28).
+- `docs/adapters.md`: como o núcleo e os adapters se dividem e como adicionar um agente ([ADR 0014](docs/adr/0014-um-adapter-por-agente-com-capacidades-declaradas.md)) (#28).
+
+### Alterado
+- `harness sync`: o que é de cada agente sai do núcleo para `cli/lib/adapters/`. Os arquivos gerados não mudam, exceto o comentário de origem do plugin do OpenCode. O bloco do `AGENTS.md` cita só os agentes de `distribution.targets`, e um alvo sem adapter gera aviso (#28).
+
 ## [flow 0.56.0 · sdd 0.15.0 · infra 0.6.1 · stack 0.29.1 · monorepo 0.7.1 · CLI] — 2026-12-22
 
 ### Alterado

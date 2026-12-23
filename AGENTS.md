@@ -7,7 +7,7 @@ Este repo é o **harness** que outros projetos consomem: o marketplace de plugin
 - `.claude-plugin/marketplace.json`: lista de plugins e versões.
 - `plugins/<p>/`: `.claude-plugin/plugin.json`, `commands/`, `skills/<s>/SKILL.md`, `agents/`, `hooks/hooks.json`.
 - `plugins/flow/scripts/`: CLIs em Node ≥ 22, ESM, **sem dependências**. As bibliotecas ficam em `lib/`.
-- `cli/harness.mjs`: init, sync, doctor, ci e install-bin. Os templates ficam em `templates/`.
+- `cli/harness.mjs`: init, sync, doctor, ci e install-bin. Os templates ficam em `templates/`. O que é de cada agente no modo sync fica em `cli/lib/adapters/` ([docs/adapters.md](docs/adapters.md)).
 - `docs/`: documentação para humanos e agentes; decisões em `docs/adr/`. `tests/`: `node:test`; `tests/repo.test.mjs` verifica as regras abaixo.
 - `.harness/`: este repo usa o próprio harness. O checklist de review está em `.harness/review.md`. Prompts alterados (skills, commands, agents) passam pelo agente `skill-reviewer` (`.claude/agents/`).
 
