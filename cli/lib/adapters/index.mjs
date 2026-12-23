@@ -1,0 +1,91 @@
+// Adapters do modo sync (ADR 0014): um módulo por agente, todos com o mesmo contrato. O núcleo (../distribute.mjs)
+// não cita agente: percorre os adapters escolhidos em `distribution.targets`. Agente novo = módulo novo + uma linha
+// em ADAPTERS, o id no config.schema.json e, no guard, os caminhos de `protectedPaths` (tests/adapters.test.mjs cobra).
+import { claude } from "./claude.mjs";
+import { opencode } from "./opencode.mjs";
+
+/**
+ * @typedef {{ status: "supported" | "unsupported" | "unassessed", evidence?: string, note?: string }} Capability
+ * @typedef {object} Adapter
+ * @property {string} id  valor em distribution.targets
+ * @property {string} name  nome para as pessoas
+ * @property {boolean} byDefault  entra sem `distribution.targets`; agente novo começa em false, para o sync não mudar projeto que não pediu
+ * @property {string | null} testedWith  versão do agente em que as evidências foram colhidas
+ * @property {string} where  onde ficam os arquivos dele, para o bloco do AGENTS.md
+ * @property {boolean} [ownsSkills]  a pasta de skills (SKILLS_DIR) já está dentro de `where`
+ * @property {string | null} pathVia  o que põe os CLIs no PATH da sessão
+ * @property {string[]} generated  caminhos gerados que o formatador do projeto deve ignorar
+ * @property {string[]} protectedPaths  arquivos que desligariam a proteção: o guard pede confirmação para mudá-los
+ * @property {string[]} [reserved]  nomes de comandos nativos: a skill com um deles ganha o prefixo do plugin
+ * @property {Record<string, Capability>} capabilities  uma entrada por chave de CAPABILITIES
+ * @property {(c: { name: string, description: string, body: string }) => [string, string]} [command]
+ * @property {(a: { name: string, text: string }) => [string, string]} [agent]  text no formato do Claude Code
+ * @property {(o: { plugins: string[] }) => [string, string][]} [files]  arquivos próprios (plugin do guard, por exemplo)
+ * @property {{ path: string, bothModes?: boolean, merge: (cur: object, o: { harness: string, plugins: string[] }) => object }} [config]
+ *   bothModes: o arquivo também existe no modo plugins; o sync o ajusta mesmo sem o agente nos alvos
+ */
+
+/** O que um agente pode oferecer ao harness. Chave nova aqui obriga todos os adapters a se posicionarem. */
+export const CAPABILITIES = {
+  skills: "Skills do harness",
+  commands: "Commands disparados pelo usuário",
+  agents: "Subagents (`code-reviewer`, `evaluator`)",
+  guard: "Guard antes de cada ferramenta",
+  confirm: "Confirmação do usuário pedida pelo guard",
+  session: "Contexto no início da sessão",
+  stopGates: "Gates rápidos ao encerrar",
+  cliPath: "CLIs no PATH da sessão",
+  nativeDeny: "Bloqueio pelas permissões nativas",
+};
+
+export const ADAPTERS = [claude, opencode];
+
+/** Problemas de um adapter em relação ao contrato (vazio = ok). Suportada sem evidência é palpite, e não passa. */
+export function adapterProblems(a) {
+  const out = [];
+  for (const k of ["id", "name", "where"]) if (typeof a[k] !== "string" || !a[k]) out.push(`${k} ausente`);
+  if (typeof a.byDefault !== "boolean") out.push("byDefault ausente");
+  for (const k of ["generated", "protectedPaths"]) if (!Array.isArray(a[k])) out.push(`${k} ausente`);
+  for (const k of Object.keys(CAPABILITIES)) {
+    const c = a.capabilities?.[k];
+    if (!c) out.push(`capacidade ${k} não declarada (na dúvida, unassessed)`);
+    else if (!["supported", "unsupported", "unassessed"].includes(c.status)) out.push(`capacidade ${k}: status inválido (${c.status})`);
+    else if (c.status === "supported" && !c.evidence) out.push(`capacidade ${k}: supported sem evidence`);
+    else if (c.status !== "supported" && !c.note) out.push(`capacidade ${k}: ${c.status} sem note`);
+  }
+  for (const k of Object.keys(a.capabilities ?? {})) if (!(k in CAPABILITIES)) out.push(`capacidade desconhecida: ${k}`);
+  return out;
+}
+
+/**
+ * Adapters cujos nomes reservados e caminhos gerados valem num projeto: os padrão e os escolhidos. Os padrão entram
+ * mesmo fora dos alvos, para o nome da skill não mudar quando o projeto troca de alvo; um agente novo, só se pedido.
+ */
+export const relevantAdapters = (chosen = [], registry = ADAPTERS) => registry.filter((a) => a.byDefault || chosen.includes(a));
+
+/** Lacunas de um agente, em uma linha, para o doctor. */
+export function gapsLine(a) {
+  const by = (s) => Object.entries(CAPABILITIES).filter(([k]) => a.capabilities[k].status === s).map(([, label]) => label.replaceAll("`", ""));
+  const parts = [["não suporta", by("unsupported")], ["não avaliado", by("unassessed")]].filter(([, xs]) => xs.length).map(([l, xs]) => `${l}: ${xs.join("; ")}`);
+  return `${a.name}${a.testedWith ? ` (testado na ${a.testedWith})` : ""}: ${parts.join(" | ") || "sem lacunas declaradas"}`;
+}
+
+const LABEL = { supported: "suportada", unsupported: "não suportada", unassessed: "não avaliada" };
+
+/** Matriz em Markdown: `harness adapters` e docs/adapters.md. */
+export function renderMatrix(adapters = ADAPTERS) {
+  const row = (cells) => `| ${cells.join(" | ")} |`;
+  const notes = adapters.flatMap((a) => [
+    "", `### ${a.name}`, "", `Versão testada: ${a.testedWith ?? "não registrada"}. Alvo \`${a.id}\`${a.byDefault ? ", ligado por padrão" : ""}.`, "",
+    ...Object.entries(CAPABILITIES).map(([k, label]) => {
+      const c = a.capabilities[k];
+      return `- **${label}** (${LABEL[c.status]}): ${[c.evidence, c.note].filter(Boolean).join(". ")}.`;
+    }),
+  ]);
+  return [
+    row(["Capacidade", ...adapters.map((a) => a.name)]),
+    row(["---", ...adapters.map(() => "---")]),
+    ...Object.entries(CAPABILITIES).map(([k, label]) => row([label, ...adapters.map((a) => LABEL[a.capabilities[k].status])])),
+    ...notes,
+  ].join("\n");
+}

@@ -17,3 +17,4 @@ Decisões do próprio agent-harness que valem além de uma mudança. Registre no
 | [0011](0011-modelo-falso-no-ambiente-de-avaliacao.md) | Avaliar feature de IA com o modelo falso do AI SDK trocado por configuração, travado fora do ambiente de avaliação | aceita |
 | [0012](0012-design-system-mensuravel-no-fluxo.md) | Design system mensurável no fluxo de agentes, com o pacote compartilhado depois (regra de dois consumidores) | aceita |
 | [0013](0013-sync-no-projeto-e-regras-criticas-em-cli.md) | Distribuir o harness por sync no projeto e levar as regras críticas para CLI | aceita |
+| [0014](0014-um-adapter-por-agente-com-capacidades-declaradas.md) | Um adapter por agente, com capacidades declaradas em três estados | aceita |

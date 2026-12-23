@@ -65,6 +65,7 @@ cd ~/projects/meu-app && harness doctor && harness init --profile next --yes && 
 - [Fábrica: o agente que trabalha issues sozinho](docs/factory.md)
 - [Nomes e convenções (e renomeações)](docs/naming.md)
 - [Escrevendo skills](docs/writing-skills.md)
+- [Adapters: o que cada agente suporta no modo sync](docs/adapters.md)
 - [Overlays](docs/overlays.md)
 - [Config: JSON Schema](templates/harness/config.schema.json)
 

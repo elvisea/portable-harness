@@ -13,7 +13,8 @@ import { renderCi, translate } from "../cli/lib/ci.mjs";
 import { renderRelease, renderReleaserc, resolveRelease } from "../cli/lib/release.mjs";
 import { dispatchableWorkflows, githubPackageScopes, harnessRepo, renderAgent, resolveAgent } from "../cli/lib/agent.mjs";
 import { formatErrors, validate } from "../cli/lib/schema.mjs";
-import { distributionFor, opencodeAgent, syncBlock } from "../cli/lib/distribute.mjs";
+import { distributionFor, syncBlock } from "../cli/lib/distribute.mjs";
+import { opencodeAgent } from "../cli/lib/adapters/opencode.mjs";
 import { notInstalledHere } from "../cli/lib/plugins.mjs";
 import { ruleBody, rulesChecks, staleRules } from "../cli/lib/rules.mjs";
 
