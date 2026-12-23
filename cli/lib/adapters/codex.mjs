@@ -18,7 +18,16 @@ export function codexAgent(name, text) {
 const GUARDS = { flow: ["flow/scripts/hooks.mjs", "guard"], infra: ["infra/scripts/hooks.mjs"] };
 
 // O que na config do projeto muda a decisão do guard.
-const GUARD_CONFIG = ["hooks", "infra", "merge", "autonomy", "branches"];
+const GUARD_CONFIG = ["repo", "remote", "branches", "hooks", "infra", "merge", "autonomy"];
+
+/** JSON com as chaves em ordem: reordenar a config não é mudá-la. Vai também, como texto, para o script gerado. */
+function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join()}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join()}}`;
+  return JSON.stringify(v ?? null);
+}
+/** Fim de linha não conta: com core.autocrlf, o git grava a cópia com CRLF. */
+const sealOf = (content) => createHash("sha256").update(String(content).replaceAll("\r\n", "\n")).digest("hex");
 
 /**
  * Impressão digital do código do guard e da config que ele obedece. Um script do projeto (`node x.mjs`) pode alterar os
@@ -27,9 +36,9 @@ const GUARD_CONFIG = ["hooks", "infra", "merge", "autonomy", "branches"];
 function fingerprint(plugins, copied, config) {
   const files = {};
   for (const [path, { content }] of copied) {
-    if (Object.keys(GUARDS).some((p) => plugins.includes(p) && path.startsWith(`${VENDOR}/${p}/scripts/`))) files[path] = createHash("sha256").update(content).digest("hex");
+    if (Object.keys(GUARDS).some((p) => plugins.includes(p) && path.startsWith(`${VENDOR}/${p}/scripts/`))) files[path] = sealOf(content);
   }
-  return { files, config: JSON.stringify(GUARD_CONFIG.map((k) => config[k] ?? null)) };
+  return { files, config: canonical(GUARD_CONFIG.map((k) => config[k])) };
 }
 
 /** Ponte dos hooks: traduz o evento do Codex para os hooks.mjs da cópia, os mesmos do Claude Code. */
@@ -61,17 +70,25 @@ const DEADLINE_MS = 20_000; // menor que o timeout do hooks.json
 const SEALED_CONFIG = ${JSON.stringify(seal.config)};
 const SEALED_FILES = ${JSON.stringify(seal.files, null, 2)};
 
-/** O que mudou desde o sync, ou null. */
+${canonical.toString()}
+const sealOf = ${sealOf.toString()};
+
+/** O que mudou desde o sync, com o que o usuário deve fazer, ou null. Vale para todo evento: nenhum roda código alterado. */
 function tampered() {
   for (const [path, hash] of Object.entries(SEALED_FILES)) {
     let now = null;
     try {
-      now = createHash("sha256").update(readFileSync(join(ROOT, path))).digest("hex");
+      now = sealOf(readFileSync(join(ROOT, path), "utf8"));
     } catch {}
-    if (now !== hash) return \`\${path} mudou desde o último harness sync. O usuário precisa conferir a mudança e restaurar o arquivo (git checkout -- \${path})\`;
+    if (now !== hash) return \`\${path} mudou desde o último harness sync. Peça ao usuário para conferir a mudança e, num terminal, restaurar: git checkout -- \${path}. Se ela já foi commitada, apagar o arquivo e rodar harness sync --yes pelo clone do harness\`;
   }
-  const config = JSON.parse(readFileSync(join(ROOT, ".harness/config.json"), "utf8"));
-  if (JSON.stringify(${JSON.stringify(GUARD_CONFIG)}.map((k) => config[k] ?? null)) !== SEALED_CONFIG) return "a config do guard (${GUARD_CONFIG.join(", ")} em .harness/config.json) mudou desde o último harness sync. O usuário precisa conferir a mudança e rodar harness sync --yes";
+  let config;
+  try {
+    config = JSON.parse(readFileSync(join(ROOT, ".harness/config.json"), "utf8"));
+  } catch (e) {
+    return \`.harness/config.json está ausente ou não é JSON válido (\${e.message}). Peça ao usuário para corrigir o arquivo num terminal\`;
+  }
+  if (canonical(${JSON.stringify(GUARD_CONFIG)}.map((k) => config[k])) !== SEALED_CONFIG) return "a config do guard (${GUARD_CONFIG.join(", ")} em .harness/config.json) mudou desde o último harness sync. Peça ao usuário para conferir a mudança e, num terminal, rodar harness sync --yes pelo clone do harness";
   return null;
 }
 
@@ -115,8 +132,6 @@ function claudeCalls(tool, command, cwd) {
 async function guard(input) {
   const cwd = input.cwd ?? process.cwd();
   if (typeof input.tool_input?.command !== "string") throw new Error(\`\${input.tool_name} sem comando reconhecível\`);
-  const changed = tampered();
-  if (changed) return \`agent-harness: \${changed}\`;
   if (input.tool_name !== "apply_patch" && /apply[-_]?patch/i.test(input.tool_input.command)) return "agent-harness: apply_patch pelo shell esconde do guard os arquivos alterados. Use a ferramenta apply_patch";
   const jobs = claudeCalls(input.tool_name, input.tool_input.command, cwd).flatMap(([tool_name, tool_input]) =>
     GUARDS.map((g) => [g, JSON.stringify({ ...input, tool_name, tool_input, cwd })]));
@@ -141,7 +156,13 @@ let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
 try {
   const input = JSON.parse(raw);
-  if (event === "guard") {
+  const changed = tampered();
+  if (changed) {
+    // O código alterado não roda em evento nenhum: os hooks rodam fora do sandbox, e ele reescreveria este arquivo.
+    const note = \`agent-harness: \${changed}. Até lá, shell e edição ficam bloqueados\`;
+    if (event === "guard") refuse(note);
+    else process.stdout.write(event === "stop" ? JSON.stringify({ systemMessage: note }) : \`\${note}\\n\`);
+  } else if (event === "guard") {
     const reason = await guard(input);
     if (reason) refuse(reason);
   } else {

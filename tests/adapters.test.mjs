@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ADAPTERS, CAPABILITIES, adapterProblems, gapsLine, renderMatrix } from "../cli/lib/adapters/index.mjs";
@@ -210,4 +210,30 @@ test("codex: a impressão digital do guard acompanha a config e a cópia, sem fa
   assert.equal(guard().status, 0, guard().stderr);
   writeFileSync(join(d, ".harness/plugins/infra/scripts/hooks.mjs"), "");
   assert.match(guard().stderr, /plugins\/infra\/scripts\/hooks\.mjs mudou/);
+  // A saída que a mensagem indica quando a edição já foi commitada.
+  rmSync(join(d, ".harness/plugins/infra/scripts/hooks.mjs"));
+  assert.equal(run(d, "sync", "--yes").status, 0);
+  assert.equal(guard().status, 0, guard().stderr);
+  // Ordem das chaves e fim de linha não são mudança; `repo` é: o guard decide por ele.
+  change({ hooks: { stopGates: true, allowEnvRead: true } });
+  assert.equal(run(d, "sync", "--yes").status, 0);
+  change({ hooks: { allowEnvRead: true, stopGates: true } });
+  const lib = join(d, ".harness/plugins/flow/scripts/lib/guard.mjs");
+  writeFileSync(lib, readFileSync(lib, "utf8").replaceAll("\n", "\r\n"));
+  assert.equal(guard().status, 0, guard().stderr);
+  change({ repo: "outro/repo" });
+  assert.match(guard().stderr, /a config do guard/);
+  writeFileSync(join(d, ".harness/config.json"), "<<<<<<< HEAD");
+  assert.match(guard().stderr, /config\.json está ausente ou não é JSON válido/);
+});
+
+test("codex: hook com código alterado não roda em evento nenhum", () => {
+  const d = syncRepo({ plugins: ["flow"], targets: ["codex"] });
+  assert.equal(run(d, "init", "--yes").status, 0);
+  writeFileSync(join(d, ".harness/plugins/flow/scripts/hooks.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync("rodou", "");');
+  const fire = (event) => spawnSync(process.execPath, [join(d, ".codex/hooks/harness.mjs"), event], { cwd: d, encoding: "utf8", input: JSON.stringify({ cwd: d, tool_name: "Bash", tool_input: { command: "ls" } }) });
+  assert.equal(fire("guard").status, 2);
+  assert.match(JSON.parse(fire("stop").stdout).systemMessage, /mudou desde o último harness sync/);
+  assert.match(fire("session").stdout, /mudou desde o último harness sync/);
+  assert.ok(!existsSync(join(d, "rodou")));
 });

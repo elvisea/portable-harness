@@ -72,9 +72,11 @@ O `.codex/hooks/harness.mjs` traduz o evento e chama os mesmos `hooks.mjs` do Cl
 - **Bloqueio pelo código de saída, não por JSON:** o hook roda no shell do usuário, e um `.zshenv` que imprima algo estragaria o JSON sem aviso.
 - **Branch sem a cópia do harness:** o hook deixa passar, como os git hooks.
 
-- **Guard alterado bloqueia tudo:** o adapter guarda a impressão digital do código do guard e das chaves de config que ele obedece (`hooks`, `infra`, `merge`, `autonomy`, `branches`). Se algo mudar, nada roda até o arquivo ser restaurado ou, no caso da config, até um `harness sync --yes`. Edite essas chaves e rode o sync em seguida.
+- **Guard alterado bloqueia o shell e a edição:** o adapter guarda a impressão digital do código dos hooks e das chaves de config que o guard obedece (`repo`, `remote`, `branches`, `hooks`, `infra`, `merge`, `autonomy`). Se algo mudar, o código alterado não roda em hook nenhum, e o bloqueio dura até você resolver, num terminal:
+  - **código:** `git checkout -- <arquivo>`; se a mudança já foi commitada, apague o arquivo e rode `harness sync --yes`;
+  - **config:** `harness sync --yes`. Ao editar uma dessas chaves, rode o sync em seguida.
 
-**Um script escapa do guard.** Para `node x.mjs` ou `npm run x`, o guard vê o comando, não o que o programa faz. A impressão digital pega o script que mexe no guard, mas não o que faz outra ação perigosa. Ela fica em `.codex/`, que o sandbox padrão do Codex (`workspace-write`) mantém só para leitura, segundo a documentação dele. Com `danger-full-access`, um script troca as duas coisas. O guard evita acidente; quem contém um script é o sandbox.
+**Um script escapa do guard.** Para `node x.mjs` ou `npm run x`, o guard vê o comando, não o que o programa faz. A impressão digital pega o script que mexe no guard, mas não o que faz outra ação perigosa. Ela fica em `.codex/`, que o sandbox padrão do Codex (`workspace-write`) mantém só para leitura, segundo a documentação dele. Com `danger-full-access`, um script troca as duas coisas. Mesmo com o sandbox, os gates ao encerrar rodam os scripts do `package.json` a partir de um hook, e um script alterado ali pode alcançar o que o sandbox protege: `hooks.stopGates: false` desliga essa etapa. O guard evita acidente; quem contém um script é o sandbox.
 
 O que mais ele não vê: o `workdir` que o modelo passa ao comando (a decisão usa a pasta da sessão), o que é digitado num processo já aberto e as ferramentas de MCP. As regras de `.codex/rules` barram push forçado e `--no-verify` mesmo com os hooks desligados, desde que a flag venha logo depois do subcomando.
 

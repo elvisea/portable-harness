@@ -159,11 +159,11 @@ test("codex: sem a aprovação do usuário, os hooks não rodam e não há guard
   assert.doesNotMatch(log, /hook/i);
 });
 
-test("codex: guard com erro bloqueia; branch sem a cópia do harness não trava", opts, async () => {
+test("codex: guard sem config legível bloqueia; branch sem a cópia do harness não trava", opts, async () => {
   const d = repo();
   writeFileSync(join(d, ".harness/config.json"), "{ quebrado");
   const broken = await session(d, [shell("echo rodou")], [TRUST]);
-  assert.match(broken.outputs[0], /blocked by PreToolUse hook: agent-harness: hook guard falhou/);
+  assert.match(broken.outputs[0], /blocked by PreToolUse hook: agent-harness: \.harness\/config\.json está ausente ou não é JSON válido/);
   rmSync(join(d, ".codex/hooks/harness.mjs"));
   const without = await session(d, [shell("echo rodou")], [TRUST]);
   assert.match(without.outputs[0], /\nrodou/);
