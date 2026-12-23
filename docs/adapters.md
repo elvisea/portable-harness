@@ -39,7 +39,7 @@ Na dúvida, é não avaliada. `harness adapters` mostra esta matriz, e o `harnes
 | instruções | Subagents (`code-reviewer`, `evaluator`) | não avaliada | suportada | suportada |
 | instruções | Contexto no início da sessão | suportada | não suportada | suportada |
 | ferramentas | CLIs no PATH da sessão | suportada | suportada | não suportada |
-| proteção | Guard antes de cada ferramenta | suportada | suportada | suportada |
+| proteção | Guard no shell e na edição de arquivos | suportada | suportada | suportada |
 | proteção | Confirmação do usuário pedida pelo guard | não avaliada | não suportada | não suportada |
 | proteção | Gates rápidos ao encerrar | não avaliada | não suportada | suportada |
 | proteção | Bloqueio pelas permissões nativas | não avaliada | não avaliada | suportada |
@@ -53,7 +53,7 @@ Versão testada: não registrada. Alvo `claude`, ligado por padrão.
 - **Subagents (`code-reviewer`, `evaluator`)** (não avaliada): o arquivo é o do plugin, sem mudança de formato; falta uma sessão registrada em modo sync.
 - **Contexto no início da sessão** (suportada): teste que roda o hook de sessão gravado no `.claude/settings.json`.
 - **CLIs no PATH da sessão** (suportada): teste do hook de sessão, que grava o PATH no `CLAUDE_ENV_FILE`.
-- **Guard antes de cada ferramenta** (suportada): testes que rodam os comandos gravados no `.claude/settings.json` (`flow` e `infra`).
+- **Guard no shell e na edição de arquivos** (suportada): testes que rodam os comandos gravados no `.claude/settings.json` (`flow` e `infra`). Não vê o que um script faz (`node x.mjs`) nem ferramentas de MCP.
 - **Confirmação do usuário pedida pelo guard** (não avaliada): o hook responde `ask` (teste); falta registrar a confirmação abrindo numa sessão em modo sync.
 - **Gates rápidos ao encerrar** (não avaliada): o hook é gravado; falta uma sessão registrada em modo sync.
 - **Bloqueio pelas permissões nativas** (não avaliada): as regras de `permissions.deny` são gravadas; falta provar que barram sem o guard.
@@ -67,7 +67,7 @@ Versão testada: 2.0.31. Alvo `opencode`, ligado por padrão.
 - **Subagents (`code-reviewer`, `evaluator`)** (suportada): piloto (#6): `code-reviewer` como subagent.
 - **Contexto no início da sessão** (não suportada): sem hook de sessão no adapter: o bloco do `AGENTS.md` manda rodar `forge resume`.
 - **CLIs no PATH da sessão** (suportada): piloto (#6): `forge` e `gates` da cópia; teste do `shell.create.before`.
-- **Guard antes de cada ferramenta** (suportada): piloto (#6), inclusive dentro de subagent; teste de paridade com o Claude Code.
+- **Guard no shell e na edição de arquivos** (suportada): piloto (#6), inclusive dentro de subagent; teste de paridade com o Claude Code. Não vê o que um script faz (`node x.mjs`).
 - **Confirmação do usuário pedida pelo guard** (não suportada): um plugin não abre confirmação: o que pediria OK é bloqueado, e o usuário roda num terminal fora do OpenCode.
 - **Gates rápidos ao encerrar** (não suportada): o adapter não roda gates ao encerrar: vale o `forge pr create`, que exige gates verdes no HEAD.
 - **Bloqueio pelas permissões nativas** (não avaliada): as regras do `opencode.json` são gravadas; no teste, quem barrou foi o plugin (#25).
@@ -81,7 +81,7 @@ Versão testada: 0.166.0 e 0.180.0. Alvo `codex`.
 - **Subagents (`code-reviewer`, `evaluator`)** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`). Herdam as permissões da sessão: o limite de ferramentas do agent (só leitura) é instrução, não bloqueio.
 - **Contexto no início da sessão** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`).
 - **CLIs no PATH da sessão** (não suportada): um hook do Codex não muda o PATH: o contexto da sessão manda o modelo exportá-lo no comando.
-- **Guard antes de cada ferramenta** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), também em subagent e em code mode. Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto.
+- **Guard no shell e na edição de arquivos** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), também em subagent e em code mode. Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê o que um script faz, ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto.
 - **Confirmação do usuário pedida pelo guard** (não suportada): o Codex ignora `ask` e roda o comando: o adapter bloqueia, e o usuário roda num terminal fora do Codex.
 - **Gates rápidos ao encerrar** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`).
 - **Bloqueio pelas permissões nativas** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), com os hooks desligados. Só push forçado e `--no-verify`, e só quando a flag vem logo depois do subcomando.

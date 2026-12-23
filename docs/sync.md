@@ -49,6 +49,8 @@ O `harness doctor` no modo sync confere a cópia (editada, desatualizada, arquiv
 
 ## Guard no OpenCode
 
+Como no Claude Code e no Codex, o guard não vê o que um script faz (`node x.mjs`), inclusive alterar o próprio guard. Aqui não há impressão digital.
+
 O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transforma cada ferramenta (a de shell, reconhecida pelo campo `command`, além de `read`, `edit`, `write`, `glob` e `grep`) no payload do `PreToolUse` e chama o mesmo `hooks.mjs guard` do Claude Code. Para conferir que ele carregou, rode `opencode debug agents` e depois `opencode plugin list` no repo: a linha do `harness-guard.js` precisa ter o ID `agent-harness.guard`. Com ID `-`, o OpenCode achou o arquivo e recusou (veja `~/.local/share/opencode/log/opencode.log`). `No plugins found` só quer dizer que o serviço ainda não carregou o projeto: repita o comando antes de investigar. A decisão é a mesma nos dois, e o teste `sync: o guard do OpenCode decide igual ao do Claude Code` garante isso.
 
 - **Guard de infra:** com `infra` em `plugins`, cada ferramenta passa também pelo guard de infra, com a mesma config (`infra.guard`). Basta um dos dois negar ou pedir confirmação para bloquear.
@@ -70,7 +72,11 @@ O `.codex/hooks/harness.mjs` traduz o evento e chama os mesmos `hooks.mjs` do Cl
 - **Bloqueio pelo código de saída, não por JSON:** o hook roda no shell do usuário, e um `.zshenv` que imprima algo estragaria o JSON sem aviso.
 - **Branch sem a cópia do harness:** o hook deixa passar, como os git hooks.
 
-O que ele não vê: o `workdir` que o modelo passa ao comando (a decisão usa a pasta da sessão), o que é digitado num processo já aberto e as ferramentas de MCP. As regras de `.codex/rules` barram push forçado e `--no-verify` mesmo com os hooks desligados, desde que a flag venha logo depois do subcomando.
+- **Guard alterado bloqueia tudo:** o adapter guarda a impressão digital do código do guard e das chaves de config que ele obedece (`hooks`, `infra`, `merge`, `autonomy`, `branches`). Se algo mudar, nada roda até o arquivo ser restaurado ou, no caso da config, até um `harness sync --yes`. Edite essas chaves e rode o sync em seguida.
+
+**Um script escapa do guard.** Para `node x.mjs` ou `npm run x`, o guard vê o comando, não o que o programa faz. A impressão digital pega o script que mexe no guard, mas não o que faz outra ação perigosa. Ela fica em `.codex/`, que o sandbox padrão do Codex (`workspace-write`) mantém só para leitura, segundo a documentação dele. Com `danger-full-access`, um script troca as duas coisas. O guard evita acidente; quem contém um script é o sandbox.
+
+O que mais ele não vê: o `workdir` que o modelo passa ao comando (a decisão usa a pasta da sessão), o que é digitado num processo já aberto e as ferramentas de MCP. As regras de `.codex/rules` barram push forçado e `--no-verify` mesmo com os hooks desligados, desde que a flag venha logo depois do subcomando.
 
 Com `claude` ou `opencode` também nos alvos, as skills ficam em duas pastas. O OpenCode lê as duas e mostra cada skill uma vez.
 

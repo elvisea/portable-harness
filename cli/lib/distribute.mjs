@@ -101,7 +101,7 @@ export function sourceRepo(harness) {
 }
 
 /** Arquivos desejados: Map caminho → { content, mode? }. */
-export function desiredFiles(harness, { plugins, adapters, source = null, names: { items, names } }) {
+export function desiredFiles(harness, { plugins, adapters, source = null, config = {}, names: { items, names } }) {
   const out = new Map();
   const put = (p, content, mode) => out.set(p, { content, mode });
   const homes = homesOf(adapters);
@@ -150,7 +150,7 @@ export function desiredFiles(harness, { plugins, adapters, source = null, names:
       for (const a of adapters) if (a.agent) put(...a.agent({ name: i.final, text: translate(raw, i.plugin, names, a.skills).replace(/^name: .*$/m, `name: ${i.final}`) }));
     }
   }
-  for (const a of adapters) for (const [path, content] of a.files?.({ plugins }) ?? []) put(path, content);
+  for (const a of adapters) for (const [path, content] of a.files?.({ plugins, copied: out, config }) ?? []) put(path, content);
   if (plugins.includes("flow")) put(`${VENDOR}/flow/bin/harness`, harnessShim(source?.full), 0o755);
   return out;
 }
@@ -253,9 +253,9 @@ export function syncBlock(block, plugins, names, source = null, adapters = ADAPT
 
 /**
  * Ponto de entrada do `harness init`/`sync` com `distribution.mode: "sync"` no .harness/config.json.
- * Devolve null fora do modo sync.
+ * Devolve null fora do modo sync. `config` é o .harness/config.json como fica no disco, sem os valores padrão.
  */
-export function distributionFor(harness, cfg, profilePlugins = [], { registry = ADAPTERS } = {}) {
+export function distributionFor(harness, cfg, profilePlugins = [], { registry = ADAPTERS, config = cfg } = {}) {
   const d = cfg.distribution;
   if (d?.mode !== "sync") return null;
   // Plugin de overlay (nome@outro-marketplace) não está no harness: segue pelo marketplace, com aviso.
@@ -268,7 +268,7 @@ export function distributionFor(harness, cfg, profilePlugins = [], { registry = 
   const naming = planNames(harness, plugins, relevantAdapters(adapters, registry));
   const { names } = naming;
   const source = sourceRepo(harness);
-  const desired = desiredFiles(harness, { plugins, adapters, source, names: naming });
+  const desired = desiredFiles(harness, { plugins, adapters, source, config, names: naming });
   const version = (() => {
     try {
       return JSON.parse(readFileSync(join(harness, "plugins", "flow", ".claude-plugin", "plugin.json"), "utf8")).version;

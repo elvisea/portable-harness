@@ -145,7 +145,7 @@ export const opencode = {
     skills: { status: "supported", evidence: "piloto (#6): `release-check` e `merge` pela ferramenta `skill`" },
     commands: { status: "supported", evidence: "piloto (#6): `/pr` e `/flow-review`; teste com o OpenCode instalado" },
     agents: { status: "supported", evidence: "piloto (#6): `code-reviewer` como subagent" },
-    guard: { status: "supported", evidence: "piloto (#6), inclusive dentro de subagent; teste de paridade com o Claude Code" },
+    guard: { status: "supported", evidence: "piloto (#6), inclusive dentro de subagent; teste de paridade com o Claude Code", note: "Não vê o que um script faz (`node x.mjs`)" },
     confirm: { status: "unsupported", note: "um plugin não abre confirmação: o que pediria OK é bloqueado, e o usuário roda num terminal fora do OpenCode" },
     session: { status: "unsupported", note: "sem hook de sessão no adapter: o bloco do `AGENTS.md` manda rodar `forge resume`" },
     stopGates: { status: "unsupported", note: "o adapter não roda gates ao encerrar: vale o `forge pr create`, que exige gates verdes no HEAD" },

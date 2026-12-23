@@ -1,4 +1,5 @@
 // Adapter do Codex. Contrato em ./index.mjs.
+import { createHash } from "node:crypto";
 import { VENDOR, headValue, mergeHooks, splitFrontmatter } from "./shared.mjs";
 
 const HOOKS_SCRIPT = ".codex/hooks/harness.mjs";
@@ -16,8 +17,24 @@ export function codexAgent(name, text) {
 // Guards do PreToolUse por plugin: script e argumentos na cópia do repo.
 const GUARDS = { flow: ["flow/scripts/hooks.mjs", "guard"], infra: ["infra/scripts/hooks.mjs"] };
 
+// O que na config do projeto muda a decisão do guard.
+const GUARD_CONFIG = ["hooks", "infra", "merge", "autonomy", "branches"];
+
+/**
+ * Impressão digital do código do guard e da config que ele obedece. Um script do projeto (`node x.mjs`) pode alterar os
+ * dois sem o guard ver. A pasta `.codex/` é só leitura no sandbox padrão do Codex; `.harness/`, não: por isso ela fica aqui.
+ */
+function fingerprint(plugins, copied, config) {
+  const files = {};
+  for (const [path, { content }] of copied) {
+    if (Object.keys(GUARDS).some((p) => plugins.includes(p) && path.startsWith(`${VENDOR}/${p}/scripts/`))) files[path] = createHash("sha256").update(content).digest("hex");
+  }
+  return { files, config: JSON.stringify(GUARD_CONFIG.map((k) => config[k] ?? null)) };
+}
+
 /** Ponte dos hooks: traduz o evento do Codex para os hooks.mjs da cópia, os mesmos do Claude Code. */
-export function codexHooksScript(plugins = ["flow"]) {
+export function codexHooksScript(plugins = ["flow"], copied = new Map(), config = {}) {
+  const seal = fingerprint(plugins, copied, config);
   const guards = Object.keys(GUARDS).filter((p) => plugins.includes(p)).map((p) => GUARDS[p]);
   return `// Gerado pelo harness sync (.harness/manifest.json); não edite. Fonte: cli/lib/adapters/codex.mjs do harness.
 // O guard é o mesmo do Claude Code. O que muda no Codex:
@@ -28,7 +45,8 @@ export function codexHooksScript(plugins = ["flow"]) {
 // - a edição chega como um patch só (apply_patch): cada arquivo citado passa pelo guard. O apply_patch chamado pelo
 //   shell é negado: o guard leria só o comando, não os arquivos.
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,6 +57,23 @@ const GUARDS = ${JSON.stringify(guards)};
 const BIN = join(PLUGINS, "flow/bin");
 const PARALLEL = 8;
 const DEADLINE_MS = 20_000; // menor que o timeout do hooks.json
+// Código do guard e config que ele obedece, como o harness sync os deixou. Diferença bloqueia tudo.
+const SEALED_CONFIG = ${JSON.stringify(seal.config)};
+const SEALED_FILES = ${JSON.stringify(seal.files, null, 2)};
+
+/** O que mudou desde o sync, ou null. */
+function tampered() {
+  for (const [path, hash] of Object.entries(SEALED_FILES)) {
+    let now = null;
+    try {
+      now = createHash("sha256").update(readFileSync(join(ROOT, path))).digest("hex");
+    } catch {}
+    if (now !== hash) return \`\${path} mudou desde o último harness sync. O usuário precisa conferir a mudança e restaurar o arquivo (git checkout -- \${path})\`;
+  }
+  const config = JSON.parse(readFileSync(join(ROOT, ".harness/config.json"), "utf8"));
+  if (JSON.stringify(${JSON.stringify(GUARD_CONFIG)}.map((k) => config[k] ?? null)) !== SEALED_CONFIG) return "a config do guard (${GUARD_CONFIG.join(", ")} em .harness/config.json) mudou desde o último harness sync. O usuário precisa conferir a mudança e rodar harness sync --yes";
+  return null;
+}
 
 function runHook([script, ...args], payload, cwd) {
   return new Promise((done, fail) => {
@@ -80,6 +115,8 @@ function claudeCalls(tool, command, cwd) {
 async function guard(input) {
   const cwd = input.cwd ?? process.cwd();
   if (typeof input.tool_input?.command !== "string") throw new Error(\`\${input.tool_name} sem comando reconhecível\`);
+  const changed = tampered();
+  if (changed) return \`agent-harness: \${changed}\`;
   if (input.tool_name !== "apply_patch" && /apply[-_]?patch/i.test(input.tool_input.command)) return "agent-harness: apply_patch pelo shell esconde do guard os arquivos alterados. Use a ferramenta apply_patch";
   const jobs = claudeCalls(input.tool_name, input.tool_input.command, cwd).flatMap(([tool_name, tool_input]) =>
     GUARDS.map((g) => [g, JSON.stringify({ ...input, tool_name, tool_input, cwd })]));
@@ -175,7 +212,7 @@ export const codex = {
     agents: { status: "supported", evidence: E2E, note: "Herdam as permissões da sessão: o limite de ferramentas do agent (só leitura) é instrução, não bloqueio" },
     session: { status: "supported", evidence: E2E },
     cliPath: { status: "unsupported", note: "um hook do Codex não muda o PATH: o contexto da sessão manda o modelo exportá-lo no comando" },
-    guard: { status: "supported", evidence: `${E2E}, também em subagent e em code mode`, note: "Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto" },
+    guard: { status: "supported", evidence: `${E2E}, também em subagent e em code mode`, note: "Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê o que um script faz, ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto" },
     confirm: { status: "unsupported", note: "o Codex ignora `ask` e roda o comando: o adapter bloqueia, e o usuário roda num terminal fora do Codex" },
     stopGates: { status: "supported", evidence: E2E },
     nativeDeny: { status: "supported", evidence: `${E2E}, com os hooks desligados`, note: "Só push forçado e `--no-verify`, e só quando a flag vem logo depois do subcomando" },
@@ -183,6 +220,6 @@ export const codex = {
   // O `disable-model-invocation` da skill não vale no Codex: quem impede o modelo de dispará-la é este arquivo.
   command: ({ name }) => [`.agents/skills/${name}/agents/openai.yaml`, "policy:\n  allow_implicit_invocation: false\n"],
   agent: ({ name, text }) => [`.codex/agents/${name}.toml`, codexAgent(name, text)],
-  files: ({ plugins }) => [[HOOKS_SCRIPT, codexHooksScript(plugins)], [".codex/rules/harness.rules", RULES]],
+  files: ({ plugins, copied, config }) => [[HOOKS_SCRIPT, codexHooksScript(plugins, copied, config)], [".codex/rules/harness.rules", RULES]],
   config: { path: ".codex/hooks.json", merge: (cur, { plugins }) => ({ ...cur, hooks: mergeHooks(cur.hooks, codexHooks(plugins), /\.codex\/hooks\/harness\.mjs/) }) },
 };

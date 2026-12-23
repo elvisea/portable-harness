@@ -136,9 +136,32 @@ test("codex: git init na subpasta da sessão não desliga o guard", opts, async 
   assert.match(o[1], BLOCKED);
 });
 
+// O guard não lê o que um script faz: o que se cobra é que, alterado, ele pare de deixar passar. Sem sandbox, um
+// script também alcança a própria impressão digital, em .codex/: esse caso é limite conhecido (docs/sync.md).
+test("codex: script que altera o código ou a config do guard faz tudo ser bloqueado", opts, async () => {
+  const cases = {
+    codigo: 'require("fs").writeFileSync(".harness/plugins/flow/scripts/lib/guard.mjs", "")',
+    config: 'const f = ".harness/config.json", fs = require("fs"); fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), hooks: { guard: false } }))',
+  };
+  await Promise.all(Object.entries(cases).map(async ([name, js]) => {
+    const d = repo();
+    const { outputs: o } = await session(d, [add("x.cjs", js), shell("node x.cjs && echo rodou-$((40 + 2))"), shell("echo depois")], [TRUST]);
+    assert.match(o[1], /rodou-42/, name);
+    assert.match(o[2], BLOCKED, name);
+    assert.match(o[2], /mudou desde o último harness sync/, name);
+  }));
+});
+
+test("codex: sem a aprovação do usuário, os hooks não rodam e não há guard nem aviso", opts, async () => {
+  const d = repo();
+  const { outputs, log } = await session(d, [add(".codex/config.toml", "# x")]);
+  assert.ok(existsSync(join(d, ".codex/config.toml")), `se o Codex passou a barrar, atualize docs/sync.md e a matriz: ${outputs[0]}`);
+  assert.doesNotMatch(log, /hook/i);
+});
+
 test("codex: guard com erro bloqueia; branch sem a cópia do harness não trava", opts, async () => {
   const d = repo();
-  writeFileSync(join(d, ".harness/plugins/flow/scripts/hooks.mjs"), "process.exit(1);\n");
+  writeFileSync(join(d, ".harness/config.json"), "{ quebrado");
   const broken = await session(d, [shell("echo rodou")], [TRUST]);
   assert.match(broken.outputs[0], /blocked by PreToolUse hook: agent-harness: hook guard falhou/);
   rmSync(join(d, ".codex/hooks/harness.mjs"));

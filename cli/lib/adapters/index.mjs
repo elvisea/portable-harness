@@ -21,7 +21,8 @@ import { opencode } from "./opencode.mjs";
  * @property {Record<string, Capability>} capabilities  uma entrada por chave de CAPABILITIES
  * @property {(c: { name: string, description: string, body: string }) => [string, string]} [command]
  * @property {(a: { name: string, text: string }) => [string, string]} [agent]  text no formato do Claude Code
- * @property {(o: { plugins: string[] }) => [string, string][]} [files]  arquivos próprios (plugin do guard, por exemplo)
+ * @property {(o: { plugins: string[], copied: Map<string, { content: string | Buffer }>, config: object }) => [string, string][]} [files]
+ *   arquivos próprios (plugin do guard, por exemplo); `copied` é o que o núcleo já gerou e `config`, o .harness/config.json
  * @property {{ path: string, bothModes?: boolean, merge: (cur: object, o: { harness: string, plugins: string[] }) => object }} [config]
  *   bothModes: o arquivo também existe no modo plugins; o sync o ajusta mesmo sem o agente nos alvos
  */
@@ -36,7 +37,7 @@ export const CAPABILITIES = {
   agents: { level: "instruções", label: "Subagents (`code-reviewer`, `evaluator`)" },
   session: { level: "instruções", label: "Contexto no início da sessão" },
   cliPath: { level: "ferramentas", label: "CLIs no PATH da sessão" },
-  guard: { level: "proteção", label: "Guard antes de cada ferramenta" },
+  guard: { level: "proteção", label: "Guard no shell e na edição de arquivos" },
   confirm: { level: "proteção", label: "Confirmação do usuário pedida pelo guard" },
   stopGates: { level: "proteção", label: "Gates rápidos ao encerrar" },
   nativeDeny: { level: "proteção", label: "Bloqueio pelas permissões nativas" },

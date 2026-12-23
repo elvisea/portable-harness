@@ -174,7 +174,7 @@ function cmdInit({ managedOnly = false } = {}) {
   const { createBranch } = cfg;
   delete cfg.createBranch;
   if (a.profile) cfg.profile = a.profile;
-  const dist = distributionFor(HARNESS, cfg, profile.plugins); // distribution.mode "sync": tudo no repo, sem plugins
+  const dist = distributionFor(HARNESS, cfg, profile.plugins, { config: managedOnly ? existing : cfg }); // distribution.mode "sync": tudo no repo, sem plugins
   const plan = new Plan(ctx.root);
   const v = vars(ctx, profile, cfg);
   // As notas do perfil entram DENTRO dos marcadores; fora deles, cada sync as duplicaria.
@@ -423,7 +423,7 @@ function cmdDoctor() {
   for (const w of ctx.pm.warnings) ok("aviso pm", false, w);
   for (const c of agentsChecks(ctx.root)) ok(c.name, c.pass, c.detail);
   const settings = readJson(join(ctx.root, ".claude/settings.json"), {});
-  const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins) : null;
+  const dist = ctx.config.distribution?.mode === "sync" ? distributionFor(HARNESS, ctx.config, loadProfile(ctx.config.profile).plugins, { config: readJson(ctx.configFile, {}) }) : null;
   const skillText = (t) => (dist ? dist.text(t) : t);
   ok("worktree.baseRef", settings.worktree?.baseRef === "head", settings.worktree?.baseRef ?? "ausente");
   for (const c of securityGuidanceCheck(settings, { hasPackage: Boolean(ctx.pm.name), ignore: ctx.config.conventions?.ignore })) ok(c.name, c.pass, c.detail);

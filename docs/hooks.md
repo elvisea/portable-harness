@@ -125,6 +125,7 @@ Continua igual ao modo normal:
 - **fecha por padrão para o GitHub:** uma linha que o guard não reconhece como segura e que pode alcançar o GitHub (`gh`, `git`, `forge`, URL do GitHub, `eval`, `xargs`, interpretador com `-c`/`-e`, `$(…)`, variável no lugar do comando) pede OK em vez de passar. Sem rulesets no servidor (conta Free com repo privado), o guard é a única barreira do merge.
 
 **Limites:**
+- **Scripts:** para `node x.mjs`, `python3 x.py` ou `npm run x`, o guard vê o comando, não o que o programa faz. Com a autonomia ligada, ele ainda aprova o script sozinho, e o script pode alterar o próprio guard.
 - **Config e permissões:** a edição pelo Edit/Write pede OK. Um comando Bash que cita `.harness/config.json`, `.claude/settings*.json` ou `.claude/hooks` também pede, mas isso é um lembrete, não uma barreira: um script, um `cd` ou um glob escapam.
 - **Scripts que chamam a API:** um script próprio que chame a API do GitHub (`python3 tool.py`) também escapa.
 - **A barreira real:** o escopo do token na máquina e, com GitHub Pro, os rulesets no servidor ([github-rulesets.md](github-rulesets.md)).
