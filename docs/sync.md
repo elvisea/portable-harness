@@ -65,8 +65,9 @@ O plugin usa a API v2 do OpenCode (`export default { id, setup }`). Ele transfor
 O `.codex/hooks/harness.mjs` traduz o evento e chama os mesmos `hooks.mjs` do Claude Code:
 
 - **`ask` vira bloqueio.** O Codex não implementa essa resposta: marca o hook como falho e roda o comando. O que precisa de OK, o usuário roda num terminal fora do Codex.
-- **Erro no guard bloqueia.** O Codex deixa passar quando um hook falha, menos com o código 2, que é o que o adapter devolve. O tempo esgotado do hook (30 s) ainda deixa passar.
-- **Edição por patch:** cada arquivo do `apply_patch` passa pelo guard, e um só negado barra o patch inteiro.
+- **Erro no guard bloqueia.** O Codex deixa passar quando um hook falha, menos com o código 2, que é o que o adapter devolve. O mesmo vale para o tempo esgotado: o adapter bloqueia aos 20 s, antes dos 30 s do Codex.
+- **Edição por patch:** cada arquivo do `apply_patch` passa pelo guard, e um só negado barra o patch inteiro. Symlink é resolvido. `apply_patch` chamado pelo shell é negado: o Codex aplicaria o patch, e o guard veria só o comando. Um comando que apenas cite `apply_patch` também cai nessa regra.
+- **Bloqueio pelo código de saída, não por JSON:** o hook roda no shell do usuário, e um `.zshenv` que imprima algo estragaria o JSON sem aviso.
 - **Branch sem a cópia do harness:** o hook deixa passar, como os git hooks.
 
 O que ele não vê: o `workdir` que o modelo passa ao comando (a decisão usa a pasta da sessão), o que é digitado num processo já aberto e as ferramentas de MCP. As regras de `.codex/rules` barram push forçado e `--no-verify` mesmo com os hooks desligados, desde que a flag venha logo depois do subcomando.

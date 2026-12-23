@@ -22,10 +22,14 @@ export function codexHooksScript(plugins = ["flow"]) {
   return `// Gerado pelo harness sync (.harness/manifest.json); não edite. Fonte: cli/lib/adapters/codex.mjs do harness.
 // O guard é o mesmo do Claude Code. O que muda no Codex:
 // - \`permissionDecision: "ask"\` não existe: ele marca o hook como falho e RODA o comando. Aqui, ask vira deny.
-// - hook que falha também deixa o comando passar: no guard, qualquer erro sai com 2, que bloqueia.
-// - a edição chega como um patch só (apply_patch): cada arquivo citado passa pelo guard.
+// - hook que falha ou estoura o tempo também deixa o comando passar: no guard, erro e prazo vencido saem com 2.
+// - o bloqueio também sai com 2 e o motivo no stderr, nunca em JSON: o hook roda no shell do usuário, e um texto
+//   que o .zshenv imprima estraga o JSON do stdout. O Codex então ignoraria o bloqueio.
+// - a edição chega como um patch só (apply_patch): cada arquivo citado passa pelo guard. O apply_patch chamado pelo
+//   shell é negado: o guard leria só o comando, não os arquivos.
 import { spawn } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // .codex/hooks/harness.mjs → raiz do repo.
@@ -34,6 +38,7 @@ const PLUGINS = join(ROOT, "${VENDOR}");
 const GUARDS = ${JSON.stringify(guards)};
 const BIN = join(PLUGINS, "flow/bin");
 const PARALLEL = 8;
+const DEADLINE_MS = 20_000; // menor que o timeout do hooks.json
 
 function runHook([script, ...args], payload, cwd) {
   return new Promise((done, fail) => {
@@ -49,6 +54,15 @@ function runHook([script, ...args], payload, cwd) {
   });
 }
 
+/** Caminho real, mesmo que o arquivo ainda não exista: um symlink não esconde o que vai ser gravado. */
+function real(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return dirname(p) === p ? p : join(real(dirname(p)), basename(p));
+  }
+}
+
 /** Chamadas do Claude equivalentes: um patch vira um Edit por arquivo, com o texto que entra nele. */
 function claudeCalls(tool, command, cwd) {
   if (tool !== "apply_patch") return [["Bash", { command }]];
@@ -60,12 +74,13 @@ function claudeCalls(tool, command, cwd) {
     else if (current && line.startsWith("+")) files.get(current).push(line.slice(1));
   }
   if (!files.size) throw new Error("patch sem arquivo reconhecível");
-  return [...files].map(([file_path, added]) => ["Edit", { file_path, new_string: added.join("\\n") }]);
+  return [...files].flatMap(([path, added]) => [...new Set([path, real(path)])].map((file_path) => ["Edit", { file_path, new_string: added.join("\\n") }]));
 }
 
 async function guard(input) {
   const cwd = input.cwd ?? process.cwd();
   if (typeof input.tool_input?.command !== "string") throw new Error(\`\${input.tool_name} sem comando reconhecível\`);
+  if (input.tool_name !== "apply_patch" && /apply[-_]?patch/i.test(input.tool_input.command)) return "agent-harness: apply_patch pelo shell esconde do guard os arquivos alterados. Use a ferramenta apply_patch";
   const jobs = claudeCalls(input.tool_name, input.tool_input.command, cwd).flatMap(([tool_name, tool_input]) =>
     GUARDS.map((g) => [g, JSON.stringify({ ...input, tool_name, tool_input, cwd })]));
   for (let i = 0; i < jobs.length; i += PARALLEL) {
@@ -78,32 +93,46 @@ async function guard(input) {
   return null; // sem objeção: valem o sandbox e as aprovações do próprio Codex
 }
 
+/** Código 2 com o motivo no stderr: bloqueia a ferramenta (guard) ou devolve o trabalho ao modelo (stop). */
+function refuse(reason) {
+  process.stderr.write(\`\${reason}\\n\`, () => process.exit(2));
+}
+
 const event = process.argv[2];
+if (event === "guard") setTimeout(() => refuse("agent-harness: o guard não respondeu a tempo"), DEADLINE_MS).unref();
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
 try {
   const input = JSON.parse(raw);
   if (event === "guard") {
     const reason = await guard(input);
-    if (reason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
+    if (reason) refuse(reason);
   } else {
-    process.stdout.write(await runHook(["flow/scripts/hooks.mjs", event], raw, input.cwd ?? ROOT));
+    const out = await runHook(["flow/scripts/hooks.mjs", event], raw, input.cwd ?? ROOT);
+    const block = event === "stop" && out.trim() ? JSON.parse(out) : {};
+    if (block.decision === "block") refuse(block.reason);
+    else process.stdout.write(out);
     if (event === "session") process.stdout.write(\`Os CLIs do harness não estão no PATH do Codex: comece o comando com export PATH="\${BIN}:$PATH"; antes de forge, pm, gates ou wt. Onde o AGENTS.md citar /nome, a skill é $nome.\\n\`);
   }
 } catch (e) {
-  process.stderr.write(\`agent-harness: hook \${event} falhou (\${e.message})\\n\`);
-  process.exitCode = event === "guard" ? 2 : 1;
+  const reason = \`agent-harness: hook \${event} falhou (\${e.message})\`;
+  if (event === "guard") refuse(reason);
+  else {
+    process.stderr.write(\`\${reason}\\n\`);
+    process.exitCode = 1;
+  }
 }
 `;
 }
 
 /**
  * Hooks do .codex/hooks.json. O Codex pede para o usuário confiar em cada definição (/hooks) e guarda o hash dela:
- * a linha de comando não muda entre versões do harness, só o script. Sem o script (branch que ainda não tem a cópia),
- * o hook deixa passar, como os git hooks.
+ * a linha de comando não muda entre versões do harness, só o script. Ele é procurado da pasta da sessão para cima, e
+ * não pelo git: um `git init` numa subpasta mudaria a raiz e desligaria o guard. Sem o script (branch que ainda não tem
+ * a cópia), o hook deixa passar, como os git hooks.
  */
 export function codexHooks(plugins = ["flow"]) {
-  const entry = (event, timeout, extra = {}) => [{ ...extra, hooks: [{ type: "command", command: `f="$(git rev-parse --show-toplevel)/${HOOKS_SCRIPT}"; [ ! -f "$f" ] || node "$f" ${event}${event === "guard" ? " || exit 2" : ""}`, timeout }] }];
+  const entry = (event, timeout, extra = {}) => [{ ...extra, hooks: [{ type: "command", command: `sh -c 'd=$PWD; while [ ! -f "$d/${HOOKS_SCRIPT}" ] && [ "$d" != / ]; do d=$(dirname "$d"); done; f="$d/${HOOKS_SCRIPT}"; [ ! -f "$f" ] || node "$f" ${event}${event === "guard" ? " || exit 2" : ""}'`, timeout }] }];
   return {
     ...(Object.keys(GUARDS).some((p) => plugins.includes(p)) && { PreToolUse: entry("guard", 30, { matcher: "^(Bash|apply_patch)$" }) }),
     ...(plugins.includes("flow") && { SessionStart: entry("session", 15), Stop: entry("stop", 300) }),
@@ -146,7 +175,7 @@ export const codex = {
     agents: { status: "supported", evidence: E2E, note: "Herdam as permissões da sessão: o limite de ferramentas do agent (só leitura) é instrução, não bloqueio" },
     session: { status: "supported", evidence: E2E },
     cliPath: { status: "unsupported", note: "um hook do Codex não muda o PATH: o contexto da sessão manda o modelo exportá-lo no comando" },
-    guard: { status: "supported", evidence: `${E2E}, também em subagent e em code mode`, note: "Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê o `workdir` do comando nem o que é digitado num processo já aberto" },
+    guard: { status: "supported", evidence: `${E2E}, também em subagent e em code mode`, note: "Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto" },
     confirm: { status: "unsupported", note: "o Codex ignora `ask` e roda o comando: o adapter bloqueia, e o usuário roda num terminal fora do Codex" },
     stopGates: { status: "supported", evidence: E2E },
     nativeDeny: { status: "supported", evidence: `${E2E}, com os hooks desligados`, note: "Só push forçado e `--no-verify`, e só quando a flag vem logo depois do subcomando" },

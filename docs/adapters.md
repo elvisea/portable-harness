@@ -81,7 +81,7 @@ Versão testada: 0.166.0 e 0.180.0. Alvo `codex`.
 - **Subagents (`code-reviewer`, `evaluator`)** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`). Herdam as permissões da sessão: o limite de ferramentas do agent (só leitura) é instrução, não bloqueio.
 - **Contexto no início da sessão** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`).
 - **CLIs no PATH da sessão** (não suportada): um hook do Codex não muda o PATH: o contexto da sessão manda o modelo exportá-lo no comando.
-- **Guard antes de cada ferramenta** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), também em subagent e em code mode. Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê o `workdir` do comando nem o que é digitado num processo já aberto.
+- **Guard antes de cada ferramenta** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), também em subagent e em code mode. Só depois que o usuário confiar nos hooks (`/hooks`); até lá o Codex os pula. Não vê ferramentas de MCP, o `workdir` do comando nem o que é digitado num processo já aberto.
 - **Confirmação do usuário pedida pelo guard** (não suportada): o Codex ignora `ask` e roda o comando: o adapter bloqueia, e o usuário roda num terminal fora do Codex.
 - **Gates rápidos ao encerrar** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`).
 - **Bloqueio pelas permissões nativas** (suportada): teste com o Codex instalado (`tests/codex.e2e.test.mjs`), com os hooks desligados. Só push forçado e `--no-verify`, e só quando a flag vem logo depois do subcomando.

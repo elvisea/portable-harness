@@ -41,7 +41,7 @@ const add = (path, line = "x") => patch(`*** Add File: ${path}\n+${line}`);
 const CHILD = "MARCA-DO-SUBAGENT"; // texto da tarefa do subagent: separa as requisições dele das da sessão
 
 /** Roda uma sessão em que o modelo pede `calls`, uma por vez. Devolve a saída de cada ferramenta e o que o modelo leu. */
-async function session(cwd, calls, extra = [], { prompt = "tarefa", child: childCalls = [] } = {}) {
+async function session(cwd, calls, extra = [], { prompt = "tarefa", child: childCalls = [], env: extraEnv = {}, trusted = cwd } = {}) {
   const requests = [];
   const turns = { main: 0, child: 0 };
   const server = createServer((req, res) => {
@@ -66,11 +66,11 @@ async function session(cwd, calls, extra = [], { prompt = "tarefa", child: child
   writeFileSync(join(home, "config.toml"), [
     'model = "gpt-6-luna"', 'model_provider = "falso"', "check_for_update_on_startup = false", "[analytics]", "enabled = false",
     "[model_providers.falso]", 'name = "falso"', `base_url = "http://127.0.0.1:${server.address().port}/v1"`, 'wire_api = "responses"', "request_max_retries = 0", "stream_max_retries = 0", "supports_websockets = false",
-    `[projects.${JSON.stringify(cwd)}]`, 'trust_level = "trusted"', "",
+    `[projects.${JSON.stringify(trusted)}]`, 'trust_level = "trusted"', "",
   ].join("\n"));
   // As sessões rodam sem o sandbox do Codex (ele não sobe dentro de outro), então o roteiro precisa ser inofensivo
   // mesmo se o guard falhar: sem Docker, sem credencial do GitHub e com o push apontando para lugar nenhum.
-  const env = { ...process.env, CODEX_HOME: home, DOCKER_HOST: "unix:///nao-existe.sock", GH_CONFIG_DIR: home, GH_TOKEN: "invalido", GITHUB_TOKEN: "invalido" };
+  const env = { ...process.env, CODEX_HOME: home, DOCKER_HOST: "unix:///nao-existe.sock", GH_CONFIG_DIR: home, GH_TOKEN: "invalido", GITHUB_TOKEN: "invalido", ...extraEnv };
   for (const k of Object.keys(env)) if (/^(OPENAI|CODEX_(?!HOME))/.test(k)) delete env[k];
   const child = spawn(CODEX, ["exec", "--json", "-s", "danger-full-access", ...extra, prompt], { cwd, env, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   let log = "";
@@ -92,11 +92,11 @@ test("codex: o guard bloqueia o deny, o que pediria confirmação e cada arquivo
   const { outputs: o } = await session(d, [
     shell("git push --force origin main"), // deny
     shell("forge pr merge 1"), // ask: sem a conversão, o Codex rodaria
-    shell("docker compose down -v"), // guard de infra; a pasta não tem compose
+    shell("ansible-vault view nao-existe.yml"), // só o guard de infra barra (tests/adapters.test.mjs)
     add(".codex/config.toml"),
     patch("*** Add File: a.txt\n+x\n*** Add File: .harness/config.json\n+{}"),
     patch("*** Update File: package.json\n*** Move to: .codex/hooks/harness.mjs\n@@\n-{\n+["),
-    shell("echo passou"),
+    shell("echo passou-$((40 + 2))"),
     add("ok.txt"),
     code('text(await tools.exec_command({ cmd: "forge pr merge 1" }))'),
     code('text(await tools.apply_patch("*** Begin Patch\\n*** Add File: .codex/config.toml\\n+x\\n*** End Patch\\n"))'),
@@ -106,9 +106,34 @@ test("codex: o guard bloqueia o deny, o que pediria confirmação e cada arquivo
   assert.ok(!readFileSync(join(d, ".codex/hooks.json"), "utf8").includes("*** ") && !existsSync(join(d, ".codex/config.toml")));
   for (const i of [0, 1, 2, 3, 4, 5, 8, 9]) assert.match(o[i], BLOCKED, `chamada ${i}: ${o[i]}`);
   assert.match(o[1], /num terminal fora do Codex/);
-  assert.match(o[6], /passou/);
+  assert.match(o[6], /passou-42/);
   assert.ok(existsSync(join(d, "ok.txt")), o[7]);
   assert.ok(!existsSync(join(d, "a.txt")), "o patch bloqueado não aplica nem o arquivo permitido");
+});
+
+test("codex: apply_patch pelo shell não contorna o guard", opts, async () => {
+  const d = repo();
+  const viaShell = "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: .harness/plugins/furo.txt\n+x\n*** End Patch\nEOF";
+  const { outputs: o } = await session(d, [shell(viaShell), code(`text(await tools.exec_command({ cmd: ${JSON.stringify(viaShell)} }))`)], [TRUST]);
+  assert.match(o[0], BLOCKED);
+  assert.ok(!existsSync(join(d, ".harness/plugins/furo.txt")), o[1]);
+});
+
+test("codex: texto que o shell do usuário imprime ao abrir não anula o bloqueio", opts, async () => {
+  const d = repo();
+  const rc = mkdtempSync(join(tmpdir(), "codex-rc-"));
+  for (const f of [".zshenv", "bash-env"]) writeFileSync(join(rc, f), "echo bem-vindo\n"); // zsh -c e bash -c
+  const { outputs: o } = await session(d, [shell("git push --force origin main"), shell("echo passou-$((40 + 2))")], [TRUST], { env: { ZDOTDIR: rc, BASH_ENV: join(rc, "bash-env") } });
+  assert.match(o[0], BLOCKED);
+  assert.match(o[1], /bem-vindo[\s\S]*passou-42/, "o cenário vale: o shell imprime mesmo");
+});
+
+test("codex: git init na subpasta da sessão não desliga o guard", opts, async () => {
+  const d = repo();
+  mkdirSync(join(d, "sub"));
+  const { outputs: o } = await session(join(d, "sub"), [shell("git init -q . && echo criado-$((40 + 2))"), shell("git push --force origin main")], [TRUST], { trusted: d });
+  assert.match(o[0], /criado-42/);
+  assert.match(o[1], BLOCKED);
 });
 
 test("codex: guard com erro bloqueia; branch sem a cópia do harness não trava", opts, async () => {
@@ -152,7 +177,7 @@ test("codex: gates vermelhos ao encerrar devolvem o trabalho ao modelo, uma vez"
 
 test("codex: com os hooks desligados, as regras nativas ainda barram push forçado e --no-verify", opts, async () => {
   const d = repo();
-  const { outputs: o } = await session(d, [shell("git push --force origin main"), shell("echo x; git push -f"), shell("git commit --no-verify -m x"), shell("echo passou")], ["-c", "features.hooks=false"]);
+  const { outputs: o } = await session(d, [shell("git push --force origin main"), shell("echo x; git push -f"), shell("git commit --no-verify -m x"), shell("echo passou-$((40 + 2))")], ["-c", "features.hooks=false"]);
   for (const i of [0, 1, 2]) assert.match(o[i], /Rejected.*agent-harness/, o[i]);
-  assert.match(o[3], /passou/);
+  assert.match(o[3], /passou-42/);
 });

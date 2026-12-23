@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ADAPTERS, CAPABILITIES, adapterProblems, gapsLine, renderMatrix } from "../cli/lib/adapters/index.mjs";
@@ -154,18 +154,25 @@ test("codex: o guard decide igual ao do Claude Code, com ask virando deny", () =
   const d = syncRepo({ plugins: ["flow"], targets: ["codex"] });
   assert.equal(run(d, "init", "--yes").status, 0);
   const call = (script, args, payload) => spawnSync(process.execPath, [join(d, script), ...args], { cwd: d, encoding: "utf8", input: typeof payload === "string" ? payload : JSON.stringify({ cwd: d, ...payload }) });
+  // No Codex, o bloqueio é o código 2 com o motivo no stderr; nada no stdout, que o shell do usuário pode sujar.
+  const refused = (r) => (assert.equal(r.stdout, ""), r.status === 2 && !/falhou|a tempo/.test(r.stderr) ? "deny" : r.status === 0 ? null : r.stderr);
   const verdict = (r) => (r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null);
   const codex = (p) => call(".codex/hooks/harness.mjs", ["guard"], p);
   for (const command of ["git push --force origin main", "git commit --no-verify -m x", "forge pr merge 3", "cat .env", "rm -rf .codex", "cp x .codex/hooks.json", "git status", "node -v"]) {
     const p = { tool_name: "Bash", tool_input: { command } };
     const c = verdict(call(".harness/plugins/flow/scripts/hooks.mjs", ["guard"], p));
-    assert.equal(verdict(codex(p)), c === "deny" || c === "ask" ? "deny" : null, `${command} (claude: ${c})`);
+    assert.equal(refused(codex(p)), c === "deny" || c === "ask" ? "deny" : null, `${command} (claude: ${c})`);
   }
   const patch = (command) => codex({ tool_name: "apply_patch", tool_input: { command } });
-  assert.equal(verdict(patch("*** Begin Patch\n*** Update File: src/a.ts\n@@\n+cita .codex/hooks.json\n*** End Patch")), null, "citar o caminho no texto não é mexer nele");
-  assert.equal(verdict(patch("*** Begin Patch\r\n*** Delete File: .codex/hooks.json\r\n*** End Patch")), "deny");
+  assert.equal(refused(patch("*** Begin Patch\n*** Update File: src/a.ts\n@@\n+cita .codex/hooks.json\n*** End Patch")), null, "citar o caminho no texto não é mexer nele");
+  assert.equal(refused(patch("*** Begin Patch\r\n*** Delete File: .codex/hooks.json\r\n*** End Patch")), "deny");
+  symlinkSync(".codex", join(d, "atalho"));
+  assert.equal(refused(patch("*** Begin Patch\n*** Add File: atalho/config.toml\n+x\n*** End Patch")), "deny", "symlink para a pasta protegida");
+  for (const command of ["apply_patch <<'EOF'\n*** Begin Patch\n*** Delete File: .codex/hooks/harness.mjs\n*** End Patch\nEOF", "cat p | applypatch"]) assert.equal(refused(codex({ tool_name: "Bash", tool_input: { command } })), "deny", command);
   // Entrada que o adapter não entende bloqueia (código 2): nos outros códigos, o Codex segue com a ferramenta.
-  for (const r of [patch("sem arquivo"), codex("não é json"), codex({ tool_name: "Bash", tool_input: {} })]) assert.equal(r.status, 2, r.stderr);
+  for (const r of [patch("sem arquivo"), codex("não é json"), codex({ tool_name: "Bash", tool_input: {} })]) assert.ok(r.status === 2 && /falhou/.test(r.stderr), r.stderr);
+  // O comando que o teste do Codex real usa para provar o guard de infra passa pelo do flow.
+  assert.equal(refused(codex({ tool_name: "Bash", tool_input: { command: "ansible-vault view nao-existe.yml" } })), null);
 });
 
 test("doctor: avisa de runner self-hosted em repo público", () => {
@@ -177,8 +184,10 @@ test("doctor: avisa de runner self-hosted em repo público", () => {
   const vars = (value) => ({ "repos/a/b/actions/variables": { variables: [{ name: "CI_RUNNER", value }] } });
   assert.equal(publicRunnerCheck("a/b", api(vars("casa"))).ok, false);
   assert.equal(publicRunnerCheck("a/b", api({ "repos/a/b/actions/runners": { total_count: 1 } })).ok, false);
-  assert.equal(publicRunnerCheck("a/b", api(vars("ubuntu-24.04"))).ok, true);
-  assert.equal(publicRunnerCheck("a/b", api({})).ok, true);
+  const none = { "repos/a/b/actions/runners": { total_count: 0 } };
+  assert.equal(publicRunnerCheck("a/b", api({ ...none, ...vars("ubuntu-24.04") })).ok, true);
+  assert.equal(publicRunnerCheck("a/b", api({ ...none, ...vars("ubuntu-vps") })).ok, false, "label próprio com nome parecido");
+  assert.equal(publicRunnerCheck("a/b", api({})), null, "sem permissão para ler: não diz que está certo");
   assert.equal(publicRunnerCheck("a/b", api({ "repos/a/b": { private: true }, ...vars("casa") })), null);
   assert.equal(publicRunnerCheck("a/b", () => ({ code: 1, stdout: "" })), null, "sem gh: calado");
 });

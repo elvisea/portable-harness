@@ -39,4 +39,4 @@ Um PR de fora roda código na CI. Num runner hospedado, a máquina é descartada
 - não registre runner self-hosted no repo e não crie `CI_RUNNER` nem `AGENT_RUNNER`. Fixar `ubuntu-latest` no workflow ajuda a não errar, mas não protege: no evento `pull_request`, vale o workflow do próprio PR;
 - em Settings → Actions, exija aprovação para rodar workflow de qualquer colaborador externo.
 
-O `harness doctor` avisa quando um repo público tem runner registrado ou uma dessas variáveis. Ele não vê runner de organização compartilhado com o repo.
+O `harness doctor` avisa quando um repo público tem runner registrado ou uma dessas variáveis. Sem permissão de admin, ele não diz nada. Ele também não vê runner de organização compartilhado com o repo.

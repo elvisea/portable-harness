@@ -20,7 +20,9 @@ O formato igual engana. Testado no Codex 0.166.0, um hook que responde `permissi
 
 Opção 1, com as regras nativas como segunda camada.
 
-- `ask` vira bloqueio com instrução para o usuário rodar fora do Codex. Qualquer erro do guard sai com o código 2, que bloqueia.
+- `ask` vira bloqueio com instrução para o usuário rodar fora do Codex. Bloqueio, erro e prazo vencido saem com o código 2 e o motivo no stderr. O JSON no stdout foi descartado: o hook roda no shell do usuário, e um `.zshenv` que imprima algo fazia o Codex ignorar o bloqueio.
+- `apply_patch` pelo shell é negado. O Codex aplica esse patch, e o guard não veria os arquivos.
+- O script é achado subindo a partir da pasta da sessão, não por `git rev-parse`: um `git init` numa subpasta desligava o guard.
 - O adapter tem `byDefault: false`.
 - A evidência vem do Codex de verdade, contra um servidor local que faz o papel do modelo: sem conta, sem rede e na CI.
 
@@ -38,8 +40,8 @@ Os arquivos gerados para projetos que não pediram o Codex são os mesmos, fora 
 
 - **Melhora:** o contrato foi testado por um agente que não segue as convenções do Claude Code para skills e subagents. O guard vale no Codex, inclusive em subagent.
 - **Piora:** com `claude` e `codex` juntos, as skills ficam duplicadas no repo.
-- **Limite:** o guard só vale depois que o usuário confia nos hooks. O harness não tem como conferir isso, e o `codex exec` pula os hooks sem avisar.
-- **Continua dependente do Claude Code:** a fonte das skills e dos agents. O TOML do Codex é traduzido desse formato sem perda, menos a lista de ferramentas do agent, que não tem equivalente. Um formato neutro só se paga quando a tradução perder algo que importe.
+- **Limite:** o guard reduz risco, não é fronteira de segurança; a documentação do Codex diz o mesmo dos hooks. Ele só vale depois que o usuário confia nos hooks. O harness não tem como conferir isso, e o `codex exec` pula os hooks sem avisar.
+- **Continua dependente do Claude Code:** a fonte das skills e dos agents. O TOML do Codex é traduzido desse formato com duas perdas: a lista de ferramentas do agent, que não tem equivalente, e o modelo, que é de outro fornecedor. Um formato neutro só se paga quando a tradução perder algo que importe.
 
 ## Evidência
 
